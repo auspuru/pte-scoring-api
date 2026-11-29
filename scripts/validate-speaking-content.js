@@ -32,12 +32,12 @@ function validate() {
   const expectedCounts = {
     rs: 5 + suppliedRepeatSentences.length + bookletRepeatSentences.length,
     ra: 5 + originalReadAloud.length + bookletReadAloud.length,
-    di: 5 + diPredictions.length,
+    di: 6 + diPredictions.length,
     rts: 6 + rtsPrompts.length + suppliedRts.length + bookletRts.length,
     rl: 5 + suppliedSpeaking.filter(q => q.type === 'rl').length + retellPredictions.length + bookletLectures.length,
     sgd: 5 + discussions.length,
   };
-  assert.equal(bank.questions.length, 30 + diPredictions.length + rtsPrompts.length
+  assert.equal(bank.questions.length, 31 + diPredictions.length + rtsPrompts.length
     + suppliedSpeaking.length + discussions.length + retellPredictions.length + bookletLectures.length + suppliedRts.length + bookletRts.length + originalReadAloud.length + suppliedRepeatSentences.length + bookletReadAloud.length + bookletRepeatSentences.length);
   assert.equal(new Set(bank.questions.map(q => q.id)).size, bank.questions.length);
   for (const type of Object.keys(bank.types)) {
@@ -50,7 +50,20 @@ function validate() {
     const suppliedPassage = bookletReadAloudById.get(q.id);
     if (suppliedPassage) assert.equal(q.text, suppliedPassage.text, q.id + ' supplied wording');
     if (!suppliedScenario && !suppliedPassage && !bookletScenario && ['ra','rts'].includes(q.type))assert(q.text.split(/\s+/).length<=60,q.id+' prompt length');
-    if(q.type==='di'){assert(q.sample.startsWith('The given image provides the detailed information about'));assert(q.facts.length>=2);if(q.imageUrl){assert(/^\/assets\/di-predictions-20260930\/\d+\.(?:png|jpg|jpeg)$/.test(q.imageUrl));assert(fs.statSync(path.join(__dirname,'../public',q.imageUrl)).size>0);assert.equal(q.predictionSource.contentStatus,'verbatim-user-provided');}}
+    if (q.type === 'di') {
+      assert(q.sample.startsWith('The given image provides the detailed information about'));
+      assert(q.facts.length >= 2);
+      if (q.imageUrl) {
+        assert(fs.statSync(path.join(__dirname, '../public', q.imageUrl)).size > 0);
+        if (q.id === 'di-user-20261129-earth-centred-model') {
+          assert.equal(q.imageUrl, '/assets/di-practice-20261129/earth-centred-model.png');
+          assert.equal(q.contentOrigin.kind, 'ai-recreated-user-provided-image');
+        } else {
+          assert.match(q.imageUrl, /^\/assets\/di-predictions-20260930\/\d+\.(?:png|jpg|jpeg)$/);
+          assert.equal(q.predictionSource.contentStatus, 'verbatim-user-provided');
+        }
+      }
+    }
     if(q.type==='sgd')assert.equal(new Set(q.turns.map(t=>t[0])).size,3);
     if(q.audioPrompt===false){assert.equal(q.type,'rts');assert(q.text.endsWith('?'));}
     if (q.type === 'rts') {

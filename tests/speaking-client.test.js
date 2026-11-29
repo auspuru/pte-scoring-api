@@ -299,7 +299,7 @@ test('Image filters and search intersect without starting an attempt or requesti
   h.host.oninput({target:{id:'speaking-search',value:'budget'}});
   assert.match(h.nodes.get('speaking-library-list').innerHTML,/No questions match/);
   await h.click({speakingAction:'clear-filters'});
-  assert.equal(h.nodes.get('library-count').textContent,'5 questions');
+  assert.equal(h.nodes.get('library-count').textContent,'6 questions');
   assert.equal(h.attempts.size,0);assert.equal(h.recorders.length,0);
 });
 
@@ -308,7 +308,7 @@ test('Question filters survive task changes and are cleared when the account cha
   await h.host.onchange({target:{id:'speaking-image-category',value:'pie'}});
   await h.controller.open('rts');assert.doesNotMatch(h.host.innerHTML,/id="speaking-image-category"/);
   await h.controller.open('di');assert.equal(h.nodes.get('library-count').textContent,'1 questions');
-  h.user('bob');await h.controller.open('di');assert.equal(h.nodes.get('library-count').textContent,'5 questions');
+  h.user('bob');await h.controller.open('di');assert.equal(h.nodes.get('library-count').textContent,'6 questions');
 });
 
 test('The SWT-style scrolling list includes the entire catalogue and search filters it',async()=>{
@@ -356,7 +356,7 @@ test('Unknown visual kinds are never guessed to be photographs; aliases and sour
  assert.equal(h.nodes.get('library-count').textContent,'1 questions');
  assert.match(h.nodes.get('speaking-library-list').innerHTML,/Weekly Prediction/);
  await h.click({speakingAction:'clear-filters'});
- assert.equal(h.nodes.get('library-count').textContent,'219 questions');
+ assert.equal(h.nodes.get('library-count').textContent,'220 questions');
  assert.equal(h.attempts.size,0);
  });
 test('Skipping preparation opens the next question without submitting an empty attempt',async()=>{

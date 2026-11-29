@@ -165,6 +165,13 @@ questions.push(...require('./user-rs-pte-nepal-20261122.json').map(q => ({ ...ty
 questions.push(...require('./user-rts-pte-nepal-20261122.json').map(q => ({ ...types.rts, ...q, title: q.title + ' · AI practice narration' })));
 questions.push(...require('./user-rl-pte-nepal-20261122.json').map(q => ({ ...types.rl, ...q, title: q.title + ' · AI practice narration' })));
 questions.push(...require('./user-sgd-pte-nepal-20261122.json').map(q => ({ ...types.sgd, ...q, title: q.title + ' · AI practice narration' })));
+questions.push({
+  ...types.di,
+  type: 'di',
+  id: 'di-user-20261129-earth-centred-model',
+  imageUrl: '/assets/di-practice-20261129/earth-centred-model.png',
+  contentOrigin: { kind: 'ai-recreated-user-provided-image', sourceTitle: 'Earth-centred planetary diagram' },
+});
 for (const q of questions) {
   if (q.turns) q.text = [...(q.narration ? ['Narration: ' + q.narration] : []), ...q.turns.map(([speaker, text]) => speaker + ': ' + text)].join('\n');
   if (['ra', 'rs'].includes(q.type)) q.sample = q.text;
