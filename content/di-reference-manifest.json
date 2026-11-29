@@ -7142,6 +7142,37 @@
       },
       "mappingHash": "fb20c32bef8b687c9b8f90f21cd26dc467a31de9581ef22f393347d9a0050523",
       "sample": "The given image provides the detailed information about meat consumption trends. The chart compares trends in meat consumption in Brazil, China, Liberia, India and Ethiopia from 1961 to 2009. Brazil leads across the period and ends in the mid-80s on the chart scale. China rises strongly from below 10 to about 60 by 2009. Liberia, India and Ethiopia stay well below Brazil and China at the end of the period."
+    },
+    "di-user-20261129-earth-centred-model": {
+      "source": {
+        "kind": "image-sha256",
+        "sha256": "a5366dfe1afc396ad483e00d4adc17be07c543c2d825efc7be9ebbac0cf2951a"
+      },
+      "portalImageUrl": "/assets/di-practice-20261129/earth-centred-model.png",
+      "mapping": {
+        "title": "Earth-centred model",
+        "category": "diagram",
+        "facts": [
+          "The diagram depicts an Earth-centred model, with Earth shown as a black circle at the centre.",
+          "The Moon is just below Earth on the innermost ring, with Mercury to the right and Venus above.",
+          "The Sun appears on the left and Mars near the bottom.",
+          "Jupiter is shown on the right near the edge, Saturn is at the top on the outermost ring, and stars surround the model."
+        ],
+        "visual": {
+          "kind": "diagram",
+          "title": "Earth-centred model"
+        },
+        "optionalFactIndices": []
+      },
+      "mappingHash": "139e65fddb5cba957c68b6bced6720ee7e3efb4eed9ea0a8dfe461600eb5206a",
+      "sample": "The given image provides the detailed information about an Earth-centred model with several concentric rings around Earth. The Moon is just below Earth on the innermost ring, while Mercury is on the right and Venus is above. Farther out, the Sun is on the left and Mars is near the bottom. Jupiter is near the right edge and Saturn is at the top on the outermost ring. Stars are drawn around the edge of the diagram.",
+      "contentOrigin": {
+        "kind": "ai-recreated-user-provided-image",
+        "sourceTitle": "Earth-centred planetary diagram",
+        "imageUrl": "/assets/di-practice-20261129/earth-centred-model.png",
+        "sha256": "a5366dfe1afc396ad483e00d4adc17be07c543c2d825efc7be9ebbac0cf2951a",
+        "bytes": 1537987
+      }
     }
   }
 }
