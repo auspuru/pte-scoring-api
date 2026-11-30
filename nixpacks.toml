@@ -1,2 +1,2 @@
 [phases.setup]
-aptPkgs = ["...", "espeak", "ffmpeg"]
+aptPkgs = ["...", "espeak", "ffmpeg", "python3", "python3-venv"]

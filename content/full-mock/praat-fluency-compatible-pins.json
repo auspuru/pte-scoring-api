@@ -1,0 +1,43 @@
+{
+  "previousDigest": "11fc663b8ae044e0c8944c9a460416d656811c6a4749d9a74fec42f7ab3f8e00",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "dbe57407f15b1d5c8a0eca9cb35f61233e3f4663bd7fbeab967e30709efb3db3",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "2aef96c3f600767fb269b2e20b81a5484782f2ba6dffe1d6627b1c7e37d3ed84",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "f6d31c409972eec73485f62c58248803e550c6afd2a1b78669041ee4496025d2",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/rubrics.js": {
+      "sha256": "69fff506efa386d3a7e67576329b44bce86252d94d9d21834fa717a610e18995",
+      "version": null
+    },
+    "requirements-speaking-praat.txt": null,
+    "scripts/measure-speaking-praat.py": null,
+    "speaking-fluency.js": {
+      "sha256": "e76a8022c93163e1038211507dc7315abefef1ca143cb3e2b9f5e5d321566a61",
+      "version": "contextual-fluency-v1"
+    },
+    "speaking-lab.js": {
+      "sha256": "65e23d660b9fe59656696186131433b90814d5f9a3237eb27fa25ffd6730d5cb",
+      "version": null
+    },
+    "speaking-praat.js": null
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "d1beb828155ae69365ec05ddb412a7448c6f73fef604a6e0866c54777fe10da8",
+    "full-mock/assessment.js": "dadcbaec3ba9a05fab40a2dc700456fa04e2c90042fdc70dde78ae777d5f036e",
+    "full-mock/report.js": "cc4d62175ae859746b4545a2bb9523d1b1fa7b5f2ca5c5498924397faa4b5e38",
+    "full-mock/rubrics.js": "44ed2c03acc2506e650e9f9039e3085acc88f3a9477166fa25ec7fe824476723",
+    "requirements-speaking-praat.txt": "d506db155c1dcb989bdd6324fe08c4940ed41d682c089153fd6286d2352cc531",
+    "scripts/measure-speaking-praat.py": "3a4c2989dbd4c0d46121c98cf18f4b482434064f693da01a6dcf41dcf742c931",
+    "speaking-fluency.js": "ba69a0fb45aa49b4c6fe068dfb05316cf3417a3181b1569fd4074dbf3263914c",
+    "speaking-lab.js": "9b971a6e1855779b60eefb39cf542282b13fedd08d0edc61055df8852abce137",
+    "speaking-praat.js": "d82988a8800fa490ada7c6ea61e8abfec724228a29dbe95f43a7b4dd8d8a9ae1"
+  }
+}

@@ -64,19 +64,20 @@ test('A pinned contextual review can change Fluency and records the separate Azu
   assert.equal(calls,2);
   assert.deepEqual(fallback.stages.delivery,original.stages.delivery);
 });
-test('Frozen Full Mock source pins keep Azure Fluency while a new snapshot selects contextual Fluency',async t=>{
-  const {VERSION}=require('../speaking-fluency');
-  for (const useContextual of [false,true]) {
+test('Full Mock source pins retain the frozen Fluency policy and enable the Praat version on a new snapshot',async t=>{
+  const {VERSION,LEGACY_VERSION}=require('../speaking-fluency');
+  const {contextualFluencyBaseline,praatFluencyBaseline}=require('./helpers/sst-coaching-baseline');
+  for (const [policy, historical] of [[undefined,contextualFluencyBaseline],[LEGACY_VERSION,praatFluencyBaseline],[VERSION,null]]) {
     const policies=[];
     const f=await fixture(t,{adapters:{assess:async(q,response,options)=>{
       if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery]);
       return full(q);
     }}});
-    const snapshot=useContextual?f.engine.snapshot:require('./helpers/sst-coaching-baseline').contextualFluencyBaseline(f.engine.snapshot);
+    const snapshot=historical?historical(f.engine.snapshot):f.engine.snapshot;
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    assert.deepEqual(policies,Array.from({length:6},()=>[useContextual?VERSION:undefined,false]));
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false]));
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });

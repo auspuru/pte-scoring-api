@@ -5,6 +5,14 @@
 })(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function acousticMeasurements(praat){
+    const measurements=[
+      Number.isFinite(praat?.pauseSeconds)&&'Low-volume interval '+praat.pauseSeconds.toFixed(2)+' s',
+      Number.isFinite(praat?.pitchSpanSemitones)&&'Pitch variation '+praat.pitchSpanSemitones.toFixed(1)+' semitones',
+      Number.isFinite(praat?.intensityDeltaDb)&&'Intensity '+praat.intensityDeltaDb.toFixed(1)+' dB relative to the recording'
+    ].filter(Boolean);
+    return measurements.length?'<br><small>'+esc(measurements.join(' · '))+'</small>':'';
+  }
   const contentNeedsReview=r=>!!r&&(r.scoringMode==='local'||r.score_provisional===true||r.needs_semantic_review===true||r.contentStatus==='unavailable'||r.total==null);
   const time=n=>{const seconds=Math.ceil(Math.max(0,n));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
   const imageCategories=Object.freeze({bar:'Bar chart',line:'Line graph',pie:'Pie chart',process:'Process chart',table:'Table',map:'Map',mixed:'Mixed charts',photo:'Random image / photograph',other:'Other diagram',unclassified:'Unclassified'});
@@ -387,7 +395,7 @@
       const patternSummary=trait=>trait?.pattern&&trait.reason?'<p><strong>Overall delivery:</strong> '+esc(trait.reason)+'</p>':'';
       const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
         ? fluencyCurrent.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
-          's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+'</p>').join('')
+          's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join('')
         : '';
       const evidence=r.deliveryEvidence||{};
       const evidenceNote=evidence.coverage!==null&&evidence.coverage!==undefined&&Number.isFinite(Number(evidence.coverage))

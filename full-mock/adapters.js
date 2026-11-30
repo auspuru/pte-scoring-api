@@ -125,13 +125,13 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           raw = legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy })
             : require('../speaking-delivery').reband(await assessDelivery(recording), { questionType:q.type, bandPolicy:deliveryPolicy });
-          if (!legacyDelivery && !traits.fluency && fluencyPolicy === contextualFluency.VERSION)
-            raw = await contextualFluency.apply(recording, raw, {question:q,transcript,review:reviewFluency});
+          if (!legacyDelivery && !traits.fluency && contextualFluency.supportedVersion(fluencyPolicy))
+            raw = await contextualFluency.apply(recording, raw, {question:q,transcript,review:reviewFluency,policyVersion:fluencyPolicy});
         }
         catch (caught) { error = caught; }
         for (const key of ['pronunciation','fluency']) {
           const trait = raw?.[key];
-          const contextual = key === 'fluency' && fluencyPolicy === contextualFluency.VERSION && trait?.fluencyPolicy === fluencyPolicy;
+          const contextual = key === 'fluency' && !!fluencyPolicy && trait?.fluencyPolicy === fluencyPolicy;
           if (traits[key] == null && raw?.deliveryEvidence?.sufficient !== false && !['unassessed','unavailable'].includes(trait?.status)
             && Number.isFinite(trait?.score) && trait.score >= 0 && trait.score <= 5) traits[key] = { score: trait.score,
               ...(contextual

@@ -173,8 +173,8 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           const assessed=cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
             ? cached : await (deliveryReview ||= assessDelivery(a.recording,options));
           if(assessed){
-            const result=a.fluencyPolicy===contextualFluency.VERSION
-              ? await (fluencyReview ||= contextualFluency.apply(a.recording,assessed,{...options,review:reviewFluency})) : assessed;
+            const result=contextualFluency.supportedVersion(a.fluencyPolicy)
+              ? await (fluencyReview ||= contextualFluency.apply(a.recording,assessed,{...options,policyVersion:a.fluencyPolicy,review:reviewFluency})) : assessed;
             a.result={...a.result,...result,deliveryProvider:'azure-speech-pronunciation',deliveryVersion:assessed.deliveryVersion||delivery.VERSION,
               deliveryComparisons:{...a.result.deliveryComparisons,azure:snapshot(assessed,a.recording.hash)}};
           }
