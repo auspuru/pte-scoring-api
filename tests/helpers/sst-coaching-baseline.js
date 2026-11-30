@@ -8,6 +8,7 @@ const sstTranscriptReviewPins = require('../../content/full-mock/sst-transcript-
 const sstVocabularyPins = require('../../content/full-mock/sst-vocabulary-compatible-pins.json');
 const contextualFluencyPins = require('../../content/full-mock/contextual-fluency-compatible-pins.json');
 const praatFluencyPins = require('../../content/full-mock/praat-fluency-compatible-pins.json');
+const fluencySecondReviewPins = require('../../content/full-mock/fluency-second-review-compatible-pins.json');
 
 function restoreSnapshot(current, snapshotPins) {
   const snapshot = structuredClone(current);
@@ -19,10 +20,11 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const praatFluencyBaseline = current => restoreSnapshot(current, praatFluencyPins);
+const fluencySecondReviewBaseline = current => restoreSnapshot(current, fluencySecondReviewPins);
+const praatFluencyBaseline = current => restoreSnapshot(fluencySecondReviewBaseline(current), praatFluencyPins);
 const contextualFluencyBaseline = current => restoreSnapshot(praatFluencyBaseline(current), contextualFluencyPins);
 const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseline(current), sstVocabularyPins);
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline };
+module.exports = { sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline };

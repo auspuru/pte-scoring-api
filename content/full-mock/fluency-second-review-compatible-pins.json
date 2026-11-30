@@ -1,0 +1,32 @@
+{
+  "previousDigest": "7cbbd950d6c9efe1b0768ab99799bc1ef0550101f316e353c83ec58289739aa6",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "d1beb828155ae69365ec05ddb412a7448c6f73fef604a6e0866c54777fe10da8",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "dadcbaec3ba9a05fab40a2dc700456fa04e2c90042fdc70dde78ae777d5f036e",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "scripts/measure-speaking-praat.py": {
+      "sha256": "3a4c2989dbd4c0d46121c98cf18f4b482434064f693da01a6dcf41dcf742c931",
+      "version": null
+    },
+    "speaking-fluency.js": {
+      "sha256": "ba69a0fb45aa49b4c6fe068dfb05316cf3417a3181b1569fd4074dbf3263914c",
+      "version": "contextual-fluency-v2"
+    },
+    "speaking-praat.js": {
+      "sha256": "d82988a8800fa490ada7c6ea61e8abfec724228a29dbe95f43a7b4dd8d8a9ae1",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "3dd5e57405713a19e65e309665755ee338d504468aea919a74af06e2b49768bd",
+    "full-mock/assessment.js": "98eea385536d52ec9a9368ba1b44b4adbab71a8f799aaba4f4a06acea99890bb",
+    "scripts/measure-speaking-praat.py": "2613e8f42a7797b1f3f352d1804439d5c7296a41d52a8a0cf8664ca6f104db48",
+    "speaking-fluency.js": "f31e91702955cd58cc297d64982bb449de69d245074d6d78315784d160bb0dfd",
+    "speaking-praat.js": "22152f8403f03c834cb8f8fb9195757512153065f619d5658db4b3b4ef8ed8a9"
+  }
+}

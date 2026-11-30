@@ -37,6 +37,7 @@ test('A pinned contextual review can change Fluency and records the separate Azu
   const recording={mime:'audio/wav',data:'saved-recording'},response={sealed:true,segments:[{chunkCount:1}]};
   const question={type:'rs',text:'spoken answer'};
   const evidence=[{kind:'strength',phrase:'spoken answer',start:0,end:1,impact:''}];
+  const secondReview={initialScore:5,reviewedScore:4,applied:false};
   let calls=0;
   const service=adapters.createAdapters({
     transcribe:async()=> 'spoken answer',
@@ -45,7 +46,7 @@ test('A pinned contextual review can change Fluency and records the separate Azu
     reviewFluency:async (audio, context)=>{
       assert.equal(audio,recording);
       assert.equal(context.question,question);
-      return ++calls===1?{score:5,model:'test-audio',durationSeconds:2,evidence,reason:'The sentence flows naturally.',coaching:''}:null;
+      return ++calls===1?{score:5,model:'test-audio',durationSeconds:2,evidence,reason:'The sentence flows naturally.',coaching:'',secondReview}:null;
     }
   });
   const original=await service.assess(question,response,{recording});
@@ -59,15 +60,21 @@ test('A pinned contextual review can change Fluency and records the separate Azu
   assert.equal(revised.stages.delivery.traits.fluency.version,VERSION);
   assert.equal(revised.stages.delivery.traits.fluency.azureBand,4);
   assert.equal(revised.stages.delivery.traits.fluency.azureRaw,91);
+  assert.deepEqual(revised.stages.delivery.traits.fluency.secondReview,secondReview);
   assert.equal(revised.stages.delivery.traits.fluency.raw,undefined);
   const fallback=await service.assess(question,response,{recording,fluencyPolicy:VERSION});
   assert.equal(calls,2);
   assert.deepEqual(fallback.stages.delivery,original.stages.delivery);
 });
-test('Full Mock source pins retain the frozen Fluency policy and enable the Praat version on a new snapshot',async t=>{
-  const {VERSION,LEGACY_VERSION}=require('../speaking-fluency');
-  const {contextualFluencyBaseline,praatFluencyBaseline}=require('./helpers/sst-coaching-baseline');
-  for (const [policy, historical] of [[undefined,contextualFluencyBaseline],[LEGACY_VERSION,praatFluencyBaseline],[VERSION,null]]) {
+test('Full Mock source pins retain the earlier Fluency policies and select the second review only on new snapshots',async t=>{
+  const {VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline}=require('./helpers/sst-coaching-baseline');
+  for (const [policy, historical] of [
+    [undefined,contextualFluencyBaseline],
+    [LEGACY_VERSION,praatFluencyBaseline],
+    [MEASUREMENTS_VERSION,fluencySecondReviewBaseline],
+    [VERSION,null]
+  ]) {
     const policies=[];
     const f=await fixture(t,{adapters:{assess:async(q,response,options)=>{
       if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery]);

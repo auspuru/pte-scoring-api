@@ -135,7 +135,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           if (traits[key] == null && raw?.deliveryEvidence?.sufficient !== false && !['unassessed','unavailable'].includes(trait?.status)
             && Number.isFinite(trait?.score) && trait.score >= 0 && trait.score <= 5) traits[key] = { score: trait.score,
               ...(contextual
-                ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand, reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}) }
+                ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand, reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}),
+                  ...(trait.secondReview ? {secondReview:trait.secondReview} : {}) }
                 : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
               evidence: trait.evidence || [],
               descriptor:typeof trait.descriptor === 'string' ? trait.descriptor.slice(0, 2000) : '', coaching:typeof trait.coaching === 'string' ? trait.coaching.slice(0, 3000) : '',

@@ -7,18 +7,20 @@ const path = require('node:path');
 const script = path.join(__dirname,'scripts','measure-speaking-praat.py');
 const installedPython = path.join(__dirname,'.venv-speaking-praat','bin','python');
 
-async function measure(wav, evidence, {python=process.env.PTE_PRAAT_PYTHON || (existsSync(installedPython) ? installedPython : 'python3')}={}) {
-  if (!Buffer.isBuffer(wav) || wav.length > 4_300_000 || !evidence.length || evidence.length > 3) return null;
+async function measure(wav, evidence, {python=process.env.PTE_PRAAT_PYTHON || (existsSync(installedPython) ? installedPython : 'python3'),scanPauses=false}={}) {
+  if (!Buffer.isBuffer(wav) || wav.length > 4_300_000 || (!scanPauses&&!evidence.length) || evidence.length > 3) return null;
   const windows = evidence.map(({start,end})=>[start,end]);
   return new Promise(resolve=>{
-    const worker = execFile(python,[script,JSON.stringify(windows)],{
+    const worker = execFile(python,[script,JSON.stringify(windows),...(scanPauses?['scan-pauses']:[])],{
       timeout:5000,maxBuffer:16*1024,encoding:'utf8',
       env:{PATH:process.env.PATH,PYTHONNOUSERSITE:'1',OPENBLAS_NUM_THREADS:'1'}
     },(error,stdout)=>{
       if (error) return resolve(null);
       try {
         const parsed=JSON.parse(stdout);
-        resolve(Array.isArray(parsed)&&parsed.length===evidence.length ? parsed : null);
+        const measurements=scanPauses?parsed?.measurements:parsed;
+        resolve(Array.isArray(measurements)&&measurements.length===evidence.length&&
+          (!scanPauses||Array.isArray(parsed.pauses))?parsed:null);
       } catch { resolve(null); }
     });
     worker.stdin.on('error',()=>{});

@@ -49,6 +49,9 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const fluencySecondReviewPins=require('../content/full-mock/fluency-second-review-compatible-pins.json');
+ project(',\n                  ...(trait.secondReview ? {secondReview:trait.secondReview} : {})');
+ assert.equal(sha(source),fluencySecondReviewPins.previousFiles['full-mock/adapters.js'].sha256);
  const praatPins=require('../content/full-mock/praat-fluency-compatible-pins.json');
  project('contextualFluency.supportedVersion(fluencyPolicy)', 'fluencyPolicy === contextualFluency.VERSION');
  project(',policyVersion:fluencyPolicy');

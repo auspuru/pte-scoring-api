@@ -35,9 +35,9 @@ def quiet_intervals(sound):
             yield start, end
 
 
-def measure(sound, windows):
+def measure(sound, windows, scan_pauses=False):
     if not np.any(sound.values):
-        return [None] * len(windows)
+        return {"measurements": [None] * len(windows), "pauses": []} if scan_pauses else [None] * len(windows)
     stops = list(quiet_intervals(sound))
     pitch = sound.to_pitch_ac(time_step=.01, pitch_floor=75, pitch_ceiling=550)
     pitch_times = pitch.xs()
@@ -63,11 +63,21 @@ def measure(sound, windows):
             intensity_delta = round(float(np.median(local_levels) - np.median(reference_levels)), 1)
         results.append({"pauseSeconds": round(float(longest), 2) if longest >= .24 else None,
                         "pitchSpanSemitones": pitch_span, "intensityDeltaDb": intensity_delta})
-    return results
+    if not scan_pauses:
+        return results
+    voice_times = pitch_times[frequencies > 0]
+    # Only consider internal gaps with evidence of speech nearby on both sides.
+    candidates = [(a, b) for a, b in stops if b - a >= .75
+                  and np.count_nonzero((voice_times >= a - .7) & (voice_times < a)) >= 12
+                  and np.count_nonzero((voice_times > b) & (voice_times <= b + .7)) >= 12]
+    longest = sorted(candidates, key=lambda gap: gap[0] - gap[1])[:4]
+    pauses = [{"start": round(a, 3), "end": round(b, 3)} for a, b in sorted(longest)]
+    return {"measurements": results, "pauses": pauses}
 
 
 if __name__ == "__main__":
     windows = json.loads(sys.argv[1])
-    if not 1 <= len(windows) <= 3:
+    scan_pauses = sys.argv[2:] == ["scan-pauses"]
+    if not (0 if scan_pauses else 1) <= len(windows) <= 3:
         raise ValueError("Unexpected number of replay spans")
-    print(json.dumps(measure(read_sound(), windows), allow_nan=False))
+    print(json.dumps(measure(read_sound(), windows, scan_pauses), allow_nan=False))

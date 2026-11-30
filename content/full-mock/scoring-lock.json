@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "a9b2ee8b0f820169e23edc3a96096202c5342aae",
+  "baseCommit": "1e829f4e306aba66d1ecb69ec21ed178313913fa",
   "checkedAt": "2026-11-30",
-  "scope": "Praat acoustic evidence for newly frozen contextual Fluency. The v1 audio-only rubric and native scores stay pinned for earlier Full Mock attempts.",
+  "scope": "Praat-evidence Oral Fluency second review for new assessment snapshots. Earlier Fluency policies and saved marks remain pinned.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "d1beb828155ae69365ec05ddb412a7448c6f73fef604a6e0866c54777fe10da8",
+        "sha256": "3dd5e57405713a19e65e309665755ee338d504468aea919a74af06e2b49768bd",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "dadcbaec3ba9a05fab40a2dc700456fa04e2c90042fdc70dde78ae777d5f036e",
+        "sha256": "98eea385536d52ec9a9368ba1b44b4adbab71a8f799aaba4f4a06acea99890bb",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -225,7 +225,7 @@
         "version": null
       },
       "scripts/measure-speaking-praat.py": {
-        "sha256": "3a4c2989dbd4c0d46121c98cf18f4b482434064f693da01a6dcf41dcf742c931",
+        "sha256": "2613e8f42a7797b1f3f352d1804439d5c7296a41d52a8a0cf8664ca6f104db48",
         "version": null
       },
       "server.js": {
@@ -245,8 +245,8 @@
         "version": null
       },
       "speaking-fluency.js": {
-        "sha256": "ba69a0fb45aa49b4c6fe068dfb05316cf3417a3181b1569fd4074dbf3263914c",
-        "version": "contextual-fluency-v2"
+        "sha256": "f31e91702955cd58cc297d64982bb449de69d245074d6d78315784d160bb0dfd",
+        "version": "contextual-fluency-v3"
       },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",
@@ -257,7 +257,7 @@
         "version": null
       },
       "speaking-praat.js": {
-        "sha256": "d82988a8800fa490ada7c6ea61e8abfec724228a29dbe95f43a7b4dd8d8a9ae1",
+        "sha256": "22152f8403f03c834cb8f8fb9195757512153065f619d5658db4b3b4ef8ed8a9",
         "version": null
       },
       "speaking-scoring.js": {
