@@ -70,6 +70,17 @@ test('Only explicit insufficient audio evidence displays the speech-length messa
  assert.match(h.host.innerHTML,/Not enough speech/);assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);h.controller.reset();
  const unknown=harness();await deliveryReport(unknown,{});assert.match(unknown.host.innerHTML,/Audio assessment unavailable/);assert.doesNotMatch(unknown.host.innerHTML,/Not enough speech/);unknown.controller.reset();
 });
+test('Speaking practice renders measured replay details and omits unavailable measurements',async()=>{
+ const h=harness();
+ await deliveryReport(h,{pronunciation:{score:4},fluency:{score:4,evidence:[
+  {start:2.1,end:3.7,phrase:'The main request',praat:{pauseSeconds:0.42,pitchSpanSemitones:null,intensityDeltaDb:-2.5}},
+  {start:4,end:5,phrase:'Next idea',praat:{pauseSeconds:null,pitchSpanSemitones:null,intensityDeltaDb:null}}
+ ]}});
+ assert.match(h.host.innerHTML,/2–4s<\/strong> “The main request”/);
+ assert.match(h.host.innerHTML,/Low-volume interval 0\.42 s · Intensity -2\.5 dB relative to the recording/);
+ assert.doesNotMatch(h.host.innerHTML,/Pitch variation|“Next idea”<br><small>/);
+ h.controller.reset();
+});
 test('Retry audio assessment reuses the saved attempt and recording without new capture or upload',async()=>{
  const h=harness(),a=await deliveryReport(h,{deliveryStatus:'Azure audio assessment temporarily unavailable'}),originalRecording=JSON.stringify(a.recording),recorders=h.recorders.length,request=h.env.fetch;
  const writes=h.requests.filter(r=>r.body).length;

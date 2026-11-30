@@ -56,3 +56,43 @@ test('the request uses the original audio and prompt, with no transcript or othe
     }});
   assert.deepEqual(result,conditional);
 });
+
+test('Praat measurements are added to contextual replay evidence without changing the mark', async () => {
+  const payload={...conditional,evidence:[{...conditional.evidence[0],praat:{pauseSeconds:1.9}}]};
+  const responses=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(payload)}}]})});
+  const candidate=await assessRecording(recording,{question,apiKey:'fake',request:responses,
+    convert:async()=>({wav:Buffer.from('audio'),seconds:15}),measure:async(wav,rows)=>{
+      assert.equal(wav.toString(),'audio');
+      assert.deepEqual(rows,conditional.evidence);
+      return [{pauseSeconds:.65,pitchSpanSemitones:3.1,intensityDeltaDb:-2.5}];
+    }});
+  const out=await apply(recording,azure,{question,review:async()=>candidate});
+  assert.equal(out.fluency.score,conditional.score);
+  assert.deepEqual(out.fluency.evidence[0].praat,{pauseSeconds:.65,pitchSpanSemitones:3.1,intensityDeltaDb:-2.5});
+  assert.strictEqual(out.pronunciation,azure.pronunciation);
+});
+
+test('legacy reviews and failed Praat measurements keep ordinary contextual feedback', async () => {
+  const {LEGACY_VERSION}=require('../speaking-fluency');
+  const args={question,apiKey:'fake',model:'test',convert:async()=>({wav:Buffer.from('audio'),seconds:15}),
+    request:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(conditional)}}]})})};
+  let measured=0;
+  const measure=async()=>{measured++;throw Error('measurement unavailable');};
+  const legacy=await assessRecording(recording,{...args,policyVersion:LEGACY_VERSION,measure});
+  assert.equal(measured,0);
+  const out=await apply(recording,azure,{question,policyVersion:LEGACY_VERSION,review:async(_recording,opts)=>{
+    assert.equal(opts.policyVersion,LEGACY_VERSION);
+    return legacy;
+  }});
+  assert.equal(out.fluency.fluencyPolicy,LEGACY_VERSION);
+  assert.deepEqual(out.fluency.evidence,conditional.evidence);
+  assert.deepEqual(await assessRecording(recording,{...args,measure}),conditional);
+  assert.equal(measured,1);
+});
+
+test('wave measurement rejects an unavailable executable and invalid values fail closed', async()=>{
+  const praat=require('../speaking-praat');
+  assert.equal(await praat.measure(Buffer.from('audio'),conditional.evidence,{python:'/missing/praat/python'}),null);
+  const invalid=[{pauseSeconds:3,pitchSpanSemitones:-2,intensityDeltaDb:Infinity}];
+  assert.deepEqual(praat.addMeasurements(conditional.evidence,invalid),conditional.evidence);
+});

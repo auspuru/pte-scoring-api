@@ -102,7 +102,7 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
       result=await assess(recording);
       if(rebandCurrent)result=delivery.reband(result,{questionType:q.type,bandPolicy:delivery.VERSION});}
     if(!result?.version||!['pronunciation','fluency'].every(key=>Number.isFinite(result[key]?.score)&&result[key].score>=0&&result[key].score<=5))throw Error('Azure delivery was not confirmed.');
-    if(saved.profile?.fluencyPolicy===fluency.VERSION)result=await fluency.apply(recording,result,{question:q,transcript:text,review:reviewFluency,previous:r.azure||evidence.azure});
+    if(fluency.supportedVersion(saved.profile?.fluencyPolicy))result=await fluency.apply(recording,result,{question:q,transcript:text,policyVersion:saved.profile.fluencyPolicy,review:reviewFluency,previous:r.azure||evidence.azure});
     proposed.azure={status:'assessed',recordingHash:recording.hash,assessedAt:now(),deliveryVersion:result.version,deliveryProvider:'azure',pronunciation:result.pronunciation,fluency:result.fluency};await saveStage('azure',{status:'ready',at:now()});
    }catch(caught){deliveryUncertain=sent&&caught.providerStarted!==false;if(!claimed.needsContent&&!claimed.restore)throw caught;
     const traits=report.deliveryTraits(r,'azure');result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});

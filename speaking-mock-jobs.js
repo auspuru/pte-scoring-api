@@ -67,8 +67,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     if(!contentGated()&&report.deliveryTraits(response(),'azure').missing.length)tasks.push(stage(ctx,'azure',async()=>{
       const baseline=await assessAzure(recording,{question:q,transcript:text,transcribe,contentIndependent:true,
         bandPolicy:d.deliveryPolicy||delivery.PREVIOUS_VERSION,chunkCache:ctx.data.azureChunks||{},checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})});
-      return d.fluencyPolicy===fluency.VERSION
-        ?fluency.apply(recording,baseline,{question:q,transcript:text,review:reviewFluency,previous:response().azure}):baseline;
+      return fluency.supportedVersion(d.fluencyPolicy)
+        ?fluency.apply(recording,baseline,{question:q,transcript:text,policyVersion:d.fluencyPolicy,review:reviewFluency,previous:response().azure}):baseline;
     },{now,accept:(data,v)=>retain(data,'azure',v),valid:()=>!report.deliveryTraits(response(),'azure').missing.length}));
     await Promise.allSettled(tasks);
     if(available)return finish();

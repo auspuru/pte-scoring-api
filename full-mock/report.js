@@ -38,13 +38,21 @@ const GUIDANCE = {
 const LABELS = { content:'Content', form:'Form', grammar:'Grammar', vocabulary:'Vocabulary', spelling:'Spelling', pronunciation:'Pronunciation', fluency:'Oral fluency', coherence:'Development, structure and coherence', structure:'Development, structure and coherence', linguistic:'General linguistic range', general_linguistic_range:'General linguistic range', development_structure_coherence:'Development, structure and coherence', vocabulary_range:'Vocabulary range' };
 const clean = (value, maximum = 3000) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 const texts = value => Array.isArray(value) ? value.filter(x => typeof x === 'string').slice(0, 6).map(x => clean(x)).filter(Boolean) : [];
+function praatSummary(measurements) {
+  const { pauseSeconds, pitchSpanSemitones, intensityDeltaDb } = measurements || {};
+  return [
+    Number.isFinite(pauseSeconds) && pauseSeconds >= 0 ? 'Longest quiet interval ' + pauseSeconds.toFixed(2) + 's' : '',
+    Number.isFinite(pitchSpanSemitones) && pitchSpanSemitones >= 0 ? 'Pitch span ' + pitchSpanSemitones.toFixed(1) + ' semitones' : '',
+    Number.isFinite(intensityDeltaDb) ? 'Level ' + (intensityDeltaDb > 0 ? '+' : '') + intensityDeltaDb.toFixed(1) + ' dB vs recording' : ''
+  ].filter(Boolean).join(' · ');
+}
 function deliveryEvidenceText(evidence) {
   if (!Array.isArray(evidence)) return [];
   const observations = evidence.slice(0, 3).flatMap(row => {
     const phrase = clean(row?.phrase, 180);
     if (!phrase || !Number.isFinite(row.start) || !Number.isFinite(row.end) || row.start < 0 || row.end <= row.start || row.end > 130) return [];
     const range = row.start.toFixed(1) + '–' + row.end.toFixed(1) + 's';
-    return [[range + ' · “' + phrase + '”', clean(row.impact, 350)].filter(Boolean).join(' · ')];
+    return [[range + ' · “' + phrase + '”', clean(row.impact, 350), praatSummary(row.praat)].filter(Boolean).join(' · ')];
   });
   return [...texts(evidence), ...observations];
 }

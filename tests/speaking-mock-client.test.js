@@ -287,6 +287,18 @@ async function sampleReport(h,{paperIndex=0,processing=false}={}){
 }
 const escaped=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+test('Speaking mock replay feedback displays measured pitch variation when available',async t=>{
+ const h=await harness(t),{id}=await sampleReport(h);
+ await h.lab.store.update('alice',id,a=>{
+  a.responses[17].azure.fluency.evidence=[{start:2,end:4,phrase:'The largest change',
+   praat:{pauseSeconds:null,pitchSpanSemitones:3.1,intensityDeltaDb:null}}];return a;
+ });
+ await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:'17'});
+ const feedback=h.nodes.get('sm-review-details').innerHTML;
+ assert.match(feedback,/2–4s<\/strong> “The largest change”<br><small>Pitch variation 3\.1 semitones<\/small>/);
+ assert.doesNotMatch(feedback,/Low-volume interval|Intensity/);
+});
+
 test('Saved Speaking mock reports include the earned Listening contribution from RS, RL and SGD',async t=>{
  const h=await harness(t),{id}=await sampleReport(h),before=structuredClone((await h.lab.store.get('alice',id)).responses);
  const {document}=require('linkedom').parseHTML(h.nodes.get('sm-results-summary').innerHTML);

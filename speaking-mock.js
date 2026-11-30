@@ -129,8 +129,8 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       if(!contentGated&&azureAvailable&&speakingReport.deliveryTraits(current,'azure').missing.length)tasks.push((async()=>{
         const options={question:q,transcript:current.transcript,transcribe,bandPolicy:a.assessmentProfile?.deliveryPolicy||azure.PREVIOUS_VERSION};
         const baseline=await assessAzure(r.recording,options);
-        const result=a.assessmentProfile?.fluencyPolicy===fluency.VERSION
-          ?await fluency.apply(r.recording,baseline,{question:q,transcript:current.transcript,review:reviewFluency,previous:current.azure}):baseline;
+        const result=fluency.supportedVersion(a.assessmentProfile?.fluencyPolicy)
+          ?await fluency.apply(r.recording,baseline,{question:q,transcript:current.transcript,policyVersion:a.assessmentProfile.fluencyPolicy,review:reviewFluency,previous:current.azure}):baseline;
         await patch({azure:result?retainDelivery('azure',result):providerFailure('azure')});
       })().catch(()=>patch({azure:providerFailure('azure')})));
       await Promise.allSettled(tasks);
