@@ -5,10 +5,12 @@ const academy=require('./visual-academy-client');
 const submission=require('./speaking-mock-submission');
 const completion=require('./speaking-mock-completion');
 const delivery=require('./speaking-delivery');
+const fluency=require('./speaking-fluency');
 const rtsContent=require('./situation-content-policy-developed');
 const VERSION='progressive-speaking-v1';
 const complete=a=>!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize({...a,status:'submitted'}).azure.status==='assessed';
-const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],profile:a.assessmentProfile?.diBackend||'academy'});
+const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
+  profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{})});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
 // Retain only bounded diagnostic codes, never model prose or learner answers.
 function contentRejection(value,question){
@@ -17,13 +19,14 @@ function contentRejection(value,question){
     ...(safe(value?.scoringMode)?{mode:value.scoringMode}:{}),
     ...(question?{questionId:safe(question.id)||'unavailable',questionType:safe(question.type)||'unavailable',questionHash:hash(question),sourceFacts:Array.isArray(question.facts)?question.facts.length:0}:{})};
 }
-function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,callModel,gradeResponse,quietRecording=completion.quiet,academyClient=academy.createAcademyClient(),includeLegacy=true,now=Date.now}={}){
+function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,reviewFluency,callModel,gradeResponse,quietRecording=completion.quiet,academyClient=academy.createAcademyClient(),includeLegacy=true,now=Date.now}={}){
   const stage=(ctx,name,call,options)=>runStage(ctx,name,call,{...options,...(ctx.data.instructorRetry||ctx.data.completionPolicy?{maxAttempts:1}:{})});
   const jobs=createJobs({pool,directory:path.join(directory,'answer-jobs'),table:'speaking_answer_jobs',now});let cursor='',sweeping=false,sweeper;
   const worker=createWorker({store:jobs,now,concurrency:3,onSettled:row=>publish(row.owner,row.group_id),run:async ctx=>{
     const d=ctx.data,saved=await store.getResponse(ctx.row.owner,ctx.row.group_id,d.index);
     if(!saved?.response?.recording||saved.response.recording.hash!==d.recordingHash||hash(saved.question)!==d.questionHash)return{status:'needs_attention'};
     const q=saved.question,original=saved.response,recording=original.recording;
+    if(d.fluencyPolicy!==saved.profile?.fluencyPolicy)return {status:'needs_attention'};
     const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion);
     if(q.type==='rts'&&contentQuestion.rtsContentPolicyVersion!==(d.rtsContentPolicyVersion??rtsContent.LEGACY_VERSION))return {status:'needs_attention'};
     const available=!!d.completionPolicy&&saved.profile?.completionPolicy?.version===completion.VERSION&&hash(saved.profile.completionPolicy)===hash(d.completionPolicy);
@@ -61,8 +64,12 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,c
         return review.reference?{...value,reviewReference:review.reference}:value;
       },{now,valid:v=>report.validContent(q,v),accept:(data,v)=>{if(report.validContent(q,v)){data.patch.content=v;delete data.contentRejection;}else data.contentRejection=contentRejection(v);}}));
     }
-    if(!contentGated()&&report.deliveryTraits(response(),'azure').missing.length)tasks.push(stage(ctx,'azure',()=>assessAzure(recording,{question:q,transcript:text,transcribe,contentIndependent:true,
-      bandPolicy:d.deliveryPolicy||delivery.PREVIOUS_VERSION,chunkCache:ctx.data.azureChunks||{},checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})}),{now,accept:(data,v)=>retain(data,'azure',v),valid:()=>!report.deliveryTraits(response(),'azure').missing.length}));
+    if(!contentGated()&&report.deliveryTraits(response(),'azure').missing.length)tasks.push(stage(ctx,'azure',async()=>{
+      const baseline=await assessAzure(recording,{question:q,transcript:text,transcribe,contentIndependent:true,
+        bandPolicy:d.deliveryPolicy||delivery.PREVIOUS_VERSION,chunkCache:ctx.data.azureChunks||{},checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})});
+      return d.fluencyPolicy===fluency.VERSION
+        ?fluency.apply(recording,baseline,{question:q,transcript:text,review:reviewFluency,previous:response().azure}):baseline;
+    },{now,accept:(data,v)=>retain(data,'azure',v),valid:()=>!report.deliveryTraits(response(),'azure').missing.length}));
     await Promise.allSettled(tasks);
     if(available)return finish();
     return disposition(ctx.data,report.questionResult({status:'submitted'},q,response(),d.index,'azure').total!==null,now);
@@ -88,10 +95,11 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const row=await jobs.enqueue({id:identity(a,i),owner:uid,groupId:a.id,inputHash:hash({recording:r.recording.hash,question:a.questions[i]}),data:{index:i,recordingHash:r.recording.hash,questionHash:hash(a.questions[i]),diBackend:a.assessmentProfile?.diBackend||'academy',
       ...(a.questions[i].type==='rts'?{rtsContentPolicyVersion:rtsContent.forSavedQuestion(a.questions[i],a.assessmentProfile?.rtsContentPolicyVersion).rtsContentPolicyVersion}:{}),
       deliveryPolicy:a.assessmentProfile?.deliveryPolicy||delivery.PREVIOUS_VERSION,
+      ...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),
       ...(completion.active(a)?{completionPolicy:a.assessmentProfile.completionPolicy}:{}),patch,stages:{},version:VERSION}});
     await jobs.retire(uid,row.id,['gpt',...(report.validContent(a.questions[i],{...a.responses[i],...row.data.patch}.content)?['academy']:[])]);
   }await recoverHeld(uid,a);await publish(uid,a.id);await worker.wake();}
-  async function hydrate(uid,a){if(!a)return a;const result=structuredClone(a),rows=await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d.index;if(completion.replacement(a,i)||a.responses[i]?.recording?.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash)continue;
+  async function hydrate(uid,a){if(!a)return a;const result=structuredClone(a),rows=await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d.index;if(completion.replacement(a,i)||a.responses[i]?.recording?.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy)continue;
     const patch={...d.patch};for(const provider of ['gpt','azure'])if(patch[provider])for(const trait of ['pronunciation','fluency'])if(report.deliveryTraits(a.responses[i],provider)[trait]!==null&&report.deliveryTraits({...a.responses[i],[provider]:patch[provider]},provider)[trait]===null)patch[provider][trait]=a.responses[i][provider]?.[trait];
     Object.assign(result.responses[i],patch);}
     return result;

@@ -73,6 +73,19 @@ test('Speaking delivery retains existing acoustic coaching and projects it witho
   assert.deepEqual(item.feedback.criteria.find(row => row.key === 'pronunciation').practiceWords, ['entrance']);
   assert(!JSON.stringify(item).includes('private-provider')); assert(!JSON.stringify(item).includes('SECRET'));
 });
+test('Speaking delivery report projects contextual Fluency evidence with replay times', () => {
+  const state = complete(), job = state.assessment.items[paper.questions[0].id];
+  job.stages.delivery = { status:'complete', traits:{ fluency:{ score:5, reason:'The grouping makes the contrast easy to hear.', provider:'private-provider', evidence:[
+    { start:2, end:3.4, phrase:'Keep this idea together', impact:'', private:'SECRET' },
+    { start:5, end:1, phrase:'Malformed range', impact:'' }
+  ] } } };
+  const item = reports.buildReport(paper, state).items[0];
+  assert.deepEqual(item.feedback.criteria.find(row => row.key === 'fluency').evidence, ['2.0–3.4s · “Keep this idea together”']);
+  assert.match(renderer.review(item), /2\.0–3\.4s/);
+  assert.match(renderer.review(item), /makes the contrast easy to hear/);
+  assert(!JSON.stringify(item).includes('private-provider'));
+  assert(!JSON.stringify(item).includes('SECRET'));
+});
 test('SST review shows transcript ideas and only coverage tied to the verified saved answer', () => {
   const { sstIdeas } = require('../sst-idea-guide');
   const state = complete();

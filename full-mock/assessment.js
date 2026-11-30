@@ -147,6 +147,7 @@ const sstCoachingPins = require('../content/full-mock/sst-coaching-compatible-pi
 const swtReviewPins = require('../content/full-mock/swt-review-compatible-pins.json');
 const sstTranscriptReviewPins = require('../content/full-mock/sst-transcript-review-compatible-pins.json');
 const sstVocabularyPins = require('../content/full-mock/sst-vocabulary-compatible-pins.json');
+const fluencyPins = require('../content/full-mock/contextual-fluency-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -158,6 +159,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, fluencyPins) ?? current;
   current = previousReviewedSnapshot(current, sstVocabularyPins) ?? current;
   current = previousReviewedSnapshot(current, sstTranscriptReviewPins) ?? current;
   current = previousReviewedSnapshot(current, swtReviewPins) ?? current;
@@ -187,6 +189,9 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  // Pending attempts with the exact earlier source inventory retain Azure Fluency.
+  const beforeFluency = previousReviewedSnapshot(current, fluencyPins);
+  if (beforeFluency && (digest(saved) === digest(beforeFluency) || compatibleTransportUpgrade(saved, beforeFluency))) return true;
   const beforeSstVocabulary = previousReviewedSnapshot(current, sstVocabularyPins);
   if (beforeSstVocabulary && (digest(saved) === digest(beforeSstVocabulary) || compatibleTransportUpgrade(saved, beforeSstVocabulary))) return true;
   const beforeSstTranscriptReview = previousReviewedSnapshot(current, sstTranscriptReviewPins);
@@ -1024,7 +1029,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           const value = await assessWithSnapshot(activeAdapters, state, q, response, { recording, previous: stages, run: state.assessment.run,
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySwt: ![PREVIOUS_SWT_VERSION, currentSnapshot.scoringSources.files['swt-scoring-policy.js']?.version].includes(swtPolicyVersion),
@@ -1100,7 +1105,9 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   async function assessWithSnapshot(adapter, state, q, response, options) {
     const question = questionForRtsPolicy(q, state.assessment.snapshot);
-    const result = await adapter.assess(question, response, options);
+    const pin = state.assessment.snapshot.scoringSources.files['speaking-fluency.js'];
+    const fluencyPolicy = pin?.sha256 === fluencyPins.currentFiles['speaking-fluency.js'] ? pin.version : undefined;
+    const result = await adapter.assess(question, response, { ...options, fluencyPolicy });
     if (q.type !== 'rts' || result.status !== 'assessed') return result;
     return { ...result, contentPolicyVersion: question.rtsContentPolicyVersion };
   }

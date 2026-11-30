@@ -2,7 +2,7 @@
 
 // Audit contracts describe existing marking, rather than replacing it or
 // converting sectional /90 estimates into full-exam marks.
-const speechFiles = ['speaking-scoring.js', 'delivery-rubric.js', 'gpt-speaking-delivery.js', 'speaking-delivery.js'];
+const speechFiles = ['speaking-scoring.js', 'delivery-rubric.js', 'gpt-speaking-delivery.js', 'speaking-delivery.js', 'speaking-fluency.js'];
 const writingFiles = ['writing-lab-scoring.js', 'local-scoring-engine.js', 'public/writing-lab-report.js'];
 const academyFiles = ['describe-image-academy.js', 'describe-image-academy/content.js', 'describe-image-academy/scoring-policy.js',
   'describe-image-academy/chart-readings.js', 'describe-image-academy/review-evidence.js', 'describe-image-academy/image-claims.js',
@@ -37,7 +37,7 @@ const RUBRICS = {
 };
 const VERSION_EXPORTS = {
   'speaking-scoring.js': 'VERSION', 'delivery-rubric.js': 'RUBRIC_VERSION',
-  'gpt-speaking-delivery.js': 'VERSION', 'spoken-summary-policy.js': 'VERSION',
+  'gpt-speaking-delivery.js': 'VERSION', 'speaking-fluency.js': 'VERSION', 'spoken-summary-policy.js': 'VERSION',
   'situation-content-policy.js': 'VERSION', 'situation-content-policy-developed.js': 'VERSION', 'writing-lab-scoring.js': 'VERSION',
   'swt-scoring-policy.js': 'POLICY_VERSION', 'sst-vocabulary-policy.js': 'VERSION', 'public/essay-scoring.js': 'VERSION',
   'full-mock/asq-scoring.js': 'VERSION', 'full-mock/adapters.js': 'VERSION', 'full-mock/aggregation.js': 'VERSION',

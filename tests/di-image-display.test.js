@@ -7,9 +7,19 @@ test('every supplied original and all mock placements have a verified matching c
 test('display variants do not alter saved questions, scorer references or answers shown before submission',()=>{
   for(const q of bank.questions.filter(q=>q.type==='di'&&q.imageUrl)){
     const before=JSON.stringify(q),shown=mock.publicQuestion(q),practice=require('../speaking-lab').question(q);
-    assert.equal(shown.imageUrl,q.imageUrl);assert.equal(practice.imageUrl,q.imageUrl);assert(shown.displayImageUrl);assert.equal(shown.displayImageUrl,practice.displayImageUrl);
+    assert.equal(shown.imageUrl,q.imageUrl);assert.equal(practice.imageUrl,q.imageUrl);
+    assert.equal(shown.displayImageUrl,practice.displayImageUrl);
     assert.equal(shown.facts,undefined);assert.equal(shown.sample,undefined);assert.equal(JSON.stringify(q),before);
-    assert.equal(require('../di-reference').referenceFor(q).source.sha256,display.manifest.entries[q.id].originalSha256);
+    const original=require('../di-reference').referenceFor(q).source.sha256;
+    if(q.id==='di-user-20261129-earth-centred-model'){
+      // The standalone model uses its verified original as the display image.
+      assert.equal(shown.displayImageUrl,undefined);
+      assert.equal(display.manifest.entries[q.id],undefined);
+      assert.equal(original,require('node:crypto').createHash('sha256').update(fs.readFileSync(__dirname+'/../public'+q.imageUrl)).digest('hex'));
+    }else{
+      assert(shown.displayImageUrl);
+      assert.equal(original,display.manifest.entries[q.id].originalSha256);
+    }
   }
 });
 test('new and historical source guards fall back to the saved original instead of a mismatched clear file',()=>{

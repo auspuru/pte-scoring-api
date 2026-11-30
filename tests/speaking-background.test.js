@@ -17,6 +17,35 @@ test('A saved Speaking mock keeps its delivery calibration when a new attempt us
  }
  assert.deepEqual(policies,[require('../speaking-delivery').PREVIOUS_VERSION,require('../speaking-delivery').VERSION]);
 });
+test('Only pinned Speaking mock jobs use contextual Fluency and preserve the Azure evidence',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-contextual-fluency-'));
+ const store=createStore(null,directory,{table:'speaking_mock_attempts'}),{VERSION}=require('../speaking-fluency');
+ const baseline=delivery();baseline.fluency.raw=88;baseline.pronunciation.raw=95;
+ const transcript='The image shows a comparison of two cases.';
+ let calls=0;
+ const jobs=createMockJobs({directory,store,transcribe:()=>assert.fail('Reuse saved transcript'),callModel:()=>assert.fail('Reuse saved content'),
+  assessAzure:async()=>baseline,reviewFluency:async(recording,{question,transcript:text})=>{
+   calls++;assert(recording.hash);assert.equal(question.type,'di');assert.equal(text,transcript);
+   return {score:5,reason:'Clear phrasing.',coaching:'',evidence:[],durationSeconds:8,model:'test'};
+  }});
+ t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
+ for(const pinned of [false,true]){
+  const attempt=fixture(),i=attempt.questions.findIndex(q=>q.type==='di');
+  if(pinned)attempt.assessmentProfile.fluencyPolicy=VERSION;
+  attempt.responses[i]={recording:recording(),transcript,transcriptionStatus:'assessed',content:{total:6,maximum:6,scoringMode:'ai'}};
+  await store.update('student',attempt.id,()=>attempt);
+  await jobs.ensure('student',attempt);await jobs.wait();
+  const saved=await store.get('student',attempt.id);
+  const assessed=saved.responses[i].azure;
+  assert.equal(saved.assessment.status,'ready');
+  assert.deepEqual(assessed.pronunciation,baseline.pronunciation);
+  assert.equal(assessed.fluency.raw,88);
+  assert.equal(assessed.fluency.score,pinned?5:4);
+  assert.equal(assessed.fluency.fluencyPolicy,pinned?VERSION:undefined);
+  assert.equal(assessed.fluency.azureBand,pinned?4:undefined);
+ }
+ assert.equal(calls,1);
+});
 test('New mock DI jobs use the selected GPT reviewer with the Academy rubric and keep Azure delivery independent',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-gpt-content-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const store=createStore(null,directory,{table:'speaking_mock_attempts'}),a=fixture(),index=a.questions.findIndex(q=>q.type==='di');

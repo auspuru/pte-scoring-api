@@ -38,6 +38,16 @@ const GUIDANCE = {
 const LABELS = { content:'Content', form:'Form', grammar:'Grammar', vocabulary:'Vocabulary', spelling:'Spelling', pronunciation:'Pronunciation', fluency:'Oral fluency', coherence:'Development, structure and coherence', structure:'Development, structure and coherence', linguistic:'General linguistic range', general_linguistic_range:'General linguistic range', development_structure_coherence:'Development, structure and coherence', vocabulary_range:'Vocabulary range' };
 const clean = (value, maximum = 3000) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 const texts = value => Array.isArray(value) ? value.filter(x => typeof x === 'string').slice(0, 6).map(x => clean(x)).filter(Boolean) : [];
+function deliveryEvidenceText(evidence) {
+  if (!Array.isArray(evidence)) return [];
+  const observations = evidence.slice(0, 3).flatMap(row => {
+    const phrase = clean(row?.phrase, 180);
+    if (!phrase || !Number.isFinite(row.start) || !Number.isFinite(row.end) || row.start < 0 || row.end <= row.start || row.end > 130) return [];
+    const range = row.start.toFixed(1) + '–' + row.end.toFixed(1) + 's';
+    return [[range + ' · “' + phrase + '”', clean(row.impact, 350)].filter(Boolean).join(' · ')];
+  });
+  return [...texts(evidence), ...observations];
+}
 const pendingMedia = state => state.responses.reduce((n, response) => n + response.segments.filter(segment => !segment.cancelled && !segment.finished).length, 0);
 
 // Submitted-report teaching references, keyed by the exact frozen text, ideas,
@@ -111,8 +121,8 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
     const delivery = job.stages?.delivery?.traits?.[key];
     return { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum,
       feedback:marks.unavailableTraits?.includes(key) ? 'Not assessed; omitted from the score calculation.' : gated ? 'The task gate applies; this trait was not independently awarded.' : clean(native.feedback?.[key] || native.rationale?.[key] || (key === 'content' ? content.overview : '')) ||
-        [clean(delivery?.descriptor), clean(delivery?.coaching)].filter(Boolean).join(' ') || (marks.scores[key] === maximum ? 'Full native marks awarded for this criterion.' : 'Review this criterion alongside the saved response and reference material.'),
-      evidence:gated ? [] : texts(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
+        [clean(delivery?.reason) || clean(delivery?.descriptor), clean(delivery?.coaching)].filter(Boolean).join(' ') || (marks.scores[key] === maximum ? 'Full native marks awarded for this criterion.' : 'Review this criterion alongside the saved response and reference material.'),
+      evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
   });
   const improvements = gated ? [GUIDANCE[q.type][1]] : [...texts(native.improvements), ...texts(content.improvements)];
   if (!improvements.length && result.total < result.maximum) improvements.push(GUIDANCE[q.type][1]);

@@ -121,6 +121,7 @@ test('Full speaking mock persists recordings, isolates accounts, locks responses
   const id=crypto.randomUUID();let a=(await request('/attempts',{id,paperId:'speaking-mock-1',results:[{overallScore:90}]})).body;
   assert.equal(a.overall,null);assert.equal(a.responses,undefined);assert.equal(a.question.type,'intro');assert.equal(a.deadline-a.startedAt,40*60000);
   assert.equal((await store.get('alice',id)).assessmentProfile.deliveryPolicy,require('../speaking-delivery').VERSION);
+  assert.equal((await store.get('alice',id)).assessmentProfile.fluencyPolicy,require('../speaking-fluency').VERSION);
   assert.equal((await store.get('alice',id)).assessmentProfile.rtsContentPolicyVersion,require('../situation-content-policy-developed').VERSION);
   await store.update('alice',id,value=>{value.deadline=value.startedAt+36*60000;return value;});
   assert.equal((await request('/attempts',{id,paperId:'speaking-mock-1'})).body.deadline-a.startedAt,36*60000,'An existing attempt retains its original clock.');
@@ -237,6 +238,33 @@ test('Default assessment persists successful stages and retries only a failed au
   assert.deepEqual([transcripts,gptCalls,azureCalls,overallCalls],[2,0,2,0]);
   await fetch(url+'/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await lab.waitForJobs();saved=await lab.store.update('alice',id,a=>a);
   assert.equal(saved.responses[1].gpt,undefined);assert.deepEqual([transcripts,gptCalls,azureCalls,overallCalls],[2,0,2,0]);
+});
+
+test('The local Speaking mock review uses the pinned Fluency policy with the Azure fallback',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-local-fluency-')),app=express();
+ const {VERSION}=require('../speaking-fluency');
+ const baseline={status:'assessed',pronunciation:{score:4,raw:87},fluency:{score:4,raw:89}};
+ const lab=installSpeakingMock(app,{directory,verifyToken:()=> 'alice',getAccount:async()=>({}),azureAvailable:true,
+  assessAzure:async()=>baseline,reviewFluency:async recording=>{
+   if(recording.hash==='unavailable')throw Error('Review unavailable');
+   return {score:5,reason:'Connected phrasing.',coaching:'',evidence:[],durationSeconds:8,model:'test'};
+  }});
+ const id=crypto.randomUUID();
+ const questions=[{type:'di',id:'one',facts:['One.']},{type:'di',id:'two',facts:['Two.']}];
+ const responses=['assessed','unavailable'].map(hash=>({recording:{mime:'audio/webm',data:'test',hash},
+  content:{total:6,maximum:6,scoringMode:'ai',contentStatus:'assessed',
+   contentPolicyVersion:require('../describe-image-academy').VERSION},transcript:'A clear comparison.'}));
+ await lab.store.update('alice',id,()=>({id,paperId:'speaking-mock-1',title:'Saved paper',status:'submitted',questionCount:2,
+  questions,responses,index:2,grading:{status:'pending'},assessmentProfile:{fluencyPolicy:VERSION}}));
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{await lab.waitForJobs();await lab.stop();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+ const result=await fetch('http://127.0.0.1:'+server.address().port+'/api/speaking-mocks/attempts/'+id);
+ assert.equal(result.status,200);await lab.waitForJobs();
+ const saved=await lab.store.get('alice',id);
+ assert.equal(saved.responses[0].azure.fluency.score,5);
+ assert.equal(saved.responses[0].azure.fluency.raw,89);
+ assert.deepEqual(saved.responses[0].azure.pronunciation,baseline.pronunciation);
+ assert.deepEqual(saved.responses[1].azure.fluency,baseline.fluency);
 });
 
 test('retired GPT whole-mock recovery is rejected before any provider request',async t=>{
