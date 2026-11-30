@@ -96,3 +96,83 @@ test('wave measurement rejects an unavailable executable and invalid values fail
   const invalid=[{pauseSeconds:3,pitchSpanSemitones:-2,intensityDeltaDb:Infinity}];
   assert.deepEqual(praat.addMeasurements(conditional.evidence,invalid),conditional.evidence);
 });
+
+const high = {score:5,reason:'Connected delivery.',coaching:'Keep that phrasing.',evidence:[]};
+const pauseWindows=[{start:3,end:3.9},{start:9,end:10.05}];
+const twoBreaks = {score:3,reason:'Two repeated interruptions impede understanding.',coaching:'Finish each thought.',
+  evidence:[
+    {kind:'score-impact',phrase:'the main concern is',start:2.7,end:4.15,impact:'The comparison stops before the listener hears what is being compared.'},
+    {kind:'score-impact',phrase:'the second point was',start:8.7,end:10.3,impact:'The missing continuation forces the listener to reconstruct the point.'}
+  ]};
+
+async function replayTest({policyVersion=VERSION,initial=high,followup=twoBreaks,pauses=pauseWindows}={}){
+  const requests=[],conversions=[],measurements=[];
+  const result=await assessRecording(recording,{question,apiKey:'fake',model:'test',policyVersion,
+    convert:async()=>{conversions.push(true);return {wav:Buffer.from('audio'),seconds:15};},
+    measure:async(wav,evidence,{scanPauses}={})=>{
+      assert.equal(wav.toString(),'audio');
+      measurements.push({scanPauses,evidence});
+      return scanPauses ? {measurements:evidence.map(()=>null),pauses} : evidence.map(()=>({pauseSeconds:.8}));
+    },
+    request:async(_url,options)=>{
+      const body=JSON.parse(options.body);
+      requests.push(body);
+      const value=requests.length===1?initial:followup;
+      if(value instanceof Error)throw value;
+      return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+    }});
+  return {result,requests,conversions,measurements};
+}
+
+test('Praat finds pauses even with no original replay evidence and confirms a lower score with one extra audio request', async()=>{
+  const {result,requests,conversions,measurements}=await replayTest();
+  assert.equal(requests.length,2);
+  assert.equal(conversions.length,1);
+  assert.equal(measurements.length,2);
+  assert.deepEqual(measurements[1].evidence,twoBreaks.evidence);
+  assert.equal(result.score,3);
+  assert.deepEqual(result.secondReview,{initialScore:5,reviewedScore:3,applied:true});
+  const input=JSON.parse(requests[1].messages[1].content[0].text);
+  assert.deepEqual(input.acousticReviewIntervals,pauseWindows);
+  assert.doesNotMatch(JSON.stringify(input),/initialScore|reviewedScore/);
+  assert.equal(requests[1].messages[1].content[1].input_audio.data,requests[0].messages[1].content[1].input_audio.data);
+  const published=await apply(recording,azure,{question,review:async()=>result});
+  assert.equal(published.fluency.score,3);
+  assert.equal(published.fluency.evidence[0].praat.pauseSeconds,.8);
+  assert.deepEqual(published.fluency.secondReview,result.secondReview);
+  assert.strictEqual(published.pronunciation,azure.pronunciation);
+});
+
+test('natural boundaries, an unavailable replay, and unsupported deductions keep the original mark', async()=>{
+  const followups=[high,new Error('audio service unavailable'),
+    {...twoBreaks,evidence:[{...twoBreaks.evidence[0],start:5,end:6},twoBreaks.evidence[1]]},
+    {...twoBreaks,evidence:twoBreaks.evidence.slice(0,1)}];
+  for(const followup of followups){
+    const {result,requests,measurements}=await replayTest({followup});
+    assert.equal(requests.length,2);
+    assert.equal(measurements.length,1);
+    assert.equal(result.score,5);
+    assert.equal(result.secondReview.applied,false);
+  }
+});
+
+test('fewer than two internal pauses, low original bands and frozen v2 use one assessment', async()=>{
+  const {MEASUREMENTS_VERSION}=require('../speaking-fluency');
+  for (const options of [{pauses:pauseWindows.slice(0,1)},{pauses:[{start:0,end:1},pauseWindows[1]]},
+    {initial:twoBreaks},{policyVersion:MEASUREMENTS_VERSION,initial:conditional}]){
+    const {requests,result}=await replayTest(options);
+    assert.equal(requests.length,1);
+    assert.equal(result.score,options.initial?.score??5);
+    assert.equal(result.secondReview,undefined);
+    if(options.policyVersion===MEASUREMENTS_VERSION)assert.deepEqual(result.measurements,[{pauseSeconds:.8}]);
+  }
+});
+
+test('one confirmed disruption can lower a 5 to 4 and a second review cannot raise the original mark', async()=>{
+  const local={...twoBreaks,score:4,evidence:twoBreaks.evidence.slice(0,1)};
+  assert.equal((await replayTest({followup:local})).result.score,4);
+  const {result,requests}=await replayTest({initial:local,followup:high});
+  assert.equal(requests.length,2);
+  assert.equal(result.score,4);
+  assert.equal(result.secondReview.applied,false);
+});
