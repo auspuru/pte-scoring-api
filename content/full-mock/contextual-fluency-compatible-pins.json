@@ -1,0 +1,34 @@
+{
+  "previousDigest": "10865601f38f5901e0160677c9f686d8ca8315657f2148ff59dea8ce56bc449a",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "82a49f25ac07a8a808512c1ba8dd9b2a6eb9c33ac752c4be8156033075f5a08c",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "a4de766d337cd2cb920d7bd5b816685d65917d993cc746ab0495e2de682940ad",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "e25cf2da361bcec6d32ddeeb586a79c26a5b2c321a6c2830cef153207d516aaf",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/rubrics.js": {
+      "sha256": "9ce2d2f46db283e63efd091a4589f8720df48636267078ee93c37d2449eb58e0",
+      "version": null
+    },
+    "speaking-fluency.js": null,
+    "speaking-lab.js": {
+      "sha256": "115182a6c0defb815facb16fe8791704685ce7a51f3e9fa7711170349ee5ffcc",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "dbe57407f15b1d5c8a0eca9cb35f61233e3f4663bd7fbeab967e30709efb3db3",
+    "full-mock/assessment.js": "2aef96c3f600767fb269b2e20b81a5484782f2ba6dffe1d6627b1c7e37d3ed84",
+    "full-mock/report.js": "f6d31c409972eec73485f62c58248803e550c6afd2a1b78669041ee4496025d2",
+    "full-mock/rubrics.js": "69fff506efa386d3a7e67576329b44bce86252d94d9d21834fa717a610e18995",
+    "speaking-fluency.js": "e76a8022c93163e1038211507dc7315abefef1ca143cb3e2b9f5e5d321566a61",
+    "speaking-lab.js": "65e23d660b9fe59656696186131433b90814d5f9a3237eb27fa25ffd6730d5cb"
+  }
+}

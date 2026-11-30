@@ -6,6 +6,7 @@ const reading = require('../public/reading-practice');
 const { RUBRICS } = require('./rubrics');
 const asq = require('./asq-scoring');
 const { nativeValid } = require('./aggregation');
+const contextualFluency = require('../speaking-fluency');
 const VERSION = 'full-mock-adapters-2026-10-29.2';
 const SPOKEN = new Set(['ra','rs','di','rl','asq','sgd','rts']);
 // The assembly path creates canonical 16-bit mono WAV. Only classify an almost
@@ -65,8 +66,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessDelivery = require('../azure-continuous-delivery').assessRecording,
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
-  speakingContentModel, writingContentModel, swtGrader, essayGrader } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, contentOnly = false } = {}) {
+  speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, contentOnly = false, fluencyPolicy } = {}) {
     const stages = structuredClone(previous);
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
@@ -124,12 +125,19 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           raw = legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy })
             : require('../speaking-delivery').reband(await assessDelivery(recording), { questionType:q.type, bandPolicy:deliveryPolicy });
+          if (!legacyDelivery && !traits.fluency && fluencyPolicy === contextualFluency.VERSION)
+            raw = await contextualFluency.apply(recording, raw, {question:q,transcript,review:reviewFluency});
         }
         catch (caught) { error = caught; }
         for (const key of ['pronunciation','fluency']) {
           const trait = raw?.[key];
+          const contextual = key === 'fluency' && fluencyPolicy === contextualFluency.VERSION && trait?.fluencyPolicy === fluencyPolicy;
           if (traits[key] == null && raw?.deliveryEvidence?.sufficient !== false && !['unassessed','unavailable'].includes(trait?.status)
-            && Number.isFinite(trait?.score) && trait.score >= 0 && trait.score <= 5) traits[key] = { score: trait.score, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}), evidence: trait.evidence || [], version: raw.deliveryVersion || raw.version, provider: raw.deliveryProvider || 'azure',
+            && Number.isFinite(trait?.score) && trait.score >= 0 && trait.score <= 5) traits[key] = { score: trait.score,
+              ...(contextual
+                ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand, reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}) }
+                : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
+              evidence: trait.evidence || [],
               descriptor:typeof trait.descriptor === 'string' ? trait.descriptor.slice(0, 2000) : '', coaching:typeof trait.coaching === 'string' ? trait.coaching.slice(0, 3000) : '',
               words:Array.isArray(trait.words) ? trait.words.filter(word => word && typeof word.word === 'string').slice(0, 20).map(word => ({ word:word.word.slice(0, 200), errorType:String(word.errorType || '').slice(0, 80) })) : [] };
         }

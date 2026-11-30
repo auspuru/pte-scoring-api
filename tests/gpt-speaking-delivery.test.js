@@ -63,12 +63,12 @@ test('Malformed GPT marks and provider failures remain failures without paid rep
   assert.equal(calls,1);assert.equal(gpt.applies({type:'rts'}),true);assert.equal(gpt.applies({type:'di'}),true);
 });
 
-async function harness(t,{failGpt=false,failAzure=false,existingAzure=false}={}){
+async function harness(t,{failGpt=false,failAzure=false,existingAzure=false,reviewFluency}={}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'dual-delivery-')),app=require('express')();app.use(require('express').json());
   let primaryCalls=0,comparisonCalls=0,release;
   const gate=Promise.resolve();release=()=>{};
   const {store}=installSpeakingLab(app,{directory,verifyToken:v=>['alice','bob'].includes(v)?v:null,getAccount:async()=>({}),
-    deliveryAssessmentAvailable:true,gptDeliveryAvailable:true,azureComparisonAvailable:true,
+    deliveryAssessmentAvailable:true,gptDeliveryAvailable:true,azureComparisonAvailable:true,reviewFluency,
     transcribe:async()=>transcript,callModel:async()=>{throw Error('Existing content should be reused.');},
     assessGptDelivery:async()=>{primaryCalls++;if(failGpt)throw Error('OpenAI unavailable');return gptResult();},
     assessDelivery:async()=>{comparisonCalls++;await gate;if(failAzure)throw Error('Azure unavailable');return azureResult;}
@@ -89,7 +89,7 @@ async function harness(t,{failGpt=false,failAzure=false,existingAzure=false}={})
   return {request,seed,release,store,calls:()=>({primaryCalls,comparisonCalls})};
 }
 
-for(const type of ['ra','rs','di','rl','sgd','rts'])test(`${type}: Azure alone supplies delivery and GPT is never called`,async t=>{
+for(const type of ['ra','rs','di','rl','sgd','rts'])test(`${type}: historical practice keeps its original Azure scoring`,async t=>{
   const h=await harness(t),id=await h.seed(type),catalog=(await h.request('/catalog')).body;
   assert.equal(catalog.deliveryProvider,'azure');assert.equal(catalog.deliveryVersions[type],azure.VERSION);
   const first=await h.request('/attempts/'+id+'/submit',{});assert.equal(first.status,200);
@@ -108,4 +108,25 @@ test('saved GPT snapshots are kept for audit while the existing Azure comparison
 test('Azure failure keeps content and withholds speech marks without falling back to GPT',async t=>{
   const h=await harness(t,{failAzure:true}),id=await h.seed(),result=(await h.request('/attempts/'+id+'/submit',{})).body.result;
   assert.equal(result.pronunciation,null);assert.equal(result.fluency,null);assert.equal(result.total,6);assert.deepEqual(h.calls(),{primaryCalls:0,comparisonCalls:1});assert.match(result.deliveryStatus,/Azure/);
+});
+
+test('new practice publishes contextual fluency alongside the existing Content and Azure Pronunciation', async t=>{
+  let calls=0;
+  const result={score:4,reason:'A local interruption obscures the contrast.',coaching:'Group the comparison.',
+    durationSeconds:12,evidence:[{kind:'score-impact',phrase:'the first example',start:4,end:5,
+      impact:'The listener has to wait to hear where the comparison begins.'}]};
+  const h=await harness(t,{reviewFluency:async()=>{calls++;return result;}});
+  const q=bank.questions.find(q=>q.type==='rl'),id=crypto.randomUUID();
+  assert.equal((await h.request('/attempts',{id,questionId:q.id})).status,200);
+  await h.store.update('alice',id,a=>({...a,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
+    result:{scoringMode:'ai',total:6,maximum:6,strengths:[],improvements:[],overview:'Saved content.'}}));
+  const first=await h.request('/attempts/'+id+'/submit',{});
+  assert.equal(first.status,200);
+  assert.equal(first.body.result.total,6);
+  assert.equal(first.body.result.pronunciation.score,3);
+  assert.equal(first.body.result.fluency.score,4);
+  assert.deepEqual(first.body.result.fluency.evidence,result.evidence);
+  assert.equal((await h.store.get('alice',id)).result.deliveryComparisons.azure.fluency.score,3);
+  assert.equal((await h.request('/attempts/'+id+'/submit',{})).body.result.fluency.score,4);
+  assert.equal(calls,1);
 });

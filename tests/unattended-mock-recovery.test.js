@@ -49,6 +49,21 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const fluencyPins=require('../content/full-mock/contextual-fluency-compatible-pins.json');
+ project("const contextualFluency = require('../speaking-fluency');\n");
+ project(', reviewFluency');
+ project(', fluencyPolicy');
+ project(`          if (!legacyDelivery && !traits.fluency && fluencyPolicy === contextualFluency.VERSION)
+            raw = await contextualFluency.apply(recording, raw, {question:q,transcript,review:reviewFluency});
+`);
+ project("          const contextual = key === 'fluency' && fluencyPolicy === contextualFluency.VERSION && trait?.fluencyPolicy === fluencyPolicy;\n");
+ project(`{ score: trait.score,
+              ...(contextual
+                ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand, reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}) }
+                : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
+              evidence: trait.evidence || [],
+`, "{ score: trait.score, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}), evidence: trait.evidence || [], version: raw.deliveryVersion || raw.version, provider: raw.deliveryProvider || 'azure',\n");
+ assert.equal(sha(source),fluencyPins.previousFiles['full-mock/adapters.js'].sha256);
  const sstVocabularyPins=require('../content/full-mock/sst-vocabulary-compatible-pins.json');
  project(', sstVocabularyAccuracy = true');
  project('writing.grade(q, text, writingContentModel, {sstVocabularyAccuracy})','writing.grade(q, text, writingContentModel)');

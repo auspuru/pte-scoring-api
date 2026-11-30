@@ -32,6 +32,54 @@ test('New Full Mock delivery scores one complete recording and retains Azure raw
   assert.deepEqual(earlier.scores,{content:2,pronunciation:2,fluency:3});
   assert.deepEqual([wholeCalls,legacyCalls],[1,1]);
 });
+test('A pinned contextual review can change Fluency and records the separate Azure baseline',async()=>{
+  const {VERSION}=require('../speaking-fluency');
+  const recording={mime:'audio/wav',data:'saved-recording'},response={sealed:true,segments:[{chunkCount:1}]};
+  const question={type:'rs',text:'spoken answer'};
+  const evidence=[{kind:'strength',phrase:'spoken answer',start:0,end:1,impact:''}];
+  let calls=0;
+  const service=adapters.createAdapters({
+    transcribe:async()=> 'spoken answer',
+    gradeSpeaking:async()=>({total:2,maximum:3}),
+    assessDelivery:async()=>({version:'continuous',pronunciation:{raw:95,score:1},fluency:{raw:91,score:1}}),
+    reviewFluency:async (audio, context)=>{
+      assert.equal(audio,recording);
+      assert.equal(context.question,question);
+      return ++calls===1?{score:5,model:'test-audio',durationSeconds:2,evidence,reason:'The sentence flows naturally.',coaching:''}:null;
+    }
+  });
+  const original=await service.assess(question,response,{recording});
+  assert.equal(calls,0);
+  const revised=await service.assess(question,response,{recording,fluencyPolicy:VERSION});
+  assert.equal(revised.scores.content,original.scores.content);
+  assert.deepEqual(revised.stages.delivery.traits.pronunciation,original.stages.delivery.traits.pronunciation);
+  assert.equal(revised.scores.fluency,5);
+  assert.deepEqual(revised.stages.delivery.traits.fluency.evidence,evidence);
+  assert.equal(revised.stages.delivery.traits.fluency.provider,'openai');
+  assert.equal(revised.stages.delivery.traits.fluency.version,VERSION);
+  assert.equal(revised.stages.delivery.traits.fluency.azureBand,4);
+  assert.equal(revised.stages.delivery.traits.fluency.azureRaw,91);
+  assert.equal(revised.stages.delivery.traits.fluency.raw,undefined);
+  const fallback=await service.assess(question,response,{recording,fluencyPolicy:VERSION});
+  assert.equal(calls,2);
+  assert.deepEqual(fallback.stages.delivery,original.stages.delivery);
+});
+test('Frozen Full Mock source pins keep Azure Fluency while a new snapshot selects contextual Fluency',async t=>{
+  const {VERSION}=require('../speaking-fluency');
+  for (const useContextual of [false,true]) {
+    const policies=[];
+    const f=await fixture(t,{adapters:{assess:async(q,response,options)=>{
+      if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery]);
+      return full(q);
+    }}});
+    const snapshot=useContextual?f.engine.snapshot:require('./helpers/sst-coaching-baseline').contextualFluencyBaseline(f.engine.snapshot);
+    await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
+    await f.engine.request('alice',f.id);await f.engine.drain();
+    assert.equal((await f.engine.results('alice',f.id)).ready,true);
+    assert.deepEqual(policies,Array.from({length:6},()=>[useContextual?VERSION:undefined,false]));
+    assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
+  }
+});
 test('An unfinished saved mock retains its original delivery bands while a new mock uses the stricter bands',async t=>{
   const delivery=require('../speaking-delivery');
   const bands=[];

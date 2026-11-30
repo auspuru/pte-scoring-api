@@ -3,6 +3,7 @@ const rtsContent=require('./situation-content-policy-developed');
 const {hash}=require('./scoring-jobs'),report=require('./speaking-mock-report'),completion=require('./speaking-mock-completion');
 const continuous=require('./azure-continuous-delivery');
 const delivery=require('./speaking-delivery');
+const fluency=require('./speaking-fluency');
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 function metadata(response){const r=structuredClone(response||{});if(r.recording)delete r.recording.data;return r;}
 function originalAzureRaw(a,index){
@@ -16,7 +17,7 @@ function originalAzureRaw(a,index){
 }
 const fingerprint=a=>hash({id:a.id,questions:a.questions,profile:a.assessmentProfile,responses:a.responses.map(metadata),exclusions:a.assessmentExclusions,review:a.instructorReview,submission:a.submission});
 const profiles=a=>({speaking:{practiceIndex:report.summarize(a).azure.overallScore}});
-function create({store,jobStore,transcribe,callModel,gradeContent=(q,text)=>require('./speaking-scoring').grade(q,text,callModel,{academyDescribeImage:true}),
+function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=(q,text)=>require('./speaking-scoring').grade(q,text,callModel,{academyDescribeImage:true}),
  assess=continuous.assessRecording,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording,quietRecording=completion.quiet,now=Date.now}={}){
  const running=new Map();let recovering=false;
  function check(a){if(!a)throw fail('Speaking mock attempt not found.',404);const summary=report.summarize(a).azure;if(a.status!=='submitted'||a.submission?.state==='finalizing'||require('./mock-result-review').held(a)||a.lease?.expiresAt>now()||!summary.coverageValid||!summary.supported)throw fail('A submitted, settled Speaking mock attempt is required.');}
@@ -101,6 +102,7 @@ function create({store,jobStore,transcribe,callModel,gradeContent=(q,text)=>requ
       result=await assess(recording);
       if(rebandCurrent)result=delivery.reband(result,{questionType:q.type,bandPolicy:delivery.VERSION});}
     if(!result?.version||!['pronunciation','fluency'].every(key=>Number.isFinite(result[key]?.score)&&result[key].score>=0&&result[key].score<=5))throw Error('Azure delivery was not confirmed.');
+    if(saved.profile?.fluencyPolicy===fluency.VERSION)result=await fluency.apply(recording,result,{question:q,transcript:text,review:reviewFluency,previous:r.azure||evidence.azure});
     proposed.azure={status:'assessed',recordingHash:recording.hash,assessedAt:now(),deliveryVersion:result.version,deliveryProvider:'azure',pronunciation:result.pronunciation,fluency:result.fluency};await saveStage('azure',{status:'ready',at:now()});
    }catch(caught){deliveryUncertain=sent&&caught.providerStarted!==false;if(!claimed.needsContent&&!claimed.restore)throw caught;
     const traits=report.deliveryTraits(r,'azure');result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});

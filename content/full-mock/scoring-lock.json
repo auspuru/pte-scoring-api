@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "9df83ae071807f1d382fd66b44a2aa44f752363d",
-  "checkedAt": "2026-11-27",
-  "scope": "SST vocabulary uses accuracy and appropriateness for new assessments. Frozen Full Mock attempts retain their assessment versions and confirmed marks.",
+  "baseCommit": "da35e39a90438b055f2f23a0e947db67b0335cbc",
+  "checkedAt": "2026-11-30",
+  "scope": "Contextual Oral Fluency for newly frozen attempts. Existing provider paths, content rules, weights and saved results use their original versions.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "82a49f25ac07a8a808512c1ba8dd9b2a6eb9c33ac752c4be8156033075f5a08c",
+        "sha256": "dbe57407f15b1d5c8a0eca9cb35f61233e3f4663bd7fbeab967e30709efb3db3",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "a4de766d337cd2cb920d7bd5b816685d65917d993cc746ab0495e2de682940ad",
+        "sha256": "2aef96c3f600767fb269b2e20b81a5484782f2ba6dffe1d6627b1c7e37d3ed84",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,11 +160,11 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "e25cf2da361bcec6d32ddeeb586a79c26a5b2c321a6c2830cef153207d516aaf",
+        "sha256": "f6d31c409972eec73485f62c58248803e550c6afd2a1b78669041ee4496025d2",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "9ce2d2f46db283e63efd091a4589f8720df48636267078ee93c37d2449eb58e0",
+        "sha256": "69fff506efa386d3a7e67576329b44bce86252d94d9d21834fa717a610e18995",
         "version": null
       },
       "full-mock/session.js": {
@@ -236,12 +236,16 @@
         "sha256": "b4b046add57ba7f7f0031fc4c6db9d618fdc5abee1db452e693bd1c4970c5ad7",
         "version": null
       },
+      "speaking-fluency.js": {
+        "sha256": "e76a8022c93163e1038211507dc7315abefef1ca143cb3e2b9f5e5d321566a61",
+        "version": "contextual-fluency-v1"
+      },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "115182a6c0defb815facb16fe8791704685ce7a51f3e9fa7711170349ee5ffcc",
+        "sha256": "65e23d660b9fe59656696186131433b90814d5f9a3237eb27fa25ffd6730d5cb",
         "version": null
       },
       "speaking-scoring.js": {

@@ -385,6 +385,10 @@
       const pronunciationDetail=deliveryReady?(pronunciationCurrent.descriptor?esc(pronunciationCurrent.descriptor):'Audio assessed'):'';
       const fluencyDetail=deliveryReady?(fluencyCurrent.descriptor?esc(fluencyCurrent.descriptor):'Audio assessed'):'';
       const patternSummary=trait=>trait?.pattern&&trait.reason?'<p><strong>Overall delivery:</strong> '+esc(trait.reason)+'</p>':'';
+      const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
+        ? fluencyCurrent.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
+          's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+'</p>').join('')
+        : '';
       const evidence=r.deliveryEvidence||{};
       const evidenceNote=evidence.coverage!==null&&evidence.coverage!==undefined&&Number.isFinite(Number(evidence.coverage))
         ? '<div class="speaking-delivery-summary"><span>Matched <strong>'+esc(evidence.matchedWords)+' / '+esc(evidence.referenceWords)+' words</strong></span><span>Audio <strong>'+esc(evidence.durationSeconds)+'s</strong></span></div>'
@@ -401,7 +405,7 @@
         : deliveryReady
           ? '<div class="speaking-delivery-coaching">'
               +'<section><span class="speaking-kicker">Pronunciation focus</span><h4>'+esc(pronunciationCurrent.descriptor||'Pronunciation')+'</h4>'+patternSummary(pronunciationCurrent)+'<p>'+esc(pronunciationCurrent.coaching||'Keep your speech clear and make stressed syllables easy to hear.')+'</p>'+(pronunciationCurrent.pattern?'':'<h4>Practise and check</h4><p>'+esc(pronunciationCurrent.words?.length?'Start with these flagged words: '+pronunciationCurrent.words.map(w=>w.word).join(', ')+'. Compare them with a dictionary recording, mark the stressed syllable, then say each word three times and use it in a sentence.':'Choose one sentence from your recording. Compare it with a clear model, mark the stressed syllables, and repeat it three times.')+' Listen back for clear vowels, audible word endings and emphasis on key words. A flagged word is a practice cue; check it against your recording before assuming an error.</p>')+'</section>'
-              +'<section><span class="speaking-kicker">Fluency focus</span><h4>'+esc(fluencyCurrent.descriptor||'Oral fluency')+'</h4>'+patternSummary(fluencyCurrent)+'<p>'+esc(fluencyCurrent.coaching||'Keep a steady pace and group words into natural phrases.')+'</p>'+(fluencyCurrent.pattern?'':'<h4>Try this next</h4><p>Choose a 20–30 second response. Mark / between ideas, speak each phrase in one smooth run, and pause at the marks. Record it twice; listen for fewer mid-phrase stops and restarts, keeping a comfortable pace.</p>')+'</section>'
+              +'<section><span class="speaking-kicker">Fluency focus</span><h4>'+esc(fluencyCurrent.descriptor||'Oral fluency')+'</h4>'+patternSummary(fluencyCurrent)+fluencyReplay+'<p>'+esc(fluencyCurrent.coaching||'Keep a steady pace and group words into natural phrases.')+'</p>'+(fluencyCurrent.pattern?'':'<h4>Try this next</h4><p>Choose a 20–30 second response. Mark / between ideas, speak each phrase in one smooth run, and pause at the marks. Record it twice; listen for fewer mid-phrase stops and restarts, keeping a comfortable pace.</p>')+'</section>'
             +'</div>'
             +'<details class="speaking-inner-details speaking-delivery-diagnostics"><summary>View delivery diagnostics</summary><div class="speaking-delivery-summary">'
               +(Number.isFinite(Number(pronunciationCurrent.accuracy))?'<span>Pronunciation accuracy <strong>'+esc(Math.round(Number(pronunciationCurrent.accuracy)))+'/100</strong></span>':'')

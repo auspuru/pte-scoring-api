@@ -3,6 +3,7 @@ const express=require('express'),crypto=require('node:crypto'),path=require('nod
 const submission=require('./speaking-mock-submission');
 const randomPractice=require('./random-practice');
 const bank=require('./content/speaking-mocks'),scoring=require('./speaking-scoring'),azure=require('./speaking-delivery');
+const fluency=require('./speaking-fluency');
 const academy=require('./describe-image-academy');
 const rtsContent=require('./situation-content-policy-developed');
 const manualDelivery=require('./speaking-manual-delivery');
@@ -61,18 +62,18 @@ function present(a,now=Date.now(),{completeOnly=false,progress}={}){
     })}:{})};
 }
 function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,
-  assessAzure=azure.assessRecording,gradeResponse,
+  assessAzure=azure.assessRecording,reviewFluency,gradeResponse,
   azureAvailable=azure.isConfigured(),
   assessAzureOverall=azureWhole.assess,azureOverallAvailable=azureAvailable&&azure.isConfigured(),backgroundEnabled=false,academyClient,contentModel,quietRecording,requireAdmin,deliveryReassessment={},now=Date.now}={}){
   require('./approved-audio').install(app);
   const gptAvailable=false;
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
-  const progressive=require('./speaking-mock-jobs').createMockJobs({pool,directory,store,transcribe,assessAzure,callModel,gradeResponse,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
-  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,now,...deliveryReassessment});let deliverySweep;
+  const progressive=require('./speaking-mock-jobs').createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
+  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,now,...deliveryReassessment});let deliverySweep;
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=a=>({...present(a,now(),{completeOnly:useProgressive(a)}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:fluency.VERSION,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,completionPolicy:require('./speaking-mock-completion').policy(questions),
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
@@ -125,8 +126,13 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       };
       const providerFailure=provider=>current[provider]?.status==='assessed'?{...current[provider],retryStatus:'unavailable'}:unavailable();
       if(!speakingReport.validContent(q,current.content)||(q.type==='di'&&academy.needsReview(current.content)))tasks.push(scoring.grade(contentQuestion,current.transcript,callModel,{academyDescribeImage:true}).then(content=>patch({content})));
-      if(!contentGated&&azureAvailable&&speakingReport.deliveryTraits(current,'azure').missing.length)tasks.push(assessAzure(r.recording,{question:q,transcript:current.transcript,transcribe,
-        bandPolicy:a.assessmentProfile?.deliveryPolicy||azure.PREVIOUS_VERSION}).then(result=>patch({azure:result?retainDelivery('azure',result):providerFailure('azure')}),()=>patch({azure:providerFailure('azure')})));
+      if(!contentGated&&azureAvailable&&speakingReport.deliveryTraits(current,'azure').missing.length)tasks.push((async()=>{
+        const options={question:q,transcript:current.transcript,transcribe,bandPolicy:a.assessmentProfile?.deliveryPolicy||azure.PREVIOUS_VERSION};
+        const baseline=await assessAzure(r.recording,options);
+        const result=a.assessmentProfile?.fluencyPolicy===fluency.VERSION
+          ?await fluency.apply(r.recording,baseline,{question:q,transcript:current.transcript,review:reviewFluency,previous:current.azure}):baseline;
+        await patch({azure:result?retainDelivery('azure',result):providerFailure('azure')});
+      })().catch(()=>patch({azure:providerFailure('azure')})));
       await Promise.allSettled(tasks);
     }
     const overallJob=Promise.resolve();
