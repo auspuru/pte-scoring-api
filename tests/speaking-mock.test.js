@@ -112,7 +112,7 @@ test('Missing recording evidence withholds an overall score without paid calls',
 test('Full speaking mock persists recordings, isolates accounts, locks responses and grades independently',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-')),app=express();app.use(express.json());let now=1000000,itemCalls=0,overallCalls=0;
   const {store,waitForJobs}=installSpeakingMock(app,{directory,verifyToken:token=>['alice','bob'].includes(token)?token:null,getAccount:async()=>({}),now:()=>now,gptAvailable:true,azureAvailable:true,
-    gradeResponse:async(q,recording)=>{itemCalls++;return {transcript:'Saved student speech.',content:{scoringMode:'ai',total:itemCalls===1?0:require('../speaking-mock-report').contentMaximum(q),maximum:require('../speaking-mock-report').contentMaximum(q)},gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:4}}};},
+    gradeResponse:async(q,recording)=>{itemCalls++;return {transcript:'Saved student speech.',content:{scoringMode:'ai',total:itemCalls===1?0:require('../speaking-mock-report').contentMaximum(q),maximum:require('../speaking-mock-report').contentMaximum(q)},gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:4,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION}}};},
     assessOverall:async(recordings,options)=>{overallCalls++;assert.equal(recordings.length,27);assert.equal(options.expectedCount,27);assert(recordings.every(r=>Object.keys(r).sort().join(',')==='data,hash,mime'));return {status:'assessed',overallScore:90};}});
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(async()=>{await waitForJobs();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
@@ -121,7 +121,7 @@ test('Full speaking mock persists recordings, isolates accounts, locks responses
   const id=crypto.randomUUID();let a=(await request('/attempts',{id,paperId:'speaking-mock-1',results:[{overallScore:90}]})).body;
   assert.equal(a.overall,null);assert.equal(a.responses,undefined);assert.equal(a.question.type,'intro');assert.equal(a.deadline-a.startedAt,40*60000);
   assert.equal((await store.get('alice',id)).assessmentProfile.deliveryPolicy,require('../speaking-delivery').VERSION);
-  assert.equal((await store.get('alice',id)).assessmentProfile.fluencyPolicy,require('../speaking-fluency').VERSION);
+  assert.equal((await store.get('alice',id)).assessmentProfile.fluencyPolicy,require('../speaking-fluency').SECOND_REVIEW_VERSION);
   assert.equal((await store.get('alice',id)).assessmentProfile.rtsContentPolicyVersion,require('../situation-content-policy-developed').VERSION);
   await store.update('alice',id,value=>{value.deadline=value.startedAt+36*60000;return value;});
   assert.equal((await request('/attempts',{id,paperId:'speaking-mock-1'})).body.deadline-a.startedAt,36*60000,'An existing attempt retains its original clock.');
@@ -240,9 +240,9 @@ test('Default assessment persists successful stages and retries only a failed au
   assert.equal(saved.responses[1].gpt,undefined);assert.deepEqual([transcripts,gptCalls,azureCalls,overallCalls],[2,0,2,0]);
 });
 
-test('The local Speaking mock review uses the pinned Fluency policy with the Azure fallback',async t=>{
+test('The local Speaking mock review keeps the pinned v3 policy and its historical Azure fallback',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-local-fluency-')),app=express();
- const {VERSION}=require('../speaking-fluency');
+ const {SECOND_REVIEW_VERSION}=require('../speaking-fluency');
  const baseline={status:'assessed',pronunciation:{score:4,raw:87},fluency:{score:4,raw:89}};
  const lab=installSpeakingMock(app,{directory,verifyToken:()=> 'alice',getAccount:async()=>({}),azureAvailable:true,
   assessAzure:async()=>baseline,reviewFluency:async recording=>{
@@ -255,7 +255,7 @@ test('The local Speaking mock review uses the pinned Fluency policy with the Azu
   content:{total:6,maximum:6,scoringMode:'ai',contentStatus:'assessed',
    contentPolicyVersion:require('../describe-image-academy').VERSION},transcript:'A clear comparison.'}));
  await lab.store.update('alice',id,()=>({id,paperId:'speaking-mock-1',title:'Saved paper',status:'submitted',questionCount:2,
-  questions,responses,index:2,grading:{status:'pending'},assessmentProfile:{fluencyPolicy:VERSION}}));
+  questions,responses,index:2,grading:{status:'pending'},assessmentProfile:{fluencyPolicy:SECOND_REVIEW_VERSION}}));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await lab.waitForJobs();await lab.stop();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
  const result=await fetch('http://127.0.0.1:'+server.address().port+'/api/speaking-mocks/attempts/'+id);

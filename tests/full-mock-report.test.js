@@ -87,6 +87,34 @@ test('Speaking delivery report projects contextual Fluency evidence with replay 
   assert(!JSON.stringify(item).includes('private-provider'));
   assert(!JSON.stringify(item).includes('SECRET'));
 });
+test('Full Mock v4 feedback links the final Fluency mark, replay phrase and next practice step',()=>{
+  const {QUICK_RECOVERY_VERSION}=require('../speaking-fluency');
+  const state=complete(),job=state.assessment.items[paper.questions[0].id];
+  job.result.scores.fluency=4;
+  job.result.total-=1;
+  job.stages.delivery={status:'complete',traits:{fluency:{
+    score:4,version:QUICK_RECOVERY_VERSION,provider:'PRIVATE_REVIEWER',azureBand:2,
+    reason:'The long stop breaks up your request.',coaching:'Take a breath before saying the whole request.',
+    evidence:[
+      {kind:'score-impact',phrase:'I need a refund',start:2.1,end:3.4,observation:'You stop mid-phrase.',
+        impact:'The listener has to wait for the request.',praat:{pauseSeconds:.9}},
+      {kind:'score-impact',phrase:'Wrong range',start:5,end:3}
+    ]
+  }}};
+  const item=reports.buildReport(paper,state).items[0];
+  const fluency=item.feedback.criteria.find(row=>row.key==='fluency');
+  assert.equal(fluency.earned,4);
+  assert.equal(fluency.feedback,'The long stop breaks up your request.');
+  assert.equal(fluency.nextStep,'Take a breath before saying the whole request.');
+  assert.equal(fluency.evidence.length,1);
+  const html=renderer.review(item);
+  assert.match(html,/Where you lost marks/);
+  assert.match(html,/2\.10–3\.40s/);
+  assert.match(html,/I need a refund/);
+  assert.match(html,/What to practise next/);
+  assert.doesNotMatch(html,/Longest quiet interval|PRIVATE_REVIEWER|Wrong range/);
+  assert.equal(containsKey(item,'azureBand'),false);
+});
 test('SST review shows transcript ideas and only coverage tied to the verified saved answer', () => {
   const { sstIdeas } = require('../sst-idea-guide');
   const state = complete();

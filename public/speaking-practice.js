@@ -375,7 +375,7 @@
     }
     function feedback(r) {
       const contentPending=contentNeedsReview(r);
-      if(contentPending) r={...r,total:null,overview:'Your transcript is saved. A reliable content assessment is still needed.',
+      if(contentPending) r={...r,total:null,overview:r.quickRecovery?'We could not confirm a mark for this recording.':'Your transcript is saved. A reliable content assessment is still needed.',
         strengths:[],improvements:[],coverage:(r.coverage||[]).map(c=>({...c,status:'unverified',feedback:'Content accuracy has not been verified.'}))};
       const list=items=>'<ul>'+items.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>';
       const scoreCard=(label,value,kind,detail='')=>{
@@ -385,7 +385,7 @@
           +(detail?'<small>'+detail+'</small>':'')+'</article>';
       };
       const expectedDeliveryVersion=catalog.deliveryVersions?.[attempt?.question.type]||catalog.deliveryVersion;
-      const staleDelivery=!!(expectedDeliveryVersion&&r.deliveryVersion&&expectedDeliveryVersion!==r.deliveryVersion);
+      const staleDelivery=!r.quickRecovery&&!!(expectedDeliveryVersion&&r.deliveryVersion&&expectedDeliveryVersion!==r.deliveryVersion);
       const pronunciationCurrent=!staleDelivery?r.pronunciation:null,fluencyCurrent=!staleDelivery?r.fluency:null;
       const pronunciationReady=!!(pronunciationCurrent&&pronunciationCurrent.score!==null&&pronunciationCurrent.score!==undefined&&Number.isFinite(Number(pronunciationCurrent.score)));
       const fluencyReady=!!(fluencyCurrent&&fluencyCurrent.score!==null&&fluencyCurrent.score!==undefined&&Number.isFinite(Number(fluencyCurrent.score)));
@@ -393,6 +393,15 @@
       const pronunciationDetail=deliveryReady?(pronunciationCurrent.descriptor?esc(pronunciationCurrent.descriptor):'Audio assessed'):'';
       const fluencyDetail=deliveryReady?(fluencyCurrent.descriptor?esc(fluencyCurrent.descriptor):'Audio assessed'):'';
       const patternSummary=trait=>trait?.pattern&&trait.reason?'<p><strong>Overall delivery:</strong> '+esc(trait.reason)+'</p>':'';
+      const simpleDelivery=(label,trait)=>{
+        const why=trait.reason||trait.descriptor;
+        const deductions=trait.score<(trait.maximum??5);
+        const evidence=trait.evidence?.find(item=>item.kind===(deductions?'score-impact':'strength'));
+        const quote=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
+        const practice=trait.coaching||trait.nextStep;
+        return '<section><h4>'+esc(label)+'</h4><h5>'+(deductions?'Where you lost marks':'What worked')+'</h5>'+(why?'<p>'+esc(why)+'</p>':'')+quote
+          +(practice?'<h5>'+(deductions?'What to practise next':'Optional practice')+'</h5><p>'+esc(practice)+'</p>':'')+'</section>';
+      };
       const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
         ? fluencyCurrent.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
           's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join('')
@@ -407,8 +416,12 @@
       const unavailableMessage=insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
         :catalog.deliveryAssessmentAvailable===false?'Your recording and content feedback are saved. Please contact your teacher to restore audio assessment.'
         :'We could not complete pronunciation and oral fluency assessment. Your recording and content feedback are saved. You can retry this recording without recording again.';
-      const retryDelivery=!insufficientSpeech&&attempt?.recording&&catalog.deliveryAssessmentAvailable!==false?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
-      const deliveryStatus=staleDelivery
+      const retryDelivery=!insufficientSpeech&&attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
+      const deliveryStatus=r.quickRecovery
+        ? contentPending?'':r.contentGate?'<p class="speaking-footnote">This answer earned no Content marks. Pronunciation and fluency do not earn marks on this answer.</p>'
+          : '<div class="speaking-delivery-coaching">'+(pronunciationReady?simpleDelivery('Pronunciation',pronunciationCurrent):'')+(fluencyReady?simpleDelivery('Oral fluency',fluencyCurrent):'')+'</div>'
+            +(deliveryReady?'':'<div class="speaking-delivery-callout"><div><strong>Audio marks are incomplete</strong><p>'+esc(insufficientSpeech?'The recording has too little speech to assess both audio marks.':'Your saved recording can be reviewed again for any missing audio marks.')+'</p></div>'+retryDelivery+'</div>')
+        : staleDelivery
         ? '<div class="speaking-delivery-callout"><div><strong>Delivery scoring has been recalibrated</strong><p>Update this saved recording to use the current pronunciation and oral-fluency method.</p></div><button class="portal-button" data-speaking-action="submit">Update audio score</button></div>'
         : deliveryReady
           ? '<div class="speaking-delivery-coaching">'
@@ -424,7 +437,7 @@
             +'</details>'
           : '<div class="speaking-delivery-callout'+(insufficientSpeech?' speaking-delivery-insufficient':'')+'"><div><strong>'+esc(unavailableTitle)+'</strong><p>'+esc(unavailableMessage)+'</p></div>'+retryDelivery+'</div>'+(!serviceUnavailable?evidenceNote:'');
       const contentFallback=contentPending
-        ? '<div class="speaking-delivery-callout speaking-content-fallback"><div><strong>Content review pending</strong><p>The semantic reviewer could not complete this assessment. Your transcript and audio feedback are retained; retry content review without re-recording.</p></div><button class="portal-button" data-speaking-action="submit">Retry content review</button></div>'
+        ? '<div class="speaking-delivery-callout speaking-content-fallback"><div><strong>Content review pending</strong><p>'+esc(r.quickRecovery?'Your recording is saved. Retry the review without recording again.':'The semantic reviewer could not complete this assessment. Your transcript and audio feedback are retained; retry content review without re-recording.')+'</p></div><button class="portal-button" data-speaking-action="submit">Retry content review</button></div>'
         : '';
       const imageCoaching=describeImageCoaching(r);
       const hasImageCoaching=attempt?.question.type==='di'&&r.coaching&&Array.isArray(r.coaching.changes)&&!contentPending;
@@ -444,11 +457,12 @@
         +'</div>'
         +providerComparison
         +contentFallback
+        +(r.quickRecovery&&r.quote?'<p>You said “'+esc(r.quote)+'”.</p>':'')
         +imageCoaching
         +deliveryStatus
         +(hasImageCoaching?'':'<div class="speaking-feedback-grid">'
           +(r.strengths.length?'<section><h4>Content strengths</h4>'+list(r.strengths)+'</section>':'')
-          +(r.improvements.length?'<section><h4>Highest-value content improvement</h4>'+list(r.improvements)+'</section>':'')
+          +(r.improvements.length?'<section><h4>'+(r.quickRecovery?'What to practise next for Content':'Highest-value content improvement')+'</h4>'+list(r.quickRecovery?r.improvements.slice(0,1):r.improvements)+'</section>':'')
         +'</div>')
         +(r.coverage?'<details class="speaking-inner-details speaking-content-breakdown"><summary>View detailed content coverage</summary><div class="speaking-coverage">'+r.coverage.map(c=>'<article><span class="speaking-status '+c.status+'">'+esc(c.status)+'</span><h4>'+esc(c.point)+'</h4>'+(c.evidence?'<blockquote>“'+esc(c.evidence)+'”</blockquote>':'')+'<p>'+esc(c.feedback)+'</p></article>').join('')+'</div></details>':'')
         +comparison

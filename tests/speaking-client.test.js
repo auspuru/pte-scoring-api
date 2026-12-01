@@ -81,6 +81,35 @@ test('Speaking practice renders measured replay details and omits unavailable me
  assert.doesNotMatch(h.host.innerHTML,/Pitch variation|“Next idea”<br><small>/);
  h.controller.reset();
 });
+test('New practice feedback explains the published Fluency mark and keeps full-mark practice optional',async()=>{
+ const {QUICK_RECOVERY_VERSION}=require('../speaking-fluency');
+ const h=harness();
+ const lost={kind:'score-impact',phrase:'I need a refund',start:2.1,end:3.7,impact:'The stop makes it hard to hear the request.',
+   praat:{pauseSeconds:.9},privateSignal:'PRIVATE_COUNTER'};
+ const reason='You stop halfway through asking for a refund.';
+ const coaching='Take a breath, then say the whole request together.';
+ const a=await deliveryReport(h,{pronunciation:{score:5,maximum:5},fluency:{score:4,maximum:5,
+   fluencyPolicy:QUICK_RECOVERY_VERSION,reason,coaching,evidence:[lost],azureBand:2}});
+ a.fluencyPolicy=QUICK_RECOVERY_VERSION;
+ a.recording.hash='synthetic-checked-audio';
+ Object.assign(a.result,{version:require('../speaking-pearson-content').VERSION,recordingHash:a.recording.hash,
+   contentReview:{marks:[6,6],pronunciationMarks:[5,5]}});
+ await h.click({speakingAttempt:a.id});
+ assert.match(h.host.innerHTML,/Where you lost marks/);
+ assert.match(h.host.innerHTML,/you stop halfway through asking for a refund/i);
+ assert.match(h.host.innerHTML,/At 2\.1 seconds/);
+ assert.match(h.host.innerHTML,/I need a refund/);
+ assert.match(h.host.innerHTML,/What to practise next/);
+ assert.match(h.host.innerHTML,/Take a breath, then say the whole request together/);
+ assert.doesNotMatch(h.host.innerHTML,/Low-volume interval|PRIVATE_COUNTER|Azure|Praat|Optional practice/i);
+ a.result.fluency={...a.result.fluency,score:5,reason:'You made a clear request in one smooth phrase.',evidence:[{...lost,kind:'strength',impact:''}]};
+ await h.click({speakingAttempt:a.id});
+ assert.match(h.host.innerHTML,/What worked/);
+ assert.match(h.host.innerHTML,/You made a clear request in one smooth phrase/);
+ assert.match(h.host.innerHTML,/Optional practice/);
+ assert.doesNotMatch(h.host.innerHTML,/Where you lost marks|Low-volume interval|PRIVATE_COUNTER/i);
+ h.controller.reset();
+});
 test('Retry audio assessment reuses the saved attempt and recording without new capture or upload',async()=>{
  const h=harness(),a=await deliveryReport(h,{deliveryStatus:'Azure audio assessment temporarily unavailable'}),originalRecording=JSON.stringify(a.recording),recorders=h.recorders.length,request=h.env.fetch;
  const writes=h.requests.filter(r=>r.body).length;

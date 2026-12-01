@@ -19,14 +19,14 @@ test('A saved Speaking mock keeps its delivery calibration when a new attempt us
 });
 test('Only pinned Speaking mock jobs use contextual Fluency and preserve the Azure evidence',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-contextual-fluency-'));
- const store=createStore(null,directory,{table:'speaking_mock_attempts'}),{VERSION}=require('../speaking-fluency');
+ const store=createStore(null,directory,{table:'speaking_mock_attempts'}),{SECOND_REVIEW_VERSION:VERSION}=require('../speaking-fluency');
  const baseline=delivery();baseline.fluency.raw=88;baseline.pronunciation.raw=95;
  const transcript='The image shows a comparison of two cases.';
  let calls=0;
  const jobs=createMockJobs({directory,store,transcribe:()=>assert.fail('Reuse saved transcript'),callModel:()=>assert.fail('Reuse saved content'),
   assessAzure:async()=>baseline,reviewFluency:async(recording,{question,transcript:text})=>{
    calls++;assert(recording.hash);assert.equal(question.type,'di');assert.equal(text,transcript);
-   return {score:5,reason:'Clear phrasing.',coaching:'',evidence:[],durationSeconds:8,model:'test'};
+   return {score:5,reason:'Clear phrasing.',coaching:'Keep giving each main idea its own phrase.',evidence:[],durationSeconds:8,model:'test'};
   }});
  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
  for(const pinned of [false,true]){
@@ -132,7 +132,7 @@ test('an answer starts scoring at upload; no report or reference leaks before bo
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-bg-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   let release,started;const scoringStarted=new Promise(r=>started=r),gate=new Promise(r=>release=r),app=express();app.use(express.json());let calls=0;
   const service=installSpeakingMock(app,{directory,backgroundEnabled:true,verifyToken:token=>token==='test'?'student':null,getAccount:async()=>({}),now:()=>100000,
-    gradeResponse:async(q)=>{calls++;started();await gate;return{content:{total:6,maximum:6,scoringMode:'ai'},transcript:'PRIVATE_TRANSCRIPT',gpt:delivery(),azure:delivery()};}});
+    gradeResponse:async(q)=>{calls++;started();await gate;const azure=delivery();azure.fluency.fluencyPolicy=require('../speaking-fluency').QUICK_RECOVERY_VERSION;return{content:{total:6,maximum:6,scoringMode:'ai'},transcript:'PRIVATE_TRANSCRIPT',gpt:delivery(),azure};}});
   const a=fixture();a.status='active';a.index=a.questions.length-1;a.questionStartedAt=1;a.deadline=999999;delete a.responses[a.index];await service.store.update('student',a.id,()=>a);
   const server=app.listen(0);t.after(()=>new Promise(resolve=>server.close(resolve)));t.after(()=>service.stop());const base='http://127.0.0.1:'+server.address().port+'/api/speaking-mocks';
   const upload=()=>fetch(base+'/attempts/'+a.id+'/recordings/'+a.index,{method:'POST',headers:{'x-session-token':'test','Content-Type':'audio/webm'},body:Buffer.alloc(200,7)});

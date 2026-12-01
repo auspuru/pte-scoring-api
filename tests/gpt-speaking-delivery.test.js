@@ -63,12 +63,12 @@ test('Malformed GPT marks and provider failures remain failures without paid rep
   assert.equal(calls,1);assert.equal(gpt.applies({type:'rts'}),true);assert.equal(gpt.applies({type:'di'}),true);
 });
 
-async function harness(t,{failGpt=false,failAzure=false,existingAzure=false,reviewFluency}={}){
+async function harness(t,{failGpt=false,failAzure=false,existingAzure=false,reviewFluency,gradePearsonContent}={}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'dual-delivery-')),app=require('express')();app.use(require('express').json());
   let primaryCalls=0,comparisonCalls=0,release;
   const gate=Promise.resolve();release=()=>{};
   const {store}=installSpeakingLab(app,{directory,verifyToken:v=>['alice','bob'].includes(v)?v:null,getAccount:async()=>({}),
-    deliveryAssessmentAvailable:true,gptDeliveryAvailable:true,azureComparisonAvailable:true,reviewFluency,
+    deliveryAssessmentAvailable:true,gptDeliveryAvailable:true,azureComparisonAvailable:true,reviewFluency,gradePearsonContent,
     transcribe:async()=>transcript,callModel:async()=>{throw Error('Existing content should be reused.');},
     assessGptDelivery:async()=>{primaryCalls++;if(failGpt)throw Error('OpenAI unavailable');return gptResult();},
     assessDelivery:async()=>{comparisonCalls++;await gate;if(failAzure)throw Error('Azure unavailable');return azureResult;}
@@ -110,12 +110,19 @@ test('Azure failure keeps content and withholds speech marks without falling bac
   assert.equal(result.pronunciation,null);assert.equal(result.fluency,null);assert.equal(result.total,6);assert.deepEqual(h.calls(),{primaryCalls:0,comparisonCalls:1});assert.match(result.deliveryStatus,/Azure/);
 });
 
-test('new practice publishes contextual fluency alongside the existing Content and Azure Pronunciation', async t=>{
-  let calls=0;
-  const result={score:4,reason:'A local interruption obscures the contrast.',coaching:'Group the comparison.',
-    durationSeconds:12,evidence:[{kind:'score-impact',phrase:'the first example',start:4,end:5,
+const strictContent=(_q,recording)=>({
+  version:require('../speaking-pearson-content').VERSION,recordingHash:recording.hash,
+  total:6,maximum:6,scoringMode:'ai',contentStatus:'assessed',overview:'The response explains the main idea.',
+  transcript,strengths:[],improvements:[],pronunciation:{score:4,maximum:5},
+  contentReview:{marks:[6,6],pronunciationMarks:[4,4]}
+});
+test('new practice publishes three verified audio traits without Azure and hides the review receipts', async t=>{
+  let calls=0,contentCalls=0;
+  const result={score:4,reason:'A local interruption obscures the contrast.',coaching:'Group the comparison.',sustainedDisruption:false,
+    durationSeconds:12,evidence:[{kind:'score-impact',event:'disruption',quickRecovery:false,phrase:'the first example',start:4,end:5,
+      observation:'You stop halfway through introducing the first example.',
       impact:'The listener has to wait to hear where the comparison begins.'}]};
-  const h=await harness(t,{reviewFluency:async()=>{calls++;return result;}});
+  const h=await harness(t,{reviewFluency:async()=>{calls++;return result;},gradePearsonContent:(...args)=>{contentCalls++;return strictContent(...args);}});
   const q=bank.questions.find(q=>q.type==='rl'),id=crypto.randomUUID();
   assert.equal((await h.request('/attempts',{id,questionId:q.id})).status,200);
   await h.store.update('alice',id,a=>({...a,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
@@ -123,10 +130,39 @@ test('new practice publishes contextual fluency alongside the existing Content a
   const first=await h.request('/attempts/'+id+'/submit',{});
   assert.equal(first.status,200);
   assert.equal(first.body.result.total,6);
-  assert.equal(first.body.result.pronunciation.score,3);
+  assert.equal(first.body.result.pronunciation.score,4);
   assert.equal(first.body.result.fluency.score,4);
-  assert.deepEqual(first.body.result.fluency.evidence,result.evidence);
-  assert.equal((await h.store.get('alice',id)).result.deliveryComparisons.azure.fluency.score,3);
+  assert.equal(first.body.result.quickRecovery,true);
+  assert.deepEqual(first.body.result.fluency.evidence,result.evidence.map(({kind,phrase,start,end,impact,observation})=>({kind,phrase,start,end,impact,observation})));
+  assert.equal(first.body.result.fluency.reason,result.reason);
+  assert.equal(first.body.result.fluency.coaching,result.coaching);
+  assert.equal(first.body.result.fluency.azureBand,undefined);
+  assert.equal(first.body.result.contentReview,undefined);
+  assert.deepEqual((await h.store.get('alice',id)).result.contentReview.marks,[6,6]);
   assert.equal((await h.request('/attempts/'+id+'/submit',{})).body.result.fluency.score,4);
   assert.equal(calls,1);
+  assert.equal(contentCalls,1);
+  assert.deepEqual(h.calls(),{primaryCalls:0,comparisonCalls:0});
+});
+test('new practice retains confirmed Pronunciation on an expired Fluency review and retries the same audio',async t=>{
+  let calls=0;
+  const h=await harness(t,{gradePearsonContent:strictContent,reviewFluency:async()=>{
+    if (++calls===1) throw Object.assign(new Error('Synthetic reviewer deadline expired.'),{name:'TimeoutError'});
+    return {score:5,reason:'The request is easy to follow.',coaching:'Keep the two options together.',
+      sustainedDisruption:false,evidence:[],durationSeconds:12};
+  }});
+  const q=bank.questions.find(q=>q.type==='rl'),id=crypto.randomUUID(),url='/attempts/'+id;
+  assert.equal((await h.request('/attempts',{id,questionId:q.id})).status,200);
+  await h.store.update('alice',id,a=>({...a,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
+    result:{scoringMode:'ai',total:6,maximum:6,strengths:[],improvements:[],overview:'Saved content.'}}));
+  const attempt=await h.request(url+'/submit',{});
+  assert.equal(attempt.status,200);
+  assert.equal(attempt.body.result.quickRecovery,true);
+  assert.equal(attempt.body.result.total,6);
+  assert.equal(attempt.body.result.pronunciation.score,4);
+  assert.equal(attempt.body.result.fluency?.score??null,null);
+  assert.equal((await h.request(url+'/submit',{})).body.result.fluency.score,5);
+  assert.equal((await h.store.get('alice',id)).recording.hash,'same-recording');
+  assert.equal(calls,2);
+  assert.deepEqual(h.calls(),{primaryCalls:0,comparisonCalls:0});
 });

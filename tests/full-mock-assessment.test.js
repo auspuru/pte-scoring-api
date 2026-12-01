@@ -32,8 +32,8 @@ test('New Full Mock delivery scores one complete recording and retains Azure raw
   assert.deepEqual(earlier.scores,{content:2,pronunciation:2,fluency:3});
   assert.deepEqual([wholeCalls,legacyCalls],[1,1]);
 });
-test('A pinned contextual review can change Fluency and records the separate Azure baseline',async()=>{
-  const {VERSION}=require('../speaking-fluency');
+test('A pinned contextual v3 review can change Fluency and keeps its historical fallback',async()=>{
+  const {SECOND_REVIEW_VERSION}=require('../speaking-fluency');
   const recording={mime:'audio/wav',data:'saved-recording'},response={sealed:true,segments:[{chunkCount:1}]};
   const question={type:'rs',text:'spoken answer'};
   const evidence=[{kind:'strength',phrase:'spoken answer',start:0,end:1,impact:''}];
@@ -51,28 +51,62 @@ test('A pinned contextual review can change Fluency and records the separate Azu
   });
   const original=await service.assess(question,response,{recording});
   assert.equal(calls,0);
-  const revised=await service.assess(question,response,{recording,fluencyPolicy:VERSION});
+  const revised=await service.assess(question,response,{recording,fluencyPolicy:SECOND_REVIEW_VERSION});
   assert.equal(revised.scores.content,original.scores.content);
   assert.deepEqual(revised.stages.delivery.traits.pronunciation,original.stages.delivery.traits.pronunciation);
   assert.equal(revised.scores.fluency,5);
   assert.deepEqual(revised.stages.delivery.traits.fluency.evidence,evidence);
   assert.equal(revised.stages.delivery.traits.fluency.provider,'openai');
-  assert.equal(revised.stages.delivery.traits.fluency.version,VERSION);
+  assert.equal(revised.stages.delivery.traits.fluency.version,SECOND_REVIEW_VERSION);
   assert.equal(revised.stages.delivery.traits.fluency.azureBand,4);
   assert.equal(revised.stages.delivery.traits.fluency.azureRaw,91);
   assert.deepEqual(revised.stages.delivery.traits.fluency.secondReview,secondReview);
   assert.equal(revised.stages.delivery.traits.fluency.raw,undefined);
-  const fallback=await service.assess(question,response,{recording,fluencyPolicy:VERSION});
+  const fallback=await service.assess(question,response,{recording,fluencyPolicy:SECOND_REVIEW_VERSION});
   assert.equal(calls,2);
   assert.deepEqual(fallback.stages.delivery,original.stages.delivery);
 });
-test('Full Mock source pins retain the earlier Fluency policies and select the second review only on new snapshots',async t=>{
-  const {VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline}=require('./helpers/sst-coaching-baseline');
+test('An expired Full Mock Fluency review keeps verified Content and Pronunciation and retries only Fluency',async()=>{
+  const {VERSION}=require('../speaking-fluency');
+  const {COMPLETION_POLICY}=require('../full-mock/aggregation');
+  const question={type:'rs',text:'The last train leaves at six.'};
+  const recording={mime:'audio/wav',data:'saved-recording',hash:'checked-audio'},response={sealed:true,segments:[{chunkCount:1}]};
+  let contentCalls=0,reviewCalls=0;
+  const service=adapters.createAdapters({
+    transcribe:async()=>assert.fail('Strict audio Content does not use separate ASR.'),
+    assessDelivery:async()=>assert.fail('Strict audio delivery does not use Azure.'),
+    gradePearsonContent:async()=>{
+      contentCalls++;
+      return {version:require('../speaking-pearson-content').VERSION,recordingHash:recording.hash,total:2,maximum:3,
+        transcript:question.text,pronunciation:{score:4,maximum:5,status:'scored'},
+        contentReview:{marks:[2,2],pronunciationMarks:[4,4]}};
+    },
+    reviewFluency:async(_recording,{policyVersion})=>{
+      assert.equal(policyVersion,VERSION);
+      if (++reviewCalls===1) throw Object.assign(new Error('Synthetic reviewer deadline expired.'),{name:'TimeoutError'});
+      return {score:5,reason:'The train time is clear.',coaching:'Keep the time with the rest of the sentence.',
+        sustainedDisruption:false,evidence:[],durationSeconds:5};
+    }
+  });
+  const result=await service.assess(question,response,{recording,fluencyPolicy:VERSION,completionPolicy:COMPLETION_POLICY});
+  assert.equal(result.status,'assessed');
+  assert.deepEqual(result.scores,{content:2,pronunciation:4,fluency:null});
+  assert.equal(result.maximum,8);
+  assert.deepEqual(result.unavailableTraits,['fluency']);
+  assert.equal(result.stages.delivery.status,'partial');
+  const resumed=await service.assess(question,response,{recording,previous:result.stages,run:2,fluencyPolicy:VERSION,completionPolicy:COMPLETION_POLICY});
+  assert.deepEqual(resumed.scores,{content:2,pronunciation:4,fluency:5});
+  assert.equal(contentCalls,1);
+  assert.equal(reviewCalls,2);
+});
+test('Full Mock source pins retain every earlier Fluency policy and select quick recovery only on new snapshots',async t=>{
+  const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
     [MEASUREMENTS_VERSION,fluencySecondReviewBaseline],
+    [SECOND_REVIEW_VERSION,quickRecoveryFluencyBaseline],
     [VERSION,null]
   ]) {
     const policies=[];

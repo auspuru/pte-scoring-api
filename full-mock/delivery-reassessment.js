@@ -7,6 +7,19 @@ const TYPES = new Set(['ra','rs','di','rl','sgd','rts']);
 const fingerprint = state => digest({paper:state.paperHash,snapshot:state.assessment?.snapshotHash,responses:state.responses,items:state.assessment?.items,exclusions:state.assessment?.exclusions,publication:state.instructorReview});
 const continuous=require('../azure-continuous-delivery');
 const delivery=require('../speaking-delivery');
+const { QUICK_RECOVERY_VERSION }=require('../speaking-fluency');
+
+function requiresContextualFluency(state) {
+  return !!QUICK_RECOVERY_VERSION &&
+    state.assessment?.snapshot?.scoringSources?.files?.['speaking-fluency.js']?.version === QUICK_RECOVERY_VERSION;
+}
+
+function assertAzureReplacementAllowed(state) {
+  if (requiresContextualFluency(state)) {
+    throw fail('This mock requires a contextual Fluency review. Azure-only reassessment would replace that review.',409);
+  }
+}
+
 function create({store,validate,now=Date.now,assess=continuous.assessRecording,assessContent,assemble=require('./recording').assemble,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording}) {
   const jobs=new Map();
   async function read(owner,id) {
@@ -32,6 +45,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
     return {...before,activatedAt:now(),policy:structuredClone(state.assessment.completionPolicy)};
   }
   function eligible(paper,state) {
+    if (requiresContextualFluency(state)) return [];
     const report=aggregate(paper,state);
     return paper.questions.flatMap((candidate,index)=>{
       const response=state.responses[index+1],job=state.assessment.items[candidate.id];
@@ -72,6 +86,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   // original exclusion and its publication evidence without weakening review
   // validation for any unrelated question or stage.
   function applyReplacement(state,items,{operation,at,paper}={}) {
+    assertAzureReplacementAllowed(state);
     const policy=require('../mock-result-review'),review=state.instructorReview;
     const published=review?.version===policy.VERSION&&review.status==='published';
     let before;
@@ -100,7 +115,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   function view(owner,id,record) {
     return {owner,attemptId:id,paperId:record.paper.id,paperVersion:record.paper.version,evidenceHash:fingerprint(record.state),profiles:aggregate(record.paper,record.state).profiles,questions:eligible(record.paper,record.state),operations:Object.fromEntries(Object.entries(record.state.deliveryReassessments||{}).map(([id,op])=>{const value=structuredClone(op);if(op.batch){value.completedCount=op.items.filter(item=>item.status==='complete').length;value.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;}if(['review','partial'].includes(op.status)&&op.evidenceHash===fingerprint(record.state)){try{const proposed=structuredClone(record.state),items=op.batch?op.items.filter(item=>item.status==='complete'):[op];applyReplacement(proposed,items,{paper:record.paper});const preview=aggregate(record.paper,proposed);value.proposedProfiles=preview.profiles;value.proposalIssues=[...preview.items.filter(item=>!['assessed','excluded'].includes(item.status)).map(item=>({id:item.id,number:record.paper.questions.findIndex(candidate=>candidate.id===item.id)+1,type:item.type,status:item.status})),...selectedIssues(record.paper,preview,items)];value.proposalReady=preview.ready&&value.proposalIssues.length===0;if(preview.ready&&value.proposalIssues.length)value.proposalError='A confirmed selected recording would remain excluded. Its replacement was not published.';}catch(error){value.proposalReady=false;value.proposalError=error.status?error.message:'The proposed report could not be verified. Original marks are retained.';}}return [id,value];}))};
   }
-  async function inspect(owner,id){const record=await read(owner,id);for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id)||value.provider.ready===false&&!q.needsContent}));return value;}
+  async function inspect(owner,id){const record=await read(owner,id);if(!requiresContextualFluency(record.state))for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id)||value.provider.ready===false&&!q.needsContent}));return value;}
   function blocked(state,questionId) {
     const job=state.assessment?.items?.[questionId];if(job?.result?.partialDelivery&&job.stages?.delivery?.uncertain)return true;
     if(['failed','pending'].includes(job?.status)&&Object.values(job.stages||{}).some(stage=>stage?.uncertain||stage?.status==='running'))return true;
@@ -114,7 +129,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   }
   async function workBatch(owner,id,operation) {
     while(true){
-      const record=await read(owner,id);let claimed;
+      const record=await read(owner,id);assertAzureReplacementAllowed(record.state);let claimed;
       await store.update(owner,id,state=>{
         claimed=null;check(state,record.paper);const op=state.deliveryReassessments?.[operation];
         if(!op?.batch||!['queued','running','paused'].includes(op.status))return state;
@@ -174,7 +189,8 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   async function sendBatch(owner,id,body) {
     const {operation,evidenceHash}=body;
     if(!/^[a-zA-Z0-9:-]{8,100}$/.test(operation||''))throw fail('A stable reassessment operation is required.',400);
-    const record=await read(owner,id),available=eligible(record.paper,record.state),previous=record.state.deliveryReassessments?.[operation];
+    const record=await read(owner,id);assertAzureReplacementAllowed(record.state);
+    const available=eligible(record.paper,record.state),previous=record.state.deliveryReassessments?.[operation];
     if(previous){if(!previous.batch||body.all===true&&!previous.all||body.all!==true&&digest(previous.questionIds)!==digest(body.questionIds)||!!previous.autoPublish!==(body.autoPublish===true))throw fail('Operation belongs to another selection.',409);return inspect(owner,id);}
     const questionIds=body.all===true?available.filter(q=>!blocked(record.state,q.id)).map(q=>q.id):body.questionIds;
     if(!Array.isArray(questionIds)||!questionIds.length||questionIds.length>65||new Set(questionIds).size!==questionIds.length||questionIds.some(id=>typeof id!=='string'))throw fail('Select at least one available saved speaking recording.',400);
@@ -213,7 +229,8 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
     if(Array.isArray(body.questionIds)||body.all===true)return sendBatch(owner,id,body);
     const {operation,questionId,evidenceHash}=body;
     if(!/^[a-zA-Z0-9:-]{8,100}$/.test(operation||'')||typeof questionId!=='string')throw fail('A stable operation and question are required.',400);
-    const record=await read(owner,id);const configured=providerConfiguration();if(!configured.ready)throw fail(configured.message,409);let claimed=false;
+    const record=await read(owner,id);assertAzureReplacementAllowed(record.state);
+    const configured=providerConfiguration();if(!configured.ready)throw fail(configured.message,409);let claimed=false;
     await store.update(owner,id,state=>{
       claimed=false;check(state,record.paper);state.deliveryReassessments||={};
       const existing=state.deliveryReassessments[operation];

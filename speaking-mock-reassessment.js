@@ -20,7 +20,7 @@ const profiles=a=>({speaking:{practiceIndex:report.summarize(a).azure.overallSco
 function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=(q,text)=>require('./speaking-scoring').grade(q,text,callModel,{academyDescribeImage:true}),
  assess=continuous.assessRecording,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording,quietRecording=completion.quiet,now=Date.now}={}){
  const running=new Map();let recovering=false;
- function check(a){if(!a)throw fail('Speaking mock attempt not found.',404);const summary=report.summarize(a).azure;if(a.status!=='submitted'||a.submission?.state==='finalizing'||require('./mock-result-review').held(a)||a.lease?.expiresAt>now()||!summary.coverageValid||!summary.supported)throw fail('A submitted, settled Speaking mock attempt is required.');}
+ function check(a){if(!a)throw fail('Speaking mock attempt not found.',404);if(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION)throw fail('This attempt uses the Pearson audio review. Use the saved assessment repair controls for this attempt.');const summary=report.summarize(a).azure;if(a.status!=='submitted'||a.submission?.state==='finalizing'||require('./mock-result-review').held(a)||a.lease?.expiresAt>now()||!summary.coverageValid||!summary.supported)throw fail('A submitted, settled Speaking mock attempt is required.');}
  async function read(owner,id){const a=await store.get(owner,id,{omitMockAudio:true});check(a);const rows=jobStore?await jobStore.list(owner,id):[];if(rows.some(row=>['pending','running','retry_wait'].includes(row.status)))throw fail('Assessment work is active. Refresh when it has settled.');return {a,rows};}
  function settled(q,r,index,rows){const value=metadata(r),row=rows.find(row=>row.data.index===index&&row.data.recordingHash===r?.recording?.hash&&row.data.questionHash===hash(q)),patch=row?.data.patch||{};
   if(!report.validContent(q,value.content)&&report.validContent(q,patch.content))value.content=structuredClone(patch.content);
@@ -103,9 +103,11 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
       if(rebandCurrent)result=delivery.reband(result,{questionType:q.type,bandPolicy:delivery.VERSION});}
     if(!result?.version||!['pronunciation','fluency'].every(key=>Number.isFinite(result[key]?.score)&&result[key].score>=0&&result[key].score<=5))throw Error('Azure delivery was not confirmed.');
     if(fluency.supportedVersion(saved.profile?.fluencyPolicy))result=await fluency.apply(recording,result,{question:q,transcript:text,policyVersion:saved.profile.fluencyPolicy,review:reviewFluency,previous:r.azure||evidence.azure});
+    if(saved.profile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&
+      (result.fluency?.fluencyPolicy!==saved.profile.fluencyPolicy||!Number.isInteger(result.fluency?.score)))throw Error('Oral fluency review was not confirmed.');
     proposed.azure={status:'assessed',recordingHash:recording.hash,assessedAt:now(),deliveryVersion:result.version,deliveryProvider:'azure',pronunciation:result.pronunciation,fluency:result.fluency};await saveStage('azure',{status:'ready',at:now()});
    }catch(caught){deliveryUncertain=sent&&caught.providerStarted!==false;if(!claimed.needsContent&&!claimed.restore)throw caught;
-    const traits=report.deliveryTraits(r,'azure');result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});
+    const traits=report.deliveryTraits(r,'azure',saved.profile?.fluencyPolicy);result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});
    }
   }catch(caught){error=caught;}
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;

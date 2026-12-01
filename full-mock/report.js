@@ -5,6 +5,8 @@ const { POLICY_VERSION: SWT_POLICY_VERSION, previousPolicy, formPreviousPolicy }
 const { swtQuestionSourceIdentity } = require('../writing-lab-scoring');
 const { sstIdeas } = require('../sst-idea-guide');
 const { sstHighlights } = require('../sst-highlight-guide');
+const { QUICK_RECOVERY_VERSION } = require('../speaking-fluency');
+const { VERSION: PEARSON_CONTENT_VERSION } = require('../speaking-pearson-content');
 const { TASKS } = require('./blueprint');
 const { aggregate, inputHash } = require('./aggregation');
 const { questionForPlayer } = require('./paper');
@@ -55,6 +57,21 @@ function deliveryEvidenceText(evidence) {
     return [[range + ' · “' + phrase + '”', clean(row.impact, 350), praatSummary(row.praat)].filter(Boolean).join(' · ')];
   });
   return [...texts(evidence), ...observations];
+}
+
+function fluencyReplay(evidence, score) {
+  if (!Array.isArray(evidence)) return [];
+  return evidence.slice(0, 3).flatMap(row => {
+    const phrase = clean(row?.phrase, 180);
+    if (!phrase || !Number.isFinite(row.start) || !Number.isFinite(row.end) ||
+        row.start < 0 || row.end <= row.start || row.end > 130) return [];
+    const label = row.kind === 'strength' ? 'Strength' :
+      row.kind === 'tolerated' && score === 5 ? 'Optional practice' :
+      row.kind === 'score-impact' && score < 5 ? 'Score impact' : '';
+    if (!label) return [];
+    const range = row.start.toFixed(2) + '–' + row.end.toFixed(2) + 's';
+    return [[label, range, '“' + phrase + '”', clean(row.observation, 350), clean(row.impact, 350)].filter(Boolean).join(' · ')];
+  });
 }
 const pendingMedia = state => state.responses.reduce((n, response) => n + response.segments.filter(segment => !segment.cancelled && !segment.finished).length, 0);
 
@@ -127,7 +144,22 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
   const overview = gated ? clean(result.reason).replace(/[.!?]+$/, '') + '. This answer received zero points.' : clean(content.overview || native.overallVerdict || native.overview);
   const criteria = Object.entries(marks.maxima).map(([key, maximum]) => {
     const delivery = job.stages?.delivery?.traits?.[key];
-    return { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum,
+    const base = { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum };
+    const pearsonSpeaking = content.version === PEARSON_CONTENT_VERSION;
+    if (pearsonSpeaking && key === 'content') {
+      const quote = clean(content.quote, 200), nextStep = clean(content.improvements?.[0], 400);
+      return {...base, feedback:clean(content.overview, 550), ...(nextStep ? {nextStep} : {}),
+        evidence:quote ? ['“' + quote + '”'] : [], practiceWords:[]};
+    }
+    const reviewedFluency = job.stages?.contextualFluency || delivery?.version === QUICK_RECOVERY_VERSION;
+    if (!gated && ((key === 'fluency' && reviewedFluency) || (key === 'pronunciation' && pearsonSpeaking))) {
+      if (marks.unavailableTraits?.includes(key))
+        return {...base, feedback:base.label + ' could not be assessed. This mark is left out of the score calculation.', evidence:[], practiceWords:[]};
+      const nextStep = clean(delivery?.coaching, 350);
+      return {...base, feedback:clean(delivery?.reason, 480), ...(nextStep ? {nextStep} : {}),
+        evidence:fluencyReplay(delivery?.evidence, marks.scores[key]), practiceWords:[]};
+    }
+    return { ...base,
       feedback:marks.unavailableTraits?.includes(key) ? 'Not assessed; omitted from the score calculation.' : gated ? 'No points are awarded for this trait when the whole answer scores zero.' : clean(native.feedback?.[key] || native.rationale?.[key] || (key === 'content' ? content.overview : '')) ||
         [clean(delivery?.reason) || clean(delivery?.descriptor), clean(delivery?.coaching)].filter(Boolean).join(' ') || (marks.scores[key] === maximum ? 'Full native marks awarded for this criterion.' : 'Review this criterion alongside the saved response and reference material.'),
       evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
@@ -191,7 +223,9 @@ function buildReport(paper, state, at = Date.now()) {
     const recordings = response.segments.filter(segment => !segment.cancelled).map((segment, position) => ({ id:segment.id, number:position + 1,
       ready:segment.finished && segment.chunkCount > 0 && Object.keys(segment.chunks).length === segment.chunkCount && Object.values(segment.chunks).every(chunk => chunk.stored),
       reviewRequired:!!segment.lateActivation || response.segments.filter(value => !value.cancelled && value.chunkCount !== 0).length > 1 }));
-    const transcription = trusted && job.stages?.transcription?.status === 'complete' ? clean(job.stages.transcription.value, 20000) : '';
+    const content = job.stages?.content?.status === 'complete' ? job.stages.content.value : null;
+    const transcription = !trusted ? '' : content?.version === PEARSON_CONTENT_VERSION ? clean(content.transcript, 20000) :
+      job.stages?.transcription?.status === 'complete' ? clean(job.stages.transcription.value, 20000) : '';
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),

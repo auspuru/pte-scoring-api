@@ -31,12 +31,13 @@ test('Question selection preserves native graders, models, weights and timing; f
   const transportRevisions = ['mock-content-provider.js'];
   const sstCoachingAdditions = ['content/sst-idea-guide.json', 'sst-coverage.js', 'sst-idea-guide.js', 'sst-vocabulary-policy.js'];
   const sstTranscriptReviewAdditions = ['content/sst-highlight-guide.json', 'sst-highlight-guide.js'];
-  const fluencyAdditions = ['speaking-fluency.js', 'speaking-praat.js', 'scripts/measure-speaking-praat.py', 'requirements-speaking-praat.txt'];
+  const fluencyAdditions = ['speaking-fluency.js', 'speaking-pearson-content.js', 'speaking-pearson-pronunciation.js', 'speaking-praat.js', 'scripts/measure-speaking-praat.py', 'requirements-speaking-praat.txt'];
   const lock = require('../content/full-mock/scoring-lock.json').snapshot;
+  const writingRevisions = Object.keys(require('../content/full-mock/writing-descriptors-compatible-pins.json').currentFiles);
   // Instructor publication adds an explicitly pinned support controller;
   // every native grader below must still match its retained baseline.
   assert.deepEqual([...Object.keys(before.files),'full-mock/exclusions.js','mock-result-review.js','full-mock/delivery-reassessment.js','azure-continuous-delivery.js','listening-mock/aggregation.js','describe-image-academy/number-context.js','describe-image-academy/legacy-scoring-policy.js',...fluencyAdditions,...swtAdditions,...rtsAdditions,...sstCoachingAdditions,...sstTranscriptReviewAdditions].sort(), Object.keys(after.files).sort());
-  for (const file of [...rtsAdditions, ...rtsRevisions, ...swtAdditions, ...swtRevisions, ...transportRevisions, ...sstCoachingAdditions, ...sstTranscriptReviewAdditions, ...fluencyAdditions, 'full-mock/adapters.js', 'full-mock/assessment.js', 'public/writing-lab-report.js', 'server.js']) {
+  for (const file of [...rtsAdditions, ...rtsRevisions, ...swtAdditions, ...swtRevisions, ...writingRevisions, ...transportRevisions, ...sstCoachingAdditions, ...sstTranscriptReviewAdditions, ...fluencyAdditions, 'full-mock/adapters.js', 'full-mock/assessment.js', 'public/writing-lab-report.js', 'server.js']) {
     assert.deepEqual(after.files[file], lock.files[file], file);
   }
   for(const file of ['full-mock/exclusions.js','full-mock/aggregation.js','full-mock/api.js','full-mock/audit.js','mock-result-review.js','full-mock/delivery-reassessment.js','azure-continuous-delivery.js','listening-mock/aggregation.js','speaking-delivery.js','writing-lab-scoring.js','full-mock/rubrics.js','describe-image-academy/scoring-policy.js','describe-image-feedback/scoring-policy.js','describe-image-academy/number-context.js','describe-image-academy/legacy-scoring-policy.js','describe-image-academy.js'])
@@ -51,7 +52,7 @@ test('Question selection preserves native graders, models, weights and timing; f
   // Report-only feedback has its own exact lock and behavioral regressions.
   assert.deepEqual(after.files['full-mock/report.js'],require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/report.js']);
   for (const file of Object.keys(before.files)) {
-    if (![...rtsRevisions, ...swtRevisions, ...transportRevisions, 'full-mock/session.js', 'public/reading-mock-tools.js', 'full-mock/paper.js', 'full-mock/assessment.js', 'full-mock/report.js', 'full-mock/adapters.js', 'full-mock/store.js', 'full-mock/aggregation.js', 'full-mock/api.js', 'full-mock/audit.js', 'server.js', 'public/writing-lab-report.js', 'speaking-lab.js', 'public/reading-practice.js', 'speaking-delivery.js', 'writing-lab-scoring.js', 'full-mock/rubrics.js', 'describe-image-academy/scoring-policy.js', 'describe-image-feedback/scoring-policy.js','describe-image-academy.js'].includes(file)) assert.deepEqual(after.files[file], before.files[file], file);
+    if (![...rtsRevisions, ...swtRevisions, ...writingRevisions, ...transportRevisions, 'full-mock/session.js', 'public/reading-mock-tools.js', 'full-mock/paper.js', 'full-mock/assessment.js', 'full-mock/report.js', 'full-mock/adapters.js', 'full-mock/store.js', 'full-mock/aggregation.js', 'full-mock/api.js', 'full-mock/audit.js', 'server.js', 'public/writing-lab-report.js', 'speaking-lab.js', 'public/reading-practice.js', 'speaking-delivery.js', 'writing-lab-scoring.js', 'full-mock/rubrics.js', 'describe-image-academy/scoring-policy.js', 'describe-image-feedback/scoring-policy.js','describe-image-academy.js'].includes(file)) assert.deepEqual(after.files[file], before.files[file], file);
   }
 });
 

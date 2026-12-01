@@ -74,7 +74,7 @@ test('Speaking Mock 6 loads its prompts, fits all five images and reports the sa
  const service=installSpeakingMock(app,{directory,now:()=>Date.now()+offset,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),azureAvailable:true,
    gradeResponse:async q=>{
      const maximum=require('../speaking-mock-report').contentMaximum(q);
-     return {transcript:'Saved answer for '+q.id,content:{scoringMode:'ai',total:maximum,maximum},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:4}}};
+     return {transcript:'Saved answer for '+q.id,content:{scoringMode:'ai',total:maximum,maximum},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:4,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION}}};
    }});
  await service.store.initialise();
  app.use(express.static(path.join(root,'public'),{index:false}));

@@ -9,6 +9,7 @@ const sstVocabularyPins = require('../../content/full-mock/sst-vocabulary-compat
 const contextualFluencyPins = require('../../content/full-mock/contextual-fluency-compatible-pins.json');
 const praatFluencyPins = require('../../content/full-mock/praat-fluency-compatible-pins.json');
 const fluencySecondReviewPins = require('../../content/full-mock/fluency-second-review-compatible-pins.json');
+const quickRecoveryFluencyPins = require('../../content/full-mock/quick-recovery-fluency-compatible-pins.json');
 
 function restoreSnapshot(current, snapshotPins) {
   const snapshot = structuredClone(current);
@@ -20,8 +21,9 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
+const quickRecoveryFluencyBaseline = current => restoreSnapshot(current, quickRecoveryFluencyPins);
 const writingDescriptorPins = require('../../content/full-mock/writing-descriptors-compatible-pins.json');
-const writingDescriptorBaseline = current => restoreSnapshot(current, writingDescriptorPins);
+const writingDescriptorBaseline = current => restoreSnapshot(quickRecoveryFluencyBaseline(current), writingDescriptorPins);
 const fluencySecondReviewBaseline = current => restoreSnapshot(writingDescriptorBaseline(current), fluencySecondReviewPins);
 const praatFluencyBaseline = current => restoreSnapshot(fluencySecondReviewBaseline(current), praatFluencyPins);
 const contextualFluencyBaseline = current => restoreSnapshot(praatFluencyBaseline(current), contextualFluencyPins);
@@ -29,4 +31,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline };
+module.exports = { sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

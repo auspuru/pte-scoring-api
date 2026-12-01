@@ -19,7 +19,10 @@ async function recoverLatest(options){
  const chosen=attemptId?choices.find(a=>a.id===attemptId&&(!kind||(a.kind===0?'practice':'mock')===kind)):choices.find(a=>!kind||(a.kind===0?'practice':'mock')===kind);
  if(!chosen)throw Error('The requested submitted attempt was not found.');
  const store=chosen.kind===0?practiceStore:mockStore,claim=crypto.randomUUID();let claimed=false;
- let saved=await store.update(username,chosen.id,a=>{claimed=false;if(a.contentRecovery?.operation===operation)return a;claimed=true;a.contentRecovery={operation,claim,status:'processing',startedAt:now()};return a;});
+ let saved=await store.update(username,chosen.id,a=>{claimed=false;
+  if((a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy)===require('./speaking-fluency').QUICK_RECOVERY_VERSION)
+   throw Error('Use the saved recording review to recover this Speaking score.');
+  if(a.contentRecovery?.operation===operation)return a;claimed=true;a.contentRecovery={operation,claim,status:'processing',startedAt:now()};return a;});
  if(!claimed){logger.info('[speaking-content-recovery]',JSON.stringify({operation,attemptId:chosen.id,status:'already-run'}));return saved.contentRecovery;}
  const report={operation,attemptId:chosen.id,kind:chosen.kind===0?'practice':'mock',startedAt:chosen.startedAt,reviewed:0,recovered:0,unavailable:0,scores:[],existing:[],issues:[]};
  logger.info('[speaking-content-recovery]',JSON.stringify({...report,status:'started'}));

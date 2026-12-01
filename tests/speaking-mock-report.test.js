@@ -15,6 +15,30 @@ function attempt(){
     responses:questions.map((q,i)=>({recording:{mime:'audio/webm',hash:'saved-'+i,data:'PRIVATE_AUDIO'},transcript:'Saved response.',
       content:{total:report.contentMaximum(q),maximum:report.contentMaximum(q),scoringMode:'ai'},gpt:delivery(),azure:delivery(4)}))};
 }
+test('A new Speaking mock withholds Azure-only Fluency without changing the same historical report',()=>{
+  const a=attempt(),old=report.summarize(a).azure;
+  const policy=require('../speaking-fluency').QUICK_RECOVERY_VERSION;
+  const version=require('../speaking-pearson-content').VERSION;
+  const first=a.questions.findIndex(q=>q.type!=='intro');
+  a.assessmentProfile={fluencyPolicy:policy};
+  for (const [index,response] of a.responses.entries()){
+    Object.assign(response.content,{version,recordingHash:response.recording.hash,transcript:response.transcript,
+      pronunciation:{score:4},contentReview:{marks:[response.content.total,response.content.total],pronunciationMarks:[4,4]}});
+    if(index!==first){
+      Object.assign(response.azure,{deliveryProvider:'openai-pearson',recordingHash:response.recording.hash});
+      response.azure.fluency.fluencyPolicy=policy;
+    }
+  }
+  const pending=report.summarize(a).azure;
+  assert.equal(pending.overallScore,null);
+  assert.equal(pending.questions[0].fluency,null);
+  assert.equal(pending.questions[0].pronunciation,null);
+  assert.equal(pending.questions[0].content,old.questions[0].content);
+  assert.deepEqual(pending.missingQuestions,[{index:first,missing:['pronunciation','fluency']}]);
+  Object.assign(a.responses[first].azure,{deliveryProvider:'openai-pearson',recordingHash:a.responses[first].recording.hash});
+  a.responses[first].azure.fluency.fluencyPolicy=policy;
+  assert.equal(report.summarize(a).azure.overallScore,old.overallScore);
+});
 test('Task weighting uses the published Speaking column, native maxima and every question',()=>{
   const a=attempt(),before=structuredClone(a),r=legacySummary(a);
   assert.deepEqual(r.weights,{ra:9,rs:16,di:31,rl:13,sgd:19,rts:13});

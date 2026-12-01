@@ -4,6 +4,7 @@ const submission=require('./speaking-mock-submission');
 const randomPractice=require('./random-practice');
 const bank=require('./content/speaking-mocks'),scoring=require('./speaking-scoring'),azure=require('./speaking-delivery');
 const fluency=require('./speaking-fluency');
+const mockJobs=require('./speaking-mock-jobs');
 const academy=require('./describe-image-academy');
 const rtsContent=require('./situation-content-policy-developed');
 const manualDelivery=require('./speaking-manual-delivery');
@@ -28,6 +29,10 @@ function timing(a,now=Date.now()){
 function reconcile(a,now=Date.now()){
   return submission.reconcile(a,now,timing);
 }
+function pearsonContentForStudent(content){
+  const {total,maximum,overview,strengths,improvements,quote,changes}=content;
+  return {total,maximum,overview,strengths,improvements,quote,...(changes?{changes}:{})};
+}
 function present(a,now=Date.now(),{completeOnly=false,progress}={}){
   if(require('./mock-result-review').held(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,resultsReady:false,resultStatus:{status:'awaiting-instructor',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null};
   if(submission.blocked(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:'submitted',startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,submission:{...submission.progress(a)},grading:{status:a.submission.state},resultsReady:false,resultStatus:submission.progress(a),speakingReport:null,overall:null,overallAzure:null};
@@ -51,31 +56,41 @@ function present(a,now=Date.now(),{completeOnly=false,progress}={}){
       const r=a.responses[i]||{};
       const result=speakingReport.questionResult(a,q,r,i,'azure');
       const exclusion=result.excluded?result.exclusion:null;
-      const delivery=structuredClone(academy.deliveryForClient(r.content,q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure)||{});
+      const quickRecovery=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION;
+      const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
+      const savedContent=quickRecovery
+        ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
+        :scoring.resultForClient(r.content,r.transcript||'');
+      const delivery=quickRecovery ? Object.fromEntries(['pronunciation','fluency'].map(key=>[key,
+        result.status==='content-gated'?{score:0,maximum:5,reason:'The response earned no Content marks.'}:
+          result[key]===null?null:require('./speaking-feedback-view').deliveryTrait(savedDelivery?.[key])])) :
+        structuredClone(academy.deliveryForClient(r.content,savedDelivery)||{});
       if(result.unavailableTraits?.length)for(const trait of result.unavailableTraits)delivery[trait]={status:'unavailable',score:null,reason:'Not assessed; omitted from the score calculation.'};
       return {index:i,question:bank.publicQuestion(q,true),recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
+        ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
         ...(exclusion?{exclusion:{reason:exclusion.reason,note:exclusion.note}}:{}),
         ...(result.status==='unanswered'?{unanswered:{reason:result.deadlineUnattempted?'deadline-unattempted':'skipped',note:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.'}}:{}),
         ...(result.status==='insufficient-speech'?{deliveryOutcome:{status:result.status,note:result.deliveryNote}}:{}),
         ...(result.unavailableTraits?.length?{unavailableTraits:result.unavailableTraits}:{}),
-        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':'Attempt every question to earn credit.']}:exclusion?null:scoring.resultForClient(r.content,r.transcript||'')||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
+        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':'Attempt every question to earn credit.']}:exclusion?null:savedContent||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
     })}:{})};
 }
 function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,
-  assessAzure=azure.assessRecording,reviewFluency,gradeResponse,
+  assessAzure=azure.assessRecording,reviewFluency,gradeResponse,gradePearsonContent,
   azureAvailable=azure.isConfigured(),
   assessAzureOverall=azureWhole.assess,azureOverallAvailable=azureAvailable&&azure.isConfigured(),backgroundEnabled=false,academyClient,contentModel,quietRecording,requireAdmin,deliveryReassessment={},now=Date.now}={}){
   require('./approved-audio').install(app);
   const gptAvailable=false;
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
-  const progressive=require('./speaking-mock-jobs').createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
+  const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
   const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,now,...deliveryReassessment});let deliverySweep;
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=a=>({...present(a,now(),{completeOnly:useProgressive(a)}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:fluency.VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.VERSION,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
-    ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,completionPolicy:require('./speaking-mock-completion').policy(questions),
+    ...((backgroundEnabled||!gradeResponse)?{completionPolicy:require('./speaking-mock-completion').policy(questions)}:{}),
+    ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved mock is safe; please retry.'}));
   if(requireAdmin){const admin=express.Router();admin.use(requireAdmin,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
@@ -110,6 +125,24 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       const contentQuestion=rtsContent.forSavedQuestion(q,a.assessmentProfile?.rtsContentPolicyVersion);
       const patch=async value=>{a=await save(current=>{Object.assign(current.responses[i],value);});};
       if(gradeResponse){if(r.content&&r.content.scoringMode!=='local'&&(!azureAvailable||r.azure?.status==='assessed'))return;await patch(await gradeResponse(contentQuestion,r.recording,r));return;}
+      const policy=a.assessmentProfile?.fluencyPolicy;
+      const deliveryTraits=(response,provider)=>speakingReport.deliveryTraits(response,provider,policy);
+      if(policy===fluency.QUICK_RECOVERY_VERSION){
+        const confirmed=response=>speakingReport.validResponseContent(q,response,policy);
+        if(!confirmed(r)){
+          const content=await mockJobs.reviewPearsonContent(contentQuestion,r.recording,gradePearsonContent).catch(()=>null);
+          if(!confirmed({...r,content,transcript:content?.transcript})){
+            await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,r,'assessment-unavailable',now())});
+            return;
+          }
+          await patch({content,transcript:content.transcript,transcriptionStatus:'assessed'});
+        }
+        const current=a.responses[i];
+        if(current.content.total>0&&deliveryTraits(current,'azure').missing.length)
+          await patch({azure:await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now})});
+        await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,a.responses[i],'available',now())});
+        return;
+      }
       if(!r.transcript){
         try{await patch({transcript:await transcribe(r.recording),transcriptionStatus:'assessed'});}
         catch{await patch({transcriptionStatus:'unavailable'});return;}
@@ -118,15 +151,15 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       const contentGated=speakingReport.validContent(q,current.content)&&current.content.total===0;
       const retainDelivery=(provider,result)=>{
         const value=snapshot(result,r.recording);
-        const prior=speakingReport.deliveryTraits({...current,manualDeliveryOverrides:undefined},provider);
-        const next=speakingReport.deliveryTraits({recording:r.recording,[provider]:value},provider);
+        const prior=deliveryTraits({...current,manualDeliveryOverrides:undefined},provider);
+        const next=deliveryTraits({recording:r.recording,[provider]:value},provider);
         // A partial retry cannot erase an independently verified companion trait.
         for(const name of ['pronunciation','fluency'])if(next[name]===null&&prior[name]!==null)value[name]=current[provider][name];
         return value;
       };
       const providerFailure=provider=>current[provider]?.status==='assessed'?{...current[provider],retryStatus:'unavailable'}:unavailable();
       if(!speakingReport.validContent(q,current.content)||(q.type==='di'&&academy.needsReview(current.content)))tasks.push(scoring.grade(contentQuestion,current.transcript,callModel,{academyDescribeImage:true}).then(content=>patch({content})));
-      if(!contentGated&&azureAvailable&&speakingReport.deliveryTraits(current,'azure').missing.length)tasks.push((async()=>{
+      if(!contentGated&&azureAvailable&&deliveryTraits(current,'azure').missing.length)tasks.push((async()=>{
         const options={question:q,transcript:current.transcript,transcribe,bandPolicy:a.assessmentProfile?.deliveryPolicy||azure.PREVIOUS_VERSION};
         const baseline=await assessAzure(r.recording,options);
         const result=fluency.supportedVersion(a.assessmentProfile?.fluencyPolicy)

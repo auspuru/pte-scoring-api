@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {VERSION,apply,assessRecording} = require('../speaking-fluency');
+const scorer = require('../speaking-fluency');
+const VERSION = scorer.SECOND_REVIEW_VERSION;
+const apply = (recording, azure, options) => scorer.apply(recording, azure, {policyVersion:VERSION, ...options});
+const assessRecording = (recording, options) => scorer.assessRecording(recording, {policyVersion:VERSION, ...options});
 
 const recording = {mime:'audio/wav',data:'YQ==',hash:'one'};
 const question = {type:'rl',title:'Survey',text:'More answers do not guarantee a representative sample.'};

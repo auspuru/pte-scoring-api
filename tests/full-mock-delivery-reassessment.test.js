@@ -3,6 +3,20 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {create}=require('../full-mock/delivery-reassessment'),{loadPaper}=require('../full-mock/paper'),session=require('../full-mock/session'),assessment=require('../full-mock/assessment'),adapters=require('../full-mock/adapters'),{inputHash,aggregate}=require('../full-mock/aggregation');
 const {fixture,secondRecording}=require('./helpers/delivery-reassessment-fixture');
 const result={version:'synthetic-continuous',pronunciation:{score:3,raw:60},fluency:{score:2,raw:40}};
+test('New Full Mock attempts cannot replace contextual Fluency with an Azure-only reassessment',async t=>{
+ let calls=0;
+ const f=await fixture(t,async()=>{calls++;return result;},{currentPolicy:true});
+ const before=(await f.store.get(f.owner,f.id)).state;
+ const view=await f.api.inspect(f.owner,f.id);
+ assert.deepEqual(view.questions,[]);
+ const base={evidenceHash:view.evidenceHash};
+ await assert.rejects(f.api.send(f.owner,f.id,{...base,operation:'delivery:v4-single',questionId:f.q.id}),
+   /requires a contextual Fluency review/);
+ await assert.rejects(f.api.send(f.owner,f.id,{...base,operation:'delivery:v4-batch',questionIds:[f.q.id]}),
+   /requires a contextual Fluency review/);
+ assert.equal(calls,0);
+ assert.deepEqual((await f.store.get(f.owner,f.id)).state,before);
+});
 test('An older Full Mock keeps its snapshot while explicit Azure reassessment publishes current bands',async t=>{
  const raw={version:'synthetic-continuous',pronunciation:{score:5,raw:94},fluency:{score:5,raw:90}};
  const f=await fixture(t,async()=>raw),delivery=require('../speaking-delivery');

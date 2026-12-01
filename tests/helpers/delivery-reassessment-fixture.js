@@ -1,9 +1,12 @@
 'use strict';
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {create}=require('../../full-mock/delivery-reassessment'),{loadPaper}=require('../../full-mock/paper'),session=require('../../full-mock/session'),assessment=require('../../full-mock/assessment'),adapters=require('../../full-mock/adapters'),{inputHash}=require('../../full-mock/aggregation');
-async function fixture(t,assess){
+async function fixture(t,assess,{currentPolicy=false}={}){
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'delivery-review-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const store=require('../../full-mock/store').createStore({directory}),paper=loadPaper(),id=randomUUID(),owner='synthetic-student',snap=assessment.snapshot(),bytes=Buffer.from('original synthetic recording'),segment=randomUUID();
+ const store=require('../../full-mock/store').createStore({directory}),paper=loadPaper(),id=randomUUID(),owner='synthetic-student',bytes=Buffer.from('original synthetic recording'),segment=randomUUID();
+ // These Azure replacement fixtures cover earlier attempts unless the test requests v4.
+ const current=assessment.snapshot();
+ const snap=currentPolicy?current:require('./sst-coaching-baseline').quickRecoveryFluencyBaseline(current);
  await store.create(owner,id,paper,(id,at)=>session.create(id,paper,at,{preview:true,assessmentSnapshot:snap}),1000);
  const q=paper.questions.find(c=>c.question.type==='di'),number=paper.questions.indexOf(q)+1;
  await store.putChunk(owner,id,segment,0,'audio/webm',bytes);

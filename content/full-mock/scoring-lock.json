@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "3a93c6a9480a0964bfee1f041390556996d5b79d",
+  "baseCommit": "c0c01caf17b400f7c7d16ee107d316cc3ad23489",
   "checkedAt": "2026-12-01",
-  "scope": "Pearson writing descriptor alignment for new assessment snapshots, with compatible Essay Grammar and summary Form policies for earlier snapshots.",
+  "scope": "Pearson Speaking descriptors and independent audio reviews for new attempts, with exact compatibility for saved scoring snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "9d1c2fa048033e263abe14e3a1324362228abdf8f84d595fa17285c5cd215cef",
+        "sha256": "5fcdd97e8589da94c62c640056f3b006816e3a782c45ffb69f720f84d658450b",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "a6b873d7bcd6400d8ec910af5ca4195a7fd687a8e1d20d00a847e28795a9161b",
+        "sha256": "44b9ee8f96dd1f11d243228ffff80517b7d0e3332f646b49f23a556720f2b68a",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -140,7 +140,7 @@
         "version": null
       },
       "full-mock/delivery-reassessment.js": {
-        "sha256": "f88c111dc01558160462e708fbf1a174d2ed33959f1c161dd46f00f412c4e34f",
+        "sha256": "e6a6301a3c32c70bf51bda3e63e3ebf35e663610d246c96fb7ebb1152d8ab4b3",
         "version": null
       },
       "full-mock/exclusions.js": {
@@ -160,11 +160,11 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "48a886d89630cb4feb05705719de1134a65f754bab484e35a856baf59167c03b",
+        "sha256": "9ae335881ed87938fd144c5e919b4d0e64cc0f3d5df1efaab3a4968d84aaa214",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "44ed2c03acc2506e650e9f9039e3085acc88f3a9477166fa25ec7fe824476723",
+        "sha256": "b83def63d2675379162ab95a073b4e0320806e6e9e095c273514ceb992039313",
         "version": null
       },
       "full-mock/session.js": {
@@ -245,16 +245,24 @@
         "version": null
       },
       "speaking-fluency.js": {
-        "sha256": "f31e91702955cd58cc297d64982bb449de69d245074d6d78315784d160bb0dfd",
-        "version": "contextual-fluency-v3"
+        "sha256": "dfbd69759bd53078932eb9c46f6722bb57818755bbd80f1362e1aa6cf38bd6b6",
+        "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "9b971a6e1855779b60eefb39cf542282b13fedd08d0edc61055df8852abce137",
+        "sha256": "8638e24f275b8ae7c642fedacd749aeed8f0ae7ad5eeea9ba9391b222aa4d804",
         "version": null
+      },
+      "speaking-pearson-content.js": {
+        "sha256": "21e10aaec7b5af09ba87db28e3165733fa7779893a7b25c4f82034948f916c40",
+        "version": "speaking-pearson-content-v1"
+      },
+      "speaking-pearson-pronunciation.js": {
+        "sha256": "6dbcfd38a14ebe2051d84166d49c83168158afbc69c2806625bbd7c24146dd69",
+        "version": "speaking-pearson-pronunciation-v1"
       },
       "speaking-praat.js": {
         "sha256": "22152f8403f03c834cb8f8fb9195757512153065f619d5658db4b3b4ef8ed8a9",

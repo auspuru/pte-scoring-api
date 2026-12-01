@@ -49,6 +49,34 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const quickRecoveryPins=require('../content/full-mock/quick-recovery-fluency-compatible-pins.json');
+ project("const pearsonContent = require('../speaking-pearson-content');\n");
+ project(', gradePearsonContent = pearsonContent.grade');
+ project(source.match(/\n\nfunction deliveryTrait\(raw, key, fluencyPolicy\) \{[\s\S]+?\n\}\n(?=\nfunction createAdapters)/)?.[0]);
+ project("      const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;\n      if (strict && contentOnly) return failed('content-unavailable');\n");
+ project("const transcript = strict ? null : await stage('transcription'", "const transcript = await stage('transcription'");
+ project('if (!strict && !transcript)', 'if (!transcript)');
+ project('() => strict ? gradePearsonContent(q, recording) : gradeSpeaking', '() => gradeSpeaking');
+ project('strict ? pearsonContent.confirmed(value, recording) : ');
+ project(source.match(/      if \(strict\) \{\n        const fluency = await stage[\s\S]+?      \} else if \(stages\.delivery/)?.[0],
+   '      if (stages.delivery');
+ project(`        for (const key of ['pronunciation','fluency']) if (traits[key] == null) {
+          const trait = deliveryTrait(raw,key,fluencyPolicy);
+          if (trait) traits[key] = trait;
+        }`, `        for (const key of ['pronunciation','fluency']) {
+          const trait = raw?.[key];
+          const contextual = key === 'fluency' && !!fluencyPolicy && trait?.fluencyPolicy === fluencyPolicy;
+          if (traits[key] == null && raw?.deliveryEvidence?.sufficient !== false && !['unassessed','unavailable'].includes(trait?.status)
+            && Number.isFinite(trait?.score) && trait.score >= 0 && trait.score <= 5) traits[key] = { score: trait.score,
+              ...(contextual
+                ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand, reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}),
+                  ...(trait.secondReview ? {secondReview:trait.secondReview} : {}) }
+                : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
+              evidence: trait.evidence || [],
+              descriptor:typeof trait.descriptor === 'string' ? trait.descriptor.slice(0, 2000) : '', coaching:typeof trait.coaching === 'string' ? trait.coaching.slice(0, 3000) : '',
+              words:Array.isArray(trait.words) ? trait.words.filter(word => word && typeof word.word === 'string').slice(0, 20).map(word => ({ word:word.word.slice(0, 200), errorType:String(word.errorType || '').slice(0, 80) })) : [] };
+        }`);
+ assert.equal(sha(source),quickRecoveryPins.previousFiles['full-mock/adapters.js'].sha256);
  const writingDescriptorPins=require('../content/full-mock/writing-descriptors-compatible-pins.json');
  project("    const gated = zero(q, raw.reasons?.[0] || raw.scoreGate?.reason || 'No marks were awarded because Content or Form was zero.');\n", "    const gated = zero(q, 'Native Content/Form gate');\n");
  project("  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, contentOnly = false, fluencyPolicy } = {}) {\n", "  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, contentOnly = false, fluencyPolicy } = {}) {\n");
