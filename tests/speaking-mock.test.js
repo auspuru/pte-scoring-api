@@ -6,10 +6,12 @@ const top=()=>({status:'scored',pattern:'minor_slips',overallImpact:'none',score
 const raw=()=>({assessable:true,overallScore:90,summary:'Generally clear and connected speech throughout the mock.',pronunciation:top(),fluency:top()});
 
 test('The speaking paper has full task counts, an unscored introduction and only existing verified audio',async()=>{
-  assert.equal(bank.papers.length,6);
-  for(const p of bank.papers){assert.equal(p.questionCount,27);assert.equal(p.questions.length,28);
-  assert.deepEqual(Object.fromEntries(Object.keys(require('../content/speaking-bank').types).map(type=>[type,p.questions.filter(q=>q.type===type).length])),{ra:6,rs:10,di:5,rl:2,sgd:2,rts:2});
-  assert.equal(new Set(p.questions.map(q=>q.id)).size,28);
+  assert.equal(bank.papers.length,10);
+  for(const [index,p] of bank.papers.entries()){
+  const expanded=index>=6, count=expanded?31:27;
+  assert.equal(p.questionCount,count);assert.equal(p.questions.length,count+1);
+  assert.deepEqual(Object.fromEntries(Object.keys(require('../content/speaking-bank').types).map(type=>[type,p.questions.filter(q=>q.type===type).length])),{ra:expanded?7:6,rs:expanded?12:10,di:expanded?6:5,rl:2,sgd:2,rts:2});
+  assert.equal(new Set(p.questions.map(q=>q.id)).size,count+1);
   for(const q of p.questions){
     assert(q.instruction);assert(q.seconds>0);
     if(q.type==='ra')assert(q.text.split(/\s+/u).length<=60);
@@ -159,7 +161,7 @@ test('Full speaking mock persists recordings, isolates accounts, locks responses
   assert.equal((await request('/attempts/'+id+'/reattempt',{id:newId})).body.id,newId,'Network retries reuse the same new attempt.');
   assert.equal(JSON.stringify(await store.update('alice',id,value=>value)),before,'Reattempting preserves the prior recordings and result.');
   assert.equal(itemCalls,27);assert.equal(overallCalls,0);
-  for(const paper of bank.papers.slice(1)){const created=(await request('/attempts',{id:crypto.randomUUID(),paperId:paper.id})).body;assert.equal(created.paperId,paper.id);assert.equal(created.questionCount,27);assert.equal(created.deadline-created.startedAt,40*60000);}
+  for(const paper of bank.papers.slice(1)){const created=(await request('/attempts',{id:crypto.randomUUID(),paperId:paper.id})).body;assert.equal(created.paperId,paper.id);assert.equal(created.questionCount,paper.questionCount);assert.equal(created.deadline-created.startedAt,40*60000);}
 
 });
 

@@ -5,10 +5,15 @@ const speaking=require('../content/speaking-mocks'),refs=require('../content/di-
 const graph=new Set(['bar','line','pie','mixed']);
 function composition(questions,nonGraph='map'){const types=questions.map(q=>refs.entries[q.sourceId||q.id].mapping.category);assert.equal(types.filter(t=>graph.has(t)).length,4);assert.equal(types.filter(t=>t===nonGraph).length,1);}
 test('Selectable mocks have four graphs and one source-bound map or diagram, with source-bound clear images',()=>{
- for(const p of speaking.papers){
+ for(const [index,p] of speaking.papers.entries()){
   const images=p.questions.filter(q=>q.type==='di');
   if(p.id==='speaking-mock-6'){
    assert.deepEqual(images.map(q=>refs.entries[q.id].mapping.category),['pie','bar','line','map','process']);
+  }else if(index>=6){
+   const categories=images.map(q=>refs.entries[q.id].mapping.category);
+   assert.equal(categories.slice(0,4).filter(t=>graph.has(t)).length,4);
+   assert.equal(categories[4],'map');
+   assert.match(categories[5],/^(other|diagram|process)$/);
   }else{
    composition(images,p.id==='speaking-mock-4'?'process':p.id==='speaking-mock-5'?'diagram':'map');
   }
