@@ -413,7 +413,7 @@ test('Every mock exposes each saved Describe Image sample beside its matching im
   assert.equal((h.nodes.get('sm-question-list').innerHTML.match(/data-sm="review"/g)||[]).length,5);
   for(let i=0;i<images.length;i++){
    const details=h.nodes.get('sm-review-details').innerHTML,q=images[i];
-   assert(details.includes(escaped(q.sample)));assert(details.includes(escaped(q.imageUrl||'/speaking-image/'+q.id+'.svg')));
+   assert(details.includes(require('../public/speaking-sample').render(q.sample,escaped)));assert(details.includes(escaped(q.imageUrl||'/speaking-image/'+q.id+'.svg')));
    assert.match(details,/Sample response/);assert.match(details,/Other accurate descriptions are valid/);
    assert.match(details,/Open full-size image/);assert.match(details,/rel="noopener noreferrer"/);
    if(i<images.length-1)await h.click({sm:'review-step',step:'1'});

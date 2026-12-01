@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mock-report-ui'),require('./swt-mock-feedback'),require('./sst-feedback'),require('./swt-trait-review'));
-  else root.FullMockReport = factory(root.MockReportUI,root.SwtMockFeedback,root.SstFeedback,root.SwtTraitReview);
-})(typeof globalThis === 'undefined' ? this : globalThis, function (layout,swtFeedback,sstFeedback,swtTraits) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mock-report-ui'),require('./swt-mock-feedback'),require('./sst-feedback'),require('./swt-trait-review'),require('./speaking-sample'));
+  else root.FullMockReport = factory(root.MockReportUI,root.SwtMockFeedback,root.SstFeedback,root.SwtTraitReview,root.SpeakingSample);
+})(typeof globalThis === 'undefined' ? this : globalThis, function (layout,swtFeedback,sstFeedback,swtTraits,imageSample) {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const sectionName = value => ({ 'speaking-writing':'Speaking & Writing', reading:'Reading', listening:'Listening', introduction:'Introduction' }[value] || value);
@@ -15,7 +15,7 @@
       + (row.practiceWords.length ? '<p>Words to practise: ' + esc(row.practiceWords.join(', ')) + '.</p>' : '');
     const lost = row.earned < row.maximum;
     return '<p><strong>' + (lost ? 'Where you lost marks' : 'What worked') + '</strong></p><p>' + esc(why) + '</p>'
-      + list(row.evidence) + '<p><strong>' + (lost ? 'What to practise next' : 'Optional practice') + '</strong> ' + esc(row.nextStep) + '</p>';
+       + list(row.evidence) + (lost && !gated && ['pronunciation','fluency'].includes(row.key) ? imageSample?.stressCue(row.evidence,esc)||'' : '') + '<p><strong>' + (lost ? 'What to practise next' : 'Optional practice') + '</strong> ' + esc(row.nextStep) + '</p>';
   }
   function indexLabel(profile) {
     if (profile?.status === 'unavailable') return 'Unavailable';
@@ -94,7 +94,7 @@
       + '<details class="fm-reference"><summary>Reference, answer key and sample response</summary>' + (ref.answers.length ? '<h4>Answer key</h4><div class="fm-review-text">' + esc(answerText(item, ref.answers)) + '</div>' : '') + (ref.acceptedAnswers.length ? '<h4>Accepted short answers</h4>' + list(ref.acceptedAnswers) : '')
       + (sstReview ? '<p>' + esc(q.instruction) + '</p>' : '')
       + (ref.explanation ? '<p>' + esc(ref.explanation) + '</p>' : '') + (ref.turns.length ? '<h4>Discussion transcript</h4>' + ref.turns.map(row => '<p><strong>' + esc(row[0]) + ':</strong> ' + esc(row[1]) + '</p>').join('') : !sstReview && ref.text && ref.text !== q.text ? '<h4>Reference text / transcript</h4><div class="fm-review-text">' + esc(ref.text) + '</div>' : '')
-      + (ref.facts.length && !(sstReview && feedback.sstCoverage) ? '<h4>Reference ideas</h4>' + list(ref.facts) : '') + (ref.sample ? '<h4>Sample response</h4><div class="fm-review-text">' + esc(ref.sample) + '</div>' : '') + '</details>'
+      + (ref.facts.length && !(sstReview && feedback.sstCoverage) ? '<h4>Reference ideas</h4>' + list(ref.facts) : '') + (ref.sample ? '<h4>Sample response</h4><div class="fm-review-text">' + (imageSample?.supports(item.type)?imageSample.render(ref.sample,esc,item.type):esc(ref.sample)) + '</div>' : '') + '</details>'
       + footer;
   }
   function selector(report, selected) {

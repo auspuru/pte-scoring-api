@@ -1,0 +1,127 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SpeakingSample = factory();
+})(typeof globalThis === 'undefined' ? this : globalThis, function () {
+  'use strict';
+
+  const boilerplate = /^The given image provides (?:the )?(?:detailed )?information about ([^.]+)\.\s+/i;
+  const focus = /\b(?:highest|lowest|largest|smallest|more than|less than|rather than|compared with|in contrast|whereas|while|followed by|increased|decreased|rose|fell|peaked|declined|remained stable|doubled|twice|first|next|finally|from|to)\b|\b\d+(?:[.,]\d+)*(?:\s?(?:%|percent\b|per cent\b))?/gi;
+  const priority = /^(?:first|next)$/i;
+  const examples = new Map([
+    ['The chart compares average rainfall in inches in four cities. New York has the highest rainfall at 47.25 inches, followed by Dallas at 33.70. Honolulu records 22.02 inches, while Phoenix has the lowest at 7.66.',
+      ['Average rainfall varies widely across the four cities. ', ['New York', ' leads at ', '47.25 inches'], ', followed by Dallas at 33.70. Honolulu is lower at 22.02, while ', ['Phoenix', ' trails at just ', '7.66 inches'], '. So the biggest contrast is between New York and Phoenix.']],
+    ['The illustration contrasts correct and incorrect hand positions at a keyboard. The correct examples show straighter wrists, while the wrong examples show wrists bent upward or sideways.',
+      ['The illustration compares two ways of placing your hands at a keyboard. The correct examples keep the ', ['wrists straighter'], ', while the incorrect examples show them ', ['bent upward or sideways'], '. The main difference is the ', ['angle of the wrist'], '.']]
+  ]);
+
+  const spokenExamples = new Map([
+  [
+    "The lecture recommends an evidence-based approach to reducing cafeteria food waste. Staff should distinguish preparation waste from plate waste and collect data over several weeks. Better forecasting can reduce overproduction, while smaller serving options may help customers waste less. Any redistribution must remain safe. The speaker concludes that targeted trials, clear communication and follow-up measurements are needed to identify changes that work over time.",
+    [
+      "The lecture explains how to reduce cafeteria food waste. Staff should ",
+      "measure waste first",
+      " because food lost during preparation and food left on plates need different solutions. ",
+      "Better forecasting",
+      " can cut overproduction, while ",
+      "smaller portions",
+      " can reduce plate waste. Staff can run a small trial and ",
+      "measure again",
+      " to see whether it works. Any surplus they redistribute still has to meet food safety requirements."
+    ]
+  ],
+  [
+    "The three students discuss extending library opening hours. Maya supports later access because students with jobs or noisy accommodation need a quiet place to study. Ben agrees there may be demand, but questions the cost of keeping the whole building open. He suggests a smaller area with controlled access, clear rules and a six-week trial. Clara adds that safe travel is equally important, since the last bus leaves before midnight, and proposes checking shuttle options and accessibility. Maya accepts the smaller-area idea because she mainly needs a desk and internet, not a borrowing service. The discussion therefore moves from a general request for longer hours towards a more practical proposal: survey students, trial a limited study space and consider transport before expanding the service.",
+    [
+      "The students discuss whether the library should ",
+      "stay open later",
+      ". Maya wants a quiet place to study after work. Ben understands the need but worries about cost, so he proposes a ",
+      "smaller study area with card access",
+      " and a six-week trial. Maya accepts that because she mainly needs a desk and internet. Clara adds that later opening only helps if students can ",
+      "get home safely",
+      ", so she suggests checking shuttle options and accessibility. Their ideas point to one proposal: ",
+      "survey demand",
+      ", trial a smaller space, and plan transport before expanding."
+    ]
+  ],
+  [
+    "Excuse me, could I ask about the feedback on my assignment? You mentioned that my argument needs stronger evidence, and I would like to understand how to improve it. Is there a particular claim that needs more support, or should I use a different type of source? If you have time, could we look at one paragraph together? Otherwise, I would be happy to bring it to your next consultation session.",
+    [
+      "Excuse me, could I ask about the feedback on my assignment? You said my argument needs ",
+      "stronger evidence",
+      ". Could you show me ",
+      "which claim needs more support",
+      ", or suggest the type of source I should look for? If you have a moment, could we ",
+      "look at one paragraph together",
+      "? If you’re busy, I can bring it to your ",
+      "next consultation",
+      "."
+    ]
+  ]
+]);
+  const tips = {
+    di:'Link the main pattern to a useful comparison or detail.',
+    rl:'Connect the main idea to a reason, example or result.',
+    sgd:'Link the speakers’ views by showing where they agree, differ or build on each other.',
+    rts:'Make your request clear, explain why it matters and suggest a next step.'
+  };
+  const cues = {
+    rl:/\b(?:because|as a result|therefore|for example|which means|leads? to|helps? reduce|can prevent|before|after|rather than|whereas|while)\b/gi,
+    sgd:/\b(?:agrees?|agreed|disagrees?|supports?|suggests?|proposes?|worries|concern|in contrast|on the other hand|whereas|while|because|instead|compromise)\b/gi,
+    rts:/\b(?:could you [^,.?!]{3,40}|would you [^,.?!]{3,40}|I need [^,.?!]{3,40}|I can [^,.?!]{3,36}|could we [^,.?!]{3,36}|if you [^,.?!]{3,30})/gi
+  };
+  const supports = type => Object.hasOwn(tips, type);
+
+  function guidance(highlighted, type) {
+    return ' <small>' + (highlighted ? 'Stress the bold words lightly. ' : '') +
+      tips[type] + ' Pause briefly between ideas.</small>';
+  }
+
+  function render(sample, escape, type = 'di') {
+    const original = String(sample ?? '').trim();
+    if (!supports(type) || !original) return escape(sample);
+    const spokenExample = spokenExamples.get(original);
+    if (spokenExample) return spokenExample.map((part,index) => index % 2 ? '<strong>' + escape(part) + '</strong>' : escape(part)).join('') + guidance(true, type);
+    const example = type === 'di' && examples.get(original.replace(boilerplate, ''));
+    if (example) return example.map(part => Array.isArray(part)
+      ? part.map((word, index) => index % 2 ? escape(word) : '<strong>' + escape(word) + '</strong>').join('')
+      : escape(part)).join('') + guidance(true, type);
+    const spoken = type === 'di' ? original.replace(boilerplate, 'The image shows $1. ') : original;
+    if (!spoken) return escape(sample);
+    // Use the original character offsets, including decimal points in chart values.
+    const candidates = [...spoken.matchAll(cues[type] || focus)].filter(match => !/^(from|to)$/i.test(match[0]));
+    const selected = candidates.filter(match => !priority.test(match[0])).slice(0, 8);
+    const highlights = selected.length ? selected : candidates.slice(0, 3);
+    let end = 0;
+    let html = '';
+    for (const match of highlights) {
+      html += escape(spoken.slice(end, match.index)) + '<strong>' + escape(match[0]) + '</strong>';
+      end = match.index + match[0].length;
+    }
+    html += escape(spoken.slice(end));
+    return html + guidance(highlights.length > 0, type);
+  }
+
+  const weakStress = /\b(?:flat(?:tened)?(?: delivery| intonation| pitch| stress| emphasis)|(?:weak|missing|little|less|insufficient|reduced|no|lacked|needed more)\s+(?:word |sentence |clear )?(?:stress|emphasis|prominence)|(?:stress|emphasis|prominence)\s+(?:was |is )?(?:weak|missing|reduced|flat)|(?:too flat|fell flat|not stressed|not emphasised|not emphasized|did not stand out|did not emphasise|did not emphasize))\b/i;
+
+  function stressCue(evidence, escape) {
+    for (const entry of evidence || []) {
+      // Full Mock already publishes timestamped evidence as a formatted string.
+      const match = typeof entry === 'string' && entry.match(/^Score impact · (\d+(?:\.\d+)?)–\d+(?:\.\d+)?s · “([^”]+)” · (.+)$/);
+      const row = match ? {kind:'score-impact',start:Number(match[1]),phrase:match[2],observation:match[3]} : entry;
+      if (row?.kind !== 'score-impact' || !Number.isFinite(row.start) || row.start < 0 ||
+          typeof row.phrase !== 'string' || !row.phrase.trim() || /\[.*?\]/.test(row.phrase)) continue;
+      const comment = [row.observation, row.impact].filter(Boolean).join(' ');
+      if (!weakStress.test(comment)) continue;
+      const mentioned = [...comment.matchAll(/“([^”]+)”|"([^"]+)"/g)]
+        .map(parts => parts[1] || parts[2])
+        .find(words => row.phrase.toLowerCase().includes(words.toLowerCase()));
+      return '<p><strong>Words to emphasise</strong> · ' + escape(row.start.toFixed(1)) +
+        ' seconds. Try a little more stress ' + (mentioned ? 'on ' : 'on the key words in ') +
+        '“<strong>' + escape(mentioned || row.phrase) + '</strong>”.</p>';
+    }
+    return '';
+  }
+
+  return {render,supports,stressCue};
+
+});

@@ -1,8 +1,8 @@
 (function(root,factory){
-  const api=factory(typeof module==='object'&&module.exports?require('./practice-studio'):root.PracticeStudio,typeof module==='object'&&module.exports?require('./speaking-start-cue'):root.SpeakingStartCue,typeof module==='object'&&module.exports?require('./speaking-images'):root.SpeakingImages);
+  const api=factory(typeof module==='object'&&module.exports?require('./practice-studio'):root.PracticeStudio,typeof module==='object'&&module.exports?require('./speaking-start-cue'):root.SpeakingStartCue,typeof module==='object'&&module.exports?require('./speaking-images'):root.SpeakingImages,typeof module==='object'&&module.exports?require('./speaking-sample'):root.SpeakingSample);
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.SpeakingPractice=api.createController(root,{getUserId:()=>typeof currentUserId==='undefined'?'':currentUserId});
-})(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images){
+})(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function acousticMeasurements(praat){
@@ -316,7 +316,7 @@
         ? (repeatReview?repeatSentenceReview(q,r):'')+'<div class="speaking-card speaking-recording-card"><div class="speaking-section-head"><div><span class="speaking-kicker">Recording</span><h3>Your response audio</h3></div>'+(catalog.deliveryAssessmentAvailable?'<span class="speaking-provider-badge">Audio assessment enabled</span>':'')+'</div><div id="speaking-playback"></div>'+(catalog.deliveryAssessmentAvailable?'<p class="speaking-footnote">Your saved audio can be checked for pronunciation and oral fluency. Scores are independent practice estimates, not Pearson scores.</p>':'<p class="speaking-footnote">Pronunciation and oral fluency are currently available for teacher review only.</p>')+'</div>'
           +'<section class="speaking-card speaking-result-card">'+(r?feedback(r):'<div class="speaking-empty-result"><span class="speaking-kicker">Assessment</span><h3>Feedback is pending</h3><p>Your response is saved. Retry the assessment when ready.</p><button class="portal-button primary" data-speaking-action="submit">Retry assessment</button></div>')+'</section>'
           +(repeatReview?'':'<details class="speaking-card speaking-collapsible"><summary><span><span class="speaking-kicker">Transcript</span><strong>Your response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+esc(attempt.transcript||'No response supplied.')+'</p></details>'
-          +'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+esc(q.sample)+'</p>'+(q.reference&&!['ra','rts'].includes(q.type)?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p>'+esc(q.reference).replace(/\n/g,'<br>')+'</p></details>':'')+'</details>')
+          +'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p>'+(q.reference&&!['ra','rts'].includes(q.type)?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p>'+esc(q.reference).replace(/\n/g,'<br>')+'</p></details>':'')+'</details>')
 
         : (attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.status==='pending'?'Feedback is being prepared. You can move to another question.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
       chrome('<div class="speaking-heading"><div><p class="portal-eyebrow">'+esc(q.name)+' · '+modeName(modeOf(attempt))+'</p><h2>'+esc(q.title||'Question '+number)+'</h2><span class="speaking-question-meta">'+esc(q.id)+'</span></div></div>'+(repeatReview?'':'<p class="speaking-intro">'+esc(q.instruction)+'</p>')
@@ -400,6 +400,7 @@
         const quote=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
         const practice=trait.coaching||trait.nextStep;
         return '<section><h4>'+esc(label)+'</h4><h5>'+(deductions?'Where you lost marks':'What worked')+'</h5>'+(why?'<p>'+esc(why)+'</p>':'')+quote
+          +(deductions?imageSample?.stressCue(trait.evidence,esc)||'':'')
           +(practice?'<h5>'+(deductions?'What to practise next':'Optional practice')+'</h5><p>'+esc(practice)+'</p>':'')+'</section>';
       };
       const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
