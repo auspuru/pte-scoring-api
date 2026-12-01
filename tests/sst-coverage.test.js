@@ -55,7 +55,7 @@ test('SST short unintelligible response keeps its Form gate and gets specific al
   const adapters = createAdapters({ writingContentModel:grader, transcribe:async () => {}, assessDelivery:async () => {} });
   const response = { sealed:true, answer:[text] };
   const fullMock = await adapters.assess(question, response);
-  assert.equal(fullMock.reason, 'Native Form gate');
+  assert.match(fullMock.reason, /40–100 words/);
   assert.equal(fullMock.total, 0);
   assert.deepEqual(fullMock.sstCoverage, sstCoverage);
   const frozen = await adapters.assess(question, response, { sstCoaching:false });

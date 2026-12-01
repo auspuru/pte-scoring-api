@@ -99,7 +99,7 @@ test('A Form-zero SST response receives coaching without changing its native gat
   const result = await service.assess(question, response(['Flim zorba nesh.']));
   assert.equal(result.total, 0);
   assert.equal(result.maximum, 12);
-  assert.equal(result.reason, 'Native Form gate');
+  assert.match(result.reason, /40–100 words/);
   assert.deepEqual(result.sstCoverage.ideas.map(idea => idea.status), ideas.map(() => 'missed'));
   assert.equal(prompts.length, 1);
   assert.match(prompts[0], /for coaching only/);

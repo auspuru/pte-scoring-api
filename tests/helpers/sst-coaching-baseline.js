@@ -20,7 +20,9 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const fluencySecondReviewBaseline = current => restoreSnapshot(current, fluencySecondReviewPins);
+const writingDescriptorPins = require('../../content/full-mock/writing-descriptors-compatible-pins.json');
+const writingDescriptorBaseline = current => restoreSnapshot(current, writingDescriptorPins);
+const fluencySecondReviewBaseline = current => restoreSnapshot(writingDescriptorBaseline(current), fluencySecondReviewPins);
 const praatFluencyBaseline = current => restoreSnapshot(fluencySecondReviewBaseline(current), praatFluencyPins);
 const contextualFluencyBaseline = current => restoreSnapshot(praatFluencyBaseline(current), contextualFluencyPins);
 const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseline(current), sstVocabularyPins);
