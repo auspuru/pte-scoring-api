@@ -24,7 +24,16 @@ test('speaking practice freezes a random selection, keeps native scores and incl
   let reply=await f.request('/api/speaking-mocks/attempts',{id,practiceSet:config});assert.equal(reply.status,200);assert.equal(reply.body.questionCount,5);assert.equal(reply.body.practiceSet.type,'rs');assert.equal(reply.body.question.reference,undefined);
   const before=await f.speaking.store.get('alice',id);reply=await f.request('/api/speaking-mocks/attempts',{id,practiceSet:config});assert.equal(reply.status,200);assert.deepEqual((await f.speaking.store.get('alice',id)).questions,before.questions);
   assert.equal((await f.request('/api/speaking-mocks/attempts',{id,practiceSet:{type:'ra',count:5}})).status,409);
-  await f.speaking.store.update('alice',id,a=>{a.status='submitted';a.index=5;a.grading={status:'complete'};a.responses=a.questions.map(()=>({skipped:true}));a.responses[0]={recording:{hash:'saved',mime:'audio/webm',data:Buffer.alloc(150).toString('base64')},transcript:a.questions[0].text,content:{scoringMode:'ai',total:3,maximum:3},azure:{status:'assessed',recordingHash:'saved',pronunciation:{score:5},fluency:{score:5}}};return a;});
+  await f.speaking.store.update('alice',id,a=>{
+    a.status='submitted';a.index=5;a.grading={status:'complete'};a.responses=a.questions.map(()=>({skipped:true}));
+    const transcript=a.questions[0].text,pronunciation={score:5};
+    const content={scoringMode:'ai',total:3,maximum:3,transcript,recordingHash:'saved',
+      version:require('../speaking-pearson-content').VERSION,contentReview:{marks:[3,3],pronunciationMarks:[5,5]},pronunciation};
+    const azure={status:'assessed',deliveryProvider:'openai-pearson',recordingHash:'saved',pronunciation,
+      fluency:{score:5,fluencyPolicy:require('../speaking-fluency').VERSION}};
+    a.responses[0]={recording:{hash:'saved',mime:'audio/webm',data:Buffer.alloc(150).toString('base64')},transcript,content,azure};
+    return a;
+  });
   reply=await f.request('/api/speaking-mocks/attempts/'+id);assert.equal(reply.body.speakingReport.azure.overallScore,26);assert.equal(reply.body.speakingReport.azure.unansweredCount,4);assert.equal(reply.body.responses.length,5);assert.equal(reply.body.responses[1].content.total,0);
   const retake=await f.request('/api/speaking-mocks/attempts/'+id+'/reattempt',{id:crypto.randomUUID()});assert.equal(retake.status,200);assert.equal(retake.body.practiceSet.count,5);assert.equal(retake.body.reattemptOf,id);assert(retake.body.deadline-retake.body.startedAt<40*60000);assert.deepEqual((await f.speaking.store.get('alice',id)).questions,before.questions);
   const history=await f.request('/api/practice-sets/attempts');assert(history.body.some(a=>a.id===id&&a.score90===26&&a.ready));assert.deepEqual((await f.request('/api/practice-sets/attempts',undefined,'bob')).body,[]);assert.equal((await f.request('/api/speaking-mocks/attempts/'+id,undefined,'bob')).status,404);

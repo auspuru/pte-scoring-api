@@ -59,7 +59,7 @@ test('Practice priorities use verified native fractions, and late recovered text
   const report = reports.buildReport(paper, state), item = report.items[index - 1];
   assert.deepEqual(item.answer, ['Timed answer']); assert.deepEqual(item.recovered[0].answer, ['Late recovered answer']);
   assert.equal(report.priorities[0].type, 'essay'); assert.equal(report.priorities[0].path, '#/essays'); assert.equal(item.feedback.gated, true);
-  assert(item.feedback.criteria.every(row => row.earned === 0 && /gate/.test(row.feedback)));
+  assert(item.feedback.criteria.every(row => row.earned === 0 && /zero/i.test(row.feedback)));
   const { document } = parseHTML(renderer.review(item)); assert.match(document.querySelector('.fm-recovery').textContent, /has not replaced your timed answer/);
 });
 test('Speaking delivery retains existing acoustic coaching and projects it without changing native marks', async () => {
