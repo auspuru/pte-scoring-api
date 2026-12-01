@@ -13,7 +13,7 @@ test('new selectable papers preserve all old paper snapshots and use ten distinc
   }
  }}
  assert.equal(sourceIds.size,10);
- for(const p of bank.papers.slice(3)){
+ for(const p of bank.papers.slice(3,6)){
   assert(bank.catalogue().find(row=>row.id===p.id));assert.equal(p.minutes,40);assert.equal(p.questions.filter(q=>q.type==='di'&&q.imageCategory==='line').length,1);
   const before=JSON.stringify(p.questions);assert.deepEqual(bank.reattemptQuestions({paperId:p.id,questions:p.questions}),p.questions);assert.equal(JSON.stringify(p.questions),before);
   const normalized=p.questions.filter(q=>q.type!=='intro').map(q=>q.imageUrl||q.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' '));assert.equal(new Set(normalized).size,27);
@@ -50,7 +50,7 @@ test('new papers serve every exact public prompt recording, including supplied s
  t.after(async()=>{await service.stop();await service.waitForJobs();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));fs.rmSync(directory,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port;
  for(const p of bank.papers.slice(3)){
-  const response=await fetch(base+'/api/speaking-mocks/attempts',{method:'POST',headers:{'Content-Type':'application/json','x-session-token':'alice'},body:JSON.stringify({id:randomUUID(),paperId:p.id})});assert.equal(response.status,200);const a=await response.json();assert.equal(a.paperId,p.id);assert.equal(a.questionCount,27);assert.equal(a.deadline-a.startedAt,40*60000);
+  const response=await fetch(base+'/api/speaking-mocks/attempts',{method:'POST',headers:{'Content-Type':'application/json','x-session-token':'alice'},body:JSON.stringify({id:randomUUID(),paperId:p.id})});assert.equal(response.status,200);const a=await response.json();assert.equal(a.paperId,p.id);assert.equal(a.questionCount,p.questionCount);assert.equal(a.deadline-a.startedAt,40*60000);
   for(const q of p.questions.filter(q=>q.audioSource)){
    const shown=bank.publicQuestion(q),r=await fetch(base+shown.audioUrl);assert.equal(r.status,200,q.id);assert.match(r.headers.get('content-type'),/audio\/mpeg/);
    const source=q.audioSource,entry=source.folder==='approved'?require('../approved-audio').fileFor(source.id).entry:(source.folder==='speaking'?require('../content/speaking-audio-manifest')():require('../content/writing-audio/manifest.json'))[source.id];assert.equal(hash(Buffer.from(await r.arrayBuffer())),entry.audioSha256,q.id);

@@ -15,7 +15,7 @@ function suppliedMockImage(q){
   const web=[...webImages,...replacementImages].find(item=>item.id===q.id);
   if(web)return web.imageUrl===q.imageUrl&&entry?.source.sha256===web.contentOrigin.sha256&&entry.mapping.category!=='photo';
   return !!(original?.predictionSource?.suppliedFile&&original.imageUrl===q.imageUrl&&entry?.source.kind==='image-sha256'
-    &&entry.mapping.category!=='photo'&&/^\/assets\/di-predictions-\d{8}\/\d+\.png$/.test(q.imageUrl||''));
+    &&entry.mapping.category!=='photo'&&/^\/assets\/di-predictions-\d{8}\/\d+\.(?:png|jpe?g)$/.test(q.imageUrl||''));
 }
 function source(q,folder,id=q.id){
   if(folder==='speaking'&&q.type==='sgd'){
@@ -129,6 +129,17 @@ papers.push({
   ...paper(6, [structuredClone(questions[0]), ...mockSix]),
   title: 'Speaking Mock Test 6',
 });
+// Fixed practice-bank selections for the expanded 31-question papers.
+for (const [offset, ids] of require('./speaking-mocks-7-10.json').entries()) {
+  const items = ids.map(id => {
+    const question = pick(id);
+    return ['rs', 'rl', 'sgd', 'rts'].includes(question.type) ? source(question, 'speaking') : question;
+  });
+  papers.push({
+    ...paper(7 + offset, [structuredClone(questions[0]), ...items]),
+    scope: '7 Read Aloud · 12 Repeat Sentence · 6 Describe Image · 2 Retell Lecture · 2 Group Discussion · 2 Respond to a Situation',
+  });
+}
 const audioQuestions=[...new Map([...historicalQuestions,...revisionTwoQuestions,...papers.flatMap(p=>p.questions)].filter(q=>q.audioSource).map(q=>[q.id,q])).values()];
 function publicQuestion(q,reveal=false){
   return {id:q.id,type:q.type,name:q.name,preparation:q.preparation,seconds:q.seconds,instruction:q.instruction,
