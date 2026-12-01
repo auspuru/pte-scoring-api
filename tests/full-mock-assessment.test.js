@@ -99,7 +99,7 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
   assert.equal(contentCalls,1);
   assert.equal(reviewCalls,2);
 });
-test('Full Mock source pins retain every earlier Fluency policy and select quick recovery only on new snapshots',async t=>{
+test('Full Mock source pins retain every earlier Fluency policy and select the strict rubric on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
   const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
@@ -460,9 +460,14 @@ for (const variant of ['current', 'before SWT import', 'before exam reports', 'p
   await f.engine.request('alice', f.id, { retry:true });
   await f.engine.drain();
   assert.deepEqual((await f.state()).assessment.items, before);
-  const prepared = await f.engine.prepareContent(state, situations[0].question, {}, {});
-  assert.equal(prepared.contentPolicyVersion, expected);
-  assert.deepEqual(versions, [...situations.map(() => expected), expected]);
+  if (variant === 'current') {
+    await assert.rejects(f.engine.prepareContent(state, situations[0].question, {}, {}), {status:409});
+    assert.deepEqual(versions, situations.map(() => expected));
+  } else {
+    const prepared = await f.engine.prepareContent(state, situations[0].question, {}, {});
+    assert.equal(prepared.contentPolicyVersion, expected);
+    assert.deepEqual(versions, [...situations.map(() => expected), expected]);
+  }
 
   const pin = variant === 'current' ? 'situation-content-policy-developed.js' : 'situation-content-policy.js';
   state.assessment.snapshot.scoringSources.files[pin].sha256 = '0'.repeat(64);
