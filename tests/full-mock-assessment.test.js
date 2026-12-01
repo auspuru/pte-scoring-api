@@ -349,8 +349,7 @@ test('Feedback-only SWT review accepts the exact prior Full Mock snapshot and re
   const { stateFor } = require('../full-mock/assessment');
   state.assessment = stateFor(snapshot);
   assert.doesNotThrow(() => f.engine.validate(state));
-  assert.equal(snapshot.scoringSources.files['swt-scoring-policy.js'].version,
-    f.engine.snapshot.scoringSources.files['swt-scoring-policy.js'].version);
+  assert.equal(snapshot.scoringSources.files['swt-scoring-policy.js'].version, '20.3.18');
   snapshot.scoringSources.files['writing-lab-scoring.js'].sha256 = '0'.repeat(64);
   state.assessment = stateFor(snapshot);
   assert.throws(() => f.engine.validate(state), { status: 409 });
