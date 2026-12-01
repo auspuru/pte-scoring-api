@@ -58,6 +58,11 @@ Object.assign(summarySchema.properties, {
   content_source_quote: { ...text, description: 'The smallest useful exact contiguous phrase or clause to keep from the passage, otherwise empty.' }
 });
 summarySchema.required.push('content_edit_operation', 'content_edit_span', 'content_cut_span', 'content_source_quote');
+const formTool = structuredClone(tool);
+Object.assign(formTool.input_schema.properties, {
+  sentence_complete: { type: 'boolean' }, sentence_evidence: text, sentence_reason: text
+});
+formTool.input_schema.required.push('sentence_complete', 'sentence_evidence', 'sentence_reason');
 const repairReviewTool = {
   name: 'submit_swt_repair_review',
   strict: true,
@@ -71,8 +76,8 @@ const DEFAULT_SCORING_MODEL = 'claude-sonnet-4-6';
 // SWT scoring and its feedback share one dedicated model selection. A global
 // low-cost model used by other tasks must not silently select the SWT scorer.
 function scoringModel() { return process.env.SWT_CLAUDE_MODEL || DEFAULT_SCORING_MODEL; }
-function request(prompt, model = scoringModel(), {semanticReassessment=false, legacy=false, repairReview=false} = {}) {
-  const selectedTool = repairReview ? repairReviewTool : legacy ? legacyTool : tool;
+function request(prompt, model = scoringModel(), {semanticReassessment=false, legacy=false, repairReview=false, checkSentence=false} = {}) {
+  const selectedTool = repairReview ? repairReviewTool : legacy ? legacyTool : checkSentence ? formTool : tool;
   const content = repairReview ? prompt : prompt
     + '\n\nOUTPUT CHECK: grammar_annotations and vocabulary_annotations must be separate top-level arrays, including [] when no corrections are needed. Return these arrays before feedback_note. Keep relationship_explanation under 60 words, next_step to one achievable action, and recommended_swaps to at most three useful optional suggestions. Write feedback_note last as short plain feedback, never as escaped JSON containing other fields.';
   return { model:semanticReassessment ? (process.env.SWT_REVIEW_MODEL || scoringModel()) : model,

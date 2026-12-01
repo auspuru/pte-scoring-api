@@ -9,7 +9,7 @@ function decisionFor(result, summary, passage, applyPolicy) {
   const checked = applyPolicy(result, summary, passage);
   const a = checked.summary_assessment;
   return {
-    content: checked.content_score, grammar: checked.grammar_score, vocabulary: checked.vocabulary_score,
+    form: !!checked.form_failure, content: checked.content_score, grammar: checked.grammar_score, vocabulary: checked.vocabulary_score,
     mainIdea: a.main_idea_accurate, relationships: a.relationships_clear,
     meaningChanged: a.material_meaning_change,
     conclusion: ['missing', 'incorrect'].includes(a.conclusion_status) ? a.conclusion_status : 'adequate',
@@ -19,12 +19,13 @@ function decisionFor(result, summary, passage, applyPolicy) {
 
 function needsStrongerReview(result, summary, passage, applyPolicy) {
   const d = decisionFor(result, summary, passage, applyPolicy);
-  return d.content < 4 || d.grammar < 2 || d.vocabulary < 2
+  return d.form || d.content < 4 || d.grammar < 2 || d.vocabulary < 2
     || d.mainIdea === false || d.relationships === false || d.meaningChanged === true;
 }
 
 function disputedDecisions(primary, review, summary, passage, applyPolicy) {
   const first = decisionFor(primary, summary, passage, applyPolicy), second = decisionFor(review, summary, passage, applyPolicy);
+  if (first.form || second.form) return first.form === second.form ? [] : ['sentence completeness'];
   return Object.keys(first).filter(key => first[key] !== second[key]);
 }
 
@@ -226,7 +227,7 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
         if (requireEditEvidence) {
           const checked = applyPolicy(result, summary, passage);
           let approvedEdit = null;
-          if (result.consistency_reviewed && !result.review_unavailable && !checked.needs_semantic_review && checked.content_score < 4) {
+          if (result.consistency_reviewed && !result.review_unavailable && !checked.needs_semantic_review && !checked.form_failure && checked.content_score < 4) {
             const reviewedSentences = new Set();
             // Prefer the final reader's edit. An earlier edit can help after
             // a bad proposal, but only if it addresses the final diagnosis.

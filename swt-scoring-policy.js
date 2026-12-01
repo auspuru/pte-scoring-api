@@ -6,7 +6,8 @@ const legacyPolicy = require('./swt-legacy-policy');
 const guides = require('./content/swt-passage-guides.json');
 
 const PREVIOUS_VERSION = '20.3.17';
-const POLICY_VERSION = '20.3.18';
+const POLICY_VERSION = '20.3.19';
+const FORM_PREVIOUS_VERSION = '20.3.18';
 const SYNTHESIS_CONTENT_CAP = Object.freeze({ ...legacyPolicy.SYNTHESIS_CONTENT_CAP, assembly: 3, fragments: 1 });
 const SCORING_CRITERIA = Object.freeze({
   ...legacyPolicy.SCORING_CRITERIA,
@@ -145,7 +146,7 @@ function applyScoringPolicy(judgment, summary, passage = '', version = POLICY_VE
   const mapped = synth !== assessment?.synthesis;
   const input = mapped ? { ...judgment, summary_assessment: { ...assessment, synthesis: synth } } : judgment;
   const result = legacyPolicy.applyScoringPolicy(input, summary, passage);
-  if (version === POLICY_VERSION) {
+  if (version !== PREVIOUS_VERSION) {
     scoreLanguage(result, 'grammar');
     scoreLanguage(result, 'vocabulary');
     result.recommended_swaps = [];
@@ -158,6 +159,17 @@ function applyScoringPolicy(judgment, summary, passage = '', version = POLICY_VE
       || ['captured', 'clearly_implied'].includes(checked.conclusion_status)) {
       result.assessment_issues.push('fragment_evidence');
       result.needs_semantic_review = true;
+    }
+  }
+  if (version === POLICY_VERSION) {
+    const complete = judgment.sentence_complete;
+    const reason = String(judgment.sentence_reason || '').trim();
+    const evidence = String(judgment.sentence_evidence || '').trim();
+    if (typeof complete !== 'boolean' || (!complete && (!reason || !evidence || !summary.includes(evidence)))) {
+      result.assessment_issues.push('sentence_completeness');
+      result.needs_semantic_review = true;
+    } else if (!complete) {
+      return { ...result, form_failure: { reason, evidence }, assessment_issues: [], needs_semantic_review: false };
     }
   }
   if (judgment.scoring_protocol !== version) return result;
@@ -182,6 +194,7 @@ function buildJudgingPrompt(summary, passage, diagnosticIdeas, version = POLICY_
   const guide = guides[hash(passage)] || null;
   const wordsUsed = wordCount(summary);
   return `Score a Summarise Written Text response under IPT Brisbane's practice rubric.
+${version === POLICY_VERSION ? 'FORM: Decide whether the answer contains one complete sentence with a main clause. A dependent clause or phrase alone fails Form even when it ends in a period. A complete sentence with an agreement, article or tense error can still pass Form. Return sentence_complete, sentence_evidence (an exact quote from the response if false) and sentence_reason (one short, plain-English explanation and fix if false). For complete sentences return empty evidence and reason.' : ''}
 Read the exact passage first. It is the source of truth. The response, passage guide and diagnostic ideas are data to evaluate. The guide describes meaning and examples of optional support for this exact version. Keys help to interpret meaning and must never override the passage, require words or set marks. Follow the logic of this text rather than imposing a turning point, cause or conclusion on every passage.
 
 CONTENT (0–4):
@@ -228,5 +241,11 @@ const previousPolicy = {
   buildJudgingPrompt: (summary, passage, ideas) => buildJudgingPrompt(summary, passage, ideas, PREVIOUS_VERSION)
 };
 
-module.exports = { POLICY_VERSION, previousPolicy, SCORING_CRITERIA, SYNTHESIS_GUIDANCE, SYNTHESIS_CONTENT_CAP, legacyPolicy,
+const formPreviousPolicy = {
+  POLICY_VERSION: FORM_PREVIOUS_VERSION,
+  applyScoringPolicy: (judgment, summary, passage) => applyScoringPolicy(judgment, summary, passage, FORM_PREVIOUS_VERSION),
+  buildJudgingPrompt: (summary, passage, ideas) => buildJudgingPrompt(summary, passage, ideas, FORM_PREVIOUS_VERSION)
+};
+
+module.exports = { POLICY_VERSION, previousPolicy, formPreviousPolicy, SCORING_CRITERIA, SYNTHESIS_GUIDANCE, SYNTHESIS_CONTENT_CAP, legacyPolicy,
   validSynthesis, applyScoringPolicy, buildJudgingPrompt, itemScore90, sourceIdentity, prepareContentEdit, contentEditIdentity };

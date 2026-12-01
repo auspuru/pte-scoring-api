@@ -2,6 +2,7 @@
 const {randomUUID} = require('node:crypto');
 const feedback = require('./public/essay-feedback');
 const {enabledFor} = require('./essay-feedback-rollout');
+const essayPolicy = require('./public/essay-scoring');
 const {essayResultForClient} = require('./essay-grading');
 function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env,onError=()=>{}}) {
   return async (req,res) => {
@@ -23,9 +24,12 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       // score rationale into an otherwise independent assessment of this draft.
       const revisionContext=parent?.feedbackVersion===feedback.VERSION ? {issues:(parent.feedbackIssues || []).filter(i=>i.priority!=='optional')
         .map(({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange})=>({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange}))} : null;
-      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:req.body.includeSample!==false});
+      const clientVersion = req.get('x-essay-scoring-version') || '';
+      // An already-open older browser would recalculate Grammar under the old rule.
+      const legacyEssayGrammar = /^essay-unified-2\.[0-6]$/.test(clientVersion) && clientVersion !== essayPolicy.VERSION;
+      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:req.body.includeSample!==false,legacyEssayGrammar});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
-      res.json(essayResultForClient(feedback.scope(result,{attemptId,parent}),req.get('x-essay-scoring-version') || '',req.get('x-essay-sample-contract') || ''));
+      res.json(essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || ''));
     } catch(error) {
       onError(error);
       if(['ESSAY_ASSESSMENT_TIMEOUT','ESSAY_CALL_BUDGET'].includes(error.code)) return res.status(503).json({code:error.code,retryable:false,error:'The assessment took too long to verify. Your writing is safe; please try again shortly.'});

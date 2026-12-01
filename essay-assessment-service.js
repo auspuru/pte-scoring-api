@@ -29,6 +29,7 @@ Break the prompt into its real requested parts: opinion/degree of agreement, bot
 
 ${policy.TASK_RELEVANCE_GUIDANCE}
 ${policy.HOLISTIC_TRAIT_GUIDANCE}
+${options.legacyEssayGrammar !== false ? '' : policy.DESCRIPTOR_GUIDANCE + '\n' + policy.SIMPLE_FEEDBACK}
 ${options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : ""}
 
 EVIDENCE
@@ -150,7 +151,7 @@ function normalizeReview(raw, essay, { requireTaskRelevance = false, feedbackV3 
 }
 
 function normalizeCandidate(raw, essay, normalize, options) {
-  try { return normalize(raw,essay,{requireTaskRelevance:true}); }
+  try { return normalize(raw,essay,{requireTaskRelevance:true, legacyEssayGrammar:options.legacyEssayGrammar}); }
   catch(error) {
     if(!options.feedbackV3 || error.code!=='relevance_score' || raw?.taskRelevance?.status!=='minimal')throw error;
     // Validate every other field, but retain the inconsistent relevance decision
@@ -158,7 +159,7 @@ function normalizeCandidate(raw, essay, normalize, options) {
     // never agreement, caching or publication. Do not infer a semantic status
     // or silently alter a score to make the candidate pass.
     const {taskRelevance,...rest}=raw;
-    const candidate=normalize(rest,essay,{requireTaskRelevance:false});
+    const candidate=normalize(rest,essay,{requireTaskRelevance:false, legacyEssayGrammar:options.legacyEssayGrammar});
     return {...candidate,taskRelevance,needsSemanticResolver:true};
   }
 }
@@ -267,6 +268,7 @@ A 6/6 Linguistic or Coherence score requires at least two short exact essay quot
 
 ${policy.TASK_RELEVANCE_GUIDANCE}
 ${policy.HOLISTIC_TRAIT_GUIDANCE}
+${options.legacyEssayGrammar !== false ? '' : policy.DESCRIPTOR_GUIDANCE + '\n' + policy.SIMPLE_FEEDBACK}
 ${options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : ""}
 
 PRIMARY REVIEW:
@@ -388,7 +390,7 @@ function applySubjectiveDecision(assessment, decision, source) {
   return final;
 }
 
-function zeroFormAssessment(essay) {
+function zeroFormAssessment(essay, legacyEssayGrammar) {
   const form = policy.formFor(essay);
   const zeros = Object.fromEntries(Object.keys(policy.MAXIMA).map(key => [key, 0]));
   zeros.total = 0;
@@ -408,9 +410,9 @@ function zeroFormAssessment(essay) {
     templateDetector: 'ok',
     templateEvidence: [],
     templateNote: '',
-    overallVerdict: `Form is 0, so the official practice score for this essay is 0/${MAXIMUM}.`,
+    overallVerdict: form.feedback,
     wordCount: form.count,
-    scoring_version: policy.VERSION
+    scoring_version: legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION
   };
 }
 
@@ -455,9 +457,9 @@ async function callAndNormalizePrimary(question, essay, call, onAttemptError, op
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const retry = validationRetry(lastError, lastRaw);
-      const prompt = policy.buildAssessmentPrompt(question, essay) + (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '');
+      const prompt = policy.buildAssessmentPrompt(question, essay, options) + (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '');
       lastRaw = undefined;
-      let raw = await call(prompt + retry, { stage: 'assessment', feedbackV3:options.feedbackV3, semanticReassessment:!!lastError?.feedbackSemanticConflict });
+      let raw = await call(prompt + retry, { stage: 'assessment', legacyEssayGrammar:options.legacyEssayGrammar, feedbackV3:options.feedbackV3, semanticReassessment:!!lastError?.feedbackSemanticConflict });
       lastRaw = raw;
       let assessment = normalizeCandidate(raw,essay,policy.normalizeAssessment,options);
       if (options.feedbackV3) {
@@ -568,12 +570,12 @@ ${JSON.stringify({question,essay,previousIssues:priorIssues})}`,{stage:'organisa
 }
 
 async function assessEssay(question, essay, call, { onAttemptError = () => {}, feedbackV3 = false, revisionContext = null,
-  totalTimeoutMs = 120000, maxProviderCalls = 8 } = {}) {
-  const options = {feedbackV3, revisionContext};
+  totalTimeoutMs = 120000, maxProviderCalls = 8, legacyEssayGrammar = true } = {}) {
+  const options = {feedbackV3, revisionContext, legacyEssayGrammar};
   question = String(question || '').trim();
   essay = String(essay || '').trim();
   const form = policy.formFor(essay);
-  if (!form.score) return { assessment: zeroFormAssessment(essay), primaryRaw: null };
+  if (!form.score) return { assessment: zeroFormAssessment(essay, legacyEssayGrammar), primaryRaw: null };
   const budget = createEssayCallBudget(call, {timeoutMs:totalTimeoutMs, maxCalls:maxProviderCalls});
   const providerCall = budget.call;
   const requirements = feedbackV3 ? feedbackPolicy.requirements(question) : undefined;

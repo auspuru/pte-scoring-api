@@ -4,7 +4,8 @@
   else root.EssayScoring = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
-  const VERSION = 'essay-unified-2.6';
+  const VERSION = 'essay-unified-2.7';
+  const LEGACY_VERSION = 'essay-unified-2.6';
   // Transport capability, separate from the unchanged scoring rubric version.
   const SAMPLE_CONTRACT_VERSION = 'essay-optional-sample-1';
   const MAXIMA = { content: 6, form: 2, spelling: 2, grammar: 2, vocabulary: 2, linguistic: 6, coherence: 6 };
@@ -157,7 +158,13 @@ Set sampleStatus to ready and supply sampleSourceIdeas as 1–6 short, contiguou
 If the response is wholly off-topic or lacks ideas/a required position needed to answer the question faithfully, do not invent them just to produce a sample. Set sampleStatus to needs-ideas, sampleResponse to an empty string, sampleSourceIdeas to an empty array, and sampleNote to a short, specific request for the missing ideas. Mark the corresponding promptCoverage requirement partial or missing. Do not use this exception merely because language is weak, the essay is short, or the score is below full marks; expand existing relevant reasoning wherever possible.`;
   }
   const SAMPLE_GUIDANCE = sampleGuidance('9');
-  function buildPrompt(question, essay) {
+  const DESCRIPTOR_GUIDANCE = `ESSAY SCORE BANDS:
+Content: 6 fully addresses the prompt in depth, reformulates the issue in own words and supports the argument convincingly with specific details or examples throughout. 5 adequate persuasive response with relevant support and minor exceptions. 4 answers the main point but depth and support are inconsistent. 3 relevant but inadequately addresses main points and often lacks support. 2 superficial with generic, repeated or tangential material and little support. 1 shows incomplete understanding, with generic/repetitive phrasing and disjointed or absent support. 0 does not deal with the prompt.
+Language Range: 6 varied and precise expression throughout, with rare minor errors and no restriction in what can be communicated. 5 varied and clear, with occasional errors that leave meaning clear. 4 expresses basic ideas, but complex ideas show repetition, imprecision or occasional lapses in clarity. 3 narrow and repetitive expression restricted mainly to simple ideas, with some disruption. 2 limited simple expressions and frequent breakdowns. 1 highly restricted language and generally unclear ideas. 0 meaning is inaccessible.
+Organisation: 6 systematically developed argument, clear introduction and conclusion, logically sequenced paragraphs and effective varied links. 5 conventional structure and clear argument with some points developed at length and occasional abrupt links. 4 mostly conventional structure but with observable weak development, ineffective paragraphs or connections and some effort needed to follow. 3 traces of structure; a position is visible but underdeveloped and ideas are mainly linked linearly. 2 little recognisable structure; position may be unclear and ideas largely disconnected. 1 disconnected ideas with no clear position, linked at most in a basic linear way. 0 no recognisable structure.`;
+  const SIMPLE_FEEDBACK = 'Use everyday English and short sentences in all student feedback. Name a specific strength supported by the essay, explain each lost mark using a short quote or fact and give one useful next step. Keep optional improvements separate from what cost marks; label them “Try this next”. When the item earns zero because it missed the topic or broke a format rule, explain that reason and the next step first.';
+
+  function buildPrompt(question, essay, { legacyEssayGrammar = true } = {}) {
     const form = formFor(essay);
     const focusGuidance = taskFocusNote(question)
       ? `\nTASK-SPECIFIC FOCUS:\n${SINGLE_EXAMPLE_AGE_NOTE} Treat one developed example as sufficient coverage. Do not require the student to discuss every activity listed in the question. Relevant extra context is optional and should not reduce Content by itself; comment on focus or coherence only when the extra discussion genuinely weakens the organisation.\n`
@@ -170,13 +177,14 @@ ${focusGuidance}
 ${TASK_RELEVANCE_GUIDANCE}
 
 ${HOLISTIC_TRAIT_GUIDANCE}
+${legacyEssayGrammar ? '' : DESCRIPTOR_GUIDANCE}
 
 Use INTEGER scores only:
 - content 0–6: judge whether the response answers EVERY actual requirement in the prompt, remains relevant, and develops its main ideas with reasons, explanation and/or examples. 6 = every requested part is addressed and meaningfully developed; 4–5 = mostly complete/relevant with weaker development; 2–3 = partial, thin or noticeably incomplete; 1 = at least one meaningful topical idea, even if every requested part is missing; 0 = no meaningful topical idea anywhere in the essay. Do not reward topic-keyword overlap or generic prepared paragraphs.
 - form 0–2: deterministic Form is already ${form.score}/2 from the response itself. Use this exact score; do not recount or override it. Form can be 0 for invalid length or invalid presentation such as all capitals, no punctuation, list-only prose or only very short sentences. If Form is 0, the official essay score is 0.
 - spelling 0–2: 2 = no spelling errors; 1 = exactly one spelling error; 0 = more than one spelling error. Accept standard British, Australian and American spellings and proper names. Quote every actual misspelling in errors.
-- grammar 0–2: 2 when meaning is clear and unchanged, including a few minor grammar slips; 1 for one or two actual grammar errors that change or obscure meaning; 0 for 3+ distinct meaning-changing errors that block meaning. Count actual grammar, not stylistic preferences. A more elegant synonym, a shorter sentence, or another valid connector is optional advice.
-- vocabulary 0–2: 2 appropriate, precise, varied wording; 1 adequate with some repetition or imprecision; 0 very limited or frequently wrong. A simple correct word is not an error; do not invent a compulsory synonym quota.
+${legacyEssayGrammar ? '- grammar 0–2: 2 when meaning is clear and unchanged, including a few minor grammar slips; 1 for one or two actual grammar errors that change or obscure meaning; 0 for 3+ distinct meaning-changing errors that block meaning. Count actual grammar, not stylistic preferences. A more elegant synonym, a shorter sentence, or another valid connector is optional advice.\n- vocabulary 0–2: 2 appropriate, precise, varied wording; 1 adequate with some repetition or imprecision; 0 very limited or frequently wrong. A simple correct word is not an error; do not invent a compulsory synonym quota.' : `- grammar 0–2: 2 shows consistent control of complex language, with rare errors that are difficult to spot. 1 shows relatively high control, with no errors that cause misunderstanding. 0 uses mainly simple structures or contains several basic mistakes. Judge the whole essay; repeated basic mistakes matter even when meaning is clear. Do not count meaning-changing errors to calculate the band. Cite representative sentence structures in grammarExamples and quote actual errors separately.
+- vocabulary 0–2: 2 shows command of a broad lexical repertoire and uses idiomatic or colloquial expressions appropriately where suitable. 1 shows good vocabulary range for general academic topics but lexical gaps cause some imprecision or indirect phrasing. 0 mainly uses basic vocabulary insufficient for the task. Do not require a fixed number of advanced words.`}
 - linguistic 0–6: judge range and control of expression using the Language Range distinctions above. 6 requires convincing varied, controlled expression; 5 permits minor limitations with clear flexible communication; 4 needs observable restrictions when conveying complex ideas; 2–3 is narrow and repetitive; 0–1 is very limited or difficult to follow.
 - coherence 0–6: judge development, structure and coherence using the Organisation distinctions above. 6 is effectively developed and smoothly connected; 5 is conventionally structured, clear and logical with minor gaps; 4 has an observable development or connection problem affecting the reader; 2–3 is weakly connected; 0–1 is confused or disconnected. Paragraph count and linking words alone do not establish full marks.
 
@@ -184,10 +192,11 @@ TAUGHT STRUCTURE:
 IPT teaches phrases such as 'The topic of ... has become increasingly important', 'Its significance lies in its influence on', 'This essay will examine', 'To begin with', 'On the other hand', 'This can be illustrated by' and 'To conclude'. These are valid scaffolding when filled with relevant ideas. Neither award marks nor deduct marks just for recognising a template. Do not claim database matching, plagiarism, AI authorship, or a three-phrase detection threshold. Flag generic filler only when you can quote it and explain how it fails this question; the issue is undeveloped or irrelevant content, not memorisation itself.
 
 FEEDBACK:
+${legacyEssayGrammar ? '' : SIMPLE_FEEDBACK}
 Use plain English, addressed to the student. Give each trait one or two short sentences (maximum 40 words) that match its score. Every reduced trait must explain why and offer a practical action. Provide up to three priorities in improvements, ordered by impact; do not leave this empty when marks are lost. Quote short exact phrases from the essay; never invent errors.
-Make overallVerdict specific: credit an actual strength and identify the most useful next improvement where one is justified. Give concrete corrections for awkward wording and a brief reason. Preserve the student's ideas. If wording has two plausible interpretations, explain what it could imply and ask for clarification; do not declare a definite contradiction or reversal without evidence. Credit explanations and experiences wherever they occur in the whole essay. A meaning-preserving grammar slip is still worth correcting even when it retains 2/2 under this practice rubric; full Grammar marks do not mean the essay is error-free. Do not reduce Content simply for a language error whose intended idea remains clear.
+Make overallVerdict specific: credit an actual strength and identify the most useful next improvement where one is justified. Give concrete corrections for awkward wording and a brief reason. Preserve the student's ideas. If wording has two plausible interpretations, explain what it could imply and ask for clarification; do not declare a definite contradiction or reversal without evidence. Credit explanations and experiences wherever they occur in the whole essay. ${legacyEssayGrammar ? 'A meaning-preserving grammar slip is still worth correcting even when it retains 2/2 under this practice rubric; full Grammar marks do not mean the essay is error-free.' : 'Explain whether grammar errors were isolated or a recurring pattern. Quote one real example and show how to fix it.'} Do not reduce Content simply for a language error whose intended idea remains clear.
 Accept straightforward everyday causal links at their ordinary meaning. A behaviour, timing or consequence can already explain a point; do not demand an extra sentence spelling out an obvious intermediate step. Distinguish support that is brief from support that is absent, and identify a separate unsupported claim if relevant. Awkward introductory phrasing belongs to language feedback when the intended topic and position remain clear; it does not by itself establish a missing or undeveloped Content idea.
-List actual spelling and grammar mistakes comprehensively in errors. Separate optional style, vocabulary and phrasing suggestions into optionalRefinements; they are not grammar errors and do not themselves lower any score. A small grammar correction can be shown even with full Grammar marks under this rubric. Tense, agreement, article and verb-form mistakes are grammar, not spelling. Every genuine spelling error counts toward the Spelling 2/1/0 rule even when the intended word is obvious. For Grammar only, if meaning is preserved, use impact minor and do not deduct Grammar under the current practice rule; for impact meaning, explain specifically what the reader would misunderstand.
+List actual spelling and grammar mistakes comprehensively in errors. Separate optional style, vocabulary and phrasing suggestions into optionalRefinements; they are not grammar errors and do not themselves lower any score. A small grammar correction can be shown even with full Grammar marks under this rubric. Tense, agreement, article and verb-form mistakes are grammar, not spelling. Every genuine spelling error counts toward the Spelling 2/1/0 rule even when the intended word is obvious. ${legacyEssayGrammar ? 'For Grammar only, if meaning is preserved, use impact minor and do not deduct Grammar under the current practice rule; for impact meaning, explain specifically what the reader would misunderstand.' : 'For a grammar error, use impact minor when meaning is preserved and meaning when a reader could misunderstand. This field describes the individual error. The Grammar band reflects overall grammatical control.'}
 For promptCoverage, first break the question into its ACTUAL requested parts. Treat each explicit requirement separately: opinion/degree of agreement, both sides of a comparison, advantages and disadvantages, causes and solutions, a named choice/item, requested reasons, requested example/personal experience, or any other explicit instruction. Do not invent requirements. Mark each part addressed, partial or missing. For addressed/partial items, evidence must be a SHORT contiguous exact excerpt from the essay (ideally 3–10 words), not a paraphrase. For partial/missing items, nextStep must say exactly what needs adding or developing.
 For scoringEvidence, quote SHORT contiguous exact excerpts from the essay. linguisticExamples should show the sentence/expression range that justifies the Linguistic score. developmentEvidence should show how claims are explained, supported and logically connected. A 6/6 in Linguistic or Coherence requires at least two valid examples. vocabularyExamples should show the wording that supports the Vocabulary score. Do not invent evidence.
 
@@ -198,7 +207,7 @@ Return only complete JSON with ALL of these fields:
  "scores":{"content":6,"form":${form.score},"spelling":2,"grammar":2,"vocabulary":2,"linguistic":6,"coherence":6},
  "taskRelevance":{"status":"relevant","evidence":"short exact essay phrase","reason":"why this idea relates to the actual question"},
  "promptCoverage":[{"requirement":"a part requested in the question","status":"addressed","evidence":"short exact essay phrase","nextStep":""}],
- "scoringEvidence":{"linguisticExamples":["short exact essay phrase"],"developmentEvidence":["short exact essay phrase"],"vocabularyExamples":["short exact essay phrase"]},
+ "scoringEvidence":{"linguisticExamples":["short exact essay phrase"],"developmentEvidence":["short exact essay phrase"],"vocabularyExamples":["short exact essay phrase"]${legacyEssayGrammar ? '' : ',"grammarExamples":["short exact essay phrase"]'}},
  "feedback":{"content":"...","form":"${form.feedback}","spelling":"...","grammar":"...","vocabulary":"...","linguistic":"...","coherence":"..."},
  "errors":[{"type":"grammar","phrase":"exact essay phrase","correction":"corrected phrase","impact":"minor","explanation":"actual rule and light correction"}],
  "optionalRefinements":[{"phrase":"exact essay phrase","correction":"alternative phrasing","explanation":"optional improvement"}],
@@ -214,8 +223,8 @@ DATA:
 ${JSON.stringify({ question, essay, wordCount: form.count })}`;
   }
 
-  function buildAssessmentPrompt(question, essay) {
-    return buildPrompt(question, essay)
+  function buildAssessmentPrompt(question, essay, options) {
+    return buildPrompt(question, essay, options)
       .replace(SAMPLE_GUIDANCE, 'Do not generate or rewrite a sample essay in this assessment call. Score and explain the original response only.')
       .replace(/\n "sampleStatus":"ready","sampleResponse":[^\n]*\n "sampleSourceIdeas":[^\n]*/m, '');
   }
@@ -232,7 +241,7 @@ DATA:
 ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment.promptCoverage, contentScore: assessment.scores.content })}`;
   }
 
-  function normalizeAssessment(raw, essay, { requireTaskRelevance = false } = {}) {
+  function normalizeAssessment(raw, essay, { requireTaskRelevance = false, legacyEssayGrammar = raw?.scoring_version !== VERSION } = {}) {
     if (!raw || typeof raw !== 'object' || !raw.scores || !raw.feedback) fail('assessment_fields', 'Return complete scores and feedback objects.');
     const scores = {};
     for (const [key, max] of Object.entries(MAXIMA)) {
@@ -266,6 +275,10 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
       });
     }
 
+    if (!legacyEssayGrammar && !evidenceQuotes.grammarExamples?.length) {
+      fail('grammar_evidence', 'Quote a representative grammar structure from the essay and explain what it shows about grammatical control.');
+    }
+
     const optional = Array.isArray(raw.optionalRefinements) ? [...raw.optionalRefinements] : [];
     const errors = [];
     for (const originalItem of raw.errors) {
@@ -289,11 +302,9 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
         continue;
       }
 
-      // Grammar handling is intentionally unchanged for this release:
-      // only a grammar issue with supported meaning impact changes the score.
-      const impact = item.impact === 'meaning' && !meaningEvidence(item.explanation)
+      const impact = legacyEssayGrammar && item.impact === 'meaning' && !meaningEvidence(item.explanation)
         ? 'minor' : item.impact;
-      if (impact === 'minor') {
+      if (legacyEssayGrammar && impact === 'minor') {
         optional.push({ ...item, impact, optional: true });
         continue;
       }
@@ -344,7 +355,9 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
     const spellingErrors = errors.filter(e => e.type === 'spelling');
     const grammarErrors = errors.filter(e => e.type === 'grammar');
     const spelling = spellingErrors.length === 0 ? 2 : spellingErrors.length === 1 ? 1 : 0;
-    const grammar = grammarErrors.length === 0 ? 2 : grammarErrors.length <= 2 ? 1 : 0;
+    const grammar = legacyEssayGrammar
+      ? grammarErrors.length === 0 ? 2 : grammarErrors.length <= 2 ? 1 : 0
+      : scores.grammar;
 
     const rawSpellingEvidence = raw.errors.some(item => item && item.type === 'spelling');
     const rawGrammarEvidence = raw.errors.some(item => item && item.type === 'grammar');
@@ -420,7 +433,7 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
       templateDetector, templateEvidence, overallVerdict,
       templateNote: templateDetector === 'ok' && raw.templateDetector === 'flag'
         ? 'Focus on how clearly your ideas answer the question; familiar structure phrases are acceptable.' : clean(raw.templateNote),
-      wordCount: form.count, scoring_version: VERSION };
+      wordCount: form.count, scoring_version: legacyEssayGrammar ? LEGACY_VERSION : VERSION };
   }
   function normalizeSample(raw, essay, assessment, { allowUnavailable = true, sampleBand = raw?.sampleBand || '9' } = {}) {
     const band = normalizeSampleBand(sampleBand);
@@ -450,7 +463,7 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
     // trait-level validation would misread the forced zero Spelling/Grammar
     // values as unsupported language deductions. Verify the gate itself and
     // accept the canonical zeroed result without rescoring individual traits.
-    if (raw && raw.scoring_version === VERSION && ['zero_form', 'zero_content'].includes(raw.scoreGate?.status)) {
+    if (raw && [VERSION, LEGACY_VERSION].includes(raw.scoring_version) && ['zero_form', 'zero_content'].includes(raw.scoreGate?.status)) {
       const form = formFor(essay);
       const gate = raw.scoreGate.status;
       const allZero = raw.scores && Number(raw.scores.total) === 0
@@ -474,7 +487,7 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
           ? { ...(raw.feedback || {}), form: form.feedback }
           : { ...(raw.feedback || {}) },
         wordCount: form.count,
-        scoring_version: VERSION
+        scoring_version: raw.scoring_version
       };
       return { ...assessment, ...normalizeSample(raw, essay, assessment) };
     }
@@ -520,5 +533,5 @@ ${JSON.stringify({ question, essay, sampleBand: band, promptCoverage: assessment
     return { percent, level, matchedWords, totalWords: answer.length, ngram, thresholds: { medium, high } };
   }
 
-  return { VERSION, SAMPLE_CONTRACT_VERSION, MAXIMA, MAXIMUM, TASK_RELEVANCE_GUIDANCE, HOLISTIC_TRAIT_GUIDANCE, normalizeTaskRelevance, words, formFor, taskFocusNote, exactQuote, normalizeSampleBand, buildPrompt, buildAssessmentPrompt, buildSamplePrompt, normalizeAssessment, normalizeSample, normalizeResult, renderExcerpt, templateOverlap };
+  return { VERSION, LEGACY_VERSION, DESCRIPTOR_GUIDANCE, SIMPLE_FEEDBACK, SAMPLE_CONTRACT_VERSION, MAXIMA, MAXIMUM, TASK_RELEVANCE_GUIDANCE, HOLISTIC_TRAIT_GUIDANCE, normalizeTaskRelevance, words, formFor, taskFocusNote, exactQuote, normalizeSampleBand, buildPrompt, buildAssessmentPrompt, buildSamplePrompt, normalizeAssessment, normalizeSample, normalizeResult, renderExcerpt, templateOverlap };
 });

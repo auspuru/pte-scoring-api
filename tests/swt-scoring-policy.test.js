@@ -13,7 +13,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 // semantic assessments. They do not claim to test a live model's judgments.
 function judgment(fixture = fixtures[1], changes = {}) {
   return {
-    content_score: 4, summary_assessment: structuredClone(fixture.assessment),
+    sentence_complete: true, content_score: 4, summary_assessment: structuredClone(fixture.assessment),
     per_idea_scores: { what: 1, why: 1, how: 1, result: 1 },
     grammar_score: 2, vocabulary_score: 2, grammar_annotations: [],
     vocabulary_annotations: [], cohesion: 'strong', source: 'claude', ...changes

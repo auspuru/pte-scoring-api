@@ -4476,7 +4476,7 @@ const swtJudgmentService = createCurrentSwtService(async (prompt, timeoutMs, {si
   const format = require('./swt-judge-format');
   const repairReview = stage === 'repair-review';
   const response = await openaiSummaryProvider.call(
-    format.request(prompt, openaiSummaryProvider.configuration.model, {semanticReassessment,repairReview}),
+    format.request(prompt, openaiSummaryProvider.configuration.model, {semanticReassessment,repairReview,checkSentence:!repairReview}),
     {timeoutMs,signal,task:'swt'}
   );
   return {...format.response(response, {repairReview}),source:'openai'};
@@ -4538,8 +4538,8 @@ app.post('/api/swt/sample/:id', async (req, res) => {
       note: 'The score check is unavailable. You can still use this example to study how the ideas connect.', scoring_version: POLICY_VERSION });
     const judged = applyScoringPolicy(raw, sample, p.text);
     const complete = raw.consistency_reviewed === true && !raw.review_unavailable && !judged.needs_semantic_review;
-    const verified = judged.full_content_eligible && judged.grammar_score === 2 && judged.vocabulary_score === 2;
-    const repair = judged.summary_assessment?.next_step
+    const verified = !judged.form_failure && judged.full_content_eligible && judged.grammar_score === 2 && judged.vocabulary_score === 2;
+    const repair = judged.form_failure?.reason || judged.summary_assessment?.next_step
       || [...judged.grammar_annotations, ...judged.vocabulary_annotations].find(a => a.affects_score)?.meaning_effect
       || judged.content_reason;
     res.json({ status: !complete ? 'unavailable' : verified ? 'verified' : 'needs_revision',
@@ -4948,7 +4948,8 @@ app.post('/api/grade', async (req, res) => {
 
     // ── FORM GATE ──
     const form = validateForm(text);
-    if (!form.valid) {
+    const sendFormFailure = (failedForm, usedModel = false) => {
+      const form = failedForm;
       const formFailCard = buildFeedbackCard(
         { content_score: 0, ideas_captured: [], ideas_missing: [], cohesion: 'unknown' },
         { score: 0, has_connector: false, connector_quality: 'missing', grammar_issues: [] },
@@ -4973,10 +4974,11 @@ app.post('/api/grade', async (req, res) => {
         feedback_card: formFailCard,
         improvement_tips: formFailCard.improvements.map(i => `${i.icon} ${i.action}`).join(' • '),
         first_person_detected: false, first_person_problematic: false,
-        method_detected: 'invalid', llm_used: false, penalties_applied: [{ type: 'form_fail', impact: 'all_zero', detail: form.reason }],
-        scoring_version: POLICY_VERSION, source_identity: sourceIdentity, item_score_90: 10, mode: 'local'
+        method_detected: 'invalid', llm_used: usedModel, penalties_applied: [{ type: 'form_fail', impact: 'all_zero', detail: form.reason }],
+        scoring_version: POLICY_VERSION, source_identity: sourceIdentity, item_score_90: 10, mode: usedModel ? 'openai' : 'local'
       });
-    }
+    };
+    if (!form.valid) return sendFormFailure(form);
 
     // ── LOCAL ANALYSIS (deterministic, fast) ──
     const verbatim = detectVerbatim(text, prompt);
@@ -5016,6 +5018,10 @@ app.post('/api/grade', async (req, res) => {
       llmJudgment.ideas_missing = missing;
 
       llmJudgment = applyScoringPolicy(llmJudgment, text, prompt);
+      if (!llmJudgment.needs_semantic_review && llmJudgment.consistency_reviewed && !llmJudgment.review_unavailable
+        && llmJudgment.form_failure) {
+        return sendFormFailure({ ...form, valid: false, score: 0, reason: llmJudgment.form_failure.reason }, true);
+      }
     }
 
     const fallback = judgeContentLocal(text, prompt, keyPoints, grammar);
@@ -5092,6 +5098,7 @@ app.post('/api/grade', async (req, res) => {
       // produced the scores (no grammar annotations / vocab swaps available).
       ai_feedback_degraded: aiFeedbackDegraded,
       scoring_model: llmJudgment?.assessment_model || null,
+      language_feedback: 'deductions-only',
       score_provisional: scoreProvisional,
       content_gate_triggered: contentGated,
       score_gate: { status: contentGated ? 'zero_content' : 'valid',

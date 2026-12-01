@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createJudgmentService } = require('../swt-judgment-service');
 const { applyScoringPolicy, POLICY_VERSION } = require('../swt-scoring-policy');
 const fixture = require('./swt-meaning-fixtures.json')[1];
-const good = () => ({ content_score: 4, grammar_score: 2, vocabulary_score: 2,
+const good = () => ({ sentence_complete: true, content_score: 4, grammar_score: 2, vocabulary_score: 2,
   grammar_annotations: [], vocabulary_annotations: [], cohesion: 'strong',
   summary_assessment: structuredClone(fixture.assessment) });
 const bad = () => {

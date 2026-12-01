@@ -1,9 +1,9 @@
 'use strict';
-const VERSION = 'exam-practice-2026-10-09.1';
+const VERSION = 'exam-practice-2026-12-01.1';
 const SwtForm = require('./swt-form-policy');
 const { annotationEvidence } = require('./swt-feedback-evidence');
 const { POLICY_VERSION: SWT_POLICY_VERSION, SYNTHESIS_GUIDANCE, SYNTHESIS_CONTENT_CAP, validSynthesis,
-  applyScoringPolicy, previousPolicy, legacyPolicy, itemScore90, sourceIdentity } = require('./swt-scoring-policy');
+  applyScoringPolicy, previousPolicy, formPreviousPolicy, legacyPolicy, itemScore90, sourceIdentity } = require('./swt-scoring-policy');
 const report = require('./public/writing-lab-report');
 const { sstIdeas, coveragePrompt, reviewCoverage } = require('./sst-coverage');
 const localEngine = require('./local-scoring-engine');
@@ -58,7 +58,7 @@ function calibrationText(type) {
   return items.length ? '\n' + items.join('\n\n') + '\n' : '';
 }
 
-function buildPrompt(q, text, {sstVocabularyAccuracy=true} = {}) {
+function buildPrompt(q, text, {sstVocabularyAccuracy=true, legacySstForm=false} = {}) {
   const form = formFor(q.type, text);
   const taskRules = q.type === 'swt'
     ? 'SUMMARISE WRITTEN TEXT: exactly ONE complete sentence of 5–75 words. Form is out of ONE point, so 1/1 is FULL marks. A concise 25–45-word sentence can earn full content and form. For Content 4, relevant main ideas, useful support and any necessary conclusion must be concisely combined with clear relationships. Useful phrase or clause changes can be sufficient; do not check whether the summary is completely paraphrased. Content 3 can reflect a minor omission, vague connection, repetition or unnecessary detail; Content 2 can reflect an effortful chain of poorly selected excerpts. Retain appropriate names, technical terms and source phrases. Five synonym substitutions do not automatically improve Content, and source overlap alone never proves poor synthesis. Quote the actual weakness and recommend one achievable revision. Never ask for two or three sentences, extra paragraphs, or a minimum of 50 words. Do not confuse this task with spoken-text summaries or essays. A main clause with subordinate clauses or semicolons is one sentence. Do not classify a complete concise sentence as a fragment or thesis-only form failure.'
@@ -70,15 +70,15 @@ ${calibrationText(q.type)}
 ${q.type === 'swt' ? SYNTHESIS_GUIDANCE : ''}
 
 Type: ${q.type}. Integer trait maxima: ${JSON.stringify(MAXIMA[q.type])}. Word count: ${form.count}. Computed length/form score: ${form.score}/${MAXIMA[q.type].form}.
-Content: assess accurate meaning, main ideas, synthesis and relevance; credit valid paraphrases, not keyword counts. Distinguish essential ideas from optional detail. Summary content: 4 comprehensive and coherent, 3 good with minor omissions, 2 partial, 1 disconnected or limited, 0 no understanding. Essay content: 6 developed response to all requirements, 4–5 mostly convincing, 2–3 incomplete or thin, 1 minimal, 0 off-topic. Require an opinion only when the prompt asks for one.
+Content: assess accurate meaning, main ideas, synthesis and relevance; credit valid paraphrases, not keyword counts. Distinguish essential ideas from optional detail. ${q.type === 'sst' && !legacySstForm ? 'SST Content 4 requires all main ideas, accurate relationships, effective paraphrasing and synthesis, and clear flow. Score 3 for adequate coverage with minor omissions or uneven paraphrasing or synthesis. Score 2 for partial understanding with poor selection or reliance on copied excerpts. Score 1 for relevant but disconnected ideas without a meaningful summary. Score 0 for no demonstrated understanding, including when prepared material prevents the response from addressing the source.' : 'Summary content: 4 comprehensive and coherent, 3 good with minor omissions, 2 partial, 1 disconnected or limited, 0 no understanding.'} Essay content: 6 developed response to all requirements, 4–5 mostly convincing, 2–3 incomplete or thin, 1 minimal, 0 off-topic. Require an opinion only when the prompt asks for one.
 Grammar 2 accurate structure, 1 errors without obstructing meaning, 0 obstructed meaning. ${q.type === 'sst' && sstVocabularyAccuracy ? sstVocabulary.GUIDANCE : 'Vocabulary 2 appropriate range, 1 limited or imprecise, 0 seriously defective.'} Spelling: 2 no errors, 1 one error, 0 multiple errors; accept established English spelling variants. Essay linguistic range and coherence each 0–6, from inaccessible/disconnected to varied, precise and smoothly organised.
-Set formInvalid=false and formReason="" when the supplied form passes. Only override it for an incomplete sentence (SWT) or a response entirely composed of very short disconnected fragments (SST/essay). If you set formInvalid=true, scores.form MUST be 0 and formReason MUST identify the precise structural defect. Brevity within the allowed range, missing supporting detail, stylistic preferences and ordinary grammar slips are NEVER form failures. Missing content belongs under Content.
-Give specific concise feedback for every trait, up to 3 strengths and up to 3 actionable improvements. Do not invent errors, citations, plagiarism findings, or compulsory details. Errors must quote exact substrings of the response. Include minor errors as light corrections, separately from optional stylistic advice. Do not penalise valid template scaffolding itself; judge the actual substance. Your score and feedback must agree.
+Set formInvalid=false and formReason="" when the supplied form passes. Only override it for an incomplete sentence (SWT) or ${q.type === 'sst' && !legacySstForm ? 'an SST response made up only of very short sentences or fragments. Read the whole answer and judge this pattern even when individual sentences are complete. A short sentence in an otherwise developed summary is allowed. For a failure, give a short exact formEvidence quote from the response and explain how to combine the ideas' : 'a response entirely composed of very short disconnected fragments (SST/essay)'}. If you set formInvalid=true, scores.form MUST be 0 and formReason MUST identify the precise structural defect. Brevity within the allowed range, missing supporting detail, stylistic preferences and ordinary grammar slips are NEVER form failures. Missing content belongs under Content.
+Give specific concise feedback for every trait, up to 3 strengths and up to 3 actionable improvements. Do not invent errors, citations, plagiarism findings, or compulsory details. Use everyday English and short sentences. Name one specific strength, explain each mark lost using the student's words or the word count, and give one useful next step. Label optional polish "Try this next" and keep it separate from deductions. If Form or Content is zero, explain the reason first and how to fix it. Errors must quote exact substrings of the response. Include minor errors as light corrections, separately from optional stylistic advice. Do not penalise valid template scaffolding itself; judge the actual substance. Your score and feedback must agree.
 For SWT only, also return synthesis: {"quality":"effective|assembly|partial|limited|fragments","evidence":"exact response substring","explanation":"specific explanation of relevant selection, connections and useful phrase changes"}. Small useful changes can be sufficient. Quote the actual weakness and identify an achievable improvement. Show the useful part of the passage and how to shorten or connect it in simple English. Prefer a local cut or replacement near 75 words, and check that the result remains one sentence of 5–75 words. Keep synthesis separate from language errors.
-Schema: {"scores":{each required trait:integer},"formInvalid":false,"formReason":"","feedback":{each trait:"specific short explanation"},"strengths":["..."],"improvements":["..."],"errors":[{"phrase":"exact response substring","correction":"...","explanation":"..."}]${q.type === 'swt' ? ',"synthesis":{"quality":"effective|assembly|partial|limited|fragments","evidence":"...","explanation":"..."}' : ''}}
+Schema: {"scores":{each required trait:integer},"formInvalid":false,"formReason":""${q.type === 'sst' && !legacySstForm ? ',"formEvidence":""' : ''},"feedback":{each trait:"specific short explanation"},"strengths":["..."],"improvements":["..."],"errors":[{"phrase":"exact response substring","correction":"...","explanation":"..."}]${q.type === 'swt' ? ',"synthesis":{"quality":"effective|assembly|partial|limited|fragments","evidence":"...","explanation":"..."}' : ''}}
 DATA: ${JSON.stringify({ prompt: q.text, mainIdeas: q.keyPoints, response: text })}`;
 }
-function normalize(q, text, raw, {sstVocabularyAccuracy=true} = {}) {
+function normalize(q, text, raw, {sstVocabularyAccuracy=true, legacySstForm=false} = {}) {
   if (!raw || !raw.scores || !raw.feedback || typeof raw.formInvalid !== 'boolean') throw Error('Incomplete scoring response');
   const maxima = MAXIMA[q.type], scores = {};
   for (const [key, max] of Object.entries(maxima)) {
@@ -94,9 +94,13 @@ function normalize(q, text, raw, {sstVocabularyAccuracy=true} = {}) {
   const form = formFor(q.type, text);
   // SST permits several sentences. An answer containing a substantial
   // punctuated sentence cannot be entirely short, disconnected fragments.
-  if (q.type === 'sst' && form.score > 0 && raw.formInvalid
+  if (q.type === 'sst' && legacySstForm && form.score > 0 && raw.formInvalid
     && text.split(/[.!?;]+/u).some(sentence => wordCount(sentence) >= 8))
     throw Error('Unsupported SST form gate: a substantial sentence is present; assess grammar and content separately');
+  if (q.type === 'sst' && !legacySstForm && form.score > 0 && raw.formInvalid
+    && (typeof raw.formEvidence !== 'string' || !raw.formEvidence.trim() || !text.includes(raw.formEvidence))) {
+    throw Error('Missing exact response evidence for SST Form');
+  }
   if (raw.formInvalid && raw.scores.form !== 0) throw Error('A claimed form failure contradicts the form score');
   if (!raw.formInvalid && raw.scores.form !== form.score) throw Error('The form score must match the supplied deterministic form score');
   scores.form = form.score;
@@ -112,7 +116,7 @@ function normalize(q, text, raw, {sstVocabularyAccuracy=true} = {}) {
     ...(vocabulary && e.trait === 'vocabulary' ? { trait: 'vocabulary', affectsScore: true } : {}) }));
   const reasons = [...form.reasons];
   if (raw.formInvalid) reasons.push(raw.formReason);
-  if (!scores.content) reasons.push('The response does not adequately address the source or prompt.');
+  if (!scores.content && !reasons.length) reasons.push('Your answer did not show the main meaning of the source. State the main point and explain how the key ideas connect.');
   const gated = !!reasons.length;
   if (gated) for (const key of Object.keys(scores)) scores[key] = 0;
   const total = Object.values(scores).reduce((a,b) => a+b,0), maximum = Object.values(maxima).reduce((a,b) => a+b,0);
@@ -161,7 +165,7 @@ function localGrade(q,text,{reason='AI assessment unavailable',sstVocabularyAccu
     strengths:['Your response received a provisional local practice estimate.'],improvements:['Use Retry assessment when available for richer semantic and language feedback.'],errors:[]};
 }
 async function gradeUnifiedEssay(q, text, call) {
-  const { assessment } = await assessEssay(q.text, text, call);
+  const { assessment } = await assessEssay(q.text, text, call, { legacyEssayGrammar: false });
   return {
     ...assessment,
     version: essayPolicy.VERSION,
@@ -180,7 +184,8 @@ function swtQuestionSourceIdentity(q) {
 
 async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {}) {
   const form = formFor('swt', text);
-  const policy = legacy ? legacyPolicy : policyVersion === previousPolicy.POLICY_VERSION ? previousPolicy : {
+  const policy = legacy ? legacyPolicy : policyVersion === previousPolicy.POLICY_VERSION ? previousPolicy
+    : policyVersion === formPreviousPolicy.POLICY_VERSION ? formPreviousPolicy : {
     POLICY_VERSION: SWT_POLICY_VERSION, applyScoringPolicy
   };
   const version = policy.POLICY_VERSION;
@@ -194,6 +199,11 @@ async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {
     assessment = policy.applyScoringPolicy(raw,text,q.text);
     if (assessment.needs_semantic_review || !raw.consistency_reviewed) throw Error('The shared SWT review is incomplete.');
   } catch (error) { return localGrade(q,text,{reason:error.message}); }
+  if (assessment.form_failure) {
+    const { reason, evidence } = assessment.form_failure;
+    return { ...zeroResult('swt', text, [reason]), version, ...identity, itemScore90: 10,
+      score_provisional: false, formEvidence: evidence };
+  }
   const diagnosticScores={content:assessment.content_score,form:form.score,grammar:assessment.grammar_score,vocabulary:assessment.vocabulary_score};
   const gated=assessment.content_score===0;
   const scores=gated ? Object.fromEntries(Object.keys(diagnosticScores).map(k=>[k,0])) : diagnosticScores;
@@ -219,7 +229,7 @@ async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {
     }))};
 }
 
-async function grade(q, text, call, { propagateProviderErrors = false, sstCoaching = true, sstVocabularyAccuracy = true } = {}) {
+async function grade(q, text, call, { propagateProviderErrors = false, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false } = {}) {
   const objective = require('./listening-scoring').grade(q,text);
   if(objective)return objective;
   if (q.type === 'essay') return gradeUnifiedEssay(q, text, call);
@@ -239,12 +249,12 @@ async function grade(q, text, call, { propagateProviderErrors = false, sstCoachi
   }
   let error;
   for (let i = 0; i < 2; i++) {
-    const prompt = buildPrompt(q, text, {sstVocabularyAccuracy}) + coveragePrompt(ideas) + (i ? '\nVALIDATION RETRY: '+error.message+'. Return all required fields with valid exact response quotations. For SWT, one complete sentence within 5–75 words earns FULL Form 1/1; never require multiple sentences.' : '');
+    const prompt = buildPrompt(q, text, {sstVocabularyAccuracy,legacySstForm}) + coveragePrompt(ideas) + (i ? '\nVALIDATION RETRY: '+error.message+'. Return all required fields with valid exact response quotations. For SWT, one complete sentence within 5–75 words earns FULL Form 1/1; never require multiple sentences.' : '');
     let raw;
     try { raw = await call(prompt); }
     catch (e) { if (propagateProviderErrors) throw e; error = e; continue; }
     try {
-      const result = normalize(q, text, raw, {sstVocabularyAccuracy});
+      const result = normalize(q, text, raw, {sstVocabularyAccuracy,legacySstForm});
       const sstCoverage = reviewCoverage(ideas, text, raw?.sstCoverage);
       return sstCoverage ? { ...result, sstCoverage } : result;
     } catch (e) { error = e; }

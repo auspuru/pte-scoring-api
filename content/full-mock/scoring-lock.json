@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "1e829f4e306aba66d1ecb69ec21ed178313913fa",
-  "checkedAt": "2026-11-30",
-  "scope": "Praat-evidence Oral Fluency second review for new assessment snapshots. Earlier Fluency policies and saved marks remain pinned.",
+  "baseCommit": "3a93c6a9480a0964bfee1f041390556996d5b79d",
+  "checkedAt": "2026-12-01",
+  "scope": "Pearson writing descriptor alignment for new assessment snapshots, with compatible Essay Grammar and summary Form policies for earlier snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -88,7 +88,7 @@
         "version": null
       },
       "essay-assessment-service.js": {
-        "sha256": "a95f563194088c4fe5d03e7b9b6ca951b1fbb1a84d9a81ececd84e59f5bed02c",
+        "sha256": "857362245f9feb7fbacbff476b22b267f1704098e3a66a9792f581d53c028fde",
         "version": null
       },
       "essay-evidence.js": {
@@ -96,7 +96,7 @@
         "version": null
       },
       "essay-judge-format.js": {
-        "sha256": "2b71a72a2272e779130caee01c8fc06b97cae69ff85a96a95a5d8f80bd341b06",
+        "sha256": "08db6365d80a8cecde924c2737332ea6cfc2051483847c263251fd969eed12a6",
         "version": null
       },
       "essay-openai-format.js": {
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "3dd5e57405713a19e65e309665755ee338d504468aea919a74af06e2b49768bd",
+        "sha256": "9d1c2fa048033e263abe14e3a1324362228abdf8f84d595fa17285c5cd215cef",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "98eea385536d52ec9a9368ba1b44b4adbab71a8f799aaba4f4a06acea99890bb",
+        "sha256": "a6b873d7bcd6400d8ec910af5ca4195a7fd687a8e1d20d00a847e28795a9161b",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,7 +160,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "cc4d62175ae859746b4545a2bb9523d1b1fa7b5f2ca5c5498924397faa4b5e38",
+        "sha256": "48a886d89630cb4feb05705719de1134a65f754bab484e35a856baf59167c03b",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -193,7 +193,7 @@
         "version": null
       },
       "mock-content-assessment.js": {
-        "sha256": "09a8c0fde76c8866ef36857ace5663941bc6c58ac0b55c15356d5b44052d0c08",
+        "sha256": "e7da8c62012ed6e000da655013d039c57762fad6164c84332128427342beb79a",
         "version": null
       },
       "mock-content-provider.js": {
@@ -205,8 +205,8 @@
         "version": null
       },
       "public/essay-scoring.js": {
-        "sha256": "c69b6926206f78a9282d9bfd132821b51b72e8d0df83a34ded92a99be7457e08",
-        "version": "essay-unified-2.6"
+        "sha256": "6e297010b9b27a6568696f072fe70a4900a588df36ce4cee9632e6bc60558e50",
+        "version": "essay-unified-2.7"
       },
       "public/reading-mock-tools.js": {
         "sha256": "3d835f090b38872d8a0c2cf6c9f46d20b70e80ec7ba3abc17fd19f993a415160",
@@ -229,7 +229,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "60eeb1c853334b86edc1cbdbd5f1c9b36c60c50ebbccc73ecaf619178ccd6bc1",
+        "sha256": "813cc3dcf9eabfe94754adccf555e1320d9475f02bf6ba76e0a079f54ba6ef0f",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -293,11 +293,11 @@
         "version": null
       },
       "swt-judge-format.js": {
-        "sha256": "c6575a498039c12dafa3f8dce52c4b697eaa3f0c8d91c161f6b5a2bed94326d8",
+        "sha256": "4e92a543b529152f3ab105b1daadb755f88e554dff8e03bb3db960d9da69b3c1",
         "version": null
       },
       "swt-judgment-service.js": {
-        "sha256": "57a6b6c0905d92b9dc5e23733f11d06681c92fc521d2397f322aaa315884f163",
+        "sha256": "5ef626a3e7e242af50b061d0a88a47e7dfb15c06e9965da82934a31730581b5b",
         "version": null
       },
       "swt-legacy-policy.js": {
@@ -313,12 +313,12 @@
         "version": null
       },
       "swt-scoring-policy.js": {
-        "sha256": "f2cb16c7fc1d2958880a284bb2f28bb582365495f6ea0d587e6f62b77952cb8a",
-        "version": "20.3.18"
+        "sha256": "5eac396a6fd5796dc15cfb3c88f543c12dc352922810e903863d0f3a36adca24",
+        "version": "20.3.19"
       },
       "writing-lab-scoring.js": {
-        "sha256": "477e83d947aa9bd1b57861273c88f4868502faabe8ed6ee47ae39ef35d68d5ea",
-        "version": "exam-practice-2026-10-09.1"
+        "sha256": "b0170b9b5549583c6c6e080dff759715240b746ed5c4abe76d57d911ff735fe2",
+        "version": "exam-practice-2026-12-01.1"
       }
     }
   }

@@ -15,7 +15,7 @@ function createMockContentAssessment(options={}) {
     totalTimeoutMs:180000,
     call:async (prompt,timeoutMs,{signal,semanticReassessment,stage}={}) => {
       const repairReview = stage === 'repair-review';
-      const response = await transport.call(swtFormat.request(prompt,provider.MODEL,{semanticReassessment,legacy,repairReview}),
+      const response = await transport.call(swtFormat.request(prompt,provider.MODEL,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy}),
         {timeoutMs,signal,task:'swt'});
       return {...swtFormat.response(response,{repairReview}),source:'openai'};
     },
@@ -24,12 +24,14 @@ function createMockContentAssessment(options={}) {
     onAttemptError:options.onAttemptError
   });
   const swtService = createSwtService(swtPolicy, false);
+  const formPreviousSwtService = createSwtService(swtPolicy.formPreviousPolicy, false);
   const previousSwtService = createSwtService(swtPolicy.previousPolicy, false);
   const legacySwtService = createSwtService(swtPolicy.legacyPolicy, true);
   const essayEnv = { ...process.env, ...options.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:provider.MODEL,
     ESSAY_OPENAI_REASONING_EFFORT:provider.REASONING_EFFORT };
   const essayProvider = require('./essay-provider').createEssayProvider({ apiKey:options.apiKey, fetch:options.fetch, env:essayEnv });
   const essay = require('./essay-grading').createEssayGrader(essayProvider, {
+    legacyEssayGrammar: false,
     onAttemptError:options.onAttemptError,
     onAssessment:details => options.onAssessment?.({ ...details, task:'essay', provider:'openai', model:provider.MODEL })
   });
@@ -43,7 +45,8 @@ function createMockContentAssessment(options={}) {
     },
     swt(question,text,{legacy=false,policyVersion}={}) {
       const service = legacy ? legacySwtService
-        : policyVersion === swtPolicy.previousPolicy.POLICY_VERSION ? previousSwtService : swtService;
+        : policyVersion === swtPolicy.previousPolicy.POLICY_VERSION ? previousSwtService
+        : policyVersion === swtPolicy.formPreviousPolicy.POLICY_VERSION ? formPreviousSwtService : swtService;
       return service.judge(text,question.text,'',60000);
     },
     async writing(prompt) {

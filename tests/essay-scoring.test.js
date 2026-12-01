@@ -648,3 +648,55 @@ test('Saved samples keep their paragraphs and copy as plain text; legacy excerpt
   assert.match(unavailable, /Retry sample/);
   assert(!unavailable.includes('Copy sample essay'));
 });
+
+test('Descriptor Essay Grammar preserves a supported low band for mainly simple structures', () => {
+  const raw = good();
+  raw.scores.grammar = 0;
+  raw.scoringEvidence.grammarExamples = ['mass media supports learning'];
+  raw.feedback.grammar = 'Most sentences present one simple idea. Join two related ideas with “because” to show why one leads to the other.';
+  const assessment = policy.normalizeAssessment(raw, essay, { legacyEssayGrammar: false });
+  assert.equal(assessment.scores.grammar, 0);
+  assert.equal(assessment.scoring_version, policy.VERSION);
+  const browserResult = policy.normalizeResult(assessment, essay);
+  assert.equal(browserResult.scores.grammar, 0);
+  assert.equal(browserResult.feedback.grammar, raw.feedback.grammar);
+});
+
+test('Descriptor Essay Grammar uses grammatical control rather than counting meaning changes', () => {
+  const raw = good();
+  raw.scores.grammar = 1;
+  raw.feedback.grammar = 'Your main ideas are clear. Check that each verb matches its subject.';
+  const response = essay.replace('Schools can respond by teaching students', 'Schools responds by teaching students');
+  raw.taskRelevance.evidence = 'Schools responds by teaching students';
+  raw.scoringEvidence.linguisticExamples[1] = 'Schools responds by teaching students';
+  raw.scoringEvidence.grammarExamples = ['Schools responds by teaching students'];
+  raw.errors = [{ type: 'grammar', phrase: 'Schools responds by teaching students',
+    correction: 'Schools respond by teaching students', explanation: 'Use “respond” because “schools” is plural.', impact: 'minor' }];
+  const current = policy.normalizeAssessment(raw, response, { legacyEssayGrammar: false });
+  const legacy = policy.normalizeAssessment(raw, response, { legacyEssayGrammar: true });
+  assert.equal(current.scores.grammar, 1);
+  assert.equal(current.errors.length, 1);
+  assert.equal(legacy.scores.grammar, 2);
+  assert.equal(legacy.optionalRefinements.length, 1);
+  delete raw.scoringEvidence.grammarExamples;
+  assert.throws(() => policy.normalizeAssessment(raw, response, { legacyEssayGrammar: false }), { code: 'grammar_evidence' });
+});
+
+test('New Essay grammar is selected for grading and stays separate from frozen legacy grades', async () => {
+  const response = good();
+  response.scores.grammar = 0;
+  response.scoringEvidence.grammarExamples = ['mass media supports learning'];
+  const prompts = [];
+  const grader = createEssayGrader(async (prompt, options) => {
+    if (options?.stage === 'assessment') prompts.push(prompt);
+    return standardModelResponse(prompt, options?.legacyEssayGrammar ? good() : response);
+  });
+  const current = await grader.grade(question, essay, '9', { legacyEssayGrammar: false });
+  const legacy = await grader.grade(question, essay, '9', { legacyEssayGrammar: true });
+  assert.equal(current.scores.grammar, 0);
+  assert.equal(legacy.scores.grammar, 2);
+  assert.notEqual(current.scoring_version, legacy.scoring_version);
+  assert.match(prompts[0], /consistent control of complex language/);
+  assert.match(prompts[0], /Use everyday English and short sentences/);
+  assert.match(prompts[1], /one or two actual grammar errors that change or obscure meaning/);
+});

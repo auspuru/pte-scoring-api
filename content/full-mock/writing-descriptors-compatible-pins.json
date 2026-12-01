@@ -1,0 +1,67 @@
+{
+  "previousDigest": "caa0d60768f3b1e54c445a7afbcfd8ccc186ce7f9d0711395b9043463bb022b5",
+  "previousFiles": {
+    "essay-assessment-service.js": {
+      "sha256": "a95f563194088c4fe5d03e7b9b6ca951b1fbb1a84d9a81ececd84e59f5bed02c",
+      "version": null
+    },
+    "essay-judge-format.js": {
+      "sha256": "2b71a72a2272e779130caee01c8fc06b97cae69ff85a96a95a5d8f80bd341b06",
+      "version": null
+    },
+    "full-mock/adapters.js": {
+      "sha256": "3dd5e57405713a19e65e309665755ee338d504468aea919a74af06e2b49768bd",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "98eea385536d52ec9a9368ba1b44b4adbab71a8f799aaba4f4a06acea99890bb",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "cc4d62175ae859746b4545a2bb9523d1b1fa7b5f2ca5c5498924397faa4b5e38",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "mock-content-assessment.js": {
+      "sha256": "09a8c0fde76c8866ef36857ace5663941bc6c58ac0b55c15356d5b44052d0c08",
+      "version": null
+    },
+    "public/essay-scoring.js": {
+      "sha256": "c69b6926206f78a9282d9bfd132821b51b72e8d0df83a34ded92a99be7457e08",
+      "version": "essay-unified-2.6"
+    },
+    "server.js": {
+      "sha256": "60eeb1c853334b86edc1cbdbd5f1c9b36c60c50ebbccc73ecaf619178ccd6bc1",
+      "version": null
+    },
+    "swt-judge-format.js": {
+      "sha256": "c6575a498039c12dafa3f8dce52c4b697eaa3f0c8d91c161f6b5a2bed94326d8",
+      "version": null
+    },
+    "swt-judgment-service.js": {
+      "sha256": "57a6b6c0905d92b9dc5e23733f11d06681c92fc521d2397f322aaa315884f163",
+      "version": null
+    },
+    "swt-scoring-policy.js": {
+      "sha256": "f2cb16c7fc1d2958880a284bb2f28bb582365495f6ea0d587e6f62b77952cb8a",
+      "version": "20.3.18"
+    },
+    "writing-lab-scoring.js": {
+      "sha256": "477e83d947aa9bd1b57861273c88f4868502faabe8ed6ee47ae39ef35d68d5ea",
+      "version": "exam-practice-2026-10-09.1"
+    }
+  },
+  "currentFiles": {
+    "essay-assessment-service.js": "857362245f9feb7fbacbff476b22b267f1704098e3a66a9792f581d53c028fde",
+    "essay-judge-format.js": "08db6365d80a8cecde924c2737332ea6cfc2051483847c263251fd969eed12a6",
+    "full-mock/adapters.js": "9d1c2fa048033e263abe14e3a1324362228abdf8f84d595fa17285c5cd215cef",
+    "full-mock/assessment.js": "a6b873d7bcd6400d8ec910af5ca4195a7fd687a8e1d20d00a847e28795a9161b",
+    "full-mock/report.js": "48a886d89630cb4feb05705719de1134a65f754bab484e35a856baf59167c03b",
+    "mock-content-assessment.js": "e7da8c62012ed6e000da655013d039c57762fad6164c84332128427342beb79a",
+    "public/essay-scoring.js": "6e297010b9b27a6568696f072fe70a4900a588df36ce4cee9632e6bc60558e50",
+    "server.js": "813cc3dcf9eabfe94754adccf555e1320d9475f02bf6ba76e0a079f54ba6ef0f",
+    "swt-judge-format.js": "4e92a543b529152f3ab105b1daadb755f88e554dff8e03bb3db960d9da69b3c1",
+    "swt-judgment-service.js": "5ef626a3e7e242af50b061d0a88a47e7dfb15c06e9965da82934a31730581b5b",
+    "swt-scoring-policy.js": "5eac396a6fd5796dc15cfb3c88f543c12dc352922810e903863d0f3a36adca24",
+    "writing-lab-scoring.js": "b0170b9b5549583c6c6e080dff759715240b746ed5c4abe76d57d911ff735fe2"
+  }
+}

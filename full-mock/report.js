@@ -1,7 +1,7 @@
 'use strict';
 const swtFeedback = require('../public/swt-mock-feedback');
 const { plainSwtSample } = require('../swt-plain-samples');
-const { POLICY_VERSION: SWT_POLICY_VERSION, previousPolicy } = require('../swt-scoring-policy');
+const { POLICY_VERSION: SWT_POLICY_VERSION, previousPolicy, formPreviousPolicy } = require('../swt-scoring-policy');
 const { swtQuestionSourceIdentity } = require('../writing-lab-scoring');
 const { sstIdeas } = require('../sst-idea-guide');
 const { sstHighlights } = require('../sst-highlight-guide');
@@ -81,7 +81,7 @@ const SWT_REPORT_REFERENCES = {
 };
 
 function swtReportReference(q, scored, snapshotVersion) {
-  if (q.type !== 'swt' || ![SWT_POLICY_VERSION, previousPolicy.POLICY_VERSION].includes(snapshotVersion)
+  if (q.type !== 'swt' || ![SWT_POLICY_VERSION, formPreviousPolicy.POLICY_VERSION, previousPolicy.POLICY_VERSION].includes(snapshotVersion)
     || scored?.nativeVersion !== snapshotVersion) return null;
   const recorded = scored.native?.source_identity, expected = swtQuestionSourceIdentity(q);
   if (recorded?.passage_sha256 !== expected.passage_sha256 || recorded.reference_sha256 !== expected.reference_sha256) return null;
@@ -124,11 +124,11 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
   const result = job.result, content = job.stages?.content?.status === 'complete' ? job.stages.content.value : {};
   const native = result.native || {};
   const gated = result.gated === true;
-  const overview = gated ? clean(result.reason) + '. All native marks are zero under this task gate.' : clean(content.overview || native.overallVerdict || native.overview);
+  const overview = gated ? clean(result.reason).replace(/[.!?]+$/, '') + '. This answer received zero points.' : clean(content.overview || native.overallVerdict || native.overview);
   const criteria = Object.entries(marks.maxima).map(([key, maximum]) => {
     const delivery = job.stages?.delivery?.traits?.[key];
     return { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum,
-      feedback:marks.unavailableTraits?.includes(key) ? 'Not assessed; omitted from the score calculation.' : gated ? 'The task gate applies; this trait was not independently awarded.' : clean(native.feedback?.[key] || native.rationale?.[key] || (key === 'content' ? content.overview : '')) ||
+      feedback:marks.unavailableTraits?.includes(key) ? 'Not assessed; omitted from the score calculation.' : gated ? 'No points are awarded for this trait when the whole answer scores zero.' : clean(native.feedback?.[key] || native.rationale?.[key] || (key === 'content' ? content.overview : '')) ||
         [clean(delivery?.reason) || clean(delivery?.descriptor), clean(delivery?.coaching)].filter(Boolean).join(' ') || (marks.scores[key] === maximum ? 'Full native marks awarded for this criterion.' : 'Review this criterion alongside the saved response and reference material.'),
       evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
   });

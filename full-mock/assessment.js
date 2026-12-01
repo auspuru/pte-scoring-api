@@ -12,7 +12,8 @@ const VERSION = 'full-mock-assessment-2026-10-29.1';
 const SWT_COMPATIBILITY = require('../content/full-mock/swt-policy-upgrade-pins.json');
 const PREVIOUS_SWT_SOURCES = require('../content/full-mock/swt-policy-previous-sources.json');
 const SWT_VOCABULARY_UPGRADE = require('../content/full-mock/swt-vocabulary-upgrade-pins.json');
-const PREVIOUS_SWT_VERSION = '20.3.17';
+const { previousPolicy, formPreviousPolicy } = require('../swt-scoring-policy');
+const writingDescriptorPins = require('../content/full-mock/writing-descriptors-compatible-pins.json');
 function legacyConfiguration(env = process.env) {
   const content = env.CLAUDE_MODEL || 'claude-haiku-4-5-20251001';
   const essay = require('../essay-provider').configuration(env);
@@ -161,6 +162,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, writingDescriptorPins) ?? current;
   current = previousReviewedSnapshot(current, fluencySecondReviewPins) ?? current;
   current = previousReviewedSnapshot(current, praatPins) ?? current;
   current = previousReviewedSnapshot(current, fluencyPins) ?? current;
@@ -193,6 +195,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeWritingDescriptors = previousReviewedSnapshot(current, writingDescriptorPins);
+  if (beforeWritingDescriptors) return digest(saved) === digest(beforeWritingDescriptors) || compatibleTransportUpgrade(saved, beforeWritingDescriptors);
   // Earlier contextual results keep the score and evidence policy they were issued with.
   const beforeSecondReview = previousReviewedSnapshot(current, fluencySecondReviewPins);
   if (beforeSecondReview) return digest(saved) === digest(beforeSecondReview) || compatibleTransportUpgrade(saved, beforeSecondReview);
@@ -1039,10 +1043,12 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           const value = await assessWithSnapshot(activeAdapters, state, q, response, { recording, previous: stages, run: state.assessment.run,
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
-            legacySwt: ![PREVIOUS_SWT_VERSION, currentSnapshot.scoringSources.files['swt-scoring-policy.js']?.version].includes(swtPolicyVersion),
+            legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,
+            legacyEssayGrammar: state.assessment.snapshot.scoringSources.files['public/essay-scoring.js']?.version !== currentSnapshot.scoringSources.files['public/essay-scoring.js']?.version,
+            legacySwt: ![previousPolicy.POLICY_VERSION, formPreviousPolicy.POLICY_VERSION, currentSnapshot.scoringSources.files['swt-scoring-policy.js']?.version].includes(swtPolicyVersion),
             swtPolicyVersion,
             checkpoint: value => persist({ status: 'processing', stages: value }) });
           const { stages: evidence = stages, ...result } = value;

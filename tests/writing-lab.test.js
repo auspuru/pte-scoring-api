@@ -178,7 +178,8 @@ test('A substantial SST sentence cannot be erased by an unsupported fragment for
   const feedback=Object.fromEntries(Object.keys(policy.MAXIMA.sst).map(key=>[key,'Evidence-based feedback.']));
   const invalid={scores:{content:1,form:0,grammar:0,vocabulary:1,spelling:0},formInvalid:true,
     formReason:'All sentences are fragments.',feedback,strengths:[],improvements:['Improve sentence structure.'],errors:[]};
-  assert.throws(()=>policy.normalize(q,text,invalid),/Unsupported SST form gate/);
+  assert.throws(()=>policy.normalize(q,text,invalid,{legacySstForm:true}),/Unsupported SST form gate/);
+  assert.throws(()=>policy.normalize(q,text,invalid),/Missing exact response evidence for SST Form/);
   let calls=0;
   const result=await policy.grade(q,text,async()=>{
     calls++;
@@ -745,4 +746,17 @@ test('Local Content zero awards no native points while retaining language diagno
   assert(Object.values(r.scores).every(x=>x===0));
   assert.equal(r.diagnosticScores.form,1);
   assert.equal(r.diagnosticScores.grammar,2);
+});
+
+test('SST Form can be zero for a whole response made up of very short sentences', () => {
+  const q = bank.spoken[0];
+  const text = Array(11).fill('One small issue came up.').join(' ');
+  const scores = { content: 2, form: 0, grammar: 2, vocabulary: 2, spelling: 2 };
+  const feedback = Object.fromEntries(Object.keys(scores).map(key => [key, 'Evidence-based feedback.']));
+  const result = policy.normalize(q, text, { scores, feedback, formInvalid: true,
+    formEvidence: 'One small issue came up.', formReason: 'Join related points into longer sentences.',
+    strengths: [], improvements: [], errors: [] });
+  assert.equal(result.total, 0);
+  assert.equal(result.gated, true);
+  assert.equal(result.reasons[0], 'Join related points into longer sentences.');
 });

@@ -4,13 +4,13 @@ const policy = require('./public/essay-scoring');
 const feedbackPolicy = require('./public/essay-feedback');
 const { assessEssay } = require('./essay-assessment-service');
 
-function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () => {} } = {}) {
+function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () => {}, legacyEssayGrammar = true } = {}) {
   const cache = new Map(), pending = new Map();
   const assessmentCache = new Map(), assessmentPending = new Map();
   const validationFailures = new Map();
 
   async function getAssessment(question, essay, options = {}) {
-    const key = createHash('sha256').update(JSON.stringify([policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, options.revisionContext || null])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, options.revisionContext || null])).digest('hex');
     const blocked = validationFailures.get(key);
     if (blocked && blocked.expires > Date.now()) {
       const error = new Error('Essay evidence validation needs repair.');
@@ -107,6 +107,7 @@ function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () 
   }
 
   async function grade(question, essay, sampleBand = '9', options = {}) {
+    options = { legacyEssayGrammar, ...options };
     question = String(question || '').trim();
     essay = String(essay || '').trim();
     sampleBand = policy.normalizeSampleBand(sampleBand);
@@ -117,7 +118,7 @@ function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () 
       if (assessment.scoreGate?.status === 'zero_form') return {...assessment,...await prepareSample(question,essay,assessment,sampleBand)};
       return {...assessment,sampleStatus:'not-requested',sampleKind:'not-requested',sampleResponse:'',sampleSourceIdeas:[],sampleWordCount:0,sampleBand,sampleNote:'Request an optional learning sample when you need one.'};
     }
-    const key = createHash('sha256').update(JSON.stringify([policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, sampleBand, options.revisionContext || null])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, sampleBand, options.revisionContext || null])).digest('hex');
     const hit = cache.get(key);
     const saved = hit && hit.expires > Date.now() ? structuredClone(hit.result) : null;
     if (saved && (saved.sampleStatus !== 'unavailable' || saved.scoreGate?.status === 'zero_form')) return saved;
@@ -148,7 +149,7 @@ function essayResultForClient(result, clientVersion, sampleContractVersion = '')
   // validator. That validator needs diagnostic trait values as its input, then
   // applies the Content=0 hard gate itself. Current clients receive the
   // canonical already-zeroed result.
-  if (result.scoreGate?.status === 'zero_content' && clientVersion !== policy.VERSION
+  if (result.scoreGate?.status === 'zero_content' && clientVersion !== policy.VERSION && clientVersion !== result.scoring_version
       && result.diagnosticScores && Number(result.diagnosticScores.content) === 0) {
     output={...structuredClone(result),scores:{...result.diagnosticScores,total:0},
       scoring_version:String(result.scoring_version || policy.VERSION)+'-compat',compatibility:'legacy-zero-content-input'};

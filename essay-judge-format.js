@@ -69,8 +69,14 @@ schemas['organisation-review']=object({scores:scores(['coherence']),rationale:re
   scoringEvidence:object({developmentEvidence:citations}),
   feedbackIssues:{type:'array',items:object({...feedbackIssue.properties,trait:{type:'string',enum:['coherence']},category:{type:'string',enum:['organisation']}})},
   revisionDecisions:{type:'array',items:revisionDecision}});
-function toolFor(stage, {feedbackV3=false, requirements=[], previousIssueIds, supportReview=false} = {}) {
+function toolFor(stage, {feedbackV3=false, requirements=[], previousIssueIds, supportReview=false, legacyEssayGrammar=true} = {}) {
   let schema = schemas[stage];
+  if (stage === 'assessment' && !legacyEssayGrammar) {
+    schema = object({...primary.properties, scoringEvidence: object({
+      ...primary.properties.scoringEvidence.properties,
+      grammarExamples: {...citations, description: 'Exact essay spans showing representative grammar structures that support the whole-essay Grammar band.'}
+    })});
+  }
   if (schema && feedbackV3 && !['evidence-repair','feedback-repair','organisation-review'].includes(stage)) {
     const issueSchema = stage === 'assessment' ? feedbackIssue : object({...feedbackIssue.properties,
       trait:{type:'string',enum:traits,description:'Review only Content, Linguistic Range and Coherence. Vocabulary, spelling and grammar belong to the primary assessment.'}});

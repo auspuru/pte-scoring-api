@@ -8,7 +8,7 @@ const format = require('../swt-judge-format');
 
 const summary = 'Economic forecasting is a key function for corporate economists, but varying assumptions make it imprecise, and predictions of volatile statistics have a poor track record.';
 function judgment(quality = 'effective') {
-  return { content_score: 4, grammar_score: 2, vocabulary_score: 2, cohesion: 'strong',
+  return { sentence_complete: true, content_score: 4, grammar_score: 2, vocabulary_score: 2, cohesion: 'strong',
     grammar_annotations: [], vocabulary_annotations: [], summary_assessment: {
       main_idea_accurate: true, main_idea_evidence: 'Economic forecasting is a key function for corporate economists',
       supporting_evidence: ['varying assumptions make it imprecise'], conclusion_status: 'captured',
@@ -325,4 +325,16 @@ test('SWT Content distinguishes optional detail, an important omission and mater
     relationship_explanation:'Across the board erases the finding that some stable measures are forecast more accurately.'
   }),2);
   assert.equal(applyScoringPolicy(judgment('assembly'),summary).content_score,3);
+});
+
+test('A reviewed dependent clause fails SWT Form even with end punctuation', async () => {
+  const scoring = require('../writing-lab-scoring');
+  const text = 'Although economic forecasts depend on different assumptions.';
+  const raw = { ...judgment(), sentence_complete: false, sentence_evidence: text,
+    sentence_reason: 'Finish the thought by saying what happens.', consistency_reviewed: true };
+  const result = await scoring.gradeUnifiedSwt({ type: 'swt', text: summary }, text, async () => raw);
+  assert.equal(result.score_provisional, false);
+  assert.equal(result.total, 0);
+  assert.equal(result.scores.form, 0);
+  assert.match(result.reasons[0], /Finish the thought/);
 });
