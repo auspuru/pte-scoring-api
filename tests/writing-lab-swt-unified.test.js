@@ -9,7 +9,7 @@ const q={type:'swt',text:fixture.passage,keyPoints:['main idea']};
 function judgment(quality='effective'){
  const a=structuredClone(fixture.assessment);
  a.synthesis={quality,evidence:quality==='effective'?'':a.main_idea_evidence,explanation:'The selected ideas are connected; the expression can be condensed.'};
- return {content_score:4,grammar_score:2,vocabulary_score:2,cohesion:'strong',summary_assessment:a,grammar_annotations:[],vocabulary_annotations:[],consistency_reviewed:true,assessment_model:'claude-sonnet-4-6'};
+ return {content_score:4,grammar_score:2,vocabulary_score:2,cohesion:'strong',summary_assessment:a,grammar_annotations:[],vocabulary_annotations:[],sentence_complete:true,consistency_reviewed:true,assessment_model:'claude-sonnet-4-6'};
 }
 test('The mock adapter preserves the shared Content judgment and independent language traits',async()=>{
  for(const [quality,content] of [['effective',4],['partial',3],['limited',2]]){

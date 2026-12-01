@@ -108,7 +108,7 @@ test('SWT, Essay and SST consume the shared native graders and retain their indi
   const fixture = require('./swt-meaning-fixtures.json')[1], question = { type:'swt', text:fixture.passage, keyPoints:['main idea'] };
   const summary = structuredClone(fixture.assessment); summary.synthesis = { quality:'effective', evidence:'', explanation:'Connected summary.' };
   const judged = { content_score:4, grammar_score:2, vocabulary_score:2, cohesion:'strong', summary_assessment:summary,
-    grammar_annotations:[], vocabulary_annotations:[], consistency_reviewed:true, assessment_model:'claude-sonnet-4-6' };
+    grammar_annotations:[], vocabulary_annotations:[], sentence_complete:true,consistency_reviewed:true, assessment_model:'claude-sonnet-4-6' };
   const service = adapters.createAdapters({ swtGrader:async (source, text) => { assert.equal(source, question); assert.equal(text, fixture.summary); return judged; },
     essayGrader:{ grade:async (prompt, text, mode, options) => { assert.equal(prompt, q('essay').text); assert.equal(text, q('essay').sample); assert.equal(mode, '9'); assert.equal(options.includeSample, false); assert.equal(options.totalTimeoutMs,240000); return { scores:{ content:5, form:2, grammar:2, vocabulary:2, spelling:2, linguistic:4, coherence:4, total:21 }, scoring_version:'shared-essay', scoreGate:{ status:'valid' } }; } },
     writingContentModel:async () => ({ scores:{ content:4, form:2, grammar:2, vocabulary:2, spelling:2 }, formInvalid:false, formReason:'',

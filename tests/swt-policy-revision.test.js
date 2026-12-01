@@ -75,7 +75,7 @@ const makeJudgment = (c, legacy = false) => {
   };
   return { content_score: c.mark <= 2 ? c.mark : 4, grammar_score:2, vocabulary_score:2,
     cohesion:c.weak ? 'weak' : 'strong', summary_assessment:assessment,
-    grammar_annotations:[], vocabulary_annotations:[], consistency_reviewed:true,
+    grammar_annotations:[], vocabulary_annotations:[], sentence_complete:true,consistency_reviewed:true,
     ...(legacy ? {} : {scoring_protocol: policy.POLICY_VERSION}) };
 };
 
