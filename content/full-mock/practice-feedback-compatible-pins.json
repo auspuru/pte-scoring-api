@@ -1,13 +1,13 @@
 {
-  "previousDigest": "f93937bebe55e0035adbaa4358f16b0396a0e2250b33767510e28f95c47722bd",
+  "previousDigest": "e390d234effe639b7d0fc94ba02bf796e4689180a6b4be14422ddb3c712f6d47",
   "currentFiles": {
-    "full-mock/assessment.js": "8d3e2489c23a523a13e987358d349b1403749722b0b1d84c99b3e5d6b66b6e3b",
+    "full-mock/assessment.js": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
     "public/reading-practice.js": "9e82ec4f5859fdd5c60905b4ceb9cbc00436abbd0b1836f457dad2a678694590",
     "speaking-lab.js": "9d2e35943aaf5e02bd5c1a8439e5ab2f5ac0e4a6534646be51aec609364e644e"
   },
   "previousFiles": {
     "full-mock/assessment.js": {
-      "sha256": "44b9ee8f96dd1f11d243228ffff80517b7d0e3332f646b49f23a556720f2b68a",
+      "sha256": "ae6146ca6ad99b35ad506ad1a6b9ddca5f4ba91e1ef60820a93a6fada1da00b2",
       "version": "full-mock-assessment-2026-10-29.1"
     },
     "public/reading-practice.js": {

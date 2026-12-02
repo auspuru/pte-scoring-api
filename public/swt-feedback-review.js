@@ -131,11 +131,11 @@
   ];
   function passageIdeas(passage) {
     const text = String(passage?.text || '');
+    const mapped = highlightGuide?.[passage?.passageHash]?.items;
+    if (mapped?.length && mapped.every(item=>item.phrases.every(phrase=>location(text,phrase)))) return mapped;
     if (darwinIdeas.every(([,phrase]) => text.includes(phrase))) {
       return darwinIdeas.map(([label,phrase,idea]) => ({label,phrases:[phrase],idea}));
     }
-    const mapped = highlightGuide?.[passage?.passageHash]?.items;
-    if (mapped?.length && mapped.every(item=>item.phrases.every(phrase=>location(text,phrase)))) return mapped;
     const guide = passage?.studyGuide;
     const items = list(guide?.items);
     return items.map(item => ({

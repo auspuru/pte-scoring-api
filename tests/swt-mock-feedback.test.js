@@ -129,3 +129,12 @@ test('Repeated error spans are highlighted independently and an unresolved match
  assert.equal((html.match(/data-swt-mock-correction=/g)||[]).length,2);
  assert.match(html,/No checked revision is available/);
 });
+
+test('Submitted passages highlight only exact, unambiguous source phrases',()=>{
+ const passage='Trees cool streets <in summer>. Trees also support wildlife.';
+ const projected=swt.project(raw(),{confirmed:true,answer,source:passage,
+  highlights:['cool streets <in summer>','Trees','not present']});
+ const html=swt.render(projected,answer,'highlights',{passage});
+ assert.match(html,/Trees <mark>cool streets &lt;in summer&gt;<\/mark>/);
+ assert.equal((html.match(/<mark>/g)||[]).length,1);
+});

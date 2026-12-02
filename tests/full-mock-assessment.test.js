@@ -101,12 +101,13 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
 });
 test('Full Mock source pins retain every earlier Fluency policy and select the strict rubric on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline}=require('./helpers/sst-coaching-baseline');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
     [MEASUREMENTS_VERSION,fluencySecondReviewBaseline],
     [SECOND_REVIEW_VERSION,quickRecoveryFluencyBaseline],
+    [VERSION,summaryHighlightsBaseline],
     [VERSION,null]
   ]) {
     const policies=[];

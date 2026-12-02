@@ -151,6 +151,7 @@ const sstVocabularyPins = require('../content/full-mock/sst-vocabulary-compatibl
 const fluencyPins = require('../content/full-mock/contextual-fluency-compatible-pins.json');
 const praatPins = require('../content/full-mock/praat-fluency-compatible-pins.json');
 const fluencySecondReviewPins = require('../content/full-mock/fluency-second-review-compatible-pins.json');
+const summaryHighlightPins = require('../content/full-mock/summary-highlights-compatible-pins.json');
 const quickRecoveryFluencyPins = require('../content/full-mock/quick-recovery-fluency-compatible-pins.json');
 const practiceFeedbackPins = require('../content/full-mock/practice-feedback-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
@@ -165,6 +166,7 @@ function previousReviewedSnapshot(current, pins) {
 }
 function previousRtsSnapshot(current) {
   current = previousReviewedSnapshot(current, practiceFeedbackPins) ?? current;
+  current = previousReviewedSnapshot(current, summaryHighlightPins) ?? current;
   current = previousReviewedSnapshot(current, quickRecoveryFluencyPins) ?? current;
   current = previousReviewedSnapshot(current, writingDescriptorPins) ?? current;
   current = previousReviewedSnapshot(current, fluencySecondReviewPins) ?? current;
@@ -202,6 +204,8 @@ function compatibleTransportUpgrade(saved, current) {
   const beforePracticeFeedback = previousReviewedSnapshot(current, practiceFeedbackPins);
   if (beforePracticeFeedback) return digest(saved) === digest(beforePracticeFeedback) || compatibleTransportUpgrade(saved, beforePracticeFeedback);
   // Earlier contextual results keep the score and evidence policy they were issued with.
+  const beforeSummaryHighlights = previousReviewedSnapshot(current, summaryHighlightPins);
+  if (beforeSummaryHighlights) return digest(saved) === digest(beforeSummaryHighlights) || compatibleTransportUpgrade(saved, beforeSummaryHighlights);
   const beforeQuickRecovery = previousReviewedSnapshot(current, quickRecoveryFluencyPins);
   if (beforeQuickRecovery) return digest(saved) === digest(beforeQuickRecovery) || compatibleTransportUpgrade(saved, beforeQuickRecovery);
   const beforeWritingDescriptors = previousReviewedSnapshot(current, writingDescriptorPins);

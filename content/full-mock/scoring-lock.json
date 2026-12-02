@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "aeb69904801c7d46050c08b63c17750d881e20be",
+  "baseCommit": "db12ccc2c8c26db28c22ee40733609adc22b4ed0",
   "checkedAt": "2026-12-02",
   "scope": "Practice-only feedback navigation and timer wiring. Retains prior Full Mock source compatibility, native scoring, paper identity and saved marks.",
   "snapshot": {
@@ -12,7 +12,7 @@
         "version": null
       },
       "content/sst-highlight-guide.json": {
-        "sha256": "3a26179a62b7b8bf7ccc9905cb02a7fc2caf32a34c242d1977fcd01262442d3f",
+        "sha256": "760f5a205a2a73541d34d1995b32f9db7299414516cb50cf29f9cc29289f7719",
         "version": null
       },
       "content/sst-idea-guide.json": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "8d3e2489c23a523a13e987358d349b1403749722b0b1d84c99b3e5d6b66b6e3b",
+        "sha256": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,7 +160,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "9ae335881ed87938fd144c5e919b4d0e64cc0f3d5df1efaab3a4968d84aaa214",
+        "sha256": "7f01264c08718b83d5959c4a4625152280d333377fa548a9fede08b2f7490a97",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
