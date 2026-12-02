@@ -170,6 +170,14 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     await Promise.allSettled(tasks);
     return disposition(ctx.data,ready(),now);
   }});
+  function canRecover(a,row,held=heldStages(row)){
+    if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
+      ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
+      ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
+      ||name==='azure'&&row.data.patch?.azure?.deliveryEvidence?.sufficient===false))return false;
+    return !held.some(([name])=>name==='academy')||!(row.data.remoteFailures||[]).some(f=>
+      f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status)));
+  }
   async function recoverHeld(uid,a){
     if(require('./mock-result-review').held(a))return;
     for(const row of await jobs.list(uid,a.id)){
@@ -178,12 +186,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       const delay=contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
       if(delay===undefined||Number(row.updated_at)+delay>now())continue;
       const held=heldStages(row);
-      if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
-        ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
-        ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
-        ||name==='azure'&&row.data.patch?.azure?.deliveryEvidence?.sufficient===false))continue;
-      // Remote retries must be justified by a confirmed retryable receipt.
-      if(held.some(([name])=>name==='academy')&&(row.data.remoteFailures||[]).some(f=>f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status))))continue;
+      if(!canRecover(a,row,held))continue;
       try{await repair(uid,a.id,{jobId:row.id,stages:held.map(([name])=>name),operation:'automatic:'+cycles,acknowledgeUncertain:false});}
       catch(error){if(error.status!==409)console.warn('[speaking-jobs] Deferred recovery will resume.');}
     }
@@ -196,20 +199,32 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     return store.update(uid,a.id,async current=>{
       if(!exhausted(current))return current;
       const byId=new Map((await jobs.list(uid,a.id)).map(row=>[row.id,row]));
-      const inactive=row=>row&&['ready','needs_attention'].includes(row.status);
-      if(current.instructorReview.rounds.some(round=>!round.targets?.length||round.targets.some(target=>{
-        const row=byId.get(target.jobId);
-        return !inactive(row)||!row.data.repairs?.some(repair=>repair.operation===target.operation);
-      })))return current;
       const hydrated=await hydrate(uid,current);
       const plan=review.speakingPlan(current,hydrated,[...byId.values()],now());
-      if(plan.busy||plan.integrityIssue||!plan.questions.length||!plan.questions.every(question=>{
-        const row=byId.get(question.jobId);
-        return question.retryable&&row?.id===identity(current,question.index)
-          &&contentValidationOnly(row)&&automaticCycles(row)<RECOVERY_DELAYS.length;
-      }))return current;
+      if(plan.busy||plan.integrityIssue)return current;
       try{review.verify(require('./speaking-mock-deadline-release').candidate(current,hydrated),'speaking');}
       catch{return current;}
+      if(!reviewReady(current,hydrated)){
+        const eligible=new Map(plan.questions.flatMap(question=>{
+          const row=byId.get(question.jobId);
+          // The review plan already verifies the owner-scoped question and recording hashes.
+          return question.retryable&&row&&row.data.fluencyPolicy===current.assessmentProfile?.fluencyPolicy
+            &&question.stages.includes('content')&&canRecover(current,row)
+            &&automaticCycles(row)<RECOVERY_DELAYS.length?[[row.id,row]]:[];
+        }));
+        if(!eligible.size)return current;
+        let replayed=false;
+        for(const round of current.instructorReview.rounds)for(const target of round.targets||[]){
+          const row=eligible.get(target.jobId);
+          if(!row||target.stages.length!==1||target.stages[0]!=='content'||row.data.stages.content?.status!=='needs_attention'
+            ||row.data.repairs?.some(repair=>repair.operation===target.operation))continue;
+          await jobs.retry(uid,row.id,{...target,instructorRetry:true,acknowledgeUncertain:false});
+          eligible.delete(row.id);
+          replayed=true;
+        }
+        // The original, already authorised round may have been saved just before a restart.
+        if(replayed)return current;
+      }
       const original=current.instructorReview;
       current.instructorReviewHistory||={};
       current.instructorReviewHistory[original.operation]={...original,resumedAt:now()};
@@ -323,7 +338,12 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
       if(complete(current)){current.grading={status:'complete'};current.assessment={...current.assessment,status:'ready',version:VERSION,publishedAt:now()};delete current.lease;published=true;}return current;});
     if(published){const scores=report.summarize(saved);console.info('[speaking-mock-published]',JSON.stringify({attemptId:id,questionCount:saved.questionCount,provider:scores.provider,azure:scores.azure.overallScore,accountedFor:scores.azure.assessedCount+scores.azure.excludedCount,assessedCount:scores.azure.assessedCount,excludedCount:scores.azure.excludedCount}));}
   }
-  async function status(uid,a){if(require('./mock-result-review').held(a))return{status:'awaiting-instructor',ready:false,total:a.questionCount};if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
+  async function status(uid,a){
+    if(require('./mock-result-review').held(a)){
+      const saved=report.summarize(await hydrate(uid,a)).azure;
+      return{status:'awaiting-instructor',ready:false,accountedFor:saved.assessedCount+saved.excludedCount,total:a.questionCount,delayed:true};
+    }
+    if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
     const candidate=await hydrate(uid,a),rows=await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
     const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
     return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>600000};
@@ -347,12 +367,16 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
       return {owner:uid,attemptId:id,...await status(uid,a),accountedFor:release.assessedCount+release.excludedCount,
         assessedCount:release.assessedCount,excludedCount:release.excludedCount,inputsHash:release.inputsHash,confirmedHash:release.confirmedHash,
         deadlineRelease:{...release,eligible:false},deadlineScore:require('./speaking-mock-deadline-score').inspect(a,hydrated,rows,at),review,
-        jobs:rows.map(r=>({id:r.id,index:r.data.index,status:r.status,
+        jobs:rows.map(r=>{
+          const q=hydrated.questions[r.data.index],response=hydrated.responses[r.data.index];
+          const outcome=q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
+          return {id:r.id,index:r.data.index,status:r.status,...(outcome?{outcome}:{}),
           ...(r.data.assessmentExclusion?{exclusion:{note:r.data.assessmentExclusion.note,operation:r.data.assessmentExclusion.operation}}:{}),
           updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).map(([name,s])=>[name,
             {status:s.status,attempts:s.attempts||0,code:s.failure||null,...(s.detail?{detail:s.detail}:name==='content'&&r.data.contentRejection?
               {detail:contentRejection({contentReviewIssue:r.data.contentRejection.code,scoringMode:r.data.contentRejection.mode},a.questions[r.data.index])}:{})}])),
-          remoteFailures:r.data.remoteFailures||[]}))};
+          remoteFailures:r.data.remoteFailures||[]};
+        })};
     },
     async start(){await jobs.initialise();await worker.start();await sweep();sweeper=setInterval(()=>sweep().catch(()=>console.warn('[speaking-jobs] recovery scan will resume')),15000);sweeper.unref?.();},
     async stop(){clearInterval(sweeper);await worker.stop();},wait:worker.wait
