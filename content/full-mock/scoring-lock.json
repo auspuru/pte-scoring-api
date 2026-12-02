@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "43a4bf38f63159e6caff9c801680ec1d28b4b86a",
+  "baseCommit": "241dd7cbe0d5b672386956d4b9fb27902e9ca72e",
   "checkedAt": "2026-12-02",
-  "scope": "Describe Image coaching and reviewed Practice sources. Preserves frozen question sources and native scoring.",
+  "scope": "Speaking Mock Repeat Sentence alignment and exact compatibility for frozen Full Mock sources.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d31a5e8db7f184bbc8b28a2f7d32f2ff87f8c639b0003abaa17b714debe1668d",
+        "sha256": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -257,7 +257,7 @@
         "version": null
       },
       "speaking-pearson-content.js": {
-        "sha256": "21e10aaec7b5af09ba87db28e3165733fa7779893a7b25c4f82034948f916c40",
+        "sha256": "576303825b999dabf406c1effdbc1c4fd04c1bd74599ebf59bed7986c6fee48f",
         "version": "speaking-pearson-content-v1"
       },
       "speaking-pearson-pronunciation.js": {

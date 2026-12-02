@@ -297,5 +297,13 @@
       "content/full-mock/scoring-lock.json": "f06bb5aa771d03785547d5798cc118fdb553cd876e36bafa64bba84196f1a27b",
       "speaking-mock.js": "0ceeae14415c983b7f36dbca83107a9ec7122fc91a97fef837a0de0f60899bf9"
     }
+  },
+  "speakingMockRepeatSentenceUpdate": {
+    "scope": "Shared Speaking Mock Repeat Sentence transcript alignment and exact compatibility for frozen Full Mock sources.",
+    "files": {
+      "full-mock/assessment.js": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
+      "speaking-mock-jobs.js": "b494de8c103a6156f3d281f3335d6e749804050d1d068c9b23fdf3f1a4257a13",
+      "content/full-mock/scoring-lock.json": "7f38f3ba7224c275f1f057fee6fdd63fc6689d4bd198b1e19708f09de6c3ea4a"
+    }
   }
 }

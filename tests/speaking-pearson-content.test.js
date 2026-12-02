@@ -59,3 +59,41 @@ test('two supported off-topic reviews can confirm Content zero without guessing 
   assert.equal(result.total,0);
   assert.equal(policy.confirmed(result,recording),true);
 });
+
+
+test('Speaking Mock 10 scores the six reported Repeat Sentences from independently transcribed words',async()=>{
+  const {reviewPearsonContent} = require('../speaking-mock-jobs');
+  const {papers} = require('../content/speaking-mocks');
+  const questions = papers.find(paper=>paper.id==='speaking-mock-10').questions;
+  for (const index of [9,11,14,15,17,19]) {
+    const question = questions[index];
+    assert.equal(question.type,'rs');
+    const transcript = question.text.split(/\s+/).slice(0,-1).join(' ');
+    const review = async()=>({...candidate(3),transcript,quote:''});
+    const grade = (q,audio,options)=>policy.grade(q,audio,{...options,convert,review});
+    assert.equal(await grade(question,recording),null);
+    const result = await reviewPearsonContent(question,recording,grade);
+    assert.deepEqual([result.total,result.maximum],[2,3]);
+    assert.deepEqual(result.contentReview.marks,[2,2]);
+    assert.equal(result.transcript,transcript);
+    assert.equal(policy.confirmed(result,recording),true);
+  }
+});
+
+test('Speaking Mock Repeat Sentence retains the unusable audio and agreement gates',async()=>{
+  const {reviewPearsonContent} = require('../speaking-mock-jobs');
+  const question = {type:'rs',text:'The library always opens early on weekdays.'};
+  const heard = (total,transcript)=>({...candidate(total),transcript,quote:''});
+  const grade = review=>(q,audio,options)=>policy.grade(q,audio,{...options,convert,review});
+  const exact = await reviewPearsonContent(question,recording,grade(async()=>heard(0,question.text)));
+  assert.equal(exact.total,3);
+  const unusable = await reviewPearsonContent(question,recording,grade(async()=>heard(null,'')));
+  assert.equal(unusable,null);
+  const empty = await reviewPearsonContent(question,recording,grade(async()=>heard(0,'')));
+  assert.equal(empty,null);
+  const disagreement = await reviewPearsonContent(question,recording,grade(async({pass})=>
+    heard(0,[question.text,'The library always opens','I enjoy history.'][pass-1])));
+  assert.equal(disagreement,null);
+  const missingReference = await reviewPearsonContent({type:'rs'},recording,grade(async()=>heard(0,question.text)));
+  assert.equal(missingReference,null);
+});
