@@ -1,0 +1,17 @@
+{
+  "previousDigest": "6a3116ce87a0b18ee47b74abbf281f7e9720e431adfb065b4fc702f5e804f91c",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "d31a5e8db7f184bbc8b28a2f7d32f2ff87f8c639b0003abaa17b714debe1668d",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-pearson-content.js": {
+      "sha256": "21e10aaec7b5af09ba87db28e3165733fa7779893a7b25c4f82034948f916c40",
+      "version": "speaking-pearson-content-v1"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
+    "speaking-pearson-content.js": "576303825b999dabf406c1effdbc1c4fd04c1bd74599ebf59bed7986c6fee48f"
+  }
+}

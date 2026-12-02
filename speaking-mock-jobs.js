@@ -50,10 +50,11 @@ async function reviewPearsonContent(question,recording,grade=pearson.grade,{vali
   const review=require('./speaking-mock-reference-repair').prepare(question);
   const retryRequest=(url,options)=>{
     const body=JSON.parse(options.body);
-    body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Check the Content mark against the stated rubric and return null for content.total if the recording does not support a mark.';
+    body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
     return request(url,{...options,body:JSON.stringify(body)});
   };
-  const content=validationRetry?await grade(review.question,recording,{request:retryRequest}):await grade(review.question,recording);
+  const options={scoreRepeatTranscript:question.type==='rs',...(validationRetry?{request:retryRequest}:{})};
+  const content=await grade(review.question,recording,options);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
 async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.now}={}){

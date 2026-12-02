@@ -1,7 +1,7 @@
 'use strict';
 
 const {createHash} = require('node:crypto');
-const {align, repeatAlignment, tokens} = require('./speaking-scoring');
+const {align, exact, repeatAlignment, tokens} = require('./speaking-scoring');
 const {toWav} = require('./gpt-speaking-delivery');
 const pronunciation = require('./speaking-pearson-pronunciation');
 
@@ -61,20 +61,27 @@ function sourceFor(q) {
     visual:q.visual, facts:q.facts, narration:q.narration, discussion};
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pass}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript}) {
   const name = 'record_pearson_speaking_review';
   const content = {type:'object',additionalProperties:false,required:Object.keys(fields),properties:fields};
   const properties = {content,pronunciation:pronunciation.schema};
+  const rubric = scoreRepeatTranscript
+    ? 'Transcribe the actual words in order, including words that differ from the prompt. The server calculates Repeat Sentence Content from the transcript.'
+    : RUBRICS[question.type];
+  const followUp = scoreRepeatTranscript && pass > 1
+    ? '\nListen independently from beginning to end and verify the exact words spoken.'
+    : pass === 2 ? '\nMake an independent judgment. Check the source details, then listen through to the last word and check the exact band boundary.'
+      : pass === 3 ? '\nVerify the exact band by listening from beginning to end and checking each relevant criterion.' : '';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     signal:AbortSignal.timeout(60000),
     body:JSON.stringify({model,modalities:['text'],temperature:0,store:false,max_completion_tokens:4200,
       tools:[{type:'function',function:{name,parameters:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
-      messages:[{role:'system',content:instructions+'\n'+RUBRICS[question.type]+'\n'+pronunciation.instructions+
+      messages:[{role:'system',content:instructions+'\n'+rubric+'\n'+pronunciation.instructions+
         '\nReturn two objects in the tool arguments: content and pronunciation. The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.'+
-        (pass === 2 ? '\nMake an independent judgment. Check the source details, then listen through to the last word and check the exact band boundary.'
-          : pass === 3 ? '\nVerify the exact band by listening from beginning to end and checking each relevant criterion.' : '')},
+        (scoreRepeatTranscript ? '\nFor a usable Repeat Sentence recording put 0 in content.total. The server calculates the mark from the verbatim transcript. Return null when the audio cannot be assessed.' : '')+
+        followUp},
         {role:'user',content:[{type:'text',text:JSON.stringify({...sourceFor(question),durationSeconds:seconds})},
           {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}]}]})
   });
@@ -86,7 +93,7 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass}) {
 }
 
 const plain = (value,limit) => typeof value === 'string' && value.trim() && value.length <= limit;
-function verify(question,raw,seconds) {
+function verify(question,raw,seconds,scoreRepeatTranscript) {
   const p = pronunciation.assessmentFrom(raw?.pronunciation,seconds);
   if (typeof raw?.transcript !== 'string' || raw.transcript.length > 6000 || !plain(raw.overview,550) ||
       !plain(raw.improvement,400) || typeof raw.quote !== 'string' || raw.quote.length > 200) return {pronunciation:p};
@@ -100,6 +107,9 @@ function verify(question,raw,seconds) {
     const difference = align(question.text,text);
     total = Math.max(0,maximum-difference.errors);
     changes = difference.changes;
+  } else if (scoreRepeatTranscript) {
+    if (!Number.isInteger(raw.total) || raw.total < 0 || raw.total > 6 || !tokens(question.text).length || !tokens(text).length) return {pronunciation:p};
+    ({total,changes} = exact(question,text));
   } else if (question.type === 'rs') {
     const difference = repeatAlignment(question.text,text);
     if (total === 3 && difference.errors !== 0 || total === 2 && difference.correct / difference.words < 0.5 ||
@@ -124,20 +134,21 @@ function agreement(reviews,key) {
   return candidates.find((value,index) => candidates.slice(index+1).some(other=>other[property] === value[property])) || null;
 }
 
-async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch}={}) {
+async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  const options = {wav,seconds,question,apiKey,model,request};
+  scoreRepeatTranscript = scoreRepeatTranscript && question.type === 'rs';
+  const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript};
   const passes = await Promise.allSettled([1,2].map(pass=>review({...options,pass})));
   const rejected = passes.find(value=>value.status==='rejected');
   if (rejected) throw rejected.reason;
-  const reviews = passes.map(value=>verify(question,value.value,seconds));
+  const reviews = passes.map(value=>verify(question,value.value,seconds,scoreRepeatTranscript));
   const needsReview = key => reviews.some(item=>item[key]) && !agreement(reviews,key);
   if (needsReview('content') || (agreement(reviews,'content') && needsReview('pronunciation'))) {
     const third = await Promise.resolve().then(()=>review({...options,pass:3})).catch(()=>null);
-    reviews.push(verify(question,third,seconds));
+    reviews.push(verify(question,third,seconds,scoreRepeatTranscript));
   }
   const confirmed = agreement(reviews,'content');
   if (!confirmed) return null;
