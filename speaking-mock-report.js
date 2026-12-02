@@ -9,6 +9,7 @@ const pearson=require('./speaking-pearson-content');
 
 const VERSION='speaking-task-weighted-azure-2026-11-11.1';
 const PROVISIONAL_AFTER_MS=10*60*1000;
+const FAST_PROVISIONAL_AFTER_MS=60*1000;
 const INSUFFICIENT_SPEECH_NOTE='This response has too little speech for reliable pronunciation and fluency estimates. Its saved content points count; no delivery points are awarded in this practice result.';
 // Pearson's rounded average Speaking contributions total 101, not 100.
 // Normalise their relative weights; never silently change RTS from 13 to 12.
@@ -24,8 +25,9 @@ function validContent(q,result){
   return maximum!==null&&confirmed(result)&&!unavailable(result)&&result.maximum===maximum&&Number.isInteger(result.total)&&bounded(result.total,maximum);
 }
 function validResponseContent(q,response,policy){
-  return validContent(q,response?.content)&&(policy!==fluency.QUICK_RECOVERY_VERSION||
-    pearson.confirmed(response.content,response.recording)&&typeof response.content.transcript==='string'&&
+  const singleReview=policy===fluency.AZURE_CONTENT_VERSION;
+  return validContent(q,response?.content)&&(!singleReview&&policy!==fluency.QUICK_RECOVERY_VERSION||
+    pearson.confirmed(response.content,response.recording,{singleReview})&&typeof response.content.transcript==='string'&&
     (response.transcript===undefined||response.transcript===response.content.transcript));
 }
 function pearsonPronunciation(response){
@@ -50,11 +52,13 @@ function exclusionFor(a,q,index){
 }
 function deliveryTraits(response,provider,policy){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
+  const azureOnly=policy===fluency.AZURE_CONTENT_VERSION;
   const effective=strict?original:manual.effective(response,provider),values={},missing=[],manualTraits=[];
   for(const name of ['pronunciation','fluency']){
     const trait=effective?.[name],override=trait?.manualOverride===true,score=number(trait?.score);
     const fresh=!original?.recordingHash||original.recordingHash===response?.recording?.hash;
-    const vetted=!strict||
+    const vetted=azureOnly ? override || provider==='azure'&&original?.deliveryProvider==='azure-speech-pronunciation'&&
+      !!original.recordingHash&&original.recordingHash===response?.recording?.hash : !strict||
       original?.deliveryProvider==='openai-pearson'&&original.recordingHash===response?.recording?.hash&&!!original.recordingHash&&
       (name==='fluency'?trait?.fluencyPolicy===policy:pearsonPronunciation(response)?.score===score);
     const valid=vetted&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)
@@ -158,8 +162,12 @@ function summarize(a,{includeArchived=false,provisional=false}={}){
     assessment:'Provisional Speaking practice estimate. Pearson item difficulty and proprietary scaling are not available.',
     provider:azure.provider,requiredProviders:['azure'],...(includeArchived?{openai:providerReport(a,'gpt')}:{}),azure};
 }
+function provisionalWait(a){
+  return a.assessmentProfile?.fluencyPolicy===fluency.AZURE_CONTENT_VERSION&&
+    !require('./mock-result-review').held(a) ? FAST_PROVISIONAL_AFTER_MS : PROVISIONAL_AFTER_MS;
+}
 function dueForProvisional(a,now){
-  return a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=PROVISIONAL_AFTER_MS
+  return a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=provisionalWait(a)
     &&!require('./speaking-mock-submission').blocked(a);
 }
 function provisionalReport(a,now,{awaitingPublication=false}={}){
@@ -169,4 +177,4 @@ function provisionalReport(a,now,{awaitingPublication=false}={}){
     return {...report,azure:{...report.azure,status:'provisional'}};
   return report.azure.status==='provisional'?report:null;
 }
-module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,dueForProvisional,provisionalReport};
+module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,provisionalWait,dueForProvisional,provisionalReport};

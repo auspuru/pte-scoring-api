@@ -29,7 +29,17 @@ test('Assessment failure retains audio and an interrupted stale job can be retri
 test('Speaking API returns 202 for background review and keeps private playback available until completion',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-api-')),express=require('express'),app=express();app.use(express.json());
  let release,calls=0;const gate=new Promise(r=>release=r),q=require('../content/speaking-bank').questions.find(q=>q.type==='ra');
- const lab=require('../speaking-lab').installSpeakingLab(app,{directory:dir,verifyToken:t=>['alice','bob'].includes(t)?t:null,getAccount:async()=>({}),transcribe:async()=>{calls++;await gate;return q.text;},deliveryAssessmentAvailable:false});
+ const pearson=require('../speaking-pearson-content');
+ let azureCalls=0;
+ const lab=require('../speaking-lab').installSpeakingLab(app,{directory:dir,verifyToken:t=>['alice','bob'].includes(t)?t:null,getAccount:async()=>({}),
+  gradePearsonContent:async(question,recording,options)=>{calls++;assert.equal(options.singleReview,true);await gate;
+   return {version:pearson.SINGLE_REVIEW_VERSION,recordingHash:recording.hash,total:2,maximum:pearson.hasRubric(question.type)?require('../speaking-scoring').tokens(q.text).length:0,
+    transcript:question.text,scoringMode:'ai',contentStatus:'assessed',contentReview:{marks:[2]}};
+  },deliveryAssessmentAvailable:true,assessDelivery:async(recording,options)=>{
+   azureCalls++;assert.equal(options.transcript,q.text);
+   if(azureCalls===1)throw Error('Synthetic Azure outage');
+   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+  }});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  t.after(async()=>{release();await lab.waitForAssessments();await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port+'/api/speaking',id=randomUUID();
@@ -40,7 +50,12 @@ test('Speaking API returns 202 for background review and keeps private playback 
  assert.equal((await (await request('/attempts/'+id)).json()).assessment.status,'pending');
  assert.equal((await (await request('/attempts/'+id+'/recording')).arrayBuffer()).byteLength,200);
  assert.equal((await request('/attempts/'+id+'/recording',undefined,'bob')).status,404);
- release();await lab.waitForAssessments();const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');assert.equal(calls,1);
+ release();await lab.waitForAssessments();const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');
+ assert.equal(done.result.total,2);assert.equal(done.result.pronunciation,null);
+ await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
+ const retried=await (await request('/attempts/'+id)).json();
+ assert.deepEqual([retried.result.pronunciation.score,retried.result.fluency.score],[4,3]);
+ assert.equal(calls,1);assert.equal(azureCalls,2);
 });
 
 test('Speaking Practice submits an RTS transcript to the OpenAI content grader and saves its confirmed result', async t => {
@@ -90,6 +105,7 @@ test('Speaking Practice submits an RTS transcript to the OpenAI content grader a
   return response.json();
  }
  await post('', {id, questionId:'rts-user-20261124-65'});
+ await lab.store.update('alice',id,a=>({...a,fluencyPolicy:undefined}));
  await post('/' + id + '/transcript', {text:transcript, revision:0});
  const submitted = await post('/' + id + '/submit', {background:true}, 202);
  assert.equal(submitted.assessment.status, 'pending');

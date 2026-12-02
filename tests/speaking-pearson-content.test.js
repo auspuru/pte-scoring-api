@@ -16,6 +16,25 @@ const candidate = (total, p=4, quote='Bus rides jumped') => ({
     evidence:[{kind:'score-impact',phrase:'rides',start:1.2,end:1.8,observation:'The last sound was weak.',impact:'The plural ending was harder to hear.'}]}
 });
 
+test('the new content-only review sends one request and accepts only a recording-matched single-review result', async () => {
+  let calls=0;
+  const result=await policy.grade(q,recording,{convert,apiKey:'fixture',singleReview:true,request:async(_,init)=>{
+    calls++;
+    const body=JSON.parse(init.body);
+    assert.deepEqual(body.tools[0].function.parameters.required,['content']);
+    const {pronunciation,...content}=candidate(4);
+    return {ok:true,json:async()=>({choices:[{message:{tool_calls:[{function:{
+      name:body.tools[0].function.name,arguments:JSON.stringify({content})
+    }}]}}]})};
+  }});
+  assert.equal(calls,1);
+  assert.equal(result.total,4);
+  assert.equal(result.pronunciation,undefined);
+  assert.equal(policy.confirmed(result,recording,{singleReview:true}),true);
+  assert.equal(policy.confirmed(result,recording),false);
+  assert.equal(policy.confirmed(result,{hash:'other'},{singleReview:true}),false);
+});
+
 test('two independent audio reviews confirm task Content and separate pronunciation', async () => {
   const passes = [];
   const result = await policy.grade(q,recording,{convert,review:async input=>{

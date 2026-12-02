@@ -1,5 +1,7 @@
 # Unattended mock recovery
 
+The single-reader Essay score has a 50-second provider budget, including any validation repair. The current practice client requests optional sample generation separately. New Speaking mocks can show a provisional report after 60 seconds when verified marks are available. These timings start at grading and saved mock submission respectively. Queue wait, missing uploads, provider outages and full multi-question assessments can take longer. Speaking job diagnostics show duration per finished stage.
+
 Routine submission/assessment recovery and report publication do not require administrator approval. Confirmed marks, sealed answers, clocks, stored question snapshots and original audio remain authoritative. Deliberate reassessment/exclusion is a separate authorised operation.
 
 ## Runtime

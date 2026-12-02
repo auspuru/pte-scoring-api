@@ -46,14 +46,14 @@ function contentRejection(value,question){
     ...(safe(value?.scoringMode)?{mode:value.scoringMode}:{}),
     ...(question?{questionId:safe(question.id)||'unavailable',questionType:safe(question.type)||'unavailable',questionHash:hash(question),sourceFacts:Array.isArray(question.facts)?question.facts.length:0}:{})};
 }
-async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch}={}){
+async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch,singleReview=false}={}){
   const review=require('./speaking-mock-reference-repair').prepare(question);
   const retryRequest=(url,options)=>{
     const body=JSON.parse(options.body);
     body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
     return request(url,{...options,body:JSON.stringify(body)});
   };
-  const options={scoreRepeatTranscript:question.type==='rs',...(validationRetry?{request:retryRequest}:{})};
+  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview:true}:{}),...(validationRetry?{request:retryRequest}:{})};
   const content=await grade(review.question,recording,options);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
@@ -112,9 +112,10 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       try{if(await quietRecording(recording))return unavailableAudio('quiet-audio');await ctx.save(data=>{data.audioChecked=true;});}
       catch{return unavailableAudio('recording-unavailable');}
     }
-    if(d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
+    const singleReview=d.fluencyPolicy===fluency.AZURE_CONTENT_VERSION;
+    if(singleReview||d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
       const validationRetry=ctx.data.stages.content?.validationRetry===true;
-      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry}),{
+      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview}),{
         now,valid:value=>contentValid({content:value,recording}),accept:(data,value)=>{
           if(contentValid({content:value,recording})){
             Object.assign(data.patch,{content:value,transcript:value.transcript,transcriptionStatus:'assessed'});
@@ -124,6 +125,20 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       });
       if(contentValid(response())&&response().content.total>0){
         const traits=deliveryTraits(response(),'azure'),pronunciation=report.pearsonPronunciation(response());
+        if(singleReview){
+          if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
+            question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
+            bandPolicy:delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
+            checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
+          }),{
+            now,accept:(data,value)=>{
+              if(value)Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
+            },
+            valid:()=>ready()||response().azure?.deliveryEvidence?.fluencyCoverageHold===true
+          });
+          if(!ready()&&response().azure?.deliveryEvidence?.fluencyCoverageHold===true)return {status:'needs_attention'};
+          return disposition(ctx.data,ready(),now);
+        }
         if(traits.fluency===null){
           // Keep this stage key so instructor retry can find the existing delivery receipt.
           await stage(ctx,'azure',()=>reviewPearsonDelivery(q,response(),{reviewFluency,now}),{
@@ -347,7 +362,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
     const candidate=await hydrate(uid,a),rows=await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
     const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
-    return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>600000};
+    return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>=report.provisionalWait(a)};
   }
   async function sweep(){if(sweeping)return;sweeping=true;try{const rows=await store.scanForScoring(cursor,20,{includePrematureSpeaking:true});cursor=rows.length?rows.at(-1).data.id:'';for(const {username,data}of rows){if(!includeLegacy&&data.assessmentProfile?.mode!=='progressive-v1')continue;let a=data;if(submission.due(a,now()))a=await store.update(username,a.id,current=>{return submission.reconcile(current,now());});await ensure(username,a);}}finally{sweeping=false;}}
   function reviewReady(a,hydrated){
@@ -374,7 +389,8 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
           return {id:r.id,index:r.data.index,status:r.status,...(outcome?{outcome}:{}),
           ...(r.data.assessmentExclusion?{exclusion:{note:r.data.assessmentExclusion.note,operation:r.data.assessmentExclusion.operation}}:{}),
           updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).map(([name,s])=>[name,
-            {status:s.status,attempts:s.attempts||0,code:s.failure||null,...(s.detail?{detail:s.detail}:name==='content'&&r.data.contentRejection?
+            {status:s.status,attempts:s.attempts||0,code:s.failure||null,
+              ...(Number.isFinite(s.durationMs)?{durationMs:s.durationMs}:{}),...(s.detail?{detail:s.detail}:name==='content'&&r.data.contentRejection?
               {detail:contentRejection({contentReviewIssue:r.data.contentRejection.code,scoringMode:r.data.contentRejection.mode},a.questions[r.data.index])}:{})}])),
           remoteFailures:r.data.remoteFailures||[]};
         })};

@@ -237,7 +237,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             const question = current.questions[index];
             const graders = current.kind === 'mock' && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
             if (question.type === 'essay' && graders.essayGrader) {
-              const unified = await graders.essayGrader.grade(question.text, current.answers[index], '9', {feedbackV3:require('./essay-feedback-rollout').enabledFor(uid),includeSample:false,...(current.kind==='mock'?{totalTimeoutMs:240000}:{})});
+              const unified = await graders.essayGrader.grade(question.text, current.answers[index], '9', {feedbackV3:require('./essay-feedback-rollout').enabledFor(uid),includeSample:false,singleReview:true});
               result = {
                 ...require('./public/essay-feedback').scope(unified,{attemptId:a.id+'_'+index}),
                 version: unified.scoring_version || essayPolicy.VERSION,
@@ -397,11 +397,15 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     if (req.query.feedback === '1') {
       const saved = await store.get(req.labUser,req.params.id);
       if (!saved || saved.kind === 'mock' || saved.status !== 'submitted') throw bad('Submitted practice response not found.',404);
+      // The saved answer is sealed. A feedback poll can wake missing work
+      // after a worker restart without waiting for a provider or a Retry click.
+      assessSubmitted(req.labUser, saved);
       return res.set('Cache-Control','no-store').json(present(saved));
     }
     if (req.query.assessment === '1') {
       const saved = await store.get(req.labUser,req.params.id);
       if (!saved || saved.kind !== 'sst' || saved.status !== 'submitted') throw bad('Submitted SST attempt not found.',404);
+      assessSubmitted(req.labUser, saved);
       return res.set('Cache-Control','no-store').json(present(saved));
     }
     const a = await store.update(req.labUser,req.params.id,value => { if (!value) throw bad('Attempt not found.',404); return saveSstPracticeFeedback(reconcile(value)); });
@@ -524,7 +528,9 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   function recover(){
     if(stopped)return Promise.resolve();if(recoveryTask)return recoveryTask;
     recoveryTask=(async()=>{
-      const rows=await store.scanForScoring(cursor,20,{since:now()-14*86400000});cursor=rows.length?rows.at(-1).data.id:'';
+      const pageSize=20;
+      const rows=await store.scanForScoring(cursor,pageSize,{since:now()-14*86400000});
+      cursor=rows.length===pageSize?rows.at(-1).data.id:'';
       for(const row of rows){if(stopped)break;try{let a=row.data;
         if(a.responseClock!==true&&a.status==='active'&&a.deadline!=null&&now()>=a.deadline)a=await store.update(row.username,a.id,value=>reconcile(value,now()));
         if(a.kind==='sst'&&!a.practiceFeedback)a=await store.update(row.username,a.id,saveSstPracticeFeedback);

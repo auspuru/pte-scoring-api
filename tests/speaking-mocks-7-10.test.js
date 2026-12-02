@@ -89,10 +89,10 @@ test('all four papers time, record, submit and save a 90/90 using the production
       const pronunciation = { score: 5, maximum: 5 };
       return {
         transcript,
-        content: { version: pearson.VERSION, recordingHash: recording.hash, transcript, total, maximum,
-          scoringMode: 'ai', pronunciation, contentReview: { marks: [total, total], pronunciationMarks: [5, 5] } },
-        azure: { status: 'assessed', deliveryProvider: 'openai-pearson', recordingHash: recording.hash,
-          pronunciation, fluency: { score: 5, maximum: 5, fluencyPolicy: fluency.VERSION } },
+        content: { version: pearson.SINGLE_REVIEW_VERSION, recordingHash: recording.hash, transcript, total, maximum,
+          scoringMode: 'ai', contentReview: { marks: [total] } },
+        azure: { status: 'assessed', deliveryProvider: 'azure-speech-pronunciation', recordingHash: recording.hash,
+          pronunciation, fluency: { score: 5, maximum: 5 } },
       };
     },
   });
@@ -158,6 +158,7 @@ test('all four papers time, record, submit and save a 90/90 using the production
     t.diagnostic(paper.title + ' ' + raw + ' native points, ' + result.overallScore + '/' + result.maximum);
 
     const saved = await service.store.get(owner, id);
+    assert.equal(saved.assessmentProfile.fluencyPolicy, fluency.AZURE_CONTENT_VERSION);
     assert.deepEqual(saved.questions, paper.questions);
     assert(saved.responses.every(response => response.recording?.hash));
     const history = (await request('/attempts')).find(attempt => attempt.id === id);

@@ -305,5 +305,37 @@
       "speaking-mock-jobs.js": "b494de8c103a6156f3d281f3335d6e749804050d1d068c9b23fdf3f1a4257a13",
       "content/full-mock/scoring-lock.json": "7f38f3ba7224c275f1f057fee6fdd63fc6689d4bd198b1e19708f09de6c3ea4a"
     }
+  },
+  "singleReviewAzureUpdate": {
+    "scope": "Single-review Speaking and Essay assessment, stricter Azure fluency with Praat feedback, and exact historical Full Mock compatibility.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "61c5109177f04ffb2466873f693327569e2c0a4c989a20c7da28a3be516897a1",
+      "essay-assessment-service.js": "5ac2f999c988ea141f6c5fc912bc991c065107a5cdf4cc45959a64f63c7c2e15",
+      "essay-feedback-handler.js": "052beb9241e1a517d1039df4b1af1bb8504fdb52cf37354a65a3755414095456",
+      "essay-grading.js": "2763bed7e38d75236375bcdd87b797574d74930a5e8379fc61105f936c27fa75",
+      "full-mock/adapters.js": "d9af84afbbdbeec6d0fc25e8b725540678b9b2fa57b93ff6ce40121bca9151d0",
+      "full-mock/assessment.js": "1916cdac94092caa97d0a350a117de320cb86a9257edb20f61ae22fa95a4f086",
+      "full-mock/report.js": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
+      "full-mock/rubrics.js": "958e09b1ac83ed32339c611519e1ef460af2158eb000c29690c85437faf414af",
+      "public/speaking-mock-client.js": "314b61b8d7ec230e54d5520c3f96fdd2820f33f3b21f86ad7204f607500360d4",
+      "public/speaking-practice.js": "c2ac68124edaced5565df187b44aa18272b08adca667502aee854a8cada63315",
+      "scoring-jobs.js": "0eb8698519a0a99e35ce7c82c0f68aca70d2f92b6f7f773a60ef97587713ab71",
+      "speaking-content-recovery.js": "578c78ee230d80e073c163cda8113baec2531eebbd39a55d3574aac3a7bed8d6",
+      "speaking-delivery.js": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",
+      "speaking-feedback-view.js": "f1757d77588d77db2539f662c98ad7bc4b68ec5621d0fa4daa34be1d3ca2b796",
+      "speaking-fluency.js": "06e8e96914bc7ba40789bcf844b14f0b622e2b9067c3f8a4adb4ef65165b1d8d",
+      "speaking-lab.js": "fe83ca68f2a6daeeb7367700d8f8200d216cd06d97531370fe6dc613a60af266",
+      "speaking-mock-jobs.js": "01cf13fd835651df8b42e5a92d2876cc0212275d51bc79dddc96d035d791af03",
+      "speaking-mock-reassessment.js": "652a340959984a9f9703c838356ed860084f93fbfa81e35380af60853382f84b",
+      "speaking-mock-report.js": "7fdb2650b0dde881c03592b39d85f9319c8d4385541a62395f49d96442154497",
+      "speaking-mock.js": "27885401bbe0b2226b260f27c8dcf49f85f752a7c1d6c656f72c8bae7d3b2162",
+      "speaking-pearson-content.js": "670958a6ba374a6941ed6becaa8c3cfb381075e34151a1278a6862b467898bb4",
+      "speaking-praat.js": "fca800d3671a72af3dc48744285ee8ddc9f7647bc32f8936ccbc7e2a5d9bbbdd",
+      "writing-lab-recovery.js": "62cf414e31ee300fa96aa8a941b942fd6f1ce4b3bf7f5e75853e95c72034cf6d",
+      "writing-lab.js": "abd3bcde3b2f8dd2642fd22a99188f08f01abf0e588d2c48af968c912afa204a"
+    },
+    "speakingFunctions": {
+      "feedback": "911e83a93cd51d2ce9ae718ab4478f97e4d46a17ce682bd021e5001e14297cc7"
+    }
   }
 }

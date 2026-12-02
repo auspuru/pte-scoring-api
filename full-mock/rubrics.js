@@ -40,7 +40,8 @@ const RUBRICS = {
 const VERSION_EXPORTS = {
   'speaking-scoring.js': 'VERSION', 'delivery-rubric.js': 'RUBRIC_VERSION',
   'gpt-speaking-delivery.js': 'VERSION', 'speaking-fluency.js': 'VERSION', 'spoken-summary-policy.js': 'VERSION',
-  'speaking-pearson-content.js': 'VERSION', 'speaking-pearson-pronunciation.js': 'version',
+  'speaking-pearson-content.js': 'SINGLE_REVIEW_VERSION', 'speaking-pearson-pronunciation.js': 'version',
+  'essay-assessment-service.js': 'SINGLE_REVIEW_VERSION',
   'situation-content-policy.js': 'VERSION', 'situation-content-policy-developed.js': 'VERSION', 'writing-lab-scoring.js': 'VERSION',
   'swt-scoring-policy.js': 'POLICY_VERSION', 'sst-vocabulary-policy.js': 'VERSION', 'public/essay-scoring.js': 'VERSION',
   'full-mock/asq-scoring.js': 'VERSION', 'full-mock/adapters.js': 'VERSION', 'full-mock/aggregation.js': 'VERSION',

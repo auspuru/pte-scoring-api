@@ -2,7 +2,14 @@
 const { createHash } = require('node:crypto');
 const policy = require('./public/essay-scoring');
 const feedbackPolicy = require('./public/essay-feedback');
-const { assessEssay } = require('./essay-assessment-service');
+const { assessEssay, SINGLE_REVIEW_VERSION } = require('./essay-assessment-service');
+
+function assessmentIdentity(question,essay,options) {
+  return [options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION,
+    options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy',
+    options.singleReview ? SINGLE_REVIEW_VERSION : 'independent-review',
+    question,essay,options.revisionContext || null];
+}
 
 function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () => {}, legacyEssayGrammar = true } = {}) {
   const cache = new Map(), pending = new Map();
@@ -10,7 +17,7 @@ function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () 
   const validationFailures = new Map();
 
   async function getAssessment(question, essay, options = {}) {
-    const key = createHash('sha256').update(JSON.stringify([options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, options.revisionContext || null])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify(assessmentIdentity(question,essay,options))).digest('hex');
     const blocked = validationFailures.get(key);
     if (blocked && blocked.expires > Date.now()) {
       const error = new Error('Essay evidence validation needs repair.');
@@ -111,14 +118,14 @@ function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () 
     question = String(question || '').trim();
     essay = String(essay || '').trim();
     sampleBand = policy.normalizeSampleBand(sampleBand);
-    if (options.feedbackV3 && options.includeSample === false) {
+    if (options.includeSample === false && (options.feedbackV3 || options.singleReview)) {
       const assessment = await getAssessment(question, essay, options);
       // Invalid Form cannot have an optional learning sample yet. This result
       // also predates structured feedback, so use the existing unavailable form.
       if (assessment.scoreGate?.status === 'zero_form') return {...assessment,...await prepareSample(question,essay,assessment,sampleBand)};
       return {...assessment,sampleStatus:'not-requested',sampleKind:'not-requested',sampleResponse:'',sampleSourceIdeas:[],sampleWordCount:0,sampleBand,sampleNote:'Request an optional learning sample when you need one.'};
     }
-    const key = createHash('sha256').update(JSON.stringify([options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION, options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy', question, essay, sampleBand, options.revisionContext || null])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([...assessmentIdentity(question,essay,options),sampleBand])).digest('hex');
     const hit = cache.get(key);
     const saved = hit && hit.expires > Date.now() ? structuredClone(hit.result) : null;
     if (saved && (saved.sampleStatus !== 'unavailable' || saved.scoreGate?.status === 'zero_form')) return saved;

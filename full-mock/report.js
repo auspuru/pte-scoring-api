@@ -54,8 +54,13 @@ function deliveryEvidenceText(evidence) {
   if (!Array.isArray(evidence)) return [];
   const observations = evidence.slice(0, 3).flatMap(row => {
     const phrase = clean(row?.phrase, 180);
-    if (!phrase || !Number.isFinite(row.start) || !Number.isFinite(row.end) || row.start < 0 || row.end <= row.start || row.end > 130) return [];
+    if (!Number.isFinite(row?.start) || !Number.isFinite(row?.end) || row.start < 0 || row.end <= row.start || row.end > 130) return [];
     const range = row.start.toFixed(1) + '–' + row.end.toFixed(1) + 's';
+    if (row.kind==='acoustic-observation'){
+      const measurements=praatSummary(row.praat);
+      return measurements ? [[range,clean(row.observation,350),measurements].filter(Boolean).join(' · ')] : [];
+    }
+    if (!phrase) return [];
     return [[range + ' · “' + phrase + '”', clean(row.impact, 350), praatSummary(row.praat)].filter(Boolean).join(' · ')];
   });
   return [...texts(evidence), ...observations];

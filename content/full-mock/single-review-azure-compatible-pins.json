@@ -1,0 +1,57 @@
+{
+  "previousDigest": "7ae94fd308895037710a02c633bb7fffaf3311c535761e833cc1639168f5325e",
+  "previousFiles": {
+    "essay-assessment-service.js": {
+      "sha256": "857362245f9feb7fbacbff476b22b267f1704098e3a66a9792f581d53c028fde",
+      "version": null
+    },
+    "full-mock/adapters.js": {
+      "sha256": "5fcdd97e8589da94c62c640056f3b006816e3a782c45ffb69f720f84d658450b",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "f420dd9f13eff878b9ccc29a5f82fc77d4a91dfd228b8d5aecb96e65b2341b3b",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/rubrics.js": {
+      "sha256": "b83def63d2675379162ab95a073b4e0320806e6e9e095c273514ceb992039313",
+      "version": null
+    },
+    "speaking-delivery.js": {
+      "sha256": "b4b046add57ba7f7f0031fc4c6db9d618fdc5abee1db452e693bd1c4970c5ad7",
+      "version": null
+    },
+    "speaking-fluency.js": {
+      "sha256": "dfbd69759bd53078932eb9c46f6722bb57818755bbd80f1362e1aa6cf38bd6b6",
+      "version": "contextual-fluency-v4"
+    },
+    "speaking-lab.js": {
+      "sha256": "a07e3aff4458ffb93c92b13e1030454e357651a743a9ec085ff6570bdd056b34",
+      "version": null
+    },
+    "speaking-pearson-content.js": {
+      "sha256": "576303825b999dabf406c1effdbc1c4fd04c1bd74599ebf59bed7986c6fee48f",
+      "version": "speaking-pearson-content-v1"
+    },
+    "speaking-praat.js": {
+      "sha256": "22152f8403f03c834cb8f8fb9195757512153065f619d5658db4b3b4ef8ed8a9",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "essay-assessment-service.js": "5ac2f999c988ea141f6c5fc912bc991c065107a5cdf4cc45959a64f63c7c2e15",
+    "full-mock/adapters.js": "d9af84afbbdbeec6d0fc25e8b725540678b9b2fa57b93ff6ce40121bca9151d0",
+    "full-mock/assessment.js": "1916cdac94092caa97d0a350a117de320cb86a9257edb20f61ae22fa95a4f086",
+    "full-mock/report.js": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
+    "full-mock/rubrics.js": "958e09b1ac83ed32339c611519e1ef460af2158eb000c29690c85437faf414af",
+    "speaking-delivery.js": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",
+    "speaking-fluency.js": "06e8e96914bc7ba40789bcf844b14f0b622e2b9067c3f8a4adb4ef65165b1d8d",
+    "speaking-lab.js": "fe83ca68f2a6daeeb7367700d8f8200d216cd06d97531370fe6dc613a60af266",
+    "speaking-pearson-content.js": "670958a6ba374a6941ed6becaa8c3cfb381075e34151a1278a6862b467898bb4",
+    "speaking-praat.js": "fca800d3671a72af3dc48744285ee8ddc9f7647bc32f8936ccbc7e2a5d9bbbdd"
+  }
+}

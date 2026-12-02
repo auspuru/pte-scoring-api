@@ -7,6 +7,7 @@ const { promisify } = require('node:util');
 const run = promisify(execFile);
 
 const VERSION = 'azure-delivery-2026-11-06.2';
+const STRICT_VERSION = 'azure-delivery-2026-12-02.1';
 const FREE_RESPONSE_VERSION = 'azure-delivery-2026-11-06.1';
 const PREVIOUS_VERSION = 'azure-delivery-2026-10-27.1';
 const CALIBRATED_TASKS = new Set(['ra','rs','di','rl','sgd','rts']);
@@ -50,10 +51,10 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
   if(raw==null||raw==='')return null;
   const value=Number(raw);
   if(!Number.isFinite(value)) return null;
-  if(![VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
+  if(![STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
   // New attempts use the trait-specific bands for all six speaking tasks.
   // Frozen older attempts and whole-audio diagnostics retain their policy.
-  const calibrated=policy===VERSION?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
+  const calibrated=policy===VERSION||policy===STRICT_VERSION?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
   if(!calibrated){
     if(value>=94)return 5;
     if(value>=84)return 4;
@@ -63,8 +64,9 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
     return 0;
   }
   if(trait!=='pronunciation'&&trait!=='fluency')throw Error('Unknown Azure delivery trait.');
-  if(value>=(trait==='pronunciation'?97:94))return 5;
-  if(value>=(trait==='pronunciation'?94:89))return 4;
+  const topFluency=policy===STRICT_VERSION?95:94, advancedFluency=policy===STRICT_VERSION?90:89;
+  if(value>=(trait==='pronunciation'?97:topFluency))return 5;
+  if(value>=(trait==='pronunciation'?94:advancedFluency))return 4;
   if(value>=84)return 3;
   if(value>=75)return 2;
   if(value>=40)return 1;
@@ -314,11 +316,15 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
+  const acoustic = acousticEvidence && chunks.length ? Promise.resolve().then(()=>{
+    const wav=pcmWav(Buffer.concat(chunks.map(pcmData)));
+    return require('./speaking-praat').replayEvidence(wav,wavSeconds(wav));
+  }).catch(()=>[]) : [];
   const scriptedReference=['ra','rs'].includes(question?.type)?String(question?.text||'').trim():'';
   const results=[];let fallbackCursor=0,totalSeconds=0;
   for(let i=0;i<chunks.length;i++){
@@ -341,7 +347,26 @@ async function assessRecording(recording,{
     assessed.weight=seconds;
     results.push(assessed);
   }
-  return aggregate(results,{evidence:deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent}),bandPolicy,questionType:question?.type});
+  const result=aggregate(results,{evidence:deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent}),bandPolicy,questionType:question?.type});
+  if(Number.isInteger(result?.fluency?.score)){
+    const evidence=await acoustic;
+    if(evidence.length)result.fluency.evidence=evidence;
+  }
+  // Azure Duration is in 100-nanosecond ticks. A strong score from a
+  // recognized fragment cannot establish a strong score for the whole answer.
+  const fluencyResults=results.filter(item=>Number.isFinite(item.fluency));
+  if(bandPolicy===STRICT_VERSION&&fluencyResults.length&&totalSeconds>0&&fluencyResults.every(item=>Number.isFinite(item.duration)&&item.duration>0)){
+    const ratio=fluencyResults.reduce((seconds,item)=>seconds+Math.min(item.weight,item.duration/1e7),0)/totalSeconds;
+    result.deliveryEvidence.azureRecognizedFraction=ratio;
+    if(band5(result.fluency.raw,VERSION,{trait:'fluency',type:question?.type})>=4&&
+        Number.isInteger(result.fluency.score)&&ratio<.5){
+      Object.assign(result.fluency,{score:null,status:'unassessed',descriptor:'',coaching:''});
+      result.deliveryFailureTraits=['fluency'];
+      result.deliveryStatus='Fluency unavailable: too little of the recording was recognized to confirm a reliable mark.';
+      result.deliveryEvidence.fluencyCoverageHold=true;
+    }
+  }
+  return result;
 }
 
-module.exports={VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={VERSION,STRICT_VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

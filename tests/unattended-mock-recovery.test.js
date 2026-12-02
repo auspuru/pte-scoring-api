@@ -49,6 +49,19 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const singleReviewPins=require('../content/full-mock/single-review-azure-compatible-pins.json');
+ project("      const singleReview = q.type !== 'asq' && fluencyPolicy === contextualFluency.AZURE_CONTENT_VERSION;\n");
+ project('if ((strict || singleReview) && contentOnly)', 'if (strict && contentOnly)');
+ project("const transcript = strict || singleReview ? null", "const transcript = strict ? null");
+ project('if (!strict && !singleReview && !transcript)', 'if (!strict && !transcript)');
+ project('() => singleReview ? gradePearsonContent(q, recording, {singleReview:true})\n        : strict ?', '() => strict ?');
+ project('strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview})', 'strict ? pearsonContent.confirmed(value, recording)');
+ project("          raw = singleReview\n            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true, bandPolicy:require('../speaking-delivery').STRICT_VERSION })\n            : legacyDelivery", "          raw = legacyDelivery");
+ project("          if (singleReview && raw?.deliveryProvider !== 'azure-speech-pronunciation') continue;\n");
+ project('legacyEssayGrammar = false, singleEssayReview = false, contentOnly', 'legacyEssayGrammar = false, contentOnly');
+ project("includeSample: false,\n          ...(singleEssayReview ? {singleReview:true} : {totalTimeoutMs:240000}), legacyEssayGrammar",
+   "includeSample: false, totalTimeoutMs: 240000, legacyEssayGrammar");
+ assert.equal(sha(source),singleReviewPins.previousFiles['full-mock/adapters.js'].sha256);
  const quickRecoveryPins=require('../content/full-mock/quick-recovery-fluency-compatible-pins.json');
  project("const pearsonContent = require('../speaking-pearson-content');\n");
  project(', gradePearsonContent = pearsonContent.grade');

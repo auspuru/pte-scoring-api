@@ -163,11 +163,12 @@ test('DI-06: Legacy standalone DI and mocks retain the Academy contract; current
  let audioReviews=0;
  const service=installSpeakingLab(app,{directory,verifyToken:key=>key==='test'?'alice':null,getAccount:async()=>({}),
    callModel:provider,deliveryAssessmentAvailable:false,azureComparisonAvailable:false,
-   gradePearsonContent:async (savedQuestion,savedRecording)=>{
+   gradePearsonContent:async (savedQuestion,savedRecording,options)=>{
     audioReviews++;
     assert.equal(savedQuestion.id,question.id);
     assert.equal(savedRecording.hash,recordingHash);
-    return {version:pearson.VERSION,recordingHash,total:0,maximum:6,transcript,contentReview:{marks:[0,0]},scoringMode:'ai'};
+    assert.equal(options.singleReview,true);
+    return {version:pearson.SINGLE_REVIEW_VERSION,recordingHash,total:0,maximum:6,transcript,contentReview:{marks:[0]},scoringMode:'ai'};
    }});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
@@ -178,7 +179,7 @@ test('DI-06: Legacy standalone DI and mocks retain the Academy contract; current
  };
  const currentId=crypto.randomUUID();
  const current=await post('/attempts',{id:currentId,questionId:question.id});
- assert.equal((await service.store.get('alice',current.id)).fluencyPolicy,fluency.QUICK_RECOVERY_VERSION);
+ assert.equal((await service.store.get('alice',current.id)).fluencyPolicy,fluency.AZURE_CONTENT_VERSION);
  await post('/attempts/'+current.id+'/transcript',{text:transcript,revision:0});
  const missing=await post('/attempts/'+current.id+'/submit',{},400);
  assert.match(missing.error,/Record your answer before requesting a Speaking score/);

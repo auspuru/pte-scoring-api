@@ -134,6 +134,33 @@ test('New practice feedback explains the published Fluency mark and keeps full-m
  assert.doesNotMatch(h.host.innerHTML,/Where you lost marks|Low-volume interval|PRIVATE_COUNTER/i);
  h.controller.reset();
 });
+test('Azure practice shows bounded acoustic observations separately from score feedback',async()=>{
+ const h=harness(),a=await deliveryReport(h,{});
+ const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+ a.fluencyPolicy=AZURE_CONTENT_VERSION;
+ a.recording.hash='synthetic-azure-audio';
+ const observation={kind:'acoustic-observation',start:2.1,end:3.7,observation:'A quieter <interval> between ideas.',
+   phrase:'PRIVATE_PHRASE',impact:'PRIVATE_IMPACT',praat:{pauseSeconds:.42,pitchSpanSemitones:37,intensityDeltaDb:-2.5,privateMetric:10}};
+ const evidence=[observation,{kind:'acoustic-observation',start:4,end:5,observation:'The pace picks up here.'},
+   {...observation,start:-1,observation:'INVALID_START'},{...observation,end:2,observation:'INVALID_END'},{...observation,observation:' '}];
+ Object.assign(a.result,{version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,recordingHash:a.recording.hash,
+   contentReview:{marks:[6]},deliveryComparisons:{azure:{status:'assessed',recordingHash:a.recording.hash,
+     deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:5},fluency:{score:4,evidence}}}});
+ assert.deepEqual(present(a).result.fluency.evidence,[
+  {kind:'acoustic-observation',start:2.1,end:3.7,observation:observation.observation,praat:{pauseSeconds:.42,pitchSpanSemitones:null,intensityDeltaDb:-2.5}},
+  evidence[1]
+ ]);
+ await h.click({speakingAttempt:a.id});
+ const coaching=h.host.innerHTML.match(/<section[^>]*><h4>Recording observations<\/h4>[^]*?<\/section>/)?.[0];
+ assert.match(coaching,/2\.10–3\.70s<\/strong> A quieter &lt;interval&gt; between ideas\./);
+ assert.match(coaching,/Low-volume interval 0\.42 s · Intensity -2\.5 dB relative to the recording/);
+ assert.match(coaching,/4\.00–5\.00s<\/strong> The pace picks up here\.<\/p>/);
+ assert.doesNotMatch(coaching,/lost marks|deduction|Pitch variation/i);
+ assert.doesNotMatch(h.host.innerHTML,/<h4>Oral fluency<\/h4><h5>Where you lost marks/);
+ assert.doesNotMatch(h.host.innerHTML,/PRIVATE_|INVALID_/);
+ assert.equal(h.host.innerHTML.split('A quieter').length,2);
+ h.controller.reset();
+});
 test('Retry audio assessment reuses the saved attempt and recording without new capture or upload',async()=>{
  const h=harness(),a=await deliveryReport(h,{deliveryStatus:'Azure audio assessment temporarily unavailable'}),originalRecording=JSON.stringify(a.recording),recorders=h.recorders.length,request=h.env.fetch;
  const writes=h.requests.filter(r=>r.body).length;

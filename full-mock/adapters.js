@@ -87,7 +87,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, contentOnly = false, fluencyPolicy } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy } = {}) {
     const stages = structuredClone(previous);
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
@@ -110,28 +110,30 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       if (!segments.length && ['skipped','finished-early'].includes(response.reason) && completionPolicy !== require('./aggregation').COMPLETION_POLICY) return { ...zero(q, 'Explicitly unanswered'), stages };
       if (!recording) return { status: 'pending', version: VERSION, reason: 'recording-not-ready', stages };
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
-      if (strict && contentOnly) return failed('content-unavailable');
+      const singleReview = q.type !== 'asq' && fluencyPolicy === contextualFluency.AZURE_CONTENT_VERSION;
+      if ((strict || singleReview) && contentOnly) return failed('content-unavailable');
       if(completionPolicy===require('./aggregation').COMPLETION_POLICY&&stages.transcription?.status!=='complete'&&quietRecording(recording)){
         stages.transcription={status:'failed',attemptedRun:run,uncertain:false,failureCode:'quiet_audio'};
         return failed('transcription-unavailable');
       }
-      const transcript = strict ? null : await stage('transcription', async () => {
+      const transcript = strict || singleReview ? null : await stage('transcription', async () => {
         const value = await transcribe(recording);
         // A successful recogniser response containing no words is audio evidence,
         // unlike a network, account or malformed-provider-response failure.
         if (typeof value === 'string' && !value.trim()) throw Object.assign(Error('No intelligible speech was recognised.'), { code:'unintelligible_audio' });
         return value;
       }, value => typeof value === 'string' && !!value.trim());
-      if (!strict && !transcript) return failed('transcription-unavailable');
+      if (!strict && !singleReview && !transcript) return failed('transcription-unavailable');
       if (q.type === 'asq') {
         const marked = asq.scoreTranscript(q, transcript);
         return { ...result(q, marked.scores, { nativeVersion: marked.version }), stages };
       }
       const contentModel = q.type === 'di' && stages.content?.status === 'failed' && typeof speakingContentModel === 'function'
         ? (prompt, context) => speakingContentModel(prompt, { ...context, recoveryReview: true }) : speakingContentModel;
-      const content = await stage('content', () => strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
+      const content = await stage('content', () => singleReview ? gradePearsonContent(q, recording, {singleReview:true})
+        : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
         && value.maximum === maxima(q).content && !value.score_provisional && !value.needs_semantic_review
-        && (strict ? pearsonContent.confirmed(value, recording) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
+        && (strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview}) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
       if (!content) return failed('content-unavailable');
       if (content.total === 0) return { ...zero(q, 'Native Content gate'), stages };
       if (contentOnly) {
@@ -160,7 +162,9 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         stages.delivery = { status: 'running', attemptedRun: run, traits, uncertain: true };
         await checkpoint(stages);
         try {
-          raw = legacyDelivery
+          raw = singleReview
+            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true, bandPolicy:require('../speaking-delivery').STRICT_VERSION })
+            : legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy })
             : require('../speaking-delivery').reband(await assessDelivery(recording), { questionType:q.type, bandPolicy:deliveryPolicy });
           if (!legacyDelivery && !traits.fluency && contextualFluency.supportedVersion(fluencyPolicy))
@@ -168,6 +172,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         }
         catch (caught) { error = caught; }
         for (const key of ['pronunciation','fluency']) if (traits[key] == null) {
+          if (singleReview && raw?.deliveryProvider !== 'azure-speech-pronunciation') continue;
           const trait = deliveryTrait(raw,key,fluencyPolicy);
           if (trait) traits[key] = trait;
         }
@@ -203,7 +208,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       if (q.type === 'swt') value = await writing.gradeUnifiedSwt(q, text, swtGrader, {legacy:legacySwt,policyVersion:swtPolicyVersion});
       else if (q.type === 'essay') {
         if (!essayGrader) throw Error('Essay assessment unavailable');
-        const assessed = await essayGrader.grade(q.text, text, '9', { feedbackV3: true, includeSample: false, totalTimeoutMs: 240000, legacyEssayGrammar });
+        const assessed = await essayGrader.grade(q.text, text, '9', { feedbackV3: true, includeSample: false,
+          ...(singleEssayReview ? {singleReview:true} : {totalTimeoutMs:240000}), legacyEssayGrammar });
         value = { ...assessed, version: assessed.scoring_version, maxima: maxima(q), total: assessed.scores?.total, maximum: Object.values(maxima(q)).reduce((sum, max) => sum + max, 0) };
       } else value = await writing.grade(q, text, writingContentModel, {sstCoaching,sstVocabularyAccuracy,legacySstForm});
       return normalise(q, value);

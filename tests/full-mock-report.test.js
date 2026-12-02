@@ -87,6 +87,22 @@ test('Speaking delivery report projects contextual Fluency evidence with replay 
   assert(!JSON.stringify(item).includes('private-provider'));
   assert(!JSON.stringify(item).includes('SECRET'));
 });
+test('Full Mock reports show acoustic observations separately from the Azure mark',()=>{
+  const state=complete(),job=state.assessment.items[paper.questions[0].id];
+  job.stages.delivery={status:'complete',traits:{fluency:{score:5,evidence:[
+    {kind:'acoustic-observation',start:2,end:3.1,observation:'Listen for whether this pause separates ideas.',praat:{pauseSeconds:1.1}},
+    {kind:'acoustic-observation',start:0,end:10,observation:'Listen for changes in pitch.',praat:{pitchSpanSemitones:3.6}},
+    {kind:'acoustic-observation',start:3,end:2,observation:'Invalid range',praat:{pauseSeconds:1}}
+  ]}}};
+  const item=reports.buildReport(paper,state).items[0];
+  const fluency=item.feedback.criteria.find(row=>row.key==='fluency');
+  assert.equal(fluency.earned,5);
+  assert.deepEqual(fluency.evidence,[
+    '2.0–3.1s · Listen for whether this pause separates ideas. · Longest quiet interval 1.10s',
+    '0.0–10.0s · Listen for changes in pitch. · Pitch span 3.6 semitones'
+  ]);
+  assert.match(renderer.review(item),/Longest quiet interval 1\.10s/);
+});
 test('Full Mock v4 feedback links the final Fluency mark, replay phrase and next practice step',()=>{
   const {QUICK_RECOVERY_VERSION}=require('../speaking-fluency');
   const state=complete(),job=state.assessment.items[paper.questions[0].id];

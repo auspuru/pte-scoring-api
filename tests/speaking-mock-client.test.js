@@ -181,7 +181,7 @@ test('background results show only a preparing banner, poll automatically and op
   let release;const gradeGate=new Promise(resolve=>release=resolve),h=await harness(t,{backgroundEnabled:true,gradeGate}),paper=require('../content/speaking-mocks').papers[0],id=require('node:crypto').randomUUID();
   const questions=structuredClone(paper.questions),index=questions.length-1,responses=questions.map(()=>({skipped:true}));responses[index]={recording:{mime:'audio/webm',data:Buffer.alloc(200,7).toString('base64'),hash:'saved'},transcript:'Saved response.'};
   await h.lab.store.update('alice',id,()=>({id,paperId:paper.id,title:paper.title,status:'submitted',questions,responses,questionCount:27,index:questions.length,startedAt:1,deadline:2,grading:{status:'pending'},assessmentProfile:{mode:'progressive-v1',owner:'alice',diBackend:'academy'},integrity:{events:[]}}));
-  await h.controller.open({history:true});await h.click({sm:'resume',id});assert.match(h.host.innerHTML,/Preparing your results/);assert.match(h.host.innerHTML,/5–10 minutes/);assert.doesNotMatch(h.host.innerHTML,/Retry unavailable|Individual question feedback|Sample answer|Your transcript/);
+  await h.controller.open({history:true});await h.click({sm:'resume',id});assert.match(h.host.innerHTML,/Preparing your results/);assert.match(h.host.innerHTML,/opens your report automatically/);assert.doesNotMatch(h.host.innerHTML,/Retry unavailable|Individual question feedback|Sample answer|Your transcript/);
   await h.tick(3000);assert(h.requests.some(r=>r.url.endsWith('/status')));release();await h.lab.waitForJobs();await h.tick(3000);assert.match(h.host.innerHTML,/Speaking score report/);assert.doesNotMatch(h.host.innerHTML,/Retry unavailable/);assert(h.nodes.get('sm-results-summary').innerHTML.includes('/90'));
 });
 
@@ -398,12 +398,41 @@ test('Speaking mock replay feedback displays measured pitch variation when avail
  const h=await harness(t),{id}=await sampleReport(h);
  await h.lab.store.update('alice',id,a=>{
   a.responses[17].azure.fluency.evidence=[{start:2,end:4,phrase:'The largest change',
-   praat:{pauseSeconds:null,pitchSpanSemitones:3.1,intensityDeltaDb:null}}];return a;
+   praat:{pauseSeconds:null,pitchSpanSemitones:3.1,intensityDeltaDb:null}},
+   {kind:'acoustic-observation',start:4,end:5,observation:'A change in pitch.',impact:'HIDDEN_IMPACT',praat:{pauseSeconds:2}}];return a;
  });
  await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:'17'});
  const feedback=h.nodes.get('sm-review-details').innerHTML;
  assert.match(feedback,/2–4s<\/strong> “The largest change”<br><small>Pitch variation 3\.1 semitones<\/small>/);
- assert.doesNotMatch(feedback,/Low-volume interval|Intensity/);
+ assert.match(feedback,/Recording observations[^]*?4\.00–5\.00s<\/strong> A change in pitch\.<\/p>/);
+ assert.equal(feedback.split('A change in pitch.').length,2);
+ assert.doesNotMatch(feedback,/Low-volume interval|Intensity|HIDDEN_IMPACT/);
+});
+
+test('quickRecovery Speaking mock shows recording observations as coaching',async t=>{
+ const h=await harness(t),{id}=await sampleReport(h);
+ await h.lab.store.update('alice',id,a=>{
+  a.assessmentProfile={fluencyPolicy:require('../speaking-fluency').AZURE_CONTENT_VERSION};
+  for(const r of a.responses){
+   Object.assign(r.content,{version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,
+    recordingHash:r.recording.hash,transcript:r.transcript,contentReview:{marks:[r.content.total]}});
+   Object.assign(r.azure,{deliveryProvider:'azure-speech-pronunciation',recordingHash:r.recording.hash});
+  }
+  Object.assign(a.responses[17].azure.fluency,{score:4,evidence:[
+   {kind:'acoustic-observation',start:2.1,end:3.7,observation:'A softer <phrase>.',impact:'HIDDEN_IMPACT',praat:{pitchSpanSemitones:3.1}},
+   {kind:'acoustic-observation',start:6,end:6,observation:'INVALID_WINDOW'}
+  ]});
+  return a;
+ });
+ await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:'17'});
+ const feedback=h.nodes.get('sm-review-details').innerHTML;
+ assert.match(feedback,/Oral fluency<strong>4/);
+ assert.doesNotMatch(feedback,/<h4>Oral fluency<\/h4><h5>Where you lost marks/);
+ const coaching=feedback.match(/<section[^>]*><h4>Recording observations<\/h4>[^]*?<\/section>/)?.[0];
+ assert.match(coaching,/2\.10–3\.70s<\/strong> A softer &lt;phrase&gt;\.<br><small>Pitch variation 3\.1 semitones/);
+ assert.doesNotMatch(coaching,/lost marks|deduction/i);
+ assert.doesNotMatch(feedback,/HIDDEN_IMPACT|INVALID_WINDOW/);
+ assert.equal(feedback.split('A softer').length,2);
 });
 
 test('Saved Speaking mock reports include the earned Listening contribution from RS, RL and SGD',async t=>{

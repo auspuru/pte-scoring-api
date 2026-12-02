@@ -30,7 +30,8 @@ test('Pinned browser assets and licence notices match the installed packages and
  for(const name of ['fuse.js','wavesurfer.js','chart.js','tabulator-tables'])assert(manifest.some(a=>a.package===name&&/LICENSE/.test(a.path)));
 });
 test('The reviewed practice controllers retain token ordering and the exact capture, navigation and grading sources',()=>{
- const pins=require('../docs/portal-layout-preservation.json').practiceFeedbackUpdates.files;
+ const preservation=require('../docs/portal-layout-preservation.json');
+ const pins={...preservation.practiceFeedbackUpdates.files,...preservation.singleReviewAzureUpdate.files};
  for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
   const source=fs.readFileSync(path.join(root,file),'utf8');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'),pins[file],file);

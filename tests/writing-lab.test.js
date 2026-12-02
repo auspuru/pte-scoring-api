@@ -14,6 +14,24 @@ const {createNarration}=require('../writing-lab-audio');
 const bank=require('../content/writing-lab.json');
 const predictions=require('../content/writing-predictions-sep-2026');
 const sentence=n=>Array(n).fill('word').join(' ')+'.';
+test('A timed-out essay budget holds its paid assessment instead of replaying it',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'writing-essay-timeout-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const store=createStore(null,directory),id=randomUUID();
+  let now=Date.now();
+  await store.update('tester',id,()=>({id,kind:'mock',status:'submitted',questions:[{type:'essay'}],
+    answers:['Saved response.'],completed:[{at:now}],results:[null]}));
+  const {createRecovery}=require('../writing-lab-recovery');
+  const worker=createRecovery({store,now:()=>now,isConfirmed:(attempt,index)=>!!attempt.results[index]});
+  const receipt=await worker.claim('tester',id,0);
+  await worker.fail('tester',id,0,receipt,{code:'ESSAY_ASSESSMENT_TIMEOUT'});
+  now+=600000;
+  assert.equal(await worker.claim('tester',id,0),undefined);
+  const saved=await store.get('tester',id);
+  assert.equal(saved.assessmentRecovery[0].status,'held');
+  assert.equal(saved.assessmentRecovery[0].uncertain,true);
+  assert.deepEqual(saved.results,[null]);
+});
 test('Published form boundaries and SWT sentence structure',()=>{
   for(const [type,bounds] of Object.entries({sst:[[39,0],[40,1],[49,1],[50,2],[70,2],[71,1],[100,1],[101,0]],essay:[[119,0],[120,1],[199,1],[200,2],[300,2],[301,1],[380,1],[381,0]],swt:[[4,0],[5,1],[75,1],[76,0]]})) {
     for(const [n,score] of bounds) assert.equal(policy.formFor(type,sentence(n)).score,score,type+' '+n);
@@ -24,7 +42,7 @@ test('Published form boundaries and SWT sentence structure',()=>{
   assert.equal(policy.formFor('sst',sentence(60).toUpperCase()).score,0);
   assert.equal(policy.formFor('essay',sentence(220).replace('.','')).score,0);
 });
-test('An individual Listening response clock retains the latest answer through expiry and exposes an owned read-only review',async t=>{
+test('An individual Listening response clock retains the latest answer through expiry and recovers saved feedback',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'listening-clock-'));
   let now=Date.now();
   const app=express();app.use(express.json());
@@ -57,6 +75,19 @@ test('An individual Listening response clock retains the latest answer through e
   assert.equal((await request(attempt+'?feedback=1',undefined,'other')).status,404);
   assert.deepEqual(await service.store.get('tester',id),before);
   assert.equal((await (await request('')).json()).length,1);
+
+  // A restart can interrupt background marking after the submission is saved.
+  const unmarkedId=randomUUID(),feedbackRoute='/'+unmarkedId+'?feedback=1';
+  await service.store.update('tester',unmarkedId,()=>({...before,id:unmarkedId,results:[null]}));
+  assert.equal((await request(feedbackRoute,undefined,'other')).status,404);
+  assert.deepEqual((await service.store.get('tester',unmarkedId)).results,[null]);
+  const opened=await Promise.all([request(feedbackRoute),request(feedbackRoute)]);
+  assert.ok(opened.every(response=>response.status===200));
+  await service.waitForJobs();
+  const recovered=await (await request(feedbackRoute)).json();
+  assert.deepEqual(recovered.answers,before.answers);
+  assert.deepEqual(recovered.completed,before.completed);
+  assert.deepEqual(recovered.results,before.results);
 
   const hiw=individualQuestions.find(question=>question.type==='hiw'),hiwId=randomUUID();
   await request('',{id:hiwId,testId:hiw.id,mode:'practice',responseClock:true});
@@ -149,7 +180,7 @@ test('SST practice keeps a saved fallback pending and recovers automatically fro
 
   available = true;
   now += 30001;
-  await service.recover();
+  await Promise.all([get(suffix + '?assessment=1'), get(suffix + '?feedback=1')]);
   await service.waitForJobs();
   const result = (await get(suffix)).results[0];
   assert.equal(result.total, 9);
@@ -253,7 +284,8 @@ test('Writing Mock essays use the shared essay grader',async t=>{
       assert.equal(questionText,bank.mocks[0].questions[2].text);
       assert.match(answer,/minimum age/i);
       assert.equal(band,'9');
-      assert.equal(options.totalTimeoutMs,240000);
+      assert.equal(options.singleReview,true);
+      assert.equal(options.totalTimeoutMs,undefined);
       return {
         scoring_version:'test-shared-essay',
         scores:{content:5,form:2,grammar:2,vocabulary:2,spelling:2,linguistic:4,coherence:4,total:21},

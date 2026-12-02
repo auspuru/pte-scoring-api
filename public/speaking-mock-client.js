@@ -1,13 +1,22 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./speaking-start-cue'):root.SpeakingStartCue,typeof module==='object'&&module.exports?require('./speaking-images'):root.SpeakingImages,typeof module==='object'&&module.exports?require('./mock-report-ui'):root.MockReportUI,typeof module==='object'&&module.exports?require('./speaking-sample'):root.SpeakingSample);if(typeof module==='object'&&module.exports)module.exports=api;else root.SpeakingMock=api.createController(root,{getUserId:()=>typeof currentUserId==='undefined'?'':currentUserId});})(typeof globalThis==='undefined'?this:globalThis,function(cues,images,layout,imageSample){
   'use strict';
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function acousticMeasurements(praat){
+  function acousticMeasurements(praat,span){
+    const valid=(value,min,max)=>Number.isFinite(value)&&(span===undefined||(value>=min&&value<=max));
     const measurements=[
-      Number.isFinite(praat?.pauseSeconds)&&'Low-volume interval '+praat.pauseSeconds.toFixed(2)+' s',
-      Number.isFinite(praat?.pitchSpanSemitones)&&'Pitch variation '+praat.pitchSpanSemitones.toFixed(1)+' semitones',
-      Number.isFinite(praat?.intensityDeltaDb)&&'Intensity '+praat.intensityDeltaDb.toFixed(1)+' dB relative to the recording'
+      valid(praat?.pauseSeconds,.24,span+.01)&&'Low-volume interval '+praat.pauseSeconds.toFixed(2)+' s',
+      valid(praat?.pitchSpanSemitones,0,36)&&'Pitch variation '+praat.pitchSpanSemitones.toFixed(1)+' semitones',
+      valid(praat?.intensityDeltaDb,-80,80)&&'Intensity '+praat.intensityDeltaDb.toFixed(1)+' dB relative to the recording'
     ].filter(Boolean);
     return measurements.length?'<br><small>'+esc(measurements.join(' · '))+'</small>':'';
+  }
+  function acousticObservationCoaching(evidence){
+    if(!Array.isArray(evidence))return '';
+    const notes=evidence.filter(item=>item?.kind==='acoustic-observation'&&Number.isFinite(item.start)&&item.start>=0&&
+      Number.isFinite(item.end)&&item.end>item.start&&typeof item.observation==='string'&&item.observation.trim());
+    return notes.length?'<section class="sm-practice-focus"><h4>Recording observations</h4><p>Listen back to these moments when you practise.</p>'+
+      notes.map(({start,end,observation,praat})=>'<p><strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong> '+
+        esc(observation.trim())+acousticMeasurements(praat,end-start)+'</p>').join('')+'</section>':'';
   }
   const clock=value=>{const s=Math.max(0,Math.ceil(value));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const labels={intro:'Introduction',ra:'Read Aloud',rs:'Repeat Sentence',di:'Describe Image',rl:'Retell Lecture',sgd:'Summarise Group Discussion',rts:'Respond to a Situation'};
@@ -402,7 +411,7 @@
       for(const index of indices){const localKey=key(id,index),blob=await pending('get',localKey);if(!valid(ticket)||a?.id!==id)return;if(blob)await upload(blob,id,index);}
     }
     function preparing(){
-      shell('<div class="sm-results"><header class="sm-results-heading"><div><h2>'+esc(a.title)+'</h2><p id="sm-preparing-status" role="status" aria-live="polite">Preparing your results. Please wait.</p></div><button class="portal-button" data-sm="history">'+(a?.practiceSet?'Practice sets':'Saved speaking mocks')+'</button></header>'+(a.continuationPlan?.eligible?'<p><button class="portal-button primary" data-sm="continue" data-id="'+esc(a.id)+'" data-evidence="'+esc(a.continuationPlan.evidenceHash)+'">Continue '+a.continuationPlan.indices.length+' remaining questions</button></p>':'')+'<p id="sm-preparing-help">Your answers are saved. Results may take around 5–10 minutes. This page opens your report automatically. You can leave and return later.</p><p id="sm-preparing-progress" class="sm-muted"></p><button class="portal-button" id="sm-reconcile-upload" data-sm="reconcile-upload" hidden>Retry saving pending recording</button><p id="sm-notice" role="status"></p></div>');
+      shell('<div class="sm-results"><header class="sm-results-heading"><div><h2>'+esc(a.title)+'</h2><p id="sm-preparing-status" role="status" aria-live="polite">Preparing your results. Please wait.</p></div><button class="portal-button" data-sm="history">'+(a?.practiceSet?'Practice sets':'Saved speaking mocks')+'</button></header>'+(a.continuationPlan?.eligible?'<p><button class="portal-button primary" data-sm="continue" data-id="'+esc(a.id)+'" data-evidence="'+esc(a.continuationPlan.evidenceHash)+'">Continue '+a.continuationPlan.indices.length+' remaining questions</button></p>':'')+'<p id="sm-preparing-help">Your answers are saved. This page opens your report automatically. You can leave and return later.</p><p id="sm-preparing-progress" class="sm-muted"></p><button class="portal-button" id="sm-reconcile-upload" data-sm="reconcile-upload" hidden>Retry saving pending recording</button><p id="sm-notice" role="status"></p></div>');
       updatePreparing();if(a.resultStatus?.status!=='incomplete')pollResults();
     }
     function updatePreparing(){
@@ -421,7 +430,7 @@
         if(help)help.textContent='Your answers are saved. You can leave this page and return later.';
         return;
       }
-      if(help)help.textContent=progress.delayed?'Your answers are saved. You can leave this page and return later.':'Your answers are saved. Results may take around 5–10 minutes. This page opens your report automatically. You can leave and return later.';
+      if(help)help.textContent=progress.delayed?'Your answers are saved. You can leave this page and return later.':'Your answers are saved. This page opens your report automatically. You can leave and return later.';
       if(status)status.textContent=progress.delayed?'Your results are taking longer than usual. Your answers are saved; we are checking the remaining assessments.':'Preparing your results. Please wait.';
     }
     function results(){
@@ -494,21 +503,24 @@
         return '<span class="sm-trait-score '+(kind==='fluency'?'sm-score-sand':'sm-score-mint')+'">'+esc((shown.length>1?'Azure ':'')+(kind==='fluency'?'Oral fluency':'Pronunciation'))+'<strong>'+(response.unavailableTraits?.includes(kind)?'Not assessed':score(trait))+'</strong>'+(trait?.score==null?'<small>Unavailable</small>':'')+'</span>';
       }).join('')).join('');
       const list=(title,items)=>Array.isArray(items)&&items.length?'<h5>'+title+'</h5><ul>'+unique(items).map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'';
-      const simpleDelivery=response.quickRecovery&&!response.exclusion&&!response.unanswered&&!response.contentGated?['pronunciation','fluency'].map(key=>{
+      const showDeliveryCoaching=!response.exclusion&&!response.unanswered&&!response.contentGated;
+      const simpleDelivery=(response.quickRecovery&&showDeliveryCoaching?['pronunciation','fluency'].map(key=>{
         const trait=providers.azure?.[key],label=key==='fluency'?'Oral fluency':'Pronunciation';
         if(!Number.isInteger(trait?.score))return '<section class="sm-practice-focus"><h4>'+label+'</h4><p>This mark is unavailable for this recording.</p></section>';
         const lost=trait.score<(trait.maximum??5),step=trait.coaching||trait.nextStep;
-        const evidence=trait.evidence?.find(item=>item.kind===(lost?'score-impact':'strength'));
+        const evidence=trait.evidence?.find(item=>item?.kind===(lost?'score-impact':'strength'));
         const replay=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
         const why=trait.reason||trait.descriptor;
-        return '<section class="sm-practice-focus"><h4>'+label+'</h4><h5>'+(lost?'Where you lost marks':'What worked')+'</h5>'+(why?'<p>'+esc(why)+'</p>':'')+replay+(lost?imageSample?.stressCue(trait.evidence,esc)||'':'')+(step?'<h5>'+(lost?'What to practise next':'Optional practice')+'</h5><p>'+esc(step)+'</p>':'')+'</section>';
-      }).join(''):'';
+        const observationOnly=lost&&!evidence&&trait.evidence?.some(item=>item?.kind==='acoustic-observation');
+        const heading=observationOnly?(why?'<h5>About this mark</h5>':''):'<h5>'+(lost?'Where you lost marks':'What worked')+'</h5>';
+        return '<section class="sm-practice-focus"><h4>'+label+'</h4>'+heading+(why?'<p>'+esc(why)+'</p>':'')+replay+(lost?imageSample?.stressCue(trait.evidence,esc)||'':'')+(step?'<h5>'+(lost?'What to practise next':'Optional practice')+'</h5><p>'+esc(step)+'</p>':'')+'</section>';
+      }).join(''):'')+(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence):'');
       const simpleContent=q.type!=='di'&&response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
         ? '<section class="sm-practice-focus"><h4>Where you lost Content marks</h4><p>'+esc(content.overview||content.improvements?.[0]||'Compare your answer with the question.')+'</p>'
           +(content.quote?'<p>You said “'+esc(content.quote)+'”.</p>':'')+'</section>':'';
       return '<div class="sm-response-tabs" role="tablist" aria-label="Response details">'+[['feedback','Feedback'],['transcript','Transcript'],['sample',q.type==='di'?'Sample answer':'Reference']].map(([value,label])=>'<button type="button" role="tab" id="sm-response-tab-'+value+'" data-sm="response-pane" data-pane="'+value+'" aria-controls="sm-response-'+value+'" aria-selected="'+(responsePane===value)+'">'+label+'</button>').join('')+'</div>'
         +'<section id="sm-response-feedback" role="tabpanel" aria-labelledby="sm-response-tab-feedback"'+(responsePane!=='feedback'?' hidden':'')+'>'+(response.exclusion?'<section class="sm-practice-focus" role="note"><h4>Excluded from the overall score</h4><p>'+esc(response.exclusion.note)+'</p></section>':''+(response.unanswered?'<section class="sm-practice-focus" role="note"><h4>'+esc(response.unanswered.reason==='skipped'?'Skipped response':'Unattempted before time expired')+'</h4><p>'+esc(response.unanswered.note)+'</p></section>':'')+(response.pendingAssessment?'<p class="sm-muted">Some marks for this response are pending.</p>':'')+(response.deliveryOutcome?'<section class="sm-practice-focus" role="note"><h4>Short response</h4><p>'+esc(response.deliveryOutcome.note)+'</p></section>':'')+'<div class="sm-review-score-strip"><span class="sm-trait-score">Content <strong>'+(content?.total==null?'—':esc(content.total)+'/'+esc(content.maximum))+'</strong>'+(content?.total==null?'<small>Unavailable</small>':'')+'</span>'+delivery+'</div>'+simpleContent+simpleDelivery+imageFeedbackPanel(response)+(q.type==='di'?'':'<section class="sm-content-feedback"><h4>What worked well</h4><p>'+esc(content?.strengths?.[0]||'No specific strength is available yet.')+'</p>'+(content?.improvements?.[0]?'<div class="sm-practice-focus"><h4>Try this next</h4><p>'+esc(content.improvements[0])+'</p></div>':'')+'</section>')+'<details class="sm-provider-details"><summary>Full saved feedback</summary><p>'+esc(content?.overview||'Content review is unavailable for this response.')+'</p>'+list('What worked',content?.strengths)+list('Next steps',content?.improvements)+(response.quickRecovery?'':'<div class="sm-provider-feedback">'+['azure'].map(provider=>'<section><h4>'+esc('Speaking feedback')+'</h4>'+['pronunciation','fluency'].map(kind=>{const trait=providers[provider]?.[kind];return '<h5>'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+' · '+score(trait)+'</h5><p>'+esc(unique([trait?.reason,trait?.coaching||trait?.nextStep]).join(' ')||'No delivery feedback available.')+'</p>'
-        +(kind==='fluency'&&Array.isArray(trait?.evidence)?trait.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>
+        +(kind==='fluency'&&Array.isArray(trait?.evidence)?trait.evidence.filter(item=>item&&item.kind!=='acoustic-observation'&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>
           '<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+'s</strong> “'+esc(item.phrase)+'”'
           +(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join(''):'');}).join('')+'</section>').join('')+'</div>')+'</details>')+'</section>'
         +'<section id="sm-response-transcript" class="sm-student-transcript" role="tabpanel" aria-labelledby="sm-response-tab-transcript"'+(responsePane!=='transcript'?' hidden':'')+'><h4>Your transcript</h4><p>'+esc(response.transcript||'No transcript available for this response.')+'</p><small>Check the recording before treating a transcript error as a speaking mistake.</small></section>'
