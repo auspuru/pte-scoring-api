@@ -285,7 +285,7 @@ test('Staff analyses missing mock results twice and keeps unresolved Speaking sc
   const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd',route='/api/admin/'+engine+'-mocks/'+username+'/'+id+'/scoring',posts=[];let retries=0,published=false;
   const speaking=engine==='speaking',assessedCount=speaking?26:64,total=assessedCount+1;
-  const holdMessage='Results are held until every response is assessed or confirmed too quiet.';
+  const holdMessage='Final results require every response to be assessed or confirmed too quiet.';
   const diagnostic=()=>({owner:username,attemptId:id,status:published?'ready':'delayed',ready:published,accountedFor:published?total:assessedCount,total,assessedCount,excludedCount:published?1:0,jobs:[],questions:[],recovery:{},
    review:{started:retries>0,published,status:published?'published':'analysing',retries,limit:2,busy:false,requireComplete:speaking,canAnalyse:retries===0,canRetry:retries<2,
     canPublish:!speaking&&retries===2&&!published,problem:speaking&&retries===2?holdMessage:null,assessedCount,excludedCount:0,evidenceHash:'evidence-'+retries,inputsHash:'saved-inputs',
@@ -299,7 +299,7 @@ test('Staff analyses missing mock results twice and keeps unresolved Speaking sc
    await page.waitForFunction(message=>document.querySelector('[data-mock-notice]')?.textContent===message,{},holdMessage);
    assert.equal(await page.$(panel+' [data-result-publish]'),null);assert.equal(posts.length,2);assert(posts.every(p=>p.mode==='instructor-review'&&p.action==='analyse'));
    const detail=await page.$eval(panel,e=>e.textContent);
-   assert.match(detail,/Retry rounds 2\/2/);assert.match(detail,/Speaking results stay pending/);
+   assert.match(detail,/Retry rounds 2\/2/);assert.match(detail,/Students can see verified marks/);
    await page.screenshot({path:'.cache/admin-result-review-'+(width===390?'mobile':'desktop')+'.png',fullPage:true});
    assert.equal(await page.$eval(panel,e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();continue;
   }

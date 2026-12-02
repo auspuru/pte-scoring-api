@@ -185,6 +185,45 @@ test('background results show only a preparing banner, poll automatically and op
   await h.tick(3000);assert(h.requests.some(r=>r.url.endsWith('/status')));release();await h.lab.waitForJobs();await h.tick(3000);assert.match(h.host.innerHTML,/Speaking score report/);assert.doesNotMatch(h.host.innerHTML,/Retry unavailable/);assert(h.nodes.get('sm-results-summary').innerHTML.includes('/90'));
 });
 
+test('Delayed Speaking reports open with verified marks and refresh to the complete score',async t=>{
+ const h=await harness(t),report=require('../speaking-mock-report'),{hash}=require('../scoring-jobs');
+ const paper=require('../content/speaking-mocks').papers[3],id=require('node:crypto').randomUUID();
+ const questions=structuredClone(paper.questions),[waiting,partial]=questions.flatMap((q,i)=>q.type==='rs'?[i]:[]);
+ const responses=questions.map((q,i)=>({recording:{mime:'audio/webm',data:Buffer.alloc(200,i).toString('base64'),hash:'saved-'+i},
+  content:{total:report.contentMaximum(q),maximum:report.contentMaximum(q),scoringMode:'ai'},
+  azure:{status:'assessed',pronunciation:{score:4},fluency:{score:5}}}));
+ const completeResponses=structuredClone(responses);
+ delete responses[waiting].content;delete responses[partial].content;delete responses[partial].azure.pronunciation;
+ const a={id,paperId:paper.id,title:paper.title,status:'submitted',questions,responses,questionCount:27,index:questions.length,startedAt:1,
+  finishedAt:h.env.Date.now(),deadline:2,grading:{status:'complete'},integrity:{events:[]}};
+ await h.lab.store.update('alice',id,()=>a);
+ await h.lab.progressive.jobs.enqueue({id:'verified-traits',owner:'alice',groupId:id,inputHash:hash(id),data:{index:partial,
+  questionHash:hash(questions[partial]),recordingHash:responses[partial].recording.hash,stages:{},
+  patch:{content:completeResponses[partial].content,azure:{status:'assessed',fluency:{score:5}}}}});
+ await h.controller.open({attemptId:id});
+ assert.match(h.host.innerHTML,/Preparing your results/);
+ await h.tick(599999);assert.match(h.host.innerHTML,/Preparing your results/);
+ await h.tick(1);assert.match(h.host.innerHTML,/Speaking score report/);
+ assert.match(h.nodes.get('sm-results-summary').innerHTML,/Provisional/);
+ assert.match(h.nodes.get('sm-results-summary').innerHTML,/Assessments still pending/);
+ const url='/api/speaking-mocks/attempts/'+id,headers={'x-session-token':'alice'};
+ const snapshot=await h.env.fetch(url,{headers}).then(r=>r.json()),value=snapshot.speakingReport.azure;
+ assert.equal(snapshot.resultsReady,false);assert.equal(snapshot.resultStatus.status,'provisional');
+ assert.equal(value.assessedCount,25);assert.equal(value.partialCount,1);assert.equal(value.excludedCount,0);
+ assert.equal(value.byType.find(g=>g.type==='rs').maximum,112);
+ assert.equal(snapshot.responses[waiting].content,null);assert.equal(snapshot.responses[waiting].providers.azure,null);
+ assert.equal(snapshot.responses[partial].providers.azure.fluency.score,5);
+ assert.equal(snapshot.responses[partial].providers.azure.pronunciation,undefined);
+ assert.equal((await h.env.fetch(url+'/recordings/'+partial,{headers})).status,200);
+ assert.equal((await h.env.fetch(url+'/recordings/'+partial)).status,401);
+ assert.equal((await h.lab.store.get('alice',id)).responses[partial].content,undefined);
+ assert.equal(report.summarize(await h.lab.store.get('alice',id)).azure.overallScore,null);
+ await h.lab.store.update('alice',id,attempt=>({...attempt,responses:completeResponses}));
+ await h.tick(30000);
+ assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/Provisional|Assessments still pending/);
+ assert.match(h.nodes.get('sm-results-summary').innerHTML,/27 of 27 responses assessed/);
+});
+
 test('Cancelling protected-screen preflight creates no attempt and does not open the microphone',async t=>{
   const h=await harness(t,{prepare:false});await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
   assert.equal(h.permissions(),1);assert.equal(h.requests.filter(r=>r.method==='POST').length,0);assert.equal(await h.active(),undefined);

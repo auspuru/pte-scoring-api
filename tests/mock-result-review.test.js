@@ -30,7 +30,7 @@ test('An unresolved Speaking review withholds scores after two attempts and reje
   await service.repair('owner',a.id,body);await service.wait();assert.equal(calls,n,'Replaying an operation does not add a provider call.');d=await service.diagnostics('owner',a.id);
  }
  assert.equal(d.review.retries,2);assert.equal(d.review.canRetry,false);assert.equal(d.review.canPublish,false);assert.equal(d.ready,false);
- assert.match(d.review.problem,/every response is assessed or confirmed too quiet/);
+ assert.match(d.review.problem,/every response to be assessed or confirmed too quiet/);
  await service.repair('owner',a.id,command(d.review,'analyse','review:third-round'));await service.wait();assert.equal(calls,2);
  d=await service.diagnostics('owner',a.id);const publish=command(d.review,'publish','review:publish-two');
  await assert.rejects(service.repair('owner',a.id,publish),{status:409});
