@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "db12ccc2c8c26db28c22ee40733609adc22b4ed0",
+  "baseCommit": "80c5427314e269332809b26e19de9f704f4d0d68",
   "checkedAt": "2026-12-02",
-  "scope": "Practice-only feedback navigation and timer wiring. Retains prior Full Mock source compatibility, native scoring, paper identity and saved marks.",
+  "scope": "Practice feedback question-first presentation. Retains prior Full Mock source compatibility, native scoring, paper identity and saved marks.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
+        "sha256": "d80086425d363c6e88a39d56bf64a2e1fc9da08be837d4bccea1f3c27e5bacb8",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -213,7 +213,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "9e82ec4f5859fdd5c60905b4ceb9cbc00436abbd0b1836f457dad2a678694590",
+        "sha256": "980610f8997e239afb0102d8e588f58f6993a10fa8943a8ef7003ae90af5a713",
         "version": null
       },
       "public/writing-lab-report.js": {

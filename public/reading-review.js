@@ -64,6 +64,18 @@
   }
   const list = values => values.length ? '<ol>' + values.map(value => '<li>' + escape(value) + '</li>').join('') + '</ol>' : '<p class="reading-unanswered">Not answered</p>';
   const paragraph = text => '<p class="reading-review-text">' + escape(text) + '</p>';
+  const audioReplay = q => q.audioText ? '<div class="reading-audio"><button class="portal-button" data-action="play" data-review-uid="' + escape(q.uid) + '">Replay for review</button><span data-review-audio-status="' + encodeURIComponent(q.uid) + '" role="status">Replay does not change your submitted result.</span></div>' : '';
+  function originalQuestion(q) {
+    const instructions=q.instructions?paragraph(q.instructions):'';
+    const prompt=q.prompt?'<h4>'+escape(q.prompt)+'</h4>':'';
+    const passage=q.passage?paragraph(q.passage.replace(/\[\[(\d+)\]\]/g,' [Blank $1] ')):'';
+    let choices='';
+    if(q.type==='dropdown')choices='<ul aria-label="Answer choices">'+items(q.options).map((opts,i)=>'<li><strong>Blank '+(i+1)+'</strong> · '+escape(items(opts).join(', '))+'</li>').join('')+'</ul>';
+    else if(q.type==='wordbank')choices='<h4>Word bank</h4>'+paragraph(items(q.bank).join(', '));
+    else if(q.type==='reorder')choices=list(items(q.items).map(item=>item.text));
+    else if(items(q.choices).length)choices=list(q.choices);
+    return '<div class="reading-original-question">'+instructions+passage+prompt+choices+audioReplay(q)+'</div>';
+  }
   const table = (headings, rows) => '<div class="reading-table-wrap"><table><thead><tr>' + headings.map(h => '<th scope="col">' + escape(h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(cell => '<td>' + escape(cell) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   function blankFeedback(q) {
     const notes=items(q.reasoning?.blanks);
@@ -164,16 +176,21 @@
       if (info.options) feedback += '<details class="reading-review-detail"><summary>Other options explained</summary>' + list(Object.entries(info.options).map(([option,reason])=>option+': '+reason)) + '</details>';
     }
     if (context) context='<div class="reading-review-source" data-review-context-content>'+context+'</div>';
-    const audio = q.audioText ? '<div class="reading-audio"><button class="portal-button" data-action="play" data-review-uid="' + escape(q.uid) + '">Replay for review</button><span data-review-audio-status="' + encodeURIComponent(q.uid) + '" role="status">Replay does not change your submitted result.</span></div><div class="reading-review-source" data-review-context-content><h3>Audio transcript</h3>' + paragraph(q.audioText) + '</div>' : '';
+    const transcript = q.audioText ? '<div class="reading-review-source" data-review-context-content><h3>Audio transcript</h3>' + paragraph(q.audioText) + '</div>' : '';
     const status = points.pending ? 'Assessment pending' : excluded ? 'Audio item excluded' : points.earned + '/' + points.possible + ' points';
     const outcome=points.pending?'pending':excluded?'excluded':!hasAnswer(a)?'unanswered':points.earned===points.possible?'correct':'review';
     const outcomeLabel={pending:'Awaiting assessment',excluded:'Audio incomplete',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[outcome];
-    const heading=options.singlePractice?'':'<div class="reading-review-heading"><div><p class="portal-eyebrow">Question ' + (index+1) + ' of ' + total + ' · '+outcomeLabel+'</p><h2>' + escape(label) + '</h2></div><span class="reading-review-points">' + escape(status) + '</span></div>';
-    const answers=options.singlePractice?(inline?'<h3>Your response and correct answers</h3>'+context+response:'<h3>Your response and correct answer</h3>'+response+context):context+response;
-    return '<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'">'+heading
-      + answers + (interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : 'Playback was incomplete. Your saved selections have been scored and included in the graded total.') : '')
-      + (interrupted && audioState?.message ? '<p class="reading-note"><strong>Playback status:</strong> ' + escape(audioState.message) + '</p>' : '')
-      + (q.type==='swt'?'':'<details class="reading-full-feedback"><summary>Full feedback</summary>')+'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback"><h3>Explanation &amp; feedback</h3>' + feedback + '</section>'+(q.type==='swt'?'':'</details>') + audio + '</article>';
+    const article='<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'">';
+    const playbackStatus=(interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : 'Playback was incomplete. Your saved selections have been scored and included in the graded total.') : '')
+      + (interrupted && audioState?.message ? '<p class="reading-note"><strong>Playback status:</strong> ' + escape(audioState.message) + '</p>' : '');
+    if(options.singlePractice){
+      const answers=inline?context+response:'<h3>Your response and correct answer</h3>'+response;
+      return article+'<h2>Feedback</h2>'+answers+playbackStatus
+        +'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback">'+feedback+'</section>'+transcript+'</article>';
+    }
+    const heading='<div class="reading-review-heading"><div><p class="portal-eyebrow">Question ' + (index+1) + ' of ' + total + ' · '+outcomeLabel+'</p><h2>' + escape(label) + '</h2></div><span class="reading-review-points">' + escape(status) + '</span></div>';
+    return article+heading+context+response+playbackStatus
+      + (q.type==='swt'?'':'<details class="reading-full-feedback"><summary>Full feedback</summary>')+'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback"><h3>Explanation &amp; feedback</h3>' + feedback + '</section>'+(q.type==='swt'?'':'</details>') + audioReplay(q) + transcript + '</article>';
   }
-  return { question, models, matches, controls, overview, filters, blankFeedback, wordFeedback, audioExcluded };
+  return { question, originalQuestion, models, matches, controls, overview, filters, blankFeedback, wordFeedback, audioExcluded };
 });
