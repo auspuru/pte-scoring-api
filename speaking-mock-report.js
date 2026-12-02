@@ -87,6 +87,9 @@ function questionResult(a,q,response,index,provider){
   // available-marks report froze it as a missing-recording omission. An active
   // upload receipt still takes precedence: it is missing evidence, not a skip.
   const pendingRecording=[...(a.submission?.pending||[]),...(a.submission?.missing||[]),...(a.submission?.unattempted||[])].includes(index);
+  // Pre-receipt attempts used the saved question index to identify the unreached tail.
+  const legacyUnreached=a.status==='submitted'&&!a.submission&&response==null&&Number.isInteger(a.index)&&index>=a.index&&!completion.active(a);
+  if(legacyUnreached)return {...base,status:'unanswered',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   if(!response?.recording&&!response?.transcript?.trim()&&response?.skipped===true&&!pendingRecording)
     return {...base,status:'unanswered',unansweredNote:'This question was skipped. It counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   if(provider==='azure'&&response?.assessmentOutcome?.reason==='quiet-audio'&&completion.active(a)&&completion.quietOutcome(q,response))
