@@ -37,7 +37,14 @@ function createJobs({pool,directory,table,now=Date.now}={}){
   async function retry(owner,id,{stages,operation,acknowledgeUncertain=false,instructorRetry=false}={}){
     if(!Array.isArray(stages)||!stages.length||stages.length>6||stages.some(s=>typeof s!=='string'||!/^[a-z]{1,24}$/.test(s))||typeof operation!=='string'||!/^[a-zA-Z0-9:_-]{1,120}$/.test(operation))throw Object.assign(Error('Invalid repair scope.'),{status:400});
     const change=row=>{if(!row||row.owner!==owner)throw Object.assign(Error('Job not found.'),{status:404});if(row.data.repairs?.some(r=>r.operation===operation))return null;if(row.status!=='needs_attention')throw Object.assign(Error('This job is not held for repair.'),{status:409});
-      const data=structuredClone(row.data);if(instructorRetry)data.instructorRetry=true;for(const name of stages){const prior=data.stages?.[name];if(prior?.status!=='needs_attention')throw Object.assign(Error('Only held stages can be repaired.'),{status:409});if(prior.failure==='uncertain_provider_outcome'&&!acknowledgeUncertain)throw Object.assign(Error('Inspect provider usage and acknowledge the uncertain call before retrying.'),{status:409});data.stages[name]={status:'pending',attempts:0};}
+      const data=structuredClone(row.data);if(instructorRetry)data.instructorRetry=true;
+      for(const name of stages){
+        const prior=data.stages?.[name];
+        if(prior?.status!=='needs_attention')throw Object.assign(Error('Only held stages can be repaired.'),{status:409});
+        if(prior.failure==='uncertain_provider_outcome'&&!acknowledgeUncertain)throw Object.assign(Error('Inspect provider usage and acknowledge the uncertain call before retrying.'),{status:409});
+        const validationRetry=table==='speaking_answer_jobs'&&name==='content'&&prior.failure==='validation'&&operation.startsWith('automatic:');
+        data.stages[name]={status:'pending',attempts:0,...(validationRetry?{validationRetry:true}:{})};
+      }
       data.repairs=[...(data.repairs||[]).slice(-19),{operation,stages,at:now(),acknowledgeUncertain:!!acknowledgeUncertain}];return data;};
     if(pool){const row=await get(owner,id),data=change(row);if(!data)return row;const result=await pool.query(`UPDATE ${table} SET data=$3,status='pending',run_after=0,lease_token=NULL,lease_until=0,updated_at=$4 WHERE id=$1 AND owner=$2 AND status='needs_attention' AND lease_token IS NOT DISTINCT FROM $5 RETURNING id`,[id,owner,JSON.stringify(data),now(),row.lease_token]);if(!result.rows.length)throw Object.assign(Error('Job changed during repair.'),{status:409});return get(owner,id);}
     return serial(async()=>{const row=await readFile(id),data=change(row);return data?write({...row,data,status:'pending',run_after:0,lease_until:0,lease_token:null,updated_at:now()}):row;});

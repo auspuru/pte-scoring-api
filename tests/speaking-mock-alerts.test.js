@@ -8,9 +8,28 @@ async function fixture(t,{held=true,send,resolveBeforeSend=false}={}){
   const store={scanForScoring:async cursor=>cursor?[]:[{username:'mahdis',data:a}],get:async(uid,id,opts)=>{assert.equal(uid,'mahdis');assert.equal(id,a.id);assert.equal(opts.omitMockAudio,true);if(resolveBeforeSend&&++reads>=2)a.responses[0].azure={status:'assessed',pronunciation:{score:4},fluency:{score:4}};return structuredClone(a);}};
   const progressive={hydrate:async(uid,value)=>structuredClone(value),publish:async()=>{},diagnostics:async()=>({accountedFor:0,total:1,jobs:held?[{id:'answer-job',index:0,status:'needs_attention',stages:{azure:{status:'needs_attention',code:'validation'}}}]:[]})};
   const mailer={verify:async()=>{verified++;return true;},sendMail:async message=>{messages.push(message);return send?send(message):{accepted:['auspuru@gmail.com'],messageId:message.messageId};}};
-  const create=()=>createSpeakingMockAlerts({directory,mockStore:store,progressive,mailer,recipient:'auspuru@gmail.com',from:'portal@example.test',enabled:true,now:()=>time,logger:{info:(tag,line)=>logs.push(line),warn:(tag,line)=>logs.push(line)}});
+  const create=(sendAssessmentAlerts=true)=>createSpeakingMockAlerts({directory,mockStore:store,progressive,mailer,recipient:'auspuru@gmail.com',from:'portal@example.test',enabled:true,sendAssessmentAlerts,now:()=>time,logger:{info:(tag,line)=>logs.push(line),warn:(tag,line)=>logs.push(line)}});
   const service=create();t.after(()=>service.stop());return{a,service,create,messages,logs,store,progressive,mailer,verified:()=>verified,advance:ms=>{time+=ms;},time:()=>time};
 }
+test('unattended Speaking scoring closes old attention emails without interrupting submission receipts',async t=>{
+  const h=await fixture(t),service=h.create(false);
+  t.after(()=>service.stop());
+  await service.jobs.enqueue({id:h.a.id,groupId:h.a.id,owner:'mahdis',inputHash:'previous-alert',data:{stages:{}}});
+  h.store.scanForScoring=async()=>{throw Error('No per-attempt alert scan is needed');};
+  h.store.get=async()=>{throw Error('The mail worker must not touch assessment work');};
+  await service.start();
+  h.advance(TEN_MINUTES*2);
+  await service.check();
+  await service.wait();
+  assert.equal(h.messages.length,0);
+  const row=await service.jobs.get('mahdis',h.a.id);
+  assert.equal(row.status,'ready');
+  assert.equal(row.data.outcome,'suppressed');
+  await service.notify({kind:'submitted',engine:'speaking',username:'mahdis',attemptId:h.a.id,title:h.a.title,at:h.a.finishedAt,ready:false});
+  await service.wait();
+  assert.equal(h.messages.length,1);
+  assert.match(h.messages[0].subject,/Speaking mock submitted/);
+});
 test('a submitted mock needing staff review emails the exact admin once, with actionable details and no learner audio or transcript',async t=>{
   const h=await fixture(t);await h.service.start();await h.service.wait();assert.equal(h.messages.length,1);const m=h.messages[0];assert.equal(m.to,'auspuru@gmail.com');assert.match(m.subject,/Speaking mock needs attention: mahdis/);assert.match(m.text,/Student username: mahdis/);assert.match(m.text,/Azure pronunciation/);assert.match(m.text,/validation/);assert.match(m.text,/https:\/\/swt.up.railway.app\/admin/);assert(!JSON.stringify(m).includes('PRIVATE_AUDIO'));assert(!JSON.stringify(m).includes('PRIVATE_TRANSCRIPT'));assert.equal(m.cc,undefined);assert.equal(m.bcc,undefined);assert.equal(h.service.health().verified,true);
   await h.service.check();await h.service.check();await h.service.wait();assert.equal(h.messages.length,1);await h.service.stop();const resumed=h.create();await resumed.start();await resumed.wait();await resumed.stop();assert.equal(h.messages.length,1,'The persistent receipt survives restart.');

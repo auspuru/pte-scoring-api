@@ -2,6 +2,31 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),express=require('express');
 const completion=require('../speaking-mock-completion'),report=require('../speaking-mock-report'),{hash}=require('../scoring-jobs'),{installSpeakingMock,present}=require('../speaking-mock');
 const {fixture,content,raw}=require('./helpers/speaking-reassessment-fixture');
+test('automatic Content validation retries use the saved audio and the original agreement rule',async t=>{
+ const f=await fixture(t),q=f.questions.find(q=>q.type==='rs'),{reviewPearsonContent}=require('../speaking-mock-jobs');
+ const bytes=Buffer.from(f.recording.data,'base64'),assess=require('../speaking-pearson-content');
+ const text=q.text,grade=(question,recording,options)=>assess.grade(question,recording,{
+  ...options,apiKey:'synthetic-only',convert:async()=>({wav:bytes,seconds:5}),request:options?.request||respond(false)
+ });
+ const respond=repaired=>async(_url,options)=>{
+  const body=JSON.parse(options.body),prompt=body.messages[0].content;
+  assert.equal(body.messages[1].content[1].input_audio.data,f.recording.data);
+  assert.equal(body.messages[1].content[0].type,'text');
+  assert.equal(prompt.includes('Copy the evidence quote directly'),repaired);
+  const content={transcript:text,total:3,quote:repaired?text:'invented phrase',overview:'Confirmed synthetic evidence.',improvement:'Use a steady pace.'};
+  return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({content,pronunciation:null})}}]})};
+ };
+ assert.equal(await reviewPearsonContent(q,f.recording,grade),null);
+ const fixed=await reviewPearsonContent(q,f.recording,grade,{validationRetry:true,request:respond(true)});
+ assert(assess.confirmed(fixed,f.recording));
+ assert.deepEqual(fixed.contentReview.marks,[3,3]);
+ const jobs=f.service.progressive.jobs;
+ await jobs.enqueue({id:'synthetic-validation-job',owner:f.owner,groupId:f.id,inputHash:'saved-input',data:{stages:{content:{status:'needs_attention',failure:'validation'}}}});
+ const row=await jobs.claim();
+ await jobs.save(row,row.data,{status:'needs_attention'});
+ const retried=await jobs.retry(f.owner,row.id,{stages:['content'],operation:'automatic:0'});
+ assert.equal(retried.data.stages.content.validationRetry,true);
+});
 test('An older Speaking Mock publishes current bands after explicit Azure reassessment',async t=>{
  const delivery=require('../speaking-delivery'),assessed={version:'synthetic-continuous',pronunciation:{score:5,raw:94},fluency:{score:5,raw:90}};
  const f=await fixture(t,{deliveryReassessment:{assess:async()=>assessed,rebandCurrent:true,gradeContent:async q=>content(q)}});

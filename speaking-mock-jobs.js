@@ -39,9 +39,14 @@ function contentRejection(value,question){
     ...(safe(value?.scoringMode)?{mode:value.scoringMode}:{}),
     ...(question?{questionId:safe(question.id)||'unavailable',questionType:safe(question.type)||'unavailable',questionHash:hash(question),sourceFacts:Array.isArray(question.facts)?question.facts.length:0}:{})};
 }
-async function reviewPearsonContent(question,recording,grade=pearson.grade){
+async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch}={}){
   const review=require('./speaking-mock-reference-repair').prepare(question);
-  const content=await grade(review.question,recording);
+  const retryRequest=(url,options)=>{
+    const body=JSON.parse(options.body);
+    body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Check the Content mark against the stated rubric and return null for content.total if the recording does not support a mark.';
+    return request(url,{...options,body:JSON.stringify(body)});
+  };
+  const content=validationRetry?await grade(review.question,recording,{request:retryRequest}):await grade(review.question,recording);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
 async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.now}={}){
@@ -100,7 +105,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       catch{return unavailableAudio('recording-unavailable');}
     }
     if(d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
-      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent),{
+      const validationRetry=ctx.data.stages.content?.validationRetry===true;
+      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry}),{
         now,valid:value=>contentValid({content:value,recording}),accept:(data,value)=>{
           if(contentValid({content:value,recording})){
             Object.assign(data.patch,{content:value,transcript:value.transcript,transcriptionStatus:'assessed'});
