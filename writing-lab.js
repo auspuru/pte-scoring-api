@@ -112,6 +112,9 @@ function advance(a, at, reason) {
   }
 }
 function reconcile(a, now = Date.now()) {
+  // Individual response clocks submit the current editor through /answer.
+  // Sealing from a background read would discard changes still in its save queue.
+  if (a.kind !== 'mock' && a.responseClock === true) return a;
   while (a.status === 'active' && !a.pause && a.deadline != null && now >= a.deadline) advance(a, a.deadline, 'Time expired');
   return a;
 }
@@ -355,10 +358,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     const all = await store.list(req.labUser);
     const entries = [];
     for (const a of all) {
-      const current = a.status==='active' && a.deadline!=null && Date.now()>=a.deadline ? await store.update(req.labUser,a.id, value => saveSstPracticeFeedback(reconcile(value))) : a;
+      const current = a.responseClock!==true && a.status==='active' && a.deadline!=null && Date.now()>=a.deadline ? await store.update(req.labUser,a.id, value => saveSstPracticeFeedback(reconcile(value))) : a;
       const summary = report.summarize(current.questions, reviewedResults(current), current);
       entries.push({ id:current.id,testId:current.testId,title:current.title,kind:current.kind,module:current.module || 'writing',mode:current.mode || 'exam',...(current.timedPractice===true?{timedPractice:true}:{}),supported:current.mode==='practice',playCount:(current.playback||[]).reduce((n,p)=>n+(p?.plays||0),0),status:current.status,startedAt:current.startedAt,
-        index:current.index, completed:current.completed.filter(Boolean).length,questions:current.questions.length,
+        index:current.index, completed:current.completed.filter(Boolean).length,questions:current.questions.length,finishedAt:current.finishedAt,
         questionIds:current.questions.map(q=>q.id),
         total:summary.complete ? summary.total : null, maximum:summary.maximum, score90:summary.score90,
         ...(current.kind==='sst' && current.status==='submitted' ? { assessmentStatus: summary.complete ? 'complete' : sstAssessmentStatus(current) } : {}),
@@ -367,8 +370,9 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     res.set('Cache-Control','no-store'); res.json(entries);
   }));
   router.post('/attempts', route(async(req,res) => {
-    const { id, testId, mode, timedPractice } = req.body || {};
+    const { id, testId, mode, timedPractice, responseClock } = req.body || {};
     if(timedPractice!==undefined&&typeof timedPractice!=='boolean')throw bad('Invalid timed practice setting.');
+    if(responseClock!==undefined&&typeof responseClock!=='boolean')throw bad('Invalid response clock setting.');
     if(mode!=null && !['practice','exam'].includes(mode))throw bad('Invalid practice mode.');
     const config=Object.hasOwn(req.body||{},'practiceSet')?randomPractice.options(req.body.practiceSet):null;
     if(config&&(config.type!=='wfd'||testId||req.body.questions||req.body.questionIds))throw bad('Choose Write From Dictation and a question count.');
@@ -381,6 +385,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       return { id,testId:config?mock.id:testId,...(config?{practiceSet:mock.practiceSet}:{}),title:mock?.title || individual.title,module:mock?.module || (mock ? 'writing' : 'listening'),kind:mock ? 'mock' : individual.type,questions:q,index:0,
         mode:mock ? 'exam' : mode || 'exam',
         ...(!mock&&mode==='practice'&&timedPractice===true?{timedPractice:true}:{}),
+        ...(!mock&&responseClock===true?{responseClock:true}:{}),
         status:mock ? 'active' : 'ready',startedAt:Date.now(),deadline:mock ? Date.now()+q[0].minutes*60000 : null,
         answers:q.map(()=>''),notes:'',revisions:q.map(()=>0),completed:q.map(()=>null),results:q.map(()=>null),playback:q.map(()=>null),
         ...(mock ? {integrity:{protected:true,events:[]}} : {}) };
@@ -389,6 +394,11 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     res.json(present(a));
   }));
   router.get('/attempts/:id', route(async(req,res) => {
+    if (req.query.feedback === '1') {
+      const saved = await store.get(req.labUser,req.params.id);
+      if (!saved || saved.kind === 'mock' || saved.status !== 'submitted') throw bad('Submitted practice response not found.',404);
+      return res.set('Cache-Control','no-store').json(present(saved));
+    }
     if (req.query.assessment === '1') {
       const saved = await store.get(req.labUser,req.params.id);
       if (!saved || saved.kind !== 'sst' || saved.status !== 'submitted') throw bad('Submitted SST attempt not found.',404);
@@ -421,7 +431,11 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   router.post('/attempts/:id/begin', route(async(req,res) => {
     const a = await store.update(req.labUser,req.params.id,value => {
       if (!value) throw bad('Attempt not found.',404);
-      if(value.status === 'ready') { value.status='active'; value.startedAt=Date.now(); value.deadline=value.mode==='practice'&&value.kind!=='mock'&&value.timedPractice!==true?null:value.startedAt+value.questions[0].minutes*60000; }
+      if(value.status === 'ready') {
+        const responseClock=value.kind!=='mock'&&value.responseClock===true;
+        value.status='active';value.startedAt=responseClock?now():Date.now();
+        value.deadline=value.mode==='practice'&&value.kind!=='mock'&&!responseClock&&value.timedPractice!==true?null:value.startedAt+value.questions[0].minutes*60000;
+      }
       return saveSstPracticeFeedback(reconcile(value));
     });
     assessSubmitted(req.labUser, a);
@@ -462,7 +476,12 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         value.playback[index] = {...(playback.plays!=null||old?.plays!=null?{plays:Math.max(old?.plays||0,playback.plays||0)}:{}),position:Math.max(old?.position || 0, playback.position),
           finished:(!!old?.finished && old.position > 0) || (playback.finished && playback.position > 0)};
       }
-      if(next === true) advance(value,Date.now(),'Submitted');
+      if(next === true) {
+        const responseClock=value.kind!=='mock'&&value.responseClock===true;
+        const submittedAt=responseClock?now():Date.now();
+        const expired=responseClock&&submittedAt>=value.deadline;
+        advance(value,expired?value.deadline:submittedAt,expired?'Time expired':'Submitted');
+      }
       return saveSstPracticeFeedback(value);
     });
     assessSubmitted(req.labUser, a);
@@ -506,7 +525,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     recoveryTask=(async()=>{
       const rows=await store.scanForScoring(cursor,20,{since:now()-14*86400000});cursor=rows.length?rows.at(-1).data.id:'';
       for(const row of rows){if(stopped)break;try{let a=row.data;
-        if(a.status==='active'&&a.deadline!=null&&now()>=a.deadline)a=await store.update(row.username,a.id,value=>reconcile(value,now()));
+        if(a.responseClock!==true&&a.status==='active'&&a.deadline!=null&&now()>=a.deadline)a=await store.update(row.username,a.id,value=>reconcile(value,now()));
         if(a.kind==='sst'&&!a.practiceFeedback)a=await store.update(row.username,a.id,saveSstPracticeFeedback);
         assessSubmitted(row.username,a);
       }catch{console.warn('[writing-lab] Saved mock recovery will be checked again.');}}

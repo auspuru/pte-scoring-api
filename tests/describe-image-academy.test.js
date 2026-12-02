@@ -149,20 +149,51 @@ test('Saved mock retry refreshes only old DI content, then reuses it and both co
   await retry();await lab.waitForJobs();assert.equal(calls,1);
 });
 
-test('DI-06: New standalone DI and mocks share the Academy content contract; reopening reuses confirmed marks',async t=>{
+test('DI-06: Legacy standalone DI and mocks retain the Academy contract; current practice requires saved audio',async t=>{
  const express=require('express'),{installSpeakingLab}=require('../speaking-lab');
+ const fluency=require('../speaking-fluency'),pearson=require('../speaking-pearson-content');
+ const recording=require('../full-mock/recording').wav(Buffer.alloc(32000));
+ const recordingHash=crypto.createHash('sha256').update(recording).digest('hex');
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'di-practice-parity-')),app=express();app.use(express.json());
  const question=require('../content/speaking-bank').questions.find(q=>q.type==='di'),transcript=question.facts[0];let calls=0;
  const provider=async(prompt,context)=>{
    calls++;assert.equal(context.contentPolicy,academy.VERSION);
    return {judgment:{score:3,relevance:'image-specific',accuracy:'accurate',scoreImpact:{kind:'relationship',quote:transcript,factIndices:[0],observation:'The response presents one feature without connecting it to the main comparison.',impact:'The relationship between the main features remains unclear.'},requiredEvidence:{quote:transcript,factIndices:[0],kind:'feature'},otherEvidence:[]},reason:'One accurate feature is supplied, with limited connected description.',nextStep:'Connect the main features using an image-specific comparison.'};
  };
- const service=installSpeakingLab(app,{directory,verifyToken:key=>key==='test'?'alice':null,getAccount:async()=>({}),callModel:provider});
+ let audioReviews=0;
+ const service=installSpeakingLab(app,{directory,verifyToken:key=>key==='test'?'alice':null,getAccount:async()=>({}),
+   callModel:provider,deliveryAssessmentAvailable:false,azureComparisonAvailable:false,
+   gradePearsonContent:async (savedQuestion,savedRecording)=>{
+    audioReviews++;
+    assert.equal(savedQuestion.id,question.id);
+    assert.equal(savedRecording.hash,recordingHash);
+    return {version:pearson.VERSION,recordingHash,total:0,maximum:6,transcript,contentReview:{marks:[0,0]},scoringMode:'ai'};
+   }});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port+'/api/speaking',id=crypto.randomUUID();
- const post=async(path,body)=>{const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','x-session-token':'test'},body:JSON.stringify(body)});assert.equal(response.status,200);return response.json();};
- await post('/attempts',{id,questionId:question.id});await post('/attempts/'+id+'/transcript',{text:transcript,revision:0});
+ const post=async(path,body,expectedStatus=200)=>{
+  const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','x-session-token':'test'},body:JSON.stringify(body)});
+  assert.equal(response.status,expectedStatus);return response.json();
+ };
+ const currentId=crypto.randomUUID();
+ const current=await post('/attempts',{id:currentId,questionId:question.id});
+ assert.equal((await service.store.get('alice',current.id)).fluencyPolicy,fluency.QUICK_RECOVERY_VERSION);
+ await post('/attempts/'+current.id+'/transcript',{text:transcript,revision:0});
+ const missing=await post('/attempts/'+current.id+'/submit',{},400);
+ assert.match(missing.error,/Record your answer before requesting a Speaking score/);
+ assert.equal(calls,0);assert.equal(audioReviews,0);
+ const uploaded=await fetch(base+'/attempts/'+current.id+'/recording',{method:'POST',
+  headers:{'Content-Type':'audio/wav','x-session-token':'test'},body:recording});
+ assert.equal(uploaded.status,200);
+ const confirmedAudio=await post('/attempts/'+current.id+'/submit',{});
+ assert.equal(confirmedAudio.result.total,0);assert.equal(confirmedAudio.result.contentGate,true);
+ assert.equal(audioReviews,1);assert.equal(calls,0);
+ await post('/attempts/'+current.id+'/submit',{});assert.equal(audioReviews,1,'Confirmed audio marks are reused.');
+
+ await post('/attempts',{id,questionId:question.id});
+ await service.store.update('alice',id,a=>({...a,fluencyPolicy:fluency.SECOND_REVIEW_VERSION}));
+ await post('/attempts/'+id+'/transcript',{text:transcript,revision:0});
  const practice=await post('/attempts/'+id+'/submit',{}),mock=await scoring.grade(question,transcript,provider,{academyDescribeImage:true});
  assert.equal(practice.result.total,3);assert.equal(practice.result.total,mock.total);assert.equal(practice.result.contentPolicyVersion,mock.contentPolicyVersion);
  const before=calls;await post('/attempts/'+id+'/submit',{});assert.equal(calls,before,'Confirmed content must not be graded again.');

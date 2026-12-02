@@ -15,7 +15,7 @@
   const menu=doc.getElementById('portalMenuToggle');if(menu)menu.innerHTML='<span aria-hidden="true">☰</span> More';
   const theme=doc.getElementById('themeToggleBtn'),footer=doc.querySelector('#portalSidebar .sidebar-footer');if(theme&&footer)footer.insertBefore(theme,footer.firstChild);
   doc.body.classList.add('portal-layout');
-  let skill='speaking',scheduled=false,lastResultsOwner=null,lastSection=null;
+  let skill='all',scheduled=false,lastResultsOwner=null,lastSection=null;
   const swtScreen=doc.getElementById('swtPracticeScreen');
   function catalogue(){
    const host=doc.getElementById('practiceHubPane'),board=host?.querySelector('.practice-banners');if(!board)return;
@@ -23,13 +23,16 @@
    const groups=[...board.querySelectorAll('.practice-banner')];if(!groups.length)return;
    let tabs=host.querySelector('.portal-layout-skills');
    if(!tabs){tabs=doc.createElement('nav');tabs.className='portal-layout-skills';tabs.setAttribute('aria-label','Practice skills');board.before(tabs);
-    for(const group of groups){const name=group.querySelector('h3')?.textContent||'',id=['speaking','writing','reading','listening'].find(key=>group.classList.contains(key));if(!id)continue;const b=doc.createElement('button');b.type='button';b.textContent=name;b.dataset.layoutSkill=id;b.onclick=()=>{skill=id;selectSkill();};tabs.appendChild(b);}
+    const choices=[['all','All skills']];
+    for(const group of groups){const name=group.querySelector('h3')?.textContent||'',id=['speaking','writing','reading','listening'].find(key=>group.classList.contains(key));if(id)choices.push([id,name]);group.removeAttribute('name');}
+    for(const [id,name] of choices){const b=doc.createElement('button');b.type='button';b.textContent=name;b.dataset.layoutSkill=id;b.onclick=()=>{skill=id;selectSkill();};tabs.appendChild(b);}
+    selectSkill();
    }
    function selectSkill(){const buttons=[...tabs.querySelectorAll('button')];if(!buttons.some(b=>b.dataset.layoutSkill===skill))skill=buttons[0]?.dataset.layoutSkill;
     for(const b of buttons){const active=b.dataset.layoutSkill===skill;b.setAttribute('aria-pressed',String(active));mark(b,'active',active);}
-    for(const group of groups){const active=group.classList.contains(skill);if(group.open!==active)group.open=active;group.hidden=!active;}
+    mark(board,'practice-all-skills',skill==='all');
+    for(const group of groups){const active=skill==='all'||group.classList.contains(skill);if(group.open!==active)group.open=active;group.hidden=!active;}
    }
-   selectSkill();
   }
   function wrapFilters(host){
    const filters=host.querySelector('.speaking-library-filters');if(!filters||filters.querySelector('.portal-layout-filters'))return;

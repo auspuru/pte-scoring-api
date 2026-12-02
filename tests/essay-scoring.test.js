@@ -311,9 +311,28 @@ test('Essay Practice requires 120 words before requesting a score', () => {
   assert.match(uiSource, /at least 120 words before scoring/);
 });
 
-test('Essay UI enables scoring only from 120 words and sends the scorer version', () => {
-  assert.match(uiSource, /countWords\(practiceState\.essayText\) >= 120/);
-  assert.match(uiSource, /Write at least 120 words to score/);
+test('Essay UI requires 120 words during writing and permits retrying a partial answer at expiry', () => {
+  const submit = {};
+  const practiceState = { questionText: question, responseCountdown: true, timerStartedAt: 60000 };
+  const ctx = { practiceState, countWords: policy.words, PRACTICE_TIMER_LIMIT_MIN: 20, now: 120000,
+    Date: { now: () => ctx.now }, document: { getElementById: id => id === 'practiceSubmitBtn' ? submit : null } };
+  const start = uiSource.indexOf('function updateSubmitBtnState(');
+  vm.createContext(ctx);
+  vm.runInContext(uiSource.slice(start, uiSource.indexOf('\nfunction ', start + 1)), ctx);
+  practiceState.essayText = 'word '.repeat(119);
+  ctx.updateSubmitBtnState();
+  assert.equal(submit.disabled, true);
+  assert.match(submit.innerHTML, /Write at least 120 words to score/);
+  practiceState.essayText = 'word '.repeat(120);
+  ctx.updateSubmitBtnState();
+  assert.equal(submit.disabled, false);
+  ctx.now = practiceState.timerStartedAt + 20 * 60000;
+  practiceState.essayText = 'A partial answer';
+  ctx.updateSubmitBtnState();
+  assert.equal(submit.disabled, false);
+  practiceState.essayText = '';
+  ctx.updateSubmitBtnState();
+  assert.equal(submit.disabled, true);
   assert.match(uiSource, /X-Essay-Scoring-Version/);
   assert.match(uiSource, /EssayScoring\.VERSION/);
 });

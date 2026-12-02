@@ -194,8 +194,8 @@ test('Task pages and saved attempts stay scoped to individual practice or mocks'
  const h=harness();h.hooks.setCatalog({mocks:bank.mocks,spoken:bank.spoken,dictation:bank.mocks[0].questions.filter(q=>q.type==='wfd')});
  await h.hooks.hub('sst');assert.match(h.nodes.get('lab').innerHTML,/Summarise Spoken Text/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/data-board|Start Exam/);
  await h.hooks.hub('wfd');assert.match(h.nodes.get('lab').innerHTML,/Write From Dictation/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/Summarise Spoken Text/);
- h.context.reply=[{id:'d',kind:'wfd',title:'Dictation saved',startedAt:1,status:'ready'}, {id:'s',kind:'sst',title:'Spoken saved',startedAt:1,status:'ready'}, {id:'m',kind:'mock',title:'Mock saved',startedAt:1,status:'active'}];
- await h.hooks.hub('history');assert.match(h.nodes.get('history-list').innerHTML,/Dictation saved/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Spoken saved|Mock saved/);
+ h.context.reply=[{id:'d',kind:'wfd',testId:bank.mocks[0].questions.find(q=>q.type==='wfd').id,title:'Dictation saved',startedAt:1,status:'ready'}, {id:'s',kind:'sst',title:'Spoken saved',startedAt:1,status:'ready'}, {id:'m',kind:'mock',title:'Mock saved',startedAt:1,status:'active'}];
+ await h.hooks.hub('history');assert.match(h.nodes.get('history-list').innerHTML,/<b>#1<\/b>/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Dictation saved|Spoken saved|Mock saved/);
  await h.hooks.handleRequest({tab:'history',requestId:'mock-history'});
  assert.match(h.nodes.get('history-list').innerHTML,/Mock saved/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Dictation saved|Spoken saved/);
 });
@@ -751,9 +751,11 @@ test('NAV-05/08: Listening Next uses queue 8/18/28 and shares history across adj
 });
 
 test('MOCK-06: Double-clicking the final Writing Next sends one saved submission without a routine dialog',async()=>{
- const h=harness(),a=attempt(6);open(h,a);h.nodes.get('answer').value='A final dictated response';
- let saves=0,release;h.context.fetch=async(url,options)=>{if(url.endsWith('/answer')){saves++;const body=JSON.parse(options.body);a.answers[body.index]=body.text;a.revisions[body.index]=body.revision;await new Promise(resolve=>release=resolve);}return {ok:true,json:async()=>({...structuredClone(a),serverNow:100000})};};
- const first=h.nodes.get('next').onclick(),second=h.nodes.get('next').onclick();await flush();assert.equal(saves,1);assert.equal(h.nodes.get('confirm-dialog').open,undefined);release();await Promise.all([first,second]);assert.equal(h.nodes.get('answer').value,'A final dictated response');
+ for(const response of ['A final dictated response','']){
+  const h=harness(),a=attempt(6);open(h,a);h.nodes.get('answer').value=response;
+  let saves=0,release;h.context.fetch=async(url,options)=>{if(url.endsWith('/answer')){saves++;const body=JSON.parse(options.body);a.answers[body.index]=body.text;a.revisions[body.index]=body.revision;await new Promise(resolve=>release=resolve);}return {ok:true,json:async()=>({...structuredClone(a),serverNow:100000})};};
+  const first=h.nodes.get('next').onclick(),second=h.nodes.get('next').onclick();await flush();assert.equal(saves,1);assert.equal(h.nodes.get('confirm-dialog').open,undefined);release();await Promise.all([first,second]);assert.equal(h.nodes.get('answer').value,response);
+ }
 });
 test('NAV-16: A queued Writing save is never dispatched under a replacement session',async()=>{
  const h=harness(),a=attempt(0);let session='old';h.context.sessionStorage.getItem=key=>key==='pte_session_token'?session:null;open(h,a);
@@ -799,6 +801,50 @@ test('Listening saved feedback never navigates from an empty or wrong-task selec
   const reads=h.requests.length;h.hooks.setContext(context);await h.hooks.movePractice(1,{disabled:false});
   assert.equal(h.hooks.current().id,'saved-one');assert.equal(h.requests.length,reads);
  }
+});
+test('Listening restores an exact saved Dictation by ID without starting playback, a timer, or another attempt',async()=>{
+  const h=harness({studioMode:true,portal:true}), q={...bank.dictation[0],title:'Private question title',numberOnly:true};
+  h.hooks.setCatalog({mocks:[],dictation:[{id:'before',numberOnly:true},q],spoken:[]});
+  const saved={id:'older',testId:q.id,kind:'wfd',mode:'practice',status:'submitted',questions:[q],index:0,startedAt:100000,finishedAt:100001,serverNow:100000,
+    answers:['Exact older response'],revisions:[1],completed:[{reason:'Submitted'}],results:[{total:3,maximum:report.maximumFor(q)}],playback:[null]};
+  h.context.reply=saved;
+  await h.hooks.handleRequest({tab:'wfd',testId:q.id,attemptId:saved.id,feedback:true,navigation:true});
+  const html=h.nodes.get('lab').innerHTML;
+  assert.match(html,/Practice feedback/);assert.match(html,/Write from Dictation · #2/);assert.match(html,/Exact older response/);
+  assert.match(html,new RegExp('Task mark 3/'+report.maximumFor(q)));assert.equal((html.match(/Practice estimate/g)||[]).length,1);
+  assert.doesNotMatch(html,/Private question title|id="timer"|id="audio-start"|autoplay/);
+  assert.equal(h.recordings.length,0);
+  assert.deepEqual(h.requests.map(request=>request.url),['/api/writing-lab/attempts/older?feedback=1']);
+});
+
+test('Untimed Listening waits for Start and holds the response timer until Skip audio, then retries a failed final save once',async()=>{
+  const h=harness({studioMode:true,portal:true}), q={...bank.dictation[0]};
+  h.hooks.setCatalog({mocks:[],spoken:[],dictation:[q]});
+  const ready=present({id:'ready-clock',testId:q.id,title:q.title,kind:'wfd',mode:'practice',responseClock:true,index:0,status:'ready',startedAt:100000,deadline:null,
+    questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
+  const active={...ready,status:'active',deadline:105000,serverNow:100000};
+  let failures=0;
+  h.context.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);h.requests.push({url,body});
+    if(url.endsWith('/begin'))return {ok:true,json:async()=>active};
+    if(body.next&&failures++===0)return {ok:false,json:async()=>({error:'Fixture offline'})};
+    const saved={...active,answers:[body.text],revisions:[body.revision]};
+    if(body.next){saved.status='submitted';saved.completed=[{reason:'Time expired'}];}
+    return {ok:true,json:async()=>saved};
+  };
+  open(h,ready);
+  assert.equal(h.nodes.get('audio-start').textContent,'Start question');assert.equal(h.nodes.get('audio-skip').disabled,true);
+  await h.hooks.tick();assert.equal(h.requests.length,0);assert.equal(h.recordings[0].plays,0);
+  await h.nodes.get('audio-start').onclick();assert.equal(h.recordings[0].plays,1);assert.equal(h.nodes.get('answer').disabled,true);assert.equal(h.requests.length,0);
+  await h.nodes.get('audio-skip').onclick();await flush();
+  assert(h.recordings[0].paused);assert.equal(h.nodes.get('answer').disabled,false);assert.equal(h.requests.filter(r=>r.url.endsWith('/begin')).length,1);
+  const editor=h.nodes.get('answer');editor.value='Latest unsent response';editor.events.input();
+  h.setNow(105000);await h.hooks.tick();await h.hooks.tick();
+  assert.equal(h.requests.filter(r=>r.body.next).length,1);assert.equal(h.nodes.get('next').textContent,'Retry submission');
+  assert.equal(h.nodes.get('answer').value,'Latest unsent response');assert(h.nodes.get('answer').readOnly);
+  await h.nodes.get('next').onclick();
+  assert.deepEqual(h.requests.filter(r=>r.body.next).map(r=>r.body.text),['Latest unsent response','Latest unsent response']);
+  assert.equal(h.hooks.current().status,'submitted');
 });
 
 test('Volume remains available on silent questions and applies to current and subsequent mock audio',()=>{

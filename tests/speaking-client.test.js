@@ -25,7 +25,7 @@ function harness({includePredictions=false,audioCue=false}={}) {
     setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout,addEventListener(){},switchSection(){}
   };
   env.fetch=async(url,options={})=>{
-    requests.push({url,body:options.body});const route=url.replace('/api/speaking',''),parts=route.split('/').filter(Boolean),body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+    requests.push({url,body:options.body});const route=url.replace('/api/speaking','').split('?')[0],parts=route.split('/').filter(Boolean),body=typeof options.body==='string'?JSON.parse(options.body):options.body;
     const reply=(data,ok=true)=>({ok,json:async()=>data,blob:async()=>new Blob([Buffer.alloc(300)])});
     if(url.startsWith('/api/practice-library/')&&url.endsWith('/transcript-search'))return reply({matches:[],previews:{}});
     if(route==='/catalog')return reply({types:bank.types,source:bank.source,questions:includePredictions?bank.questions:bank.questions.filter(q=>!q.predictionSource),transcriptionAvailable:true,deliveryAssessmentAvailable:true,deliveryVersion:'test-delivery',deliveryVersions:env.deliveryVersions||{}});
@@ -513,7 +513,7 @@ test('NAV-08: Adjacent Speaking moves reuse one account-scoped history index',as
  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
  const reads=()=>h.requests.filter(r=>r.url==='/api/speaking/attempts'&&!r.body).length,before=reads();
  await h.click({speakingMove:'1'});await h.click({speakingMove:'1'});assert.equal(reads(),before);
- const count=h.attempts.size;await h.click({speakingMove:'-1'});assert.equal(h.attempts.size,count);assert.match(h.host.innerHTML,new RegExp('Question 2 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/<h2>Learning through retrieval<\/h2>/);
+ const count=h.attempts.size;await h.click({speakingMove:'-1'});assert.equal(h.attempts.size,count);assert.match(h.host.innerHTML,new RegExp('Question 2 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/<h2>#2 · Learning through retrieval<\/h2>/);
  h.controller.reset();
 });
 test('NAV-09: Opening a copied Speaking question link never creates an attempt or opens the microphone',async()=>{
@@ -523,17 +523,19 @@ test('NAV-09: Opening a copied Speaking question link never creates an attempt o
 });
 
 
-test('Untimed practice waits for manual recording and stays active beyond the timed task limits',async()=>{
+test('Untimed practice waits for Start question and submits the same attempt at the configured recording limit',async()=>{
  const h=harness();await h.controller.open('ra');assert.match(h.host.innerHTML,/role="switch" aria-checked="true" data-speaking-mode="untimed">Timed/);
  await h.click({speakingMode:'untimed'});assert.match(h.host.innerHTML,/role="switch" aria-checked="false" data-speaking-mode="timed">Timed/);await h.click({speakingQuestion:'ra-1'});
- assert.equal([...h.attempts.values()][0].practiceMode,'untimed');assert.equal(h.nodes.get('speaking-phase').textContent,'Ready when you are');assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');
- h.tick(120000);assert.equal(h.recorders.length,0);await h.click({speakingAction:'ready-record'});assert.equal(h.recorders[0].state,'recording');
- h.tick(120000);assert.equal(h.recorders[0].state,'recording');assert(!h.requests.some(r=>r.url.endsWith('/recording')&&r.body));
- await h.click({speakingAction:'finish'});await flush();assert.equal([...h.attempts.values()][0].status,'submitted');assert.match(h.host.innerHTML,/Untimed practice/);h.controller.reset();
+ assert.equal([...h.attempts.values()][0].practiceMode,'untimed');assert.equal(h.nodes.get('speaking-phase').textContent,'Ready to start');assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');
+ h.tick(120000);assert.equal(h.recorders.length,0);await h.click({speakingAction:'record'});
+ assert.equal(h.nodes.get('speaking-phase').textContent,'Ready when you are');await h.click({speakingAction:'ready-record'});assert.equal(h.recorders[0].state,'recording');
+ h.tick(39999);assert.equal(h.recorders[0].state,'recording');assert(!h.requests.some(r=>r.url.endsWith('/recording')&&r.body));
+ h.tick(1);await h.click({speakingAction:'finish'});await flush();assert.equal([...h.attempts.values()][0].status,'submitted');assert.match(h.host.innerHTML,/Untimed practice/);
+ assert.equal(h.requests.filter(r=>r.url.endsWith('/recording')&&r.body).length,1);assert.equal(h.attempts.size,1);h.controller.reset();
 });
 test('Untimed RTS loads its saved situation audio and replay never starts a recorder',async()=>{
  const h=harness();await h.controller.open('rts');await h.click({speakingMode:'untimed'});await h.click({speakingQuestion:'rts-original-20261024-01'});
- const a=[...h.attempts.values()][0];assert.equal(h.audio[0].url,present(a).question.audioUrl);assert.match(h.audio[0].url,/prompt=rts-original-20261024-01-prompt-20261104-2/);assert.equal(h.audio.length,1);assert.equal(h.audio[0].paused,false);assert.equal(h.recorders.length,0);
+ const a=[...h.attempts.values()][0];assert.equal(h.audio.length,0);await h.click({speakingAction:'record'});assert.equal(h.audio[0].url,present(a).question.audioUrl);assert.match(h.audio[0].url,/prompt=rts-original-20261024-01-prompt-20261104-2/);assert.equal(h.audio.length,1);assert.equal(h.audio[0].paused,false);assert.equal(h.recorders.length,0);
  h.audio[0].onended();h.tick(120000);assert.equal(h.nodes.get('speaking-ready-start').hidden,false);assert.equal(h.recorders.length,0);
  await h.click({speakingAction:'replay-prompt'});assert.equal(h.audio.length,2);assert.equal(h.requests.filter(r=>r.url.endsWith('/prompt')).length,0);h.audio[1].onended();assert.equal(h.recorders.length,0);
  await h.click({speakingAction:'ready-record'});assert.equal(h.recorders.length,1);h.controller.reset();await flush();
@@ -577,10 +579,49 @@ for(const type of ['rl','sgd']){
   await h.click({speakingAction:'skip'});await h.click({speakingAction:'skip'});assert.equal(h.cueAudio.tones.length,1);h.controller.leave();h.tick(1000);assert.equal(h.recorders.length,0);
  });
  test(type+': untimed practice remains manually started',async()=>{
-  const h=harness({audioCue:true}),q=bank.questions.find(q=>q.type===type);await h.controller.open(type,undefined,{mode:'untimed'});await h.click({speakingQuestion:q.id});h.audio[0].onended();h.tick(60000);
+  const h=harness({audioCue:true}),q=bank.questions.find(q=>q.type===type);await h.controller.open(type,undefined,{mode:'untimed'});await h.click({speakingQuestion:q.id});assert.equal(h.audio.length,0);await h.click({speakingAction:'record'});h.audio[0].onended();h.tick(60000);
   assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');assert.equal(h.recorders.length,0);await h.click({speakingAction:'ready-record'});assert.equal(h.recorders.length,1);assert.equal(h.cueAudio.tones.length,0);h.controller.reset();
  });
 }
+
+test('Repeat Sentence View feedback selects the newest submitted response and can open an exact older one without capture',async()=>{
+ const h=harness(),questionId='rs-1',question=bank.questions.find(q=>q.id===questionId);
+ for(const [id,startedAt,transcript] of [['older',1000,'Earlier saved words'],['latest',2000,'Latest saved words']]){
+  h.attempts.set(id,{id,questionId,practiceMode:'timed',status:'submitted',revision:1,startedAt,transcript,
+   recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},
+   result:{total:4,maximum:6,overview:'Keep the expected word order.',strengths:[],improvements:[],scoringMode:'ai'}});
+ }
+ let microphoneRequests=0;h.env.navigator.mediaDevices.getUserMedia=async()=>{microphoneRequests++;throw Error('Unexpected capture');};
+ await h.controller.open('rs');
+ const list=h.nodes.get('speaking-library-list').innerHTML;
+ assert.match(list,/data-speaking-feedback="latest"/);assert.doesNotMatch(list,new RegExp(question.title));
+ await h.click({speakingFeedback:'latest',speakingFeedbackQuestion:questionId});await flush();
+ assert.match(h.host.innerHTML,/Practice feedback/);assert.match(h.host.innerHTML,/Latest saved words/);
+ assert.match(h.nodes.get('speaking-question-history').innerHTML,/data-speaking-feedback="older"/);
+ await h.click({speakingFeedback:'older',speakingFeedbackQuestion:questionId});
+ assert.match(h.host.innerHTML,/Earlier saved words/);assert.doesNotMatch(h.host.innerHTML,/Latest saved words/);
+ await h.click({speakingMove:'1'});
+ assert.match(h.host.innerHTML,/No saved feedback in this mode/);
+ assert.equal(h.nodes.has('speaking-clock'),false);
+ assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);assert.equal(h.attempts.size,2);
+ assert.deepEqual(h.requests.filter(r=>r.url.endsWith('?review=1')).map(r=>r.url.split('/').at(-1)),['latest?review=1','older?review=1']);
+ assert(h.requests.every(r=>!r.body));h.controller.reset();
+});
+
+test('Skip audio during playback stops the prompt and advances once, before either mode submits',async()=>{
+ for(const mode of ['timed','untimed']){
+  const h=harness({audioCue:true}),q=bank.questions.find(q=>q.type==='rl');
+  await h.controller.open('rl',undefined,{mode});await h.click({speakingQuestion:q.id});
+  if(mode==='untimed')await h.click({speakingAction:'record'});else h.tick(5000);
+  await flush();
+  const audio=h.audio[0],ended=audio.onended;assert.equal(audio.paused,false);
+  await h.click({speakingAction:'skip-audio'});await h.click({speakingAction:'skip-audio'});ended();
+  assert.equal(audio.paused,true);assert.equal(h.recorders.length,0);assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,0);
+  if(mode==='timed'){assert.equal(h.nodes.get('speaking-clock').textContent,'0:10');h.tick(10000);h.tick(300);}
+  else {assert.equal(h.nodes.get('speaking-phase').textContent,'Ready when you are');await h.click({speakingAction:'ready-record'});}
+  assert.equal(h.recorders.length,1);assert.equal(h.nodes.get('speaking-clock').textContent,'0:40');h.controller.reset();
+ }
+});
 
 for(const type of ['rl','sgd'])test(type+': leaving or backgrounding during the pre-audio buffer prevents late playback',async()=>{
  for(const hidden of [false,true]){
@@ -617,7 +658,7 @@ test('Primary Practise starts a fresh Speaking response while explicit Resume pr
  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});const original=[...h.attempts.values()][0];original.transcript='An earlier saved response.';
  await h.click({speakingAction:'list'});assert.match(h.nodes.get('speaking-library-list').innerHTML,new RegExp('data-speaking-attempt="'+original.id+'"'));
  await h.click({speakingQuestion:'ra-1'});assert.equal(h.attempts.size,2);assert.equal([...h.attempts.values()][1].transcript,'');assert.equal(original.transcript,'An earlier saved response.');
- await h.click({speakingAction:'list'});await h.click({speakingAttempt:original.id});assert.equal(h.attempts.size,2);assert(h.requests.some(r=>r.url.endsWith('/attempts/'+original.id)));assert.equal(original.transcript,'An earlier saved response.');h.controller.reset();
+ await h.click({speakingAction:'list'});await h.click({speakingAttempt:original.id});assert.equal(h.attempts.size,2);assert(h.requests.some(r=>r.url.includes('/attempts/'+original.id)));assert.equal(original.transcript,'An earlier saved response.');h.controller.reset();
 });
 
 test('Resume draft from the Speaking row adopts the current filtered question queue',async()=>{

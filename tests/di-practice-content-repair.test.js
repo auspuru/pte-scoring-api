@@ -43,7 +43,7 @@ test('Frozen Full Mock grader retains its existing single-request failure contra
  assert.equal(calls,1);assert.equal(result.total,null);
 });
 
-test('Saved practice retry repairs only content and preserves recording, transcript and confirmed Azure traits',async t=>{
+test('Legacy saved practice retry repairs only content and preserves recording, transcript and confirmed Azure traits',async t=>{
  const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
  const express=require('express'),{installSpeakingLab}=require('../speaking-lab');
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'di-content-repair-')),app=express();app.use(express.json());
@@ -64,7 +64,7 @@ test('Saved practice retry repairs only content and preserves recording, transcr
  await post('/attempts',{id,questionId:question.id});
  const recording={hash:'synthetic-original-hash',mime:'audio/wav',data:Buffer.alloc(200,2).toString('base64')};
  const pronunciation={score:4,maximum:5,raw:88},fluency={score:5,maximum:5,raw:95},deliveryVersion=require('../speaking-delivery').VERSION;
- await service.store.update('alice',id,a=>({...a,status:'submitted',transcript,transcription:transcript,recording,
+ await service.store.update('alice',id,a=>({...a,fluencyPolicy:require('../speaking-fluency').SECOND_REVIEW_VERSION,status:'submitted',transcript,transcription:transcript,recording,
   result:{total:null,maximum:6,scoringMode:'unavailable',contentStatus:'unavailable',contentPolicyVersion:academy.VERSION,score_provisional:true,pronunciation,fluency,deliveryVersion}}));
  const repaired=await post('/attempts/'+id+'/submit',{});
  assert.equal(repaired.result.total,3);assert.equal(calls,2);assert.deepEqual(repaired.result.pronunciation,pronunciation);assert.deepEqual(repaired.result.fluency,fluency);

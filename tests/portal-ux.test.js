@@ -28,17 +28,12 @@ test('Pinned browser assets and licence notices match the installed packages and
  for(const row of manifest){const file=fs.readFileSync(path.join(root,'public',row.path));assert.equal(file.length,row.bytes);assert.equal(crypto.createHash('sha256').update(file).digest('hex'),row.sha256);assert.equal(require(path.join(root,'node_modules',row.package,'package.json')).version,row.version);}
  for(const name of ['fuse.js','wavesurfer.js','chart.js','tabulator-tables'])assert(manifest.some(a=>a.package===name&&/LICENSE/.test(a.path)));
 });
-test('Practice controllers retain the reviewed standalone navigation and exact native capture, saving, mock and report implementation',()=>{
- const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
- // Project only the reviewed session-token fix back to the original reader.
- // All native capture, saving, cues and reports must retain their existing hash.
- const reader=`    const token=()=>{
-      try{const current=env.sessionStorage?.getItem('pte_impersonate_token')||env.sessionStorage?.getItem('pte_session_token');if(current)return current;}catch{}
-      try{return env.localStorage?.getItem('pte_session_token')||'';}catch{return '';}
-    };`;
- const source=require('./helpers/di-content-ui-projection')(fs.readFileSync(path.join(root,'public/speaking-practice.js'),'utf8'));assert(source.includes(reader),'The reviewed token reader must match exactly.');
- const speaking=source.replace(reader,"    const token=()=>{try{return env.sessionStorage.getItem('pte_impersonate_token')||env.localStorage.getItem('pte_session_token')||'';}catch{return '';}};").split('\n').filter(line=>!line.includes('if(globalThis.PortalUx)return globalThis.PortalUx.search(')&&!line.includes('env.PortalUx?.recording(node);')).join('\n');
- const reading=fs.readFileSync(path.join(root,'public/reading-practice.js'),'utf8').split('\n').filter(line=>!line.includes('if(globalThis.PortalUx)return globalThis.PortalUx.search(')).join('\n');
- assert.equal(sha(speaking),'f7676a1867e422100a4fc4ab049197b7a6964c3dcdcc246f2df8173aa71533de');
- assert.equal(sha(reading),require('../docs/portal-layout-preservation.json').files['public/reading-practice.js']);
+test('The reviewed practice controllers retain token ordering and the exact capture, navigation and grading sources',()=>{
+ const pins=require('../docs/portal-layout-preservation.json').practiceFeedbackUpdates.files;
+ for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
+  const source=fs.readFileSync(path.join(root,file),'utf8');
+  assert.equal(crypto.createHash('sha256').update(source).digest('hex'),pins[file],file);
+ }
+ const speaking=fs.readFileSync(path.join(root,'public/speaking-practice.js'),'utf8');
+ assert.match(speaking,/env\.sessionStorage\?\.getItem\('pte_impersonate_token'\)\|\|env\.sessionStorage\?\.getItem\('pte_session_token'\)[\s\S]*?env\.localStorage\?\.getItem\('pte_session_token'\)/);
 });

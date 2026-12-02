@@ -89,9 +89,18 @@ test('NAV-07: Listening badges and filters use the selected mode, including lega
 });
 
 test('Completed and unfinished Listening responses remain discoverable after a fresh response is created',()=>{
- const items=[{id:'one',title:'Lecture'}],history=[{id:'old',testId:'one',mode:'practice',status:'submitted',startedAt:1},{id:'new',testId:'one',mode:'practice',status:'active',startedAt:2}];
+ const items=[{id:'one',title:'Lecture'}],history=[{id:'old',testId:'one',mode:'practice',status:'submitted',startedAt:1},{id:'new',testId:'one',mode:'practice',status:'active',startedAt:2},{id:'exam',testId:'one',mode:'exam',status:'submitted',startedAt:3}];
  assert.equal(studio.visibleQuestions({items,history,filter:'done'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'draft'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'new'}).length,0);
- assert.match(studio.rows({items,history}),/Completed · 1 saved attempts/);assert.match(studio.rows({items,history}),/data-listening-attempt="new"/);
+ const practice=studio.rows({items,history,mode:'practice'});
+ assert.match(practice,/Completed · 1 Practice submission/);
+ assert.match(practice,/data-listening-feedback="old"[^>]*>View feedback</);
+ assert.match(practice,/data-listening-attempt="new"[^>]*>Resume draft</);
+ assert.match(practice,/data-listening-open="one"[^>]*>Reattempt</);
+ assert.doesNotMatch(practice,/data-listening-feedback="exam"/);
+ const exam=studio.rows({items,history,mode:'exam'});
+ assert.match(exam,/Completed · 1 Exam-style submission/);
+ assert.match(exam,/data-listening-feedback="exam"[^>]*>View feedback</);
+ assert.doesNotMatch(exam,/data-listening-attempt="new"/);
 });
 
 test('The shared Listening library supplies its sole heading and mode selector',()=>{

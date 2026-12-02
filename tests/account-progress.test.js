@@ -480,8 +480,9 @@ test('Two real client coordinators sync library practice answers, results, SWT, 
   await phone.ctx.ReadingPractice.open();
   const item = bank.practiceLibraries.find(l => l.id === 'dropdown').questions[0];
   await phone.click({ practiceUid: item.uid });
+  await phone.click({ action: 'start-question' });
   phone.host.onchange({ target: { dataset: { answer: '0' }, value: item.answers[0] } });
-  phone.click({ action: 'submit' });
+  await phone.click({ action: 'submit' });
   phone.ctx.LocalStore.set('pte_student_summaries', { 1: { text: 'A phone SWT draft', timestamp: 20 } });
   phone.ctx.LocalStore.set('ipt_essay_draft_v1:student', { version: 1, essayText: 'Essay draft from my phone', questionText: 'A question', updatedAt: 20 });
   phone.ctx.essays = [{ id: 'topic', intro: 'Written on my phone' }];
@@ -491,7 +492,7 @@ test('Two real client coordinators sync library practice answers, results, SWT, 
   await laptop.ctx.ReadingPractice.open();
   const saved = P.unpackReading(laptop.ctx.localAccountProgress().readingProgress);
   assert.equal(saved.history.length, 1); assert.equal(saved.session.done, true); assert.equal(saved.practiceResults[item.uid].earned, 1);
-  assert.deepEqual(saved.session.answers[item.uid], [item.answers[0]]); assert.match(laptop.host.innerHTML, /Session complete/);
+  assert.deepEqual(saved.session.answers[item.uid], [item.answers[0]]); assert.match(laptop.host.innerHTML, /Practice feedback/);
   assert.equal(laptop.ctx.localAccountProgress().summaries[1].text, 'A phone SWT draft');
   assert.equal(laptop.ctx.localAccountProgress().essayDraft.essayText, 'Essay draft from my phone');
   assert.equal(laptop.ctx.essays[0].intro, 'Written on my phone'); assert.equal(laptop.ctx.userProfile.vocabProgress.read.wordA, 20);

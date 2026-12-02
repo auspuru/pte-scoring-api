@@ -153,6 +153,7 @@ const praatPins = require('../content/full-mock/praat-fluency-compatible-pins.js
 const fluencySecondReviewPins = require('../content/full-mock/fluency-second-review-compatible-pins.json');
 const summaryHighlightPins = require('../content/full-mock/summary-highlights-compatible-pins.json');
 const quickRecoveryFluencyPins = require('../content/full-mock/quick-recovery-fluency-compatible-pins.json');
+const practiceFeedbackPins = require('../content/full-mock/practice-feedback-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -164,6 +165,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, practiceFeedbackPins) ?? current;
   current = previousReviewedSnapshot(current, summaryHighlightPins) ?? current;
   current = previousReviewedSnapshot(current, quickRecoveryFluencyPins) ?? current;
   current = previousReviewedSnapshot(current, writingDescriptorPins) ?? current;
@@ -199,6 +201,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforePracticeFeedback = previousReviewedSnapshot(current, practiceFeedbackPins);
+  if (beforePracticeFeedback) return digest(saved) === digest(beforePracticeFeedback) || compatibleTransportUpgrade(saved, beforePracticeFeedback);
   // Earlier contextual results keep the score and evidence policy they were issued with.
   const beforeSummaryHighlights = previousReviewedSnapshot(current, summaryHighlightPins);
   if (beforeSummaryHighlights) return digest(saved) === digest(beforeSummaryHighlights) || compatibleTransportUpgrade(saved, beforeSummaryHighlights);

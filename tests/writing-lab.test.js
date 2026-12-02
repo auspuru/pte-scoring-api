@@ -24,6 +24,40 @@ test('Published form boundaries and SWT sentence structure',()=>{
   assert.equal(policy.formFor('sst',sentence(60).toUpperCase()).score,0);
   assert.equal(policy.formFor('essay',sentence(220).replace('.','')).score,0);
 });
+test('An individual Listening response clock retains the latest answer through expiry and exposes an owned read-only review',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'listening-clock-'));
+  let now=Date.now();
+  const app=express();app.use(express.json());
+  const service=installWritingLab(app,{directory,now:()=>now,verifyToken:token=>token,getAccount:async()=>({}),callModel:async()=>{throw Error('Dictation needs no provider.');}});
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  t.after(async()=>{await service.waitForJobs();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+  const base='http://127.0.0.1:'+server.address().port+'/api/writing-lab/attempts';
+  const request=(suffix,body,owner='tester')=>fetch(base+suffix,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-session-token':owner},body:body&&JSON.stringify(body)});
+  const q=individualQuestions.find(question=>question.type==='wfd'), id=randomUUID(), attempt='/'+id;
+  const ready=await (await request('',{id,testId:q.id,mode:'practice',responseClock:true})).json();
+  assert.equal(ready.status,'ready');assert.equal(ready.deadline,null);
+  assert.equal((await request(attempt+'?feedback=1')).status,404);
+  now+=60000;
+  const active=await (await request(attempt+'/begin',{})).json();
+  assert.equal(active.deadline,now+q.minutes*60000);
+  assert.equal((await (await request(attempt+'/begin',{})).json()).deadline,active.deadline);
+  await request(attempt+'/answer',{index:0,text:'An older debounced draft.',revision:1});
+  now=active.deadline+1;
+  assert.equal((await (await request(attempt)).json()).status,'active');
+  assert.equal((await (await request('')).json())[0].status,'active');
+  const answer={index:0,text:q.text,revision:2,next:true};
+  const receipts=await Promise.all([request(attempt+'/answer',answer),request(attempt+'/answer',answer)]);
+  for(const receipt of receipts){
+    const saved=await receipt.json();assert.equal(saved.status,'submitted');assert.equal(saved.completed[0].reason,'Time expired');assert.equal(saved.answers[0],q.text);
+  }
+  await service.waitForJobs();
+  const before=await service.store.get('tester',id);
+  const review=await (await request(attempt+'?feedback=1')).json();
+  assert.equal(review.answers[0],q.text);assert.equal(review.results[0].total,review.results[0].maximum);
+  assert.equal((await request(attempt+'?feedback=1',undefined,'other')).status,404);
+  assert.deepEqual(await service.store.get('tester',id),before);
+  assert.equal((await (await request('')).json()).length,1);
+});
 test('Zero-form answers never call the model or receive invented marks',async()=>{
   const r=await policy.grade(bank.mocks[0].questions[0],'',()=>{throw Error('Must not call model');});
   assert.equal(r.total,0);assert.equal(r.maximum,9);assert.equal(r.gated,true);

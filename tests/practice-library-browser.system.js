@@ -132,7 +132,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  }
  // Default Essay entry is the list. Practise is fresh and Resume draft is explicit.
  await page.evaluate(()=>switchSection('practice'));await page.waitForSelector('[data-essay-open]',{visible:true});assert.equal(await page.$('#practiceStartBtn'),null);const essayId=await page.$eval('[data-essay-open]',e=>e.dataset.essayOpen);
- async function startEssay(){await page.locator('[data-essay-open="'+essayId+'"]').click();if(await page.$('#essay-guide[open]'))await page.locator('.essay-guide-skip').click();await page.waitForSelector('#practiceEssayInput',{visible:true});}
+ async function startEssay(){await page.locator('[data-essay-open="'+essayId+'"]').click();await page.waitForSelector('[data-writing-start="essay"]',{visible:true});assert.equal(await page.$('#practiceEssayInput'),null);await page.locator('[data-writing-start="essay"]').click();if(await page.$('#essay-guide[open]'))await page.locator('.essay-guide-skip').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.match(await page.$eval('#practiceTimerElapsed',e=>e.textContent),/^(20:00|19:5\d)$/);}
  await startEssay();await page.type('#practiceEssayInput','An unfinished essay response stays recoverable.');await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('[data-essay-resume="'+essayId+'"]',{visible:true});await startEssay();assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('[data-essay-resume="'+essayId+'"]',{visible:true});await page.locator('[data-essay-resume="'+essayId+'"]' ).click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'An unfinished essay response stays recoverable.');
  // A fresh SWT response follows the library switch. A resumed draft keeps its earlier clock.
  await page.evaluate(()=>switchSection('swt'));
@@ -152,10 +152,13 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.waitForSelector(swtOpen,{visible:true});
  await page.locator(timedSwitch).click();
  await page.locator(swtOpen).click();
+ await page.waitForSelector('[data-writing-start="swt"]',{visible:true});
+ assert.equal(await page.$eval('#swtPracticeScreen',node=>node.classList.contains('active')),false);
+ await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#summaryInput',{visible:true});
  assert.equal(await page.$eval('#summaryInput',node=>node.value),'');
- assert.equal(await page.$eval('#timerToggle',node=>node.getAttribute('aria-pressed')),'false');
- assert.equal(await page.$eval('#timerDisplay',node=>node.textContent),'—');
+ assert.equal(await page.$eval('#timerToggle',node=>node.disabled),true);
+ assert.match(await page.$eval('#timerDisplay',node=>node.textContent),/^(10:00|09:5\d)$/);
  await page.locator('[data-writing-return="swt"]').click();
  const resume='[data-swt-resume="1"]';
  await page.waitForSelector(resume,{visible:true});
@@ -164,7 +167,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  assert.equal(await page.$eval('#summaryInput',node=>node.value),'An unfinished summary remains recoverable.');
  assert.equal(await page.$eval('#timerToggle',node=>node.getAttribute('aria-pressed')),'true');
  assert.match(await page.$eval('#timerDisplay',node=>node.textContent),/^09:/);
- // Reading times fresh launches and restores the draft even if the switch changes.
+ // Both Reading modes time the response and a saved draft keeps its original mode.
  await page.evaluate(()=>switchSection('reading-dropdown'));
  const readingTimed='#readingPane [data-reading-library-timed]';
  const readingOpen='#readingPane [data-practice-uid]';
@@ -186,6 +189,23 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.locator('[data-reading-resume="'+timedReading.id+'"]').click();
  await page.waitForSelector('#readingPane .reading-practice-dock');
  assert.equal((await readingSnapshot()).session.id,timedReading.id);
+ assert.match(await page.$eval(readingClock,node=>node.textContent),/^(01:|02:00)/);
+ await page.locator('#readingPane .reading-practice-dock [data-action="home"]').click();
+ await page.waitForSelector(readingTimed,{visible:true});
+ assert.equal(await page.$eval(readingTimed,node=>node.checked),false);
+ await page.locator(readingOpen).click();
+ const readingStart='#readingPane [data-action="start-question"]';
+ await page.waitForSelector(readingStart,{visible:true});
+ const waitingReading=(await readingSnapshot()).session;
+ assert.notEqual(waitingReading.id,timedReading.id);
+ assert.equal(waitingReading.deadline,null);
+ assert.equal(await page.$eval('#readingPane .reading-question fieldset',node=>node.disabled),true);
+ const readingStartEarliest=await page.evaluate(()=>Date.now());
+ await page.locator(readingStart).click();
+ await page.waitForSelector('#readingPane .reading-question fieldset:not([disabled])',{visible:true});
+ const respondingReading=(await readingSnapshot()).session;
+ assert.equal(respondingReading.id,waitingReading.id);
+ assert(respondingReading.deadline>=readingStartEarliest+120000);
  assert.match(await page.$eval(readingClock,node=>node.textContent),/^(01:|02:00)/);
 
  // Listening uses the practice clock without taking away replay or the saved mode.
@@ -215,8 +235,12 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  const timedListening=await (await created).json();
  assert.equal(timedListening.mode,'practice');
  assert.equal(timedListening.timedPractice,true);
+ assert.equal(timedListening.responseClock,true);
+ assert.equal(timedListening.deadline,null);
  await page.waitForSelector('#audio-replay',{visible:true});
  assert.match(await page.$eval('.listening-practice-dock',node=>node.textContent),/Timed practice/);
+ await page.locator('#audio-skip').click();
+ await page.waitForFunction(()=>!document.getElementById('answer')?.disabled&&/^\d+:\d\d$/.test(document.getElementById('timer')?.textContent));
  await page.locator('.listening-practice-dock [data-tab="wfd"]').click();
  await page.waitForSelector(listeningTimed,{visible:true});
  await page.locator(listeningTimed).click();

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c0c01caf17b400f7c7d16ee107d316cc3ad23489",
-  "checkedAt": "2026-12-01",
-  "scope": "Pearson Speaking descriptors and independent audio reviews for new attempts, with exact compatibility for saved scoring snapshots.",
+  "baseCommit": "db12ccc2c8c26db28c22ee40733609adc22b4ed0",
+  "checkedAt": "2026-12-02",
+  "scope": "Practice-only feedback navigation and timer wiring. Retains prior Full Mock source compatibility, native scoring, paper identity and saved marks.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "ae6146ca6ad99b35ad506ad1a6b9ddca5f4ba91e1ef60820a93a6fada1da00b2",
+        "sha256": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -213,7 +213,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "62693703fe3211c5084575d54163f731bbafee1cdef41bc45c70c9007787484e",
+        "sha256": "9e82ec4f5859fdd5c60905b4ceb9cbc00436abbd0b1836f457dad2a678694590",
         "version": null
       },
       "public/writing-lab-report.js": {
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "8638e24f275b8ae7c642fedacd749aeed8f0ae7ad5eeea9ba9391b222aa4d804",
+        "sha256": "9d2e35943aaf5e02bd5c1a8439e5ab2f5ac0e4a6534646be51aec609364e644e",
         "version": null
       },
       "speaking-pearson-content.js": {

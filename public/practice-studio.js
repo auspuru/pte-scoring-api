@@ -16,6 +16,18 @@
   function heading(skill, title, description, badge = '') {
     return '<header class="practice-studio-heading"><div><p class="practice-studio-eyebrow">'+esc(skill)+' practice</p><h2>'+esc(title)+'</h2>'+(description?'<p class="practice-studio-description">'+esc(description)+'</p>':'')+'</div>'+(badge?'<span class="practice-studio-badge">'+esc(badge)+'</span>':'')+'</header>';
   }
+  function feedbackHeading({task, number, title, date, mark, estimate, status, outcome} = {}) {
+    const question = [number ? '#'+number : '', title].filter(Boolean).join(' · ');
+    const context = [task, question].filter(Boolean).join(' · ');
+    return '<header class="practice-feedback-heading">'
+      + '<h2 data-question-heading>Practice feedback</h2><p>'+esc(context)+'</p>'
+      + (date != null ? '<p class="practice-feedback-date">'+esc(brisbaneDate(date))+' · Brisbane</p>' : '')
+      + '<div class="practice-feedback-outcome">'
+      + (mark != null && mark !== '' ? '<strong>Task mark '+esc(mark)+'</strong>' : '')
+      + (estimate != null && estimate !== '' ? '<span>Practice estimate '+esc(estimate)+'</span>' : '')
+      + (status ? '<span role="status">'+esc(status)+'</span>' : '')
+      + '</div>'+(outcome ? '<p>'+esc(outcome)+'</p>' : '')+'</header>';
+  }
   function wrap(skill, active, content) {
     return '<div class="practice-studio">'+navigation(skill, active)+'<div class="practice-studio-content">'+content+'</div></div>';
   }
@@ -224,5 +236,5 @@
     const date=new Date(value);if(!Number.isFinite(date.getTime()))return 'Saved attempt';
     return date.toLocaleString('en-AU',{timeZone:'Australia/Brisbane',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   }
-  return { navigation, heading, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, brisbaneDate, essayAttempts, latestWritingScore };
+  return { navigation, heading, feedbackHeading, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, brisbaneDate, essayAttempts, latestWritingScore };
 });

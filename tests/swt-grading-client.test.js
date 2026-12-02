@@ -55,6 +55,21 @@ test('SWT uses one request, prevents duplicate submissions and displays the retu
   assert.equal(h.button.disabled, false);
 });
 
+test('An expired SWT countdown submits the current partial response without starting a second assessment',async()=>{
+  const h=harness();
+  h.ctx.PracticeWritingWorkspace={swtDeadlineReached:()=>true,swtViewGeneration:()=>1,showLatestSwtFeedback(){}};
+  h.input.value='A partial response';
+  const pending=h.ctx.scoreSummary();
+  await h.ctx.scoreSummary();
+  assert.equal(h.requests.length,1);
+  assert.equal(JSON.parse(h.requests[0].options.body).text,h.input.value);
+  h.requests[0].reply(result());await pending;
+  assert.equal(h.saved.length,1);
+  h.input.value='';
+  await h.ctx.scoreSummary();
+  assert.equal(h.requests.length,1);
+});
+
 test('Provisional SWT scoring recovers before one final attempt is displayed and saved', async () => {
   const h = harness(); const pending = h.ctx.scoreSummary();
   h.requests[0].reply({ ...result(), score_provisional: true });
