@@ -141,7 +141,11 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
   }));
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
-  router.get('/attempts/:id',wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id);res.json(present(a));if(a.assessment?.status!=='pending')queueAzure(req.speakingUser,a);}));
+  router.get('/attempts/:id',wrap(async(req,res)=>{
+    const a=await get(req.speakingUser,req.params.id);
+    res.json(present(a));
+    if(req.query.review!=='1'&&a.assessment?.status!=='pending')queueAzure(req.speakingUser,a);
+  }));
   router.post('/attempts/:id/recording',limiter,express.raw({type:['audio/webm','audio/mp4','audio/wav','audio/mpeg'],limit:'3mb'}),wrap(async(req,res)=>{
     const mime=(req.headers['content-type']||'').split(';')[0].trim();
     if(!Buffer.isBuffer(req.body)||req.body.length<100||!['audio/webm','audio/mp4','audio/wav','audio/mpeg'].includes(mime))throw fail('Upload a valid WebM, MP4, WAV or MP3 recording.');

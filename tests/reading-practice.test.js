@@ -36,12 +36,17 @@ test('Reading storage is isolated by account and normalizes case',()=>{
  assert.equal(storageKey(' A@B.COM '),storageKey('a@b.com'));assert.notEqual(storageKey('a'),storageKey('b'));
 });
 const fs=require('node:fs'),vm=require('node:vm');
-function client({booklet=false}={}){
+function client({booklet=false,autoStart=true}={}){
  const values=new Map(), timers=[];
  const host={hidden:false,innerHTML:'',replaceChildren(){this.innerHTML='';},querySelector(selector){return {'#readingSet':{value:'v1'},'#readingType':{value:'dropdown'},'#readingTimed':{checked:false}}[selector]||null;},querySelectorAll(){return [];}};
  const ctx={MockReportUI:require('../public/mock-report-ui'),currentUserId:'first',document:{getElementById:()=>host,hidden:false},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},fetch:async()=>({ok:true,json:async()=>bank}),AbortSignal,Date,setInterval:fn=>{timers.push(fn);return timers.length;},clearInterval(){},setTimeout,clearTimeout,portalConfirm:async()=>true};
  vm.createContext(ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-fib-quality'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-fib-pattern-bank'),'utf8'),ctx);if(booklet)vm.runInContext(fs.readFileSync(require.resolve('../public/reading-prediction-practice-nov-2026'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/practice-catalogue'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/practice-studio'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-predictions-sep-2026'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-mock-tools'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-exam-player'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-session-timing'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-review'),'utf8'),ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/reading-practice'),'utf8'),ctx);
- const click=dataset=>host.onclick({target:{closest:()=>({dataset,disabled:false,setAttribute(){}})}});
+ const dispatch=dataset=>host.onclick({target:{closest:()=>({dataset,disabled:false,setAttribute(){}})}});
+ const click=dataset=>{
+  const result=dispatch(dataset);
+  if(!autoStart||(!dataset.practiceUid&&dataset.move===undefined&&dataset.action!=='retry-question'))return result;
+  return Promise.resolve(result).then(()=>host.innerHTML.includes('data-action="start-question"')?dispatch({action:'start-question'}):undefined);
+ };
  return {ctx,host,values,timers,click};
 }
 test('November booklet Reading questions open, save a keyed answer and restore the draft',async()=>{
@@ -901,7 +906,7 @@ test('Question practice supports a shared scrolling list, search, draft recovery
  const listing={innerHTML:''},query=h.host.querySelector.bind(h.host);h.host.querySelector=s=>s==='[data-library-list]'?listing:query(s);
  assert.match(h.host.innerHTML,/pte:RFIB_017/);assert.match(h.host.innerHTML,/pte:RFIB_001/);
  h.host.oninput({target:{dataset:{librarySearch:''},value:'How Winds Form'}});assert.equal((listing.innerHTML.match(/data-practice-uid=/g)||[]).length,1);assert.match(listing.innerHTML,/pte:RFIB_001/);
- const q=bank.practiceLibraries[0].questions[0];await h.click({practiceUid:q.uid});assert.equal(snapshot(h).session.practiceUid,q.uid);assert.equal(snapshot(h).session.deadline,null);
+ const q=bank.practiceLibraries[0].questions[0];await h.click({practiceUid:q.uid});assert.equal(snapshot(h).session.practiceUid,q.uid);assert(snapshot(h).session.deadline>Date.now());
  h.host.onchange({target:{dataset:{answer:'0'},value:q.answers[0]}});h.ctx.ReadingPractice.reset();await h.ctx.ReadingPractice.open();assert.equal(snapshot(h).session.answers[q.uid][0],q.answers[0]);
  q.answers.forEach((value,i)=>h.host.onchange({target:{dataset:{answer:String(i)},value}}));h.click({action:'check'});assert.match(h.host.innerHTML,/Why each answer fits/);h.click({action:'submit'});
  assert.equal(snapshot(h).practiceResults[q.uid].earned,4);assert.match(h.host.innerHTML,/Your answer/);
@@ -983,14 +988,15 @@ test('Reading library search keeps the question number, title and ID used by the
  assert(list.innerHTML.includes(target.id));
  assert(list.innerHTML.includes(target.title));
  await h.click({practiceUid:target.uid});
- assert.match(h.host.innerHTML,/Question 5 of/);
+ assert.match(h.host.innerHTML,/#5 · Dropdown blanks/);
+ assert.match(h.host.innerHTML,/Question 1 of 1/);
  assert.match(h.host.innerHTML,/reading-individual-layout/);
  assert.match(h.host.innerHTML,/data-studio-route="reading-dropdown" aria-current="page"/);
  h.host.onchange({target:{dataset:{answer:'0'},value:target.answers[0]}});
  await h.click({action:'check'});
  assert.equal(snapshot(h).session.answers[target.uid][0],target.answers[0]);
  await h.click({action:'submit'});
- assert.match(h.host.innerHTML,/All answers &amp; feedback/);
+ assert.match(h.host.innerHTML,/Practice feedback/);
  assert.match(h.host.innerHTML,/data-studio-route="reading-dropdown" aria-current="page"/);
 });
 
@@ -1078,7 +1084,80 @@ test('A completed Reading answer keeps its confirmed result when a fresh attempt
  item.answers.forEach((value,i)=>h.host.onchange({target:{dataset:{answer:String(i)},value}}));await h.click({action:'submit'});const result=snapshot(h).history[0],original=JSON.stringify(result.answers);assert.equal(result.earned,result.possible);
  assert.doesNotMatch(h.host.innerHTML,new RegExp('data-saved-practice-attempt="'+draftId+'"'));
  assert(snapshot(h).drafts.some(a=>a.id===draftId));
- await h.click({action:'retry-question'});assert.notEqual(snapshot(h).session.id,result.id);assert.equal(JSON.stringify(snapshot(h).history.find(a=>a.id===result.id).answers),original);await h.click({savedPracticeAttempt:result.id});assert.equal(snapshot(h).session.id,result.id);assert.equal(snapshot(h).session.earned,result.earned);
+ await h.click({action:'retry-question'});const draft=snapshot(h).session.id;assert.notEqual(draft,result.id);assert.equal(JSON.stringify(snapshot(h).history.find(a=>a.id===result.id).answers),original);await h.click({savedPracticeAttempt:result.id});assert.equal(snapshot(h).session.id,draft);assert.match(h.host.innerHTML,new RegExp('data-review-session="'+result.id+'"'));assert.match(h.host.innerHTML,new RegExp('Task mark '+result.earned+'/'+result.possible+' points'));
+});
+
+test('Reading cards and exact feedback links leave a newer draft untouched across the selected queue',async()=>{
+ const h=client(),clock=clockFor(h);
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const items=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions;
+ const [first,next]=items;
+ await h.click({practiceUid:first.uid});
+ h.host.onchange({target:{dataset:{answer:'0'},value:first.answers[0]}});
+ await h.click({action:'submit'});
+ const older=snapshot(h).history[0].id;
+ clock.add(1000);await h.click({action:'retry-question'});await h.click({action:'submit'});
+ const latest=snapshot(h).history[0].id;
+ clock.add(1000);await h.click({action:'retry-question'});
+ const draft=snapshot(h).session.id;
+ await h.click({action:'home'});
+ assert.match(h.host.innerHTML,new RegExp('data-reading-review="'+latest+'"'));
+ assert.match(h.host.innerHTML,new RegExp('data-reading-resume="'+draft+'"'));
+ const before=h.values.get(storageKey('first'));
+ await h.click({readingReview:latest,readingReviewUid:first.uid});
+ assert.match(h.host.innerHTML,/Practice feedback/);
+ assert.doesNotMatch(h.host.innerHTML,/Exam results|data-timer|data-answer=/);
+ assert.match(h.host.innerHTML,new RegExp('data-review-session="'+latest+'"'));
+ await h.click({savedPracticeAttempt:older});
+ assert.match(h.host.innerHTML,new RegExp('data-review-session="'+older+'"'));
+ assert.match(h.host.innerHTML,/Task mark 1\//);
+ await h.click({move:'1'});
+ assert.match(h.host.innerHTML,/No saved feedback for this question yet/);
+ assert.match(h.host.innerHTML,new RegExp(next.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+ await h.click({move:'-1'});
+ assert.match(h.host.innerHTML,new RegExp('data-review-session="'+latest+'"'));
+ assert.equal(h.values.get(storageKey('first')),before);
+});
+
+test('Manual-start Reading waits without expiring and submits a partial answer once at the response deadline',async()=>{
+ const h=client({autoStart:false}),clock=clockFor(h);
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const q=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions[0];
+ await h.click({practiceUid:q.uid});
+ assert.match(h.host.innerHTML,/Start question/);
+ assert.equal(snapshot(h).session.deadline,null);
+ clock.add(600000);h.timers.at(-1)();
+ assert.equal(snapshot(h).history.length,0);
+ await h.click({action:'start-question'});
+ assert.equal(snapshot(h).session.deadline,clock.now+120000);
+ h.host.onchange({target:{dataset:{answer:'0'},value:q.answers[0]}});
+ clock.add(120000);
+ await h.click({action:'submit'});
+ h.timers.at(-1)();
+ const record=snapshot(h).history[0];
+ assert.equal(snapshot(h).history.length,1);
+ assert.equal(record.completionReason,'timeout');
+ assert.equal(record.answers[q.uid][0],q.answers[0]);
+ assert.match(h.host.innerHTML,/submitted automatically/);
+});
+
+test('Reading retains a submitted response and retries saving the same result after a device write failure',async()=>{
+ const h=client();
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const q=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions[0];
+ await h.click({practiceUid:q.uid});
+ h.host.onchange({target:{dataset:{answer:'0'},value:q.answers[0]}});
+ const save=h.ctx.localStorage.setItem;
+ h.ctx.localStorage.setItem=()=>{throw Error('Synthetic device failure');};
+ await h.click({action:'submit'});
+ assert.match(h.host.innerHTML,/Retry saving/);
+ assert.match(h.host.innerHTML,/Task mark 1\//);
+ h.ctx.localStorage.setItem=save;
+ await h.click({action:'retry-save'});
+ assert.doesNotMatch(h.host.innerHTML,/Retry saving/);
+ const result=snapshot(h).history[0];
+ assert.equal(snapshot(h).history.length,1);
+ assert.equal(result.answers[q.uid][0],q.answers[0]);
 });
 
 test('Reading Resume draft uses the selected menu filter after practising another task',async()=>{

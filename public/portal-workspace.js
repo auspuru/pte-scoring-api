@@ -52,7 +52,7 @@
   }
 
   function questionHash(section, detail={}) {
-    const values={question:detail.question,attempt:detail.attempt,mode:detail.mode,view:detail.library?'list':null};
+    const values={question:detail.question,attempt:detail.attempt,mode:detail.mode,view:detail.feedback?'feedback':detail.library?'list':null};
     const query=Object.entries(values).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
     return '#/'+routes[section].path+(query?'?'+query:'');
   }
@@ -65,15 +65,18 @@
     const context=state?.practice?.hash===hash&&(owner===undefined||state.practice.owner===owner)?state.practice.context:undefined;
     const isPractice=route.readingLibrary||route.speakingType||(route.labTab&&!['mocks','history'].includes(route.labTab));
     const request={navigation:true,library:params.view==='list'||!!(isPractice&&!params.question&&!params.attempt),context,...(params.attempt?{attemptId:params.attempt}:{}),...(params.mode?{mode:params.mode==='practice'?'practice':'exam'}:{})};
+    if (isPractice && (params.attempt || params.question) && params.view==='feedback') request.feedback=true;
     const retired = /^#\/?next-steps(?:[?\/]|$)/.test(String(hash));
     const options={routeHash:retired ? '#/'+routes.progress.path : hash};
     if(route.readingLibrary)options.readingRequest={...request,...(params.question?{practiceUid:params.question}:{})};
     if(route.speakingType)options.speakingRequest={...request,...(params.mode?{mode:params.mode==='untimed'?'untimed':'timed'}:{}),...(params.question?{questionId:params.question}:{})};
     if(route.speakingMock&&params.attempt)options.mockRequest={attemptId:params.attempt};
     if(route.labTab)options.labRequest={...request,...(params.question?{testId:params.question}:{})};
-    if(section==='practice'&&params.attempt)options.essayRequest={attemptId:params.attempt};
-    else if(section==='practice'&&params.question)options.essayRequest={questionId:params.question,navigation:true};
-    if(section==='swt'&&params.question)options.swtRequest={passageId:params.question,timestamp:params.attempt,draft:!params.attempt};
+    if(section==='practice'&&params.attempt)options.essayRequest={attemptId:params.attempt,...(params.question?{questionId:params.question}:{}),...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
+    else if(section==='practice'&&params.question)options.essayRequest={questionId:params.question,navigation:true,...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
+    else if(section==='practice'&&params.view==='list')options.essayRequest={library:true,context};
+    if(section==='swt'&&params.question)options.swtRequest={passageId:params.question,timestamp:params.attempt,draft:!params.attempt&&params.view!=='feedback',...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
+    else if(section==='swt'&&params.view==='list')options.swtRequest={library:true,context};
     return options;
   }
 
@@ -234,6 +237,8 @@
           sampleBand: ['6', '7', '8', '9'].includes(String(value.sampleBand)) ? String(value.sampleBand) : '9',
           timerEnabled: value.timerEnabled === true,
           timerStartedAt: Number.isFinite(value.timerStartedAt) && value.timerStartedAt > 0 ? value.timerStartedAt : null,
+          responseCountdown: value.responseCountdown === true,
+          responseDeadlineHandled: value.responseDeadlineHandled === true,
           updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : 0
         };
       } catch (_) { return null; }
@@ -252,6 +257,8 @@
           sampleBand: ['6', '7', '8', '9'].includes(String(state.sampleBand)) ? String(state.sampleBand) : '9',
           timerEnabled: !!state.timerEnabled,
           timerStartedAt: Number.isFinite(state.timerStartedAt) ? state.timerStartedAt : null,
+          responseCountdown: state.responseCountdown === true,
+          responseDeadlineHandled: state.responseDeadlineHandled === true,
           updatedAt: Date.now()
         };
         const previous = read(owner);

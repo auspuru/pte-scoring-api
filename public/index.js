@@ -12513,8 +12513,8 @@ function ensureReadingRuntimeLoaded() {
       ['reading-mock-tools.js?v=sha256-3d835f090b38', 'reading mock tools'],
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
-      ['reading-review.js?v=sha256-98e9c23a186f', 'reading review'],
-      ['reading-practice.js?v=sha256-62693703fe32', 'reading practice']
+      ['reading-review.js?v=sha256-2efd6fb28c1d', 'reading review'],
+      ['reading-practice.js?v=sha256-4fc037bba7d7', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12545,7 +12545,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (window.SpeakingPractice) return Promise.resolve(window.SpeakingPractice);
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
-  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-626c173f2fc9', 'speaking practice'))
+  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-e4f7c9fb4e86', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12584,7 +12584,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-396d79f5233b', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-5970cdb83f13', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12599,7 +12599,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-8793007157ae', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-f86f48a6bb82', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -12811,8 +12811,18 @@ function switchSection(section, options = {}) {
     portalWorkspace?.activate(section, { history:'replace', focus:false });
     return;
   }
+  if(section!=='swt'&&portalWorkspace?.current()==='swt')window.PracticeWritingWorkspace?.suspendSwtClock();
   savePortalEssayDraft();
-  if (section === 'practice') { openPractice(false, options);if(options.essayRequest?.questionId)window.PracticeWritingWorkspace?.openEssayQuestion(options.essayRequest.questionId,{resume:true});else if(!options.essayRequest)window.PracticeWritingWorkspace?.openEssayMenu();return; }
+  if (section === 'practice') {
+    openPractice(false, options);
+    const request=options.essayRequest;
+    if(request?.questionId&&!request.attemptId){
+      if(request.feedback)window.PracticeWritingWorkspace?.openEmptyFeedback('essay',request.questionId,request.context);
+      else window.PracticeWritingWorkspace?.openEssayQuestion(request.questionId,{resume:true,context:request.context});
+    }
+    else if(!request||request.library)window.PracticeWritingWorkspace?.openEssayMenu(request?.context);
+    return;
+  }
   if (section === 'vocab') { openVocab(options); return; }
   if (section === 'test-centre') section = 'mock-tests';
   // Older teacher assignments retain their original reading-engine question identity.
@@ -12877,8 +12887,9 @@ function switchSection(section, options = {}) {
   }
 
   if (active === 'progress') openStudentProgress();
-  if (active === 'swt' && options.swtRequest) openSavedSwtResponse(options.swtRequest);
-  else if (active === 'swt') window.PracticeWritingWorkspace?.openSwtMenu();
+  if (active === 'swt' && options.swtRequest?.feedback && options.swtRequest.timestamp==null) window.PracticeWritingWorkspace?.openEmptyFeedback('swt',options.swtRequest.passageId,options.swtRequest.context);
+  else if (active === 'swt' && options.swtRequest && !options.swtRequest.library) openSavedSwtResponse(options.swtRequest);
+  else if (active === 'swt') window.PracticeWritingWorkspace?.openSwtMenu(options.swtRequest?.context);
   if(active==='practice-sets')ensureRandomPracticeRuntimeLoaded().then(controller=>{if(portalWorkspace.current()===active)controller.open();}).catch(error=>{const host=document.getElementById('randomPracticePane');if(host)host.innerHTML='<p role="alert">Practice sets could not load. Return to Practice and retry.</p>';toast(error.message,true);});
   if (active === 'practice-hub') portalCatalogue.openPractice();
   if(activeRoute?.speakingMock)ensureSpeakingMockRuntimeLoaded().then(mock=>{if(portalWorkspace.current()===active)mock.open({...options.mockRequest,history:activeRoute.mockHistory});}).catch(error=>{const host=document.getElementById('speakingMockPane');if(host)host.innerHTML='<p role="alert">Speaking mock could not load. Return to Mock Tests and retry.</p>';toast(error.message,true);});
@@ -12900,8 +12911,7 @@ function openSavedSwtResponse(entry) {
     && generation === openSavedSwtResponse.generation && portalWorkspace.current() === 'swt';
   const position = passages.findIndex(p => String(p.id) === String(entry.passageId));
   if (position < 0) { toast('This saved SWT passage is no longer available.', true); return; }
-  setSwtPracticeMode('summary');
-  if (entry.draft) { loadPassage(position + 1); showSwtScreen('swtPracticeScreen'); return; }
+  if (entry.draft) { setSwtPracticeMode('summary'); loadPassage(position + 1); showSwtScreen('swtPracticeScreen'); return; }
   const resolve = () => {
     // Use the same owner-bound, reconciled snapshot as My Progress. Cloud
     // history may be retained in memory when browser storage is unavailable.
@@ -12920,12 +12930,14 @@ function openSavedSwtResponse(entry) {
   const render = record => {
     if (!same()) return;
     const {saved,result} = record;
+    globalThis.PracticeWritingWorkspace?.suspendSwtClock();
     currentPassageId = position + 1;
     loadStoredData();
     populatePassageDropdowns();
     updateResultsNav();
     showResults({...result,__timestamp:saved.timestamp}, passages[position], result.__spellData || saved.spellData || null, saved.text || '');
     showSwtScreen('swtResultsScreen');
+    globalThis.PracticeWritingWorkspace?.presentSwtFeedback(entry,result,passages[position],saved);
   };
   const record = resolve();
   if (record) { render(record); return; }
@@ -12942,12 +12954,12 @@ function openSavedSwtResponse(entry) {
 
 function reviewSavedPractice(entry) {
   if (entry.engine === 'essay') {
-    return switchSection('practice', {essayRequest:{attemptId:entry.id},routeHash:PortalWorkspace.questionHash('practice',{attempt:entry.id})});
+    return switchSection('practice', {essayRequest:{attemptId:entry.id,questionId:entry.questionId,feedback:true},routeHash:PortalWorkspace.questionHash('practice',{question:entry.questionId,attempt:entry.id,feedback:true})});
   }
-  if (entry.engine === 'swt') return switchSection('swt', {swtRequest:entry,routeHash:PortalWorkspace.questionHash('swt',{question:entry.passageId,attempt:entry.timestamp})});
-  if (entry.engine === 'speaking') return switchSection(entry.route, {speakingRequest:{attemptId:entry.id,navigation:true},routeHash:PortalWorkspace.questionHash(entry.route,{attempt:entry.id})});
-  if (entry.engine === 'reading') return switchSection(entry.route || 'reading', {readingRequest:{attemptId:entry.id},routeHash:PortalWorkspace.questionHash(entry.route || 'reading',{attempt:entry.id})});
-  return switchSection(entry.route || 'writing-history', {labRequest:{attemptId:entry.id},routeHash:PortalWorkspace.questionHash(entry.route || 'writing-history',{attempt:entry.id})});
+  if (entry.engine === 'swt') return switchSection('swt', {swtRequest:entry,routeHash:PortalWorkspace.questionHash('swt',{question:entry.passageId,attempt:entry.timestamp,feedback:true})});
+  if (entry.engine === 'speaking') return switchSection(entry.route, {speakingRequest:{questionId:entry.questionId,attemptId:entry.id,navigation:true,feedback:true},routeHash:PortalWorkspace.questionHash(entry.route,{question:entry.questionId,attempt:entry.id,feedback:true})});
+  if (entry.engine === 'reading') return switchSection(entry.route || 'reading', {readingRequest:{practiceUid:entry.practiceUid,attemptId:entry.id,feedback:true},routeHash:PortalWorkspace.questionHash(entry.route || 'reading',{question:entry.practiceUid,attempt:entry.id,feedback:true})});
+  return switchSection(entry.route || 'writing-history', {labRequest:{testId:entry.testId,attemptId:entry.id,feedback:true},routeHash:PortalWorkspace.questionHash(entry.route || 'writing-history',{question:entry.testId,attempt:entry.id,feedback:true})});
 }
 
 function readStudentProgressSnapshot() {
@@ -13035,7 +13047,8 @@ function setPortalLibraryView(view) {
 function savePortalEssayDraft(options = {}) {
   clearTimeout(portalDraftTimer);
   if (!currentUserId || practiceState.view !== 'write') return false;
-  const signature = JSON.stringify(['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'revisionParentId', 'submissionId', 'submissionSignature'].map(k => practiceState[k]));
+  if(practiceState.writeStep===1&&practiceState.questionSource==='library'&&!practiceState.essayText.trim())return true;
+  const signature = JSON.stringify(['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'responseCountdown', 'responseDeadlineHandled', 'revisionParentId', 'submissionId', 'submissionSignature'].map(k => practiceState[k]));
   if (savePortalEssayDraft.owner === currentUserId && savePortalEssayDraft.signature === signature) return true;
   const saved = !!portalDraftStore?.write(currentUserId, practiceState);
   if (saved) {
@@ -13066,13 +13079,13 @@ function restorePortalEssayDraft(resetSession = false) {
   portalDraftRevision = draft?.updatedAt || 0;
   if (draft && (draft.essayText.trim() || draft.questionText.trim())) {
     // Copy only fields produced by our draft schema, never arbitrary storage keys.
-    for (const key of ['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'revisionParentId', 'submissionId', 'submissionSignature']) {
+    for (const key of ['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'responseCountdown', 'responseDeadlineHandled', 'revisionParentId', 'submissionId', 'submissionSignature']) {
       practiceState[key] = draft[key];
     }
     practiceState.view = 'write';
   }
   savePortalEssayDraft.owner = currentUserId;
-  savePortalEssayDraft.signature = JSON.stringify(['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'revisionParentId', 'submissionId', 'submissionSignature'].map(k => practiceState[k]));
+  savePortalEssayDraft.signature = JSON.stringify(['essayText', 'questionText', 'questionTitle', 'selectedQuestionId', 'questionSource', 'writeStep', 'sampleBand', 'timerEnabled', 'timerStartedAt', 'responseCountdown', 'responseDeadlineHandled', 'revisionParentId', 'submissionId', 'submissionSignature'].map(k => practiceState[k]));
   practiceRevision = null;
   document.getElementById('practiceContent').replaceChildren();
   if (resetSession) {
@@ -13523,6 +13536,8 @@ function emptyPracticeState() { return {
   // Timer (exam-mode simulation)
   timerEnabled: false,       // user-toggled
   timerStartedAt: null,      // ms timestamp when writing started
+  responseCountdown: false,
+  responseDeadlineHandled: false,
   timerIntervalId: null      // setInterval handle for the live counter
 }; }
 let practiceState = emptyPracticeState();
@@ -13544,6 +13559,7 @@ const PRACTICE_RUBRIC = [
 const PRACTICE_MAX_TOTAL = 26;
 
 function openPractice(defaultToWelcome = false, options = {}) {
+  const selection=openPractice.selection=(openPractice.selection||0)+1;
   globalThis.EssayGuide?.close();
   savePortalEssayDraft();
   const refreshed = refreshPracticeHistory();
@@ -13555,11 +13571,12 @@ function openPractice(defaultToWelcome = false, options = {}) {
   if (defaultToWelcome || !document.getElementById('practiceContent').children.length) renderPracticeMain();
   updatePracticeStats();
   if (options.essayRequest?.attemptId) {
-    const id = options.essayRequest.attemptId, owner = currentUserId, token = sessionToken;
-    if (getPracticeHistory().some(a=>a.id===id)) viewPracticeAttempt(id);
+    const {attemptId:id,questionId,context}=options.essayRequest,owner=currentUserId,token=sessionToken;
+    const open=()=>window.PracticeWritingWorkspace?window.PracticeWritingWorkspace.openEssayFeedback(id,context,questionId):viewPracticeAttempt(id);
+    if (getPracticeHistory().some(a=>a.id===id)) open();
     else Promise.resolve(refreshed).then(() => {
-      if (owner !== currentUserId || token !== sessionToken || portalWorkspace.current() !== 'practice') return;
-      if (getPracticeHistory().some(a=>a.id===id)) viewPracticeAttempt(id);
+      if (selection!==openPractice.selection||owner !== currentUserId || token !== sessionToken || portalWorkspace.current() !== 'practice') return;
+      if (getPracticeHistory().some(a=>a.id===id)) open();
       else toast('This saved response is unavailable. Refresh My Progress and try again.', true);
     });
   }
@@ -13954,7 +13971,7 @@ function renderPracticeMain() {
     const picker=document.getElementById('practiceQuestionPicker');if(picker)picker.scrollTop=practiceState.pickerScroll||0;
   }
   // If we're back on the write view AND a timer was already running, resume the live counter
-  if (practiceState.view === 'write' && practiceState.timerEnabled && practiceState.timerStartedAt) {
+  if (practiceState.view === 'write' && (practiceState.timerEnabled || practiceState.responseCountdown) && practiceState.timerStartedAt) {
     startPracticeTimerInterval();
   } else if (practiceState.view !== 'write') {
     stopPracticeTimer();
@@ -14005,6 +14022,8 @@ function startExamSimulator() {
     practiceState.promptExpanded = true;
     practiceState.essayText = ''; // start fresh
     resetPracticeTimer();
+    practiceState.responseCountdown = true;
+    practiceState.timerStartedAt = Date.now();
     renderPracticeMain();
     document.getElementById('practiceEssayInput')?.focus();
   };
@@ -14117,13 +14136,13 @@ function writeView() {
         <div style="border-top: 1px solid var(--line-soft); margin: 20px 0 16px;"></div>
 
         <div class="simulator-timer-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap;">
-          <div class="practice-timer-bar ${practiceState.timerEnabled ? 'show' : ''}" id="practiceTimerBar" style="margin: 0; display: ${practiceState.timerEnabled ? 'inline-flex' : 'none'}; align-items: center; gap: 8px; padding: 6px 14px; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 8px; font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 13.5px; font-weight: 700; color: var(--ink);">
-            <span id="practiceTimerElapsed">00:00</span>
-            <span class="practice-timer-target" style="color: var(--ink-mute); font-family: var(--sans); font-weight: 400; font-size:12px;">/ ${PRACTICE_TIMER_LIMIT_MIN}:00 exam target</span>
+          <div class="practice-timer-bar ${practiceState.timerEnabled || practiceState.responseCountdown ? 'show' : ''}" id="practiceTimerBar" style="margin: 0; display: ${practiceState.timerEnabled || practiceState.responseCountdown ? 'inline-flex' : 'none'}; align-items: center; gap: 8px; padding: 6px 14px; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 8px; font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 13.5px; font-weight: 700; color: var(--ink);">
+            <span id="practiceTimerElapsed">${practiceState.responseCountdown?PRACTICE_TIMER_LIMIT_MIN+':00':'00:00'}</span>
+            <span class="practice-timer-target" style="color: var(--ink-mute); font-family: var(--sans); font-weight: 400; font-size:12px;">${practiceState.responseCountdown?'remaining':'/ '+PRACTICE_TIMER_LIMIT_MIN+':00 exam target'}</span>
           </div>
           <div style="font-size: 12px; color: var(--ink-soft); font-family: var(--serif); font-style: italic; display: flex; align-items: center; gap: 6px;">
             <span>⏱️ Time Mode:</span>
-            <strong>${practiceState.timerEnabled ? 'Active' : 'Off'}</strong>
+            <strong>${practiceState.timerEnabled ? 'Timed start' : 'Manual start'}</strong>
           </div>
         </div>
 
@@ -14474,17 +14493,28 @@ function startPracticeTimer() {
 }
 
 function startPracticeTimerInterval() {
-  // Start the 1s update interval that paints the elapsed time on screen
-  if (practiceState.timerIntervalId) clearInterval(practiceState.timerIntervalId);
-  practiceState.timerIntervalId = setInterval(() => {
+  stopPracticeTimer();
+  const tick=() => {
     const el = document.getElementById('practiceTimerElapsed');
     if (!el || !practiceState.timerStartedAt) return;
     const elapsed = Date.now() - practiceState.timerStartedAt;
-    el.textContent = formatTimerElapsed(elapsed);
-    // Visual cue when exceeded
     const limitMs = PRACTICE_TIMER_LIMIT_MIN * 60 * 1000;
-    el.classList.toggle('exceeded', elapsed > limitMs);
-  }, 1000);
+    const remaining=limitMs-elapsed;
+    el.textContent = formatTimerElapsed(practiceState.responseCountdown?Math.ceil(Math.max(0,remaining)/1000)*1000:elapsed);
+    el.classList.toggle('exceeded', elapsed >= limitMs);
+    if (!practiceState.responseCountdown||remaining>0||portalWorkspace?.current()!=='practice') return;
+    stopPracticeTimer();
+    if(practiceState.responseDeadlineHandled)return;
+    practiceState.responseDeadlineHandled=true;
+    const state=practiceState,owner=currentUserId,token=sessionToken;
+    queueMicrotask(()=>{
+      if(state===practiceState&&owner===currentUserId&&token===sessionToken&&portalWorkspace?.current()==='practice'&&state.view==='write'){
+        updateSubmitBtnState();submitPracticeEssay();
+      }
+    });
+  };
+  practiceState.timerIntervalId = setInterval(tick, 1000);
+  tick();
 }
 
 function stopPracticeTimer() {
@@ -14502,6 +14532,8 @@ function getPracticeElapsedMs() {
 function resetPracticeTimer() {
   stopPracticeTimer();
   practiceState.timerStartedAt = null;
+  practiceState.responseCountdown = false;
+  practiceState.responseDeadlineHandled = false;
   const el = document.getElementById('practiceTimerElapsed');
   if (el) { el.textContent = '00:00'; el.classList.remove('exceeded'); }
 }
@@ -14534,10 +14566,11 @@ function setPracticeSampleBand(value, event) {
 function updateSubmitBtnState() {
   const btn = document.getElementById('practiceSubmitBtn');
   if (btn) {
+    const wordCount=countWords(practiceState.essayText),expired=practiceState.responseCountdown&&practiceState.timerStartedAt!=null&&Date.now()-practiceState.timerStartedAt>=PRACTICE_TIMER_LIMIT_MIN*60000;
     const ready = practiceState.questionText.trim().length >= 10 &&
-                  countWords(practiceState.essayText) >= 120;
+                  (wordCount >= 120 || expired && wordCount > 0);
     btn.disabled = !ready;
-    if (countWords(practiceState.essayText) < 120) {
+    if (!ready && wordCount < 120) {
       btn.innerHTML = '🤖 Write at least 120 words to score';
     } else if (practiceState.questionText.trim().length < 10) {
       btn.innerHTML = '🤖 Pick or write a question first';
@@ -14598,7 +14631,8 @@ async function submitPracticeEssay() {
   const question = practiceState.questionText.trim();
   const essay = practiceState.essayText.trim();
   if (!question) { toast('Please pick or write a question first', true); return; }
-  if (countWords(essay) < 120) { toast('Please write at least 120 words before scoring', true); return; }
+  const deadlineReached=practiceState.responseCountdown&&practiceState.timerStartedAt!=null&&Date.now()-practiceState.timerStartedAt>=PRACTICE_TIMER_LIMIT_MIN*60000;
+  if (!essay || (!deadlineReached&&countWords(essay) < 120)) { toast(deadlineReached?'Time is up. No essay was entered.':'Please write at least 120 words before scoring', true); return; }
   const sampleBand = practiceSampleBand(practiceState.sampleBand);
   practiceState.sampleBand = sampleBand;
   const templateOverlap = getPracticeTemplateOverlap(essay);
@@ -15801,7 +15835,8 @@ function startTimer(){
       stopTimer();
       const disp = document.getElementById('timerDisplay');
       if (disp) disp.classList.add('expired');
-      toast('Time up — submit when you\'re ready.');
+      if(window.PracticeWritingWorkspace?.swtDeadlineReached())scoreSummary();
+      else toast('Time up — submit when you\'re ready.');
       return;
     }
     renderTimer();
@@ -15862,8 +15897,9 @@ async function scoreSummary(submission = null){
   const passageId = p?.id;
   if(!text){ toast('Write a summary first.'); return; }
   const words = countWords(text);
-  if(words < 5){ toast('Too short — minimum 5 words.'); return; }
-  if(words > 75){
+  const deadlineReached=globalThis.PracticeWritingWorkspace?.swtDeadlineReached();
+  if(words < 5&&!deadlineReached){ toast('Too short — minimum 5 words.'); return; }
+  if(words > 75&&!deadlineReached){
     const excess = words - 75;
     toast('Cut at least ' + excess + (excess === 1 ? ' word' : ' words') + ' to reach 75. Start with repeated points or optional examples.');
     return;
@@ -15874,6 +15910,7 @@ async function scoreSummary(submission = null){
   const owner = { uid: canonicalClientUserId(currentUserId), token: sessionToken };
   const sameOwner = () => owner.uid === canonicalClientUserId(currentUserId) && owner.token === sessionToken;
   swtGradingPending = true;
+  const viewGeneration=globalThis.PracticeWritingWorkspace?.swtViewGeneration();
   showLoading(true, 'scoring');
   const scoreBtn = document.getElementById('scoreBtn');
   if (scoreBtn) { scoreBtn.disabled = true; scoreBtn.textContent = 'Checking…'; }
@@ -15901,7 +15938,7 @@ async function scoreSummary(submission = null){
     }
     attempted.add(passageId);
     populatePassageDropdowns();
-    if (swtPassageStorageId() !== passageId) {
+    if (swtPassageStorageId() !== passageId || viewGeneration!==globalThis.PracticeWritingWorkspace?.swtViewGeneration()) {
       toast(saved ? 'Feedback saved for ' + (p.title || 'your summary') + '.' : 'Feedback could not be saved. Please retry this summary.');
       return;
     }
@@ -15916,6 +15953,7 @@ async function scoreSummary(submission = null){
     }
     showResults(data, resultPassage, spellData, text);
     showSwtScreen('swtResultsScreen');
+    globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(data,resultPassage,text,saved);
     if (!saved) toast('Your score is ready, but this device could not save it. Keep this result open.', true);
   } catch(e){
     if (sameOwner()) toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
@@ -16830,9 +16868,9 @@ document.addEventListener('keydown', function(e){
   const typing = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
   const resultsActive = document.getElementById('swtResultsScreen') && document.getElementById('swtResultsScreen').classList.contains('active');
   if(resultsActive && !typing){
-    if(e.key === 'Escape'){ e.preventDefault(); if(typeof backToPractice === 'function') backToPractice(); }
-    else if(e.key === 'ArrowLeft'){ if(typeof navResultsPassage === 'function' && currentPassageId > 1){ e.preventDefault(); navResultsPassage(-1); } }
-    else if(e.key === 'ArrowRight'){ if(typeof navResultsPassage === 'function' && currentPassageId < passages.length){ e.preventDefault(); navResultsPassage(1); } }
+    if(e.key === 'Escape'){ e.preventDefault(); if(!window.PracticeWritingWorkspace?.returnSwtFeedback())backToPractice(); }
+    else if(e.key === 'ArrowLeft'){ if(window.PracticeWritingWorkspace?.moveSwtFeedback(-1))e.preventDefault();else if(currentPassageId > 1){ e.preventDefault(); navResultsPassage(-1); } }
+    else if(e.key === 'ArrowRight'){ if(window.PracticeWritingWorkspace?.moveSwtFeedback(1))e.preventDefault();else if(currentPassageId < passages.length){ e.preventDefault(); navResultsPassage(1); } }
   }
 });
 

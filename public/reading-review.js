@@ -168,8 +168,10 @@
     const status = points.pending ? 'Assessment pending' : excluded ? 'Audio item excluded' : points.earned + '/' + points.possible + ' points';
     const outcome=points.pending?'pending':excluded?'excluded':!hasAnswer(a)?'unanswered':points.earned===points.possible?'correct':'review';
     const outcomeLabel={pending:'Awaiting assessment',excluded:'Audio incomplete',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[outcome];
-    return '<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'"><div class="reading-review-heading"><div><p class="portal-eyebrow">Question ' + (index+1) + ' of ' + total + ' · '+outcomeLabel+'</p><h2>' + escape(label) + '</h2></div><span class="reading-review-points">' + escape(status) + '</span></div>'
-      + context + response + (interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : 'Playback was incomplete. Your saved selections have been scored and included in the graded total.') : '')
+    const heading=options.singlePractice?'':'<div class="reading-review-heading"><div><p class="portal-eyebrow">Question ' + (index+1) + ' of ' + total + ' · '+outcomeLabel+'</p><h2>' + escape(label) + '</h2></div><span class="reading-review-points">' + escape(status) + '</span></div>';
+    const answers=options.singlePractice?(inline?'<h3>Your response and correct answers</h3>'+context+response:'<h3>Your response and correct answer</h3>'+response+context):context+response;
+    return '<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'">'+heading
+      + answers + (interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : 'Playback was incomplete. Your saved selections have been scored and included in the graded total.') : '')
       + (interrupted && audioState?.message ? '<p class="reading-note"><strong>Playback status:</strong> ' + escape(audioState.message) + '</p>' : '')
       + (q.type==='swt'?'':'<details class="reading-full-feedback"><summary>Full feedback</summary>')+'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback"><h3>Explanation &amp; feedback</h3>' + feedback + '</section>'+(q.type==='swt'?'':'</details>') + audio + '</article>';
   }

@@ -6,6 +6,17 @@ const studio = require('../public/practice-studio'), catalogue = require('../pub
 const workspace = require('../public/portal-workspace');
 const source = fs.readFileSync(path.join(__dirname, '../public/index.js'), 'utf8');
 
+test('Shared feedback displays the actual task mark and one labelled estimate', () => {
+  const html=studio.feedbackHeading({task:'Write From Dictation',number:87,date:'2026-12-01T18:00:00Z',mark:'0 / 13',estimate:'10 / 90',outcome:'Review <these words>'});
+  assert.match(html,/Write From Dictation · #87/);
+  assert.match(html,/02 Dec 2026.*Brisbane/);
+  assert.match(html,/Task mark 0 \/ 13/);
+  assert.equal((html.match(/10 \/ 90/g)||[]).length,1);
+  assert.match(html,/Review &lt;these words&gt;/);
+  assert.match(studio.feedbackHeading({status:'Feedback pending'}),/role="status">Feedback pending/);
+  assert.doesNotMatch(studio.feedbackHeading({status:'Feedback pending'}),/Task mark|Practice estimate/);
+});
+
 test('Task navigation uses the catalogue routes and identifies exactly one current task', () => {
   for (const group of catalogue.groups) for (const task of group.tasks) {
     const html = studio.navigation(group.id, task.route);

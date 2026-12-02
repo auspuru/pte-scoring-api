@@ -242,7 +242,7 @@ for(const width of [1363,390,320])test('Progress opens exact saved responses and
 async function fixture(t,width,reportUI=false,taskType='sst',seedHistory=false){
  const app=express();app.use(express.json());const attempts=new Map();let historyReads=0,failSave=false;
  const source=taskType==='sst'?require('../content/writing-lab.json').spoken[0]:taskType==='wfd'?require('../content/writing-lab.json').dictation[0]:require('../content/listening-mocks').mocks[0].questions.find(q=>q.type===taskType);
- const questions=Array.from({length:30},(_,i)=>({...source,id:taskType+'-'+(i+1),type:taskType,title:'Lecture '+(i+1),minutes:10,audioUrl:'/fixture.mp3'}));
+ const questions=Array.from({length:30},(_,i)=>({...source,id:taskType+'-'+(i+1),type:taskType,title:'Lecture '+(i+1),minutes:10,audioUrl:'/fixture.mp3',numberOnly:taskType==='wfd'}));
  if(seedHistory){const q={...questions[7],title:'Saved feedback question '+taskType},maximum=require('../public/writing-lab-report').maximumFor(q);attempts.set('saved-feedback-'+taskType,{id:'saved-feedback-'+taskType,testId:q.id,kind:taskType,mode:'practice',title:q.title,status:'submitted',startedAt:1,finishedAt:2,serverNow:Date.now(),index:0,questions:[q],answers:['Exact older saved response'],notes:'',revisions:[1],completed:[{reason:'Submitted'}],results:[{total:maximum,maximum,maxima:{content:maximum},scores:{content:maximum},feedback:{content:'Exact older feedback'},reasons:[]}],playback:[{position:3,finished:true,plays:1}],deadline:null,total:maximum,maximum});}
  app.get('/api/writing-lab/catalog',(_,res)=>res.json({mocks:[],spoken:taskType==='sst'?questions:[],dictation:taskType==='wfd'?questions:[],listeningPractice:['sst','wfd'].includes(taskType)?[]:questions}));
  app.get('/api/writing-lab/session',(_,res)=>res.json({username:'navigation-fixture'}));
@@ -547,6 +547,7 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),search);
  assert.equal(await page.$eval(row(first)+' .practice-library-label',e=>e.textContent),'NEW');
  await page.locator(row(first)+' [data-swt-open]').click();
+ await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#swtPracticeScreen.active #swtQuestionNewBadge',{visible:true});
  step='first draft, resume and submit';
  const draft=staged[0].sampleResponse;
@@ -580,6 +581,7 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  await expectReport(fresh,first,1,true);
  assert.equal(await fresh.$(row(first)+' .practice-library-label'),null);
  await fresh.locator(row(first)+' [data-swt-open]').click();
+ await fresh.locator('[data-writing-start="swt"]').click();
  await fresh.waitForSelector('#swtPracticeScreen.active #summaryInput',{visible:true});
  assert.equal(await fresh.$eval('#swtQuestionNewBadge',e=>getComputedStyle(e).display),'none');
 
@@ -598,6 +600,7 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  await pendingReport;
  step='open and draft while the report request is held';
  await page.locator(row(second)+' [data-swt-open]').click();
+ await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#swtPracticeScreen.active #swtQuestionNewBadge',{visible:true});
  const otherDraft=staged[1].sampleResponse;
  await fillDraft(page,otherDraft);
@@ -750,17 +753,22 @@ for(const width of [1366,390])test('Writing workspace: question menus preserve d
  await page.locator(search).fill('#'+position);
  assert.deepEqual(await page.$$eval(rows,nodes=>nodes.map(node=>node.dataset.questionNumber)),[String(position)]);
  await page.locator(search).fill(String(passage.id));
- await page.locator('[data-swt-open="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});
- const draft='This summary is a new draft and must survive the question menu.';await page.$eval('#summaryInput',(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},draft);await page.locator('#timerToggle').click();await page.evaluate(()=>{timerSeconds=453;renderTimer();});await page.locator('[data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));await page.locator('[data-swt-resume="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);assert.match(await page.$eval('#timerDisplay',e=>e.textContent),/07:3[23]/);
+ await page.locator('[data-swt-feedback="'+position+'"]').click();await page.waitForSelector('#swtResultsScreen.active .practice-feedback-heading',{visible:true});
+ assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);
+ assert.equal(await page.evaluate(()=>timerInterval),null);
+ await page.locator('#swtResultsScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
+ assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));
+ await page.locator('[data-swt-open="'+position+'"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});
+ const draft='This summary is a new draft and must survive the question menu.';await page.$eval('#summaryInput',(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},draft);await page.evaluate(()=>{timerSeconds=453;renderTimer();});await page.locator('#swtPracticeScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));await page.locator('[data-swt-resume="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);assert.match(await page.$eval('#timerDisplay',e=>e.textContent),/07:3[23]/);
  await page.locator('[data-writing-result="swt"]').click();await page.waitForSelector('#swtResultsScreen.active');assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);assert.equal(await page.evaluate(()=>localAccountProgress().summaries[swtPassageStorageId()].text),draft);await page.evaluate(()=>backToPractice());await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);
- await page.locator('[data-writing-reattempt="swt"]').click();assert.equal(await page.$eval('#summaryInput',e=>e.value),'');assert.equal(await page.evaluate(()=>localAccountProgress().history[swtPassageStorageId()][0].overall_score),79);
- await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
+ await page.locator('#swtPracticeScreen [data-writing-reattempt="swt"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'');assert.equal(await page.evaluate(()=>localAccountProgress().history[swtPassageStorageId()][0].overall_score),79);
+ await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  const essay='A current essay response should survive returning to its own question list.';await page.type('#practiceEssayInput',essay);await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('#practiceQuestionPicker',{visible:true});await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
  await page.evaluate(()=>{const id=practiceState.selectedQuestionId;savePracticeHistory([{id:'saved-example-essay',date:100,questionId:id,questionTitle:practiceState.questionTitle,questionText:practiceState.questionText,essayText:'A separate older essay answer.',scores:{total:18}}]);PracticeWritingWorkspace.refreshEssay();});await page.waitForSelector('[data-writing-result="essay"]');await page.locator('[data-writing-result="essay"]').click();await page.waitForFunction(()=>practiceState.view==='results'&&practiceState.currentAttempt.id==='saved-example-essay');assert.equal(await page.evaluate(()=>practiceState.currentAttempt.essayText),'A separate older essay answer.');
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  await page.locator('[data-writing-return="essay"]').click();await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
- await page.locator('[data-writing-reattempt="essay"]').click();assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-example-essay').scores.total),18);
+ await page.locator('[data-writing-reattempt="essay"]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-example-essay').scores.total),18);
  const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-'+width+'.png')});assert.deepEqual(grades,[]);assert.deepEqual(errors,[]);
  }catch(error){const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-error-'+width+'.png')});console.error(await page.evaluate(()=>({section:document.body.dataset.section,screens:[...document.querySelectorAll('.swt-sub-screen.active')].map(n=>n.id),essayView:practiceState.view,essayStep:practiceState.writeStep})));throw error;}
 });
@@ -773,12 +781,32 @@ for(const width of [1366,390])test('Reading workspace: all five task menus prese
  for(const type of ['dropdown','mcma','reorder','wordbank','mcsa']){
   await page.evaluate(type=>switchSection('reading-'+type),type);await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});const uid=await page.$eval('#readingPane [data-practice-uid]',e=>e.dataset.practiceUid);await page.locator('#readingPane [data-practice-uid]').click();await page.waitForSelector('#readingPane .reading-practice-dock');const first=(await snapshot()).session.id;
   assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none',type);
-  assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);assert.equal(await page.$eval('#readingPane .reading-practice-dock',e=>{const r=e.getBoundingClientRect(),p=document.getElementById('readingPane').getBoundingClientRect();return r.top>=p.top-1&&r.bottom<=p.bottom+1;}),true,'The complete action bar stays inside the pane after native heading focus');await page.locator('#readingPane .reading-practice-dock [data-action="home"]').click();await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});await page.locator('#readingPane [data-reading-resume="'+first+'"]').click();await page.waitForSelector('#readingPane .reading-practice-dock');assert.equal((await snapshot()).session.id,first);
+  assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);assert.equal(await page.$eval('#readingPane .reading-practice-dock',e=>{const r=e.getBoundingClientRect(),p=document.getElementById('readingPane').getBoundingClientRect();return r.top>=p.top-1&&r.bottom<=p.bottom+1;}),true,'The complete action bar stays inside the pane after native heading focus');
+  assert.equal((await snapshot()).session.deadline,null);
+  await page.locator('#readingPane [data-action="start-question"]').click();
+  await page.waitForSelector('#readingPane [data-action="submit"]',{visible:true});
+  await page.locator('#readingPane .reading-practice-dock [data-action="home"]').click();await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});await page.locator('#readingPane [data-reading-resume="'+first+'"]').click();await page.waitForSelector('#readingPane .reading-practice-dock');assert.equal((await snapshot()).session.id,first);
   await page.locator('#readingPane .reading-practice-dock [data-action="retry-question"]').click();await page.waitForFunction(id=>JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId))).session.id!==id,{},first);const fresh=(await snapshot()).session.id;assert((await snapshot()).drafts.some(a=>a.id===first));await page.locator('[data-saved-practice-attempt="'+first+'"]').click();await page.waitForFunction(id=>JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId))).session.id===id,{},first);assert((await snapshot()).drafts.some(a=>a.id===fresh));
   if(type==='dropdown'){
    const q=(await snapshot()).session.questions[0];for(const [i,value] of q.answers.entries())await page.select('#readingPane [data-answer="'+i+'"]',value);await page.locator('#readingPane [data-action="submit"]').click();await page.waitForSelector('#readingPane [data-review-session]');const completed=(await snapshot()).history.find(a=>a.id===first);assert.equal(completed.earned,completed.possible);
    assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
-   await page.locator('#readingPane .reading-practice-dock [data-action="retry-question"]').click();await page.waitForSelector('#readingPane .reading-practice-submit');assert.equal((await snapshot()).history.find(a=>a.id===first).earned,completed.earned);await page.locator('[data-saved-practice-attempt="'+first+'"]').click();await page.waitForSelector('#readingPane [data-review-session]');assert.equal((await snapshot()).session.id,first);
+   await page.locator('#readingPane .reading-practice-dock [data-action="retry-question"]').click();
+   await page.waitForSelector('#readingPane [data-action="start-question"]',{visible:true});
+   const draft=(await snapshot()).session.id;assert.notEqual(draft,first);
+   assert.equal((await snapshot()).history.find(a=>a.id===first).earned,completed.earned);
+   await page.locator('[data-saved-practice-attempt="'+first+'"]').click();
+   await page.waitForSelector('#readingPane [data-review-session="'+first+'"]');
+   assert.equal((await snapshot()).session.id,draft);
+   await page.locator('#readingPane .reading-practice-dock [data-action="home"]').click();
+   await page.locator('#readingPane [data-reading-review="'+first+'"]').click();
+   await page.waitForSelector('#readingPane [data-review-session="'+first+'"]');
+   assert.equal((await snapshot()).session.id,draft);
+   assert.equal(await page.$('#readingPane [data-timer]'),null);
+   await page.locator('#readingPane .reading-practice-dock [data-move="1"]').click();
+   await page.waitForFunction(()=>document.getElementById('readingPane').textContent.includes('No saved feedback for this question yet.'));
+   assert.equal((await snapshot()).session.id,draft);
+   await page.locator('#readingPane .reading-practice-dock [data-move="-1"]').click();
+   await page.waitForSelector('#readingPane [data-review-session="'+first+'"]');
   }
  }
  const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-reading-'+width+'.png')});assert.deepEqual(grades,[]);assert.deepEqual(errors,[]);
@@ -795,7 +823,16 @@ for(const width of [1366,390])test('Listening workspace: all eight timed audio t
   await page.locator('.listening-practice-dock [data-reattempt]').click();await page.waitForFunction(()=>document.getElementById('answer')?.value==='');assert.equal(activeCount(),3);assert.equal(f.attempts.get(id).answers[0],'A retained response');await page.locator('[data-listening-attempt="'+id+'"]').click();await page.waitForFunction(()=>document.getElementById('answer')?.value==='A retained response');assert.equal(activeCount(),3);
   await page.locator('.listening-practice-dock [data-tab="'+type+'"]').click();await page.waitForSelector('#studio-search');await page.locator('[data-listening-open="'+type+'-8"]').click();await page.waitForFunction(()=>document.getElementById('answer')?.value==='');assert.equal(activeCount(),4);assert.equal(f.attempts.get(id).answers[0],'A retained response');await page.locator('[data-listening-attempt="'+id+'"]').click();await page.waitForFunction(()=>document.getElementById('answer')?.value==='A retained response');
   if(type==='sst'){const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-listening-'+width+'.png')});}
-  await page.locator('[data-listening-attempt="saved-feedback-'+type+'"]').click();await page.waitForSelector('.results');assert.equal(await page.$eval('.results',n=>n.textContent.includes('Saved feedback question')),true);assert.equal(f.attempts.get('saved-feedback-'+type).results[0].total,f.attempts.get('saved-feedback-'+type).results[0].maximum);assert.equal(activeCount(),4);
+  await page.locator('.listening-practice-dock [data-tab="'+type+'"]').click();
+  await page.locator('[data-listening-mode="practice"]').click();await page.waitForSelector('#studio-search');
+  await page.locator('[data-listening-feedback="saved-feedback-'+type+'"]').click();await page.waitForSelector('.practice-feedback-heading');
+  assert.match(await page.$eval('.results',n=>n.textContent),/Exact older saved response|No answer submitted/);
+  const reviewHeading=await page.$eval('.practice-feedback-heading',n=>n.textContent);
+  assert.match(reviewHeading,/#8/);if(type==='wfd')assert.doesNotMatch(reviewHeading,/Saved feedback question/);else assert.match(reviewHeading,/Saved feedback question/);
+  assert.equal(await page.$('#answer, #audio-start, #timer'),null);assert.equal(f.attempts.get('saved-feedback-'+type).results[0].total,f.attempts.get('saved-feedback-'+type).results[0].maximum);assert.equal(activeCount(),4);
+  await page.locator('[data-practice-move="1"]').click();await page.waitForFunction(()=>document.querySelector('.practice-feedback-heading')?.textContent.includes('No submitted response'));
+  assert.equal(activeCount(),4);assert.equal(await page.$('#answer, #audio-start, #timer'),null);
+  await page.locator('[data-practice-move="-1"]').click();await page.waitForSelector('#review-0');assert.equal(activeCount(),4);
   await f.browser.close();
  }
 });

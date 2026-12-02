@@ -6,6 +6,22 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { routes, routeFromHash, createController, createDraftStore } = require('../public/portal-workspace');
 
+test('Feedback hashes preserve exact practice identities and owner-bound queues', () => {
+  const {questionHash,requestFromHash}=require('../public/portal-workspace');
+  const context={queue:['rs-1','rs-2'],filter:'done'};
+  const hash=questionHash('speaking-rs',{question:'rs-1',attempt:'saved-a',mode:'timed',feedback:true});
+  const state={practice:{hash,owner:'student',context}};
+  assert.deepEqual(requestFromHash(hash,state,'student').speakingRequest,{
+    navigation:true,library:false,context,attemptId:'saved-a',mode:'timed',questionId:'rs-1',feedback:true
+  });
+  assert.equal(requestFromHash(hash,state,'other').speakingRequest.context,undefined);
+  const empty=questionHash('dictation',{question:'wfd-3',feedback:true});
+  assert.equal(requestFromHash(empty).labRequest.feedback,true);
+  assert.equal(requestFromHash(empty).labRequest.testId,'wfd-3');
+  const mock=questionHash('writing-run',{attempt:'mock-a',feedback:true});
+  assert.equal(requestFromHash(mock).labRequest.feedback,undefined);
+});
+
 // Lightweight state doubles exercise navigation without a browser or a layout engine.
 function harness(hash = '') {
   const nodes = new Map(), events = {}, docEvents = {}, visited = [];

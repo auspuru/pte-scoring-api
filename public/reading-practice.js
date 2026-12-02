@@ -91,7 +91,8 @@
   let activeSince = 0, viewingQuestion = false, lastPersisted = 0, starting = false, speaker;
   let selectedParagraph = {}, examNotice = null;
   let startGeneration = 0;
-  let libraryView = null, requestSerial = 0, focusedQuestion = '';
+  let libraryView = null, practiceReview = null, requestSerial = 0, focusedQuestion = '';
+  let pendingPracticeSave = '';
   const practiceSkill=type=>['hcs','hiw'].includes(type)?'listening':'reading';
   const practiceRoute=type=>practiceSkill(type)==='listening'?'listening-'+type+'-bank':'reading-'+type;
   function practiceQueue(s=state.session) {
@@ -104,7 +105,12 @@
     studio.pinNavigation?.(host,'.reading-actions');
     globalThis.PortalQuestionNavigation?.update({question:s.practiceUid,attempt:s.id,context:s.practiceContext});
     const key=s.id+':'+s.index+':'+s.done;
-    if(focusedQuestion!==key){focusedQuestion=key;const heading=host?.querySelector?.('h2');if(heading)heading.setAttribute('aria-label','Question '+(practiceQueue(s).findIndex(q=>q.uid===s.practiceUid)+1)+' of '+practiceQueue(s).length+' in your selection');studio.focusQuestion?.(host);}
+    if(focusedQuestion!==key){
+      focusedQuestion=key;
+      const heading=host?.querySelector?.('h2'),queue=practiceQueue(s),index=queue.findIndex(q=>q.uid===s.practiceUid);
+      if(heading&&index>=0)heading.setAttribute('aria-label','Question '+(index+1)+' of '+queue.length+' in your selection');
+      studio.focusQuestion?.(host);
+    }
   }
   const practiceLibraries = () => catalogue ? catalogue.readingLibraries(bank) : bank.practiceLibraries;
   const isReadingPracticeMockId = id => /^reading-practice-mock-(?:[1-9]|1[0-5])$/.test(String(id || ''));
@@ -142,6 +148,7 @@
     let localSaved = false;
     try { localSaved = writeProgress(owner, snapshot); saveNotice = cloudStatus?.text || (localSaved ? 'Saved on this device' : 'Saving your progress. Keep this page open.'); if (localSaved) lastPersisted = Date.now(); }
     catch (_) { saveNotice = 'Could not save on this device. Keep this page open.'; }
+    if(localSaved&&pendingPracticeSave&&state.history.some(attempt=>attempt.id===pendingPracticeSave))pendingPracticeSave='';
     lastSnapshot = JSON.parse(JSON.stringify(snapshot));
     if (changed && typeof queueSync === 'function') queueSync({ localSaved });
     const el = host?.querySelector('[data-save-status]'); if (el) el.textContent = saveNotice;
@@ -166,6 +173,14 @@
     state = merged;
     lastSnapshot = progressSync().packReading(state);
     try { writeProgress(owner, lastSnapshot); } catch (_) { /* The cloud copy remains available. */ }
+    if(practiceReview){
+      const saved=practiceReview.saved;
+      const updated=saved&&completedRecords(practiceReview.uid).find(record=>record.id===saved.id);
+      if(updated&&JSON.stringify([saved.answers,saved.assessments])!==JSON.stringify([updated.answers,updated.assessments])){
+        practiceReview.saved=updated;renderPracticeReview({focus:false});
+      }
+      return;
+    }
     const afterView = state.session && JSON.stringify([state.session.id, state.session.index, state.session.done, state.session.answers, state.session.assessments]);
     const moved = navigation !== (state.session && JSON.stringify([state.session.id, state.session.index, state.session.done]));
     if (beforeView !== afterView && !host.hidden && viewingQuestion && (moved || !document.activeElement?.matches?.('textarea,input'))) {
@@ -175,7 +190,7 @@
   }
   function recordTime() {
     const s = state?.session;
-    if (s && !s.done && !s.manualPause && activeSince && viewingQuestion && !host.hidden && !document.hidden) {
+    if (s && !s.done && !s.manualPause && !awaitingPracticeResponse(s) && activeSince && viewingQuestion && !host.hidden && !document.hidden) {
       const q = s.questions[s.index];
       const end = s.deadline == null ? Date.now() : Math.min(Date.now(), s.deadline);
       s.times[q.uid] = (s.times[q.uid] || 0) + Math.max(0, end - activeSince);
@@ -187,7 +202,7 @@
     clearInterval(interval); interval = null; generation++; owner = ''; state = null; selectedWord = ''; activeSince = 0;
     lastSnapshot = null;
     starting = false; pendingGrades.clear(); cancelAudio(); setExamMode(false); selectedParagraph = {}; examNotice = null;
-    requestSerial++; libraryView=null; focusedQuestion=''; reviewView={id:null,filter:'all',type:'all'};
+    requestSerial++; libraryView=null; practiceReview=null; pendingPracticeSave=''; focusedQuestion=''; reviewView={id:null,filter:'all',type:'all'};
     if (host) host.replaceChildren();
   }
   function setExamMode(enabled) {
@@ -204,18 +219,31 @@
       onResume() { if(!expireSession())renderSession(); }
     } : null);
   }
-  function leave() { requestSerial++; startGeneration++; starting=false; recordTime(); parkSession(); if(!state?.session?.manualPause)cancelAudio(); viewingQuestion = false; setExamMode(false); examNotice=null; persist(); }
+  function leave() {
+    requestSerial++;startGeneration++;starting=false;
+    if(practiceReview)speaker?.cancel();
+    else {recordTime();parkSession();if(!state?.session?.manualPause)cancelAudio();}
+    practiceReview=null;viewingQuestion=false;setExamMode(false);examNotice=null;persist();
+  }
   async function showRequested(request) {
     if(request.context)libraryView=request.context;
     if(request.library&&request.libraryId)return browseLibrary(request.libraryId);
     if (request.attemptId) {
       const saved = [state.session,...state.history,...state.drafts].find(a=>a?.id===request.attemptId);
-      if (!saved) { home(); const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent='This saved result is unavailable. Refresh My Progress and try again.';host.prepend(notice);return; }
+      if (!saved || (request.feedback && (!saved.done || !saved.practiceUid)) || (request.practiceUid && saved.practiceUid !== request.practiceUid) || (request.libraryId && saved.questions?.[0]?.type !== request.libraryId)) {
+        if (request.libraryId) browseLibrary(request.libraryId);
+        else home();
+        const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent='This saved result is unavailable. Refresh My Progress and try again.';host.prepend(notice);return;
+      }
+      if (saved.done && saved.practiceUid) return openPracticeReview(saved.practiceUid,saved,request.context);
+      practiceReview=null;
       if (state.session?.id===saved.id) { if(request.context&&state.session.practiceUid)state.session.practiceContext={...request.context};if(resumeParkedSession(state.session))persist(); return render(); }
       if (state.session && !state.session.done) { parkSession(state.session); state.drafts=[state.session,...state.drafts.filter(a=>a.id!==state.session.id)]; }
       cancelAudio();
       state.session=JSON.parse(JSON.stringify(saved));if(request.context&&state.session.practiceUid)state.session.practiceContext={...request.context};repairSession(state.session);resumeParkedSession(state.session);persist();render();resumeSwtAssessments();return;
     }
+    if(request.feedback&&request.practiceUid)return openPracticeReview(request.practiceUid,null,request.context);
+    practiceReview=null;
     if (request.practiceUid) {
       const target=practiceLibraries().flatMap(l=>l.questions||[]).find(item=>String(item.uid)===String(request.practiceUid));
       if(!target){home();const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent='This assigned practice question is unavailable.';host.prepend(notice);return;}
@@ -250,7 +278,8 @@
       const serial = ++requestSerial;
       if (typeof resumeAccountSync === 'function') await resumeAccountSync();
       if (serial !== requestSerial || owner !== nextOwner || nextOwner !== identity() || !state || host.hidden) return;
-      activeSince = Date.now(); tick(); await showRequested(request); return;
+      const explicitReview=request.feedback||request.attemptId&&[state.session,...state.history].some(saved=>saved?.id===request.attemptId&&saved.done&&saved.practiceUid);
+      activeSince = Date.now(); if(!explicitReview)tick(); await showRequested(request); return;
     }
     reset(); owner = nextOwner; host = document.getElementById('readingPane');
     const serial = ++requestSerial;
@@ -281,7 +310,7 @@
       if(refreshSavedResults())persist();
       host.onclick = click; host.onchange = change; host.oninput = input;
       host.onkeydown = event => {
-        if(event.key==='Escape'&&state?.session?.done){
+        if(event.key==='Escape'&&(practiceReview||state?.session?.done)){
           const card=event.target.closest('[data-review-question]');
           if(card?.querySelector('[data-review-blank-feedback]:not([hidden])')){closeWordFeedback(card,true);event.preventDefault();}
         }
@@ -307,7 +336,7 @@
   }
   function questionList(set) { return set.questions.map(q => mock.strengthenFib({ ...q, uid: set.id + ':' + q.id, reasoning: set.reasoning[q.id] || {} }, 'practice-set:'+set.id+':'+q.id)); }
 
-  async function start(mode, practiceUid, skipAudio=false) {
+  async function start(mode, practiceUid) {
     if (starting || !owner || identity() !== owner) return;
     const preset = bank.mockCatalogue?.find(item => item.id === mode);
     const set = bank.sets.find(s => s.id === (preset?.setId || host.querySelector('#readingSet')?.value)) || bank.sets[0];
@@ -361,8 +390,10 @@
       state.session = session;
       if(practiceUid){
         session.practiceUid=practiceUid;
-        if(skipAudio&&mock.isAudio(preparedQuestions[0]))session.audioSkipAvailable=true;
-        const context=libraryView;
+        session.practiceTiming={mode:timed?'timed':'untimed',limitSeconds:plan.minutes*60,awaitingStart:!timed};
+        if(mock.isAudio(preparedQuestions[0]))session.audioSkipAvailable=true;
+        if(session.audioSkipAvailable)session.deadline=null;
+        const context=libraryView?.id===preparedQuestions[0].type?libraryView:null;
         session.practiceContext=context?{...context,queue:context.queue||libraryQuestions().map(q=>q.uid),selectedUid:practiceUid}:null;
       }
       libraryView=null;
@@ -409,6 +440,9 @@
   }
 
   function questionRecords(uid){return [...new Map([state.session,...(state.drafts||[]),...state.history].filter(a=>a?.practiceUid===uid).map(a=>[a.id,a])).values()].sort((a,b)=>b.startedAt-a.startedAt);}
+  function completedRecords(uid) {
+    return questionRecords(uid).filter(record=>record.done).sort((a,b)=>(b.finishedAt||b.startedAt)-(a.finishedAt||a.startedAt));
+  }
   function readingSearchRank(q, rank) {
     const texts=[q.passage,q.audioText,q.prompt];
     if(q.type==='dropdown'||q.type==='wordbank'){
@@ -448,7 +482,13 @@
   function libraryList() {
     const questions=libraryQuestions(),numbers=new Map((practiceLibraries().find(l=>l.id===libraryView.id)?.questions||[]).map((q,i)=>[q.uid,i+1]));
     const {query,rank}=studio.createTextMatcher(libraryView?.query);
-    return studio.libraryRows(questions.map(q=>{const rows=questionRecords(q.uid),draft=rows.find(a=>!a.done),done=rows.filter(a=>a.done).length;return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:done?'Completed · '+done+' saved attempts':draft?'In progress':'Not attempted',actions:'<button type="button" class="portal-button" data-practice-uid="'+escape(q.uid)+'">Practise →</button>'+(draft?'<button type="button" class="portal-button practice-library-resume" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'')};}));
+    return studio.libraryRows(questions.map(q=>{
+      const draft=questionRecords(q.uid).find(a=>!a.done),completed=completedRecords(q.uid),latest=completed[0];
+      const feedback=latest?'<button type="button" class="portal-button primary" data-reading-review="'+escape(latest.id)+'" data-reading-review-uid="'+escape(q.uid)+'">View feedback</button>':'';
+      const practice='<button type="button" class="portal-button" data-practice-uid="'+escape(q.uid)+'">'+(latest||draft?'Reattempt':'Practise →')+'</button>';
+      const resume=draft?'<button type="button" class="portal-button practice-library-resume" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'';
+      return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:latest?'Completed · '+completed.length+' saved attempts':draft?'In progress':'Not attempted',actions:feedback+resume+practice};
+    }));
   }
   function browseLibrary(id, query, page, selectedUid) {
     const library=practiceLibraries().find(l=>l.id===id);if(!library)return;
@@ -462,15 +502,20 @@
     const saved=(matches(state.session||{})&&!state.session.done?`<div class="portal-resume"><strong>${escape(state.session.name)}</strong><button class="portal-button" data-action="resume">Continue question</button></div>`:'')
       + (drafts.length?`<details class="reading-home-help"><summary>Saved question drafts <span>${drafts.length}</span></summary><ul class="reading-history">${drafts.map(({r,i})=>`<li><strong>${escape(r.name)}</strong><button class="portal-button" data-draft="${i}">Continue</button></li>`).join('')}</ul></details>`:'')
       + (history.length?`<details class="reading-home-help"><summary>Question attempts <span>${history.length}</span></summary><ul class="reading-history">${history.map(({r,i})=>`<li><div><strong>${escape(r.name)}</strong><span>${r.earned}/${r.possible} points</span></div><button class="portal-button" data-history="${i}">Review</button></li>`).join('')}</ul></details>`:'');
-    host.innerHTML=studio.wrap(practiceSkill(id),practiceRoute(id),studio.questionLibrary({skill:practiceSkill(id)==='listening'?'Listening':'Reading',task:practiceRoute(id),title:library.name,total:libraryQuestions().length,searchAttrs:'data-library-search',searchPlaceholder:practiceSkill(id)==='listening'?'Title, transcript or #number':'Title, passage text or #number',search:query,filterAttrs:'data-library-status',filter:libraryView.status||'all',rowsAttrs:'data-library-list',rowsClass:'reading-library-rows',rows:libraryList(),options:'<label class="practice-library-timer"><input type="checkbox" role="switch" data-reading-library-timed '+(libraryView.timed===true?'checked':'')+'> Timed</label>',extras:saved+'<p data-start-status role="status" aria-live="polite"></p>'}));
+    host.innerHTML=studio.wrap(practiceSkill(id),practiceRoute(id),studio.questionLibrary({skill:practiceSkill(id)==='listening'?'Listening':'Reading',task:practiceRoute(id),title:library.name,total:libraryQuestions().length,searchAttrs:'data-library-search',searchPlaceholder:practiceSkill(id)==='listening'?'Title, transcript or #number':'Title, passage text or #number',search:query,filterAttrs:'data-library-status',filter:libraryView.status||'all',rowsAttrs:'data-library-list',rowsClass:'reading-library-rows',rows:libraryList(),options:'<label class="practice-library-timer"><input type="checkbox" role="switch" data-reading-library-timed '+(libraryView.timed===true?'checked':'')+' aria-describedby="reading-practice-timing-help"> Timed</label><span id="reading-practice-timing-help">On starts the question immediately. Off waits for Start question. Both modes time your response.</span>',extras:saved+'<p data-start-status role="status" aria-live="polite"></p>'}));
     if(practiceSkill(id)==='listening'){const source=document.createElement?.('p');if(source){source.className='reading-note';source.innerHTML='Question source: Earlier bank · <button type="button" class="portal-button" data-action="current-listening-bank">Current bank</button>';host.querySelector?.('.practice-library-extras')?.prepend(source);}}
-    const selected=[...(host.querySelectorAll?.('[data-practice-uid]')||[])].find(b=>b.dataset.practiceUid===libraryView.selectedUid);
+    const selected=[...(host.querySelectorAll?.('[data-reading-review-uid], [data-practice-uid]')||[])].find(b=>(b.dataset.readingReviewUid||b.dataset.practiceUid)===libraryView.selectedUid);
     selected?.setAttribute('aria-current','true');selected?.focus({preventScroll:true});
     if(Number.isFinite(libraryView.scrollTop))host.scrollTop=libraryView.scrollTop;const rows=host.querySelector?.('[data-library-list]');if(rows)rows.scrollTop=libraryView.libraryScrollTop||0;
     if(Number.isFinite(libraryView.scrollY))globalThis.scrollTo?.(0,libraryView.scrollY);
   }
   function refreshLibraryList() { const node=host.querySelector('[data-library-list]');if(node)node.innerHTML=libraryList();const count=host.querySelector?.('.practice-library-count');if(count)count.textContent=libraryQuestions().length+' questions'; }
   function renderHomeView() { if(starting)return;if(libraryView)browseLibrary(libraryView.id,libraryView.query,libraryView.page);else home(); }
+  function captureLibrary(uid) {
+    if(!libraryView)return null;
+    return {...libraryView,queue:studio.libraryQueue(host,libraryQuestions().map(q=>q.uid)),scrollTop:host.scrollTop||0,
+      libraryScrollTop:host.querySelector?.('[data-library-list]')?.scrollTop||0,scrollY:globalThis.scrollY||0,selectedUid:uid};
+  }
   function readingPracticeToolbar(s) {
     const items=practiceQueue(s),index=items.findIndex(q=>q.uid===s.practiceUid),q=s.questions[s.index]||s.questions[0];
     return studio.questionToolbar({title:taskLabels[q.type],position:index<0?'Open the question list to select a queue':'Question '+(index+1)+' of '+items.length,mode:timeModeText(s),status:s.done?'Completed':'In progress',className:'reading-actions reading-practice-dock',actions:'<button class="portal-button" data-action="home" aria-label="Question list">← Return to questions</button><button class="portal-button practice-reattempt" data-action="retry-question">↻ Reattempt</button><button class="portal-button" data-move="-1" '+(index<=0?'disabled':'')+'>← Back</button><button class="portal-button reading-next-action" data-move="1" '+(index<0||index>=items.length-1?'disabled':'')+'>Next →</button>'});
@@ -480,7 +525,99 @@
     const ordered=[...unique.values()].sort((a,b)=>a.startedAt-b.startedAt);
     return studio.attemptHistory(ordered.map((a,i)=>({a,i})).filter(({a})=>a.id!==s.id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),date:studio.brisbaneDate(a.finishedAt||a.startedAt),mode:timeModeText(a),status:a.done?'Completed':'Saved draft',actions:'<button class="portal-button" data-saved-practice-attempt="'+escape(a.id)+'">'+(a.done?'Answer &amp; feedback':'Open saved attempt')+'</button>'})));
   }
+  function openPracticeReview(uid, saved, context) {
+    const q=saved?.questions?.[0] || practiceLibraries().flatMap(l=>l.questions).find(item=>item.uid===uid);
+    if(!q || saved && (saved.practiceUid!==uid || !saved.done))return;
+    const scope=context || saved?.practiceContext;
+    const prior=scope?.id===q.type?{...scope,selectedUid:uid}:null;
+    if(viewingQuestion)leave();
+    else speaker?.cancel();
+    libraryView=null;focusedQuestion='';
+    practiceReview={uid, type:q.type, context:prior, saved};
+    renderPracticeReview();
+  }
+  function renderPracticeReview({focus=true}={}) {
+    const {uid,type,context,saved}=practiceReview;
+    const items=practiceLibraries().find(l=>l.id===type)?.questions||[];
+    const queue=studio.selectedQueue(items,context?.queue,uid,'uid');
+    const index=queue.findIndex(q=>q.uid===uid);
+    const bankIndex=items.findIndex(q=>q.uid===uid);
+    const item=saved?review.models(saved,score)[0]:null;
+    const title=item?.q.title || items[bankIndex]?.title || saved?.name;
+    const task=taskLabels[type];
+    const status=item?{pending:'Awaiting assessment',excluded:'Feedback unavailable',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[item.status]:'No submitted response';
+    const mark=item&&!['pending','excluded'].includes(item.status)?item.points.earned+'/'+item.points.possible+' points':null;
+    const header=studio.feedbackHeading({task,number:bankIndex<0?null:bankIndex+1,title,date:saved?.finishedAt||saved?.startedAt,mark,status,
+      outcome:saved?.completionReason==='timeout'?'Time is up. Your answers were submitted automatically.':''});
+    const navigation=studio.questionToolbar({title:task,position:index<0?'Open the question list to select a queue':'Question '+(index+1)+' of '+queue.length,
+      className:'reading-actions reading-practice-dock',actions:'<button class="portal-button" data-action="home">← Return to questions</button>'
+        +'<button class="portal-button" data-move="-1" '+(index<=0?'disabled':'')+'>← Back</button>'
+        +'<button class="portal-button reading-next-action" data-move="1" '+(index<0||index>=queue.length-1?'disabled':'')+'>Next →</button>'
+        +'<button class="portal-button practice-reattempt" data-action="retry-question">'+(saved?'Reattempt':'Practise')+'</button>'});
+    const draft=questionRecords(uid).find(record=>!record.done);
+    const resume=draft?'<button class="portal-button" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'';
+    const retrySave=saved&&pendingPracticeSave===saved.id?'<p role="status" data-save-status>'+escape(saveNotice)+'</p><button class="portal-button" data-action="retry-save">Retry saving</button>':'';
+    const content=item?'<h2>Answer &amp; feedback</h2>'+review.question(item.q,saved.answers[item.q.uid],saved.assessments?.[item.q.uid],saved.audioStates?.[item.q.uid],item.points,item.index,saved.questions.length,task,{singlePractice:true})+readingQuestionHistory(saved,true):'<p>No saved feedback for this question yet.</p>';
+    host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+navigation+retrySave+resume+content+'</section>');
+    studio.pinNavigation(host,'.reading-practice-dock');
+    if (focus) {
+      globalThis.PortalQuestionNavigation?.update({question:uid,attempt:saved?.id,feedback:true,context});
+      studio.focusQuestion(host);
+    }
+  }
+  function clickPracticeReview(button) {
+    const d=button.dataset,{uid,type,context,saved}=practiceReview;
+    if(d.action==='home'||d.browseLibrary){
+      libraryView=context||{id:type};
+      return browseLibrary(d.browseLibrary||type,undefined,undefined,uid);
+    }
+    if(d.savedPracticeAttempt){
+      const older=completedRecords(uid).find(record=>record.id===d.savedPracticeAttempt);
+      if(older)return openPracticeReview(uid,older,context);
+      return;
+    }
+    if(d.move==='-1'||d.move==='1'){
+      const items=practiceLibraries().find(l=>l.id===type)?.questions||[];
+      const queue=studio.selectedQueue(items,context?.queue,uid,'uid');
+      const index=queue.findIndex(q=>q.uid===uid),target=index<0?null:queue[index+Number(d.move)];
+      if(target)return openPracticeReview(target.uid,completedRecords(target.uid)[0],context);
+      return;
+    }
+    if(d.readingResume){
+      const draft=questionRecords(uid).find(record=>record.id===d.readingResume&&!record.done);
+      if(draft){speaker?.unlock();return showRequested({attemptId:draft.id,practiceUid:uid,context});}
+      return;
+    }
+    if(d.action==='retry-save'&&saved&&pendingPracticeSave===saved.id){
+      const localSaved=persist();
+      if(!localSaved&&typeof queueSync==='function')queueSync({localSaved});
+      return renderPracticeReview({focus:false});
+    }
+    if(d.action==='retry-question'){
+      if(starting)return;
+      speaker?.cancel();speaker?.unlock();practiceReview=null;
+      libraryView=context||{id:type,queue:[],selectedUid:uid,timed:saved?.practiceTiming?.mode==='timed'};
+      if(state.session&&!state.session.done&&!persist()){
+        practiceReview={uid,type,context,saved};renderPracticeReview({focus:false});return;
+      }
+      return start('practice',uid);
+    }
+    if(d.reviewBlank!==undefined)return showWordFeedback(button);
+    if(d.reviewBlankClose!==undefined)return closeWordFeedback(button.closest('[data-review-question]'),true);
+    if(d.action==='play'&&d.reviewUid){
+      const q=saved?.questions.find(item=>item.uid===d.reviewUid);
+      if(q&&mock.isAudio(q)){speaker?.unlock();return speaker?.play(q.uid,q.audioText,mock.audioPlayback(q));}
+    }
+  }
   function render() { if (!state.session) return home(); renderSession(); }
+  function awaitingPracticeResponse(s) {
+    return Boolean(s?.practiceTiming&&s.deadline==null&&!Number.isFinite(s.pausedRemainingSeconds));
+  }
+  function openPracticeResponse(s) {
+    if (!awaitingPracticeResponse(s)||s.practiceTiming.awaitingStart||s.done)return false;
+    s.deadline=Date.now()+s.practiceTiming.limitSeconds*1000;activeSince=Date.now();
+    return true;
+  }
   function renderSession() {
     if (state.session && !state.session.done && state.session.questions.some(q => q.optionOrderVersion !== 1)) {
       state.session.questions = mock.prepareQuestions(state.session.questions, state.session.id || state.session.startedAt);
@@ -489,7 +626,7 @@
     viewingQuestion = true; activeSince = Date.now();
     if (expireSession()) return;
     const s=state.session, q=s.questions[s.index], a=s.answers[q.uid]||[];
-    if (s.done) return renderReview();
+    if (s.done) return s.practiceUid?openPracticeReview(s.practiceUid,s,s.practiceContext):renderReview();
     if(s.manualPause){setExamMode(false);host.innerHTML='<section class="reading-exam-player"><h1>'+escape(s.name)+' · Paused</h1><p>Question '+(s.index+1)+' of '+s.questions.length+' · '+timerText()+' remains. Your answers and audio position are saved.</p><button class="portal-button primary" data-action="exam-resume">Continue mock</button></section>';return;}
     const testing=exam.isExam(s)&&!s.done;
     if(testing && typeof window !== 'undefined' && window.PortalExamMode?.prepare && !s.integrity?.protected) {
@@ -507,14 +644,17 @@
     const navigationIndex=s.practiceUid?libraryQuestions.findIndex(item=>item.uid===s.practiceUid):s.index;
     const allQuestions=s.practiceUid?practiceLibraries().find(l=>l.id===q.type)?.questions||[]:s.questions,stableIndex=s.practiceUid?allQuestions.findIndex(item=>item.uid===s.practiceUid):s.index;
     const review=s.done || s.checked.includes(q.uid);
-    const content = (s.practiceUid?readingPracticeToolbar(s):'')+`<div class="reading-session-toolbar ${s.practiceUid?'reading-practice-legacy-bar':''}"><button class="portal-button" data-action="home">← Back to questions</button><strong>${escape(s.name)}</strong><span class="reading-timer reading-time-mode" data-time-mode>${timeModeText(s)}</span><span class="reading-timer" data-timer>${timerText()}</span><span data-save-status role="status">${escape(saveNotice)}</span></div>
+    const awaiting=awaitingPracticeResponse(s);
+    const start=s.practiceTiming?.awaitingStart?'<button class="portal-button primary" data-action="start-question">Start question</button>':'';
+    const response=s.practiceTiming?'<p class="reading-note"><span data-timer>'+timerText()+'</span></p>':'';
+    const content = (s.practiceUid?readingPracticeToolbar(s):'')+`<div class="reading-session-toolbar ${s.practiceUid?'reading-practice-legacy-bar':''}"><button class="portal-button" data-action="home">← Back to questions</button><strong>${escape(s.name)}</strong><span class="reading-timer reading-time-mode" data-time-mode>${timeModeText(s)}</span><span class="reading-timer" ${s.practiceTiming?'':'data-timer'}>${timerText()}</span><span data-save-status role="status">${escape(saveNotice)}</span></div>
       ${s.done ? summary() : ''}
       <div class="reading-layout ${s.practiceUid?'reading-individual-layout':''}"><aside class="reading-card reading-nav" ${s.practiceUid?'hidden':''} aria-label="Reading questions"><h3>${s.done ? 'Review answers' : 'Your questions'}</h3><div class="reading-question-grid">${s.questions.map((item,i)=>`<button class="portal-button ${i===s.index?'primary':''}" data-question="${i}" ${i===s.index?'aria-current="step"':''} aria-label="Question ${i+1}${s.flags.includes(item.uid)?', flagged':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?', answered':''}">${i+1}${s.flags.includes(item.uid)?' ⚑':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?' •':''}</button>`).join('')}</div><p class="reading-note">• Answered · ⚑ Flagged</p></aside>
-      <article class="reading-card reading-question"><div class="reading-question-heading"><span class="portal-eyebrow">Question ${stableIndex+1} of ${allQuestions.length} · ${taskLabels[q.type]}</span><button class="portal-button" data-action="flag" aria-pressed="${s.flags.includes(q.uid)}">${s.flags.includes(q.uid)?'Unflag':'Flag for review'}</button></div><h2>${s.practiceUid&&q.title?escape(q.title):taskLabels[q.type]}</h2>${sourceMeta(q)?`<p class="reading-source-meta">${escape(sourceMeta(q))}</p>`:''}<p>${escape(q.instructions)}</p>
-      ${mock.isAudio(q)?audioHTML(q):''}
-      <fieldset ${review?'disabled':''}><legend class="sr-only">Your answer</legend>${questionHTML(q,a)}</fieldset>
+      <article class="reading-card reading-question"><div class="reading-question-heading"><span class="portal-eyebrow">${s.practiceUid?(stableIndex<0?'':'#'+(stableIndex+1)+' · ')+taskLabels[q.type]:'Question '+(stableIndex+1)+' of '+allQuestions.length+' · '+taskLabels[q.type]}</span><button class="portal-button" data-action="flag" aria-pressed="${s.flags.includes(q.uid)}">${s.flags.includes(q.uid)?'Unflag':'Flag for review'}</button></div><h2>${s.practiceUid&&q.title?escape(q.title):taskLabels[q.type]}</h2>${sourceMeta(q)?`<p class="reading-source-meta">${escape(sourceMeta(q))}</p>`:''}<p>${escape(q.instructions)}</p>
+      ${response}${start}${mock.isAudio(q)&&!start?audioHTML(q):''}
+      <fieldset ${review||awaiting?'disabled':''}><legend class="sr-only">Your answer</legend>${questionHTML(q,a)}</fieldset>
       ${review?explanation(q,a):''}
-      ${s.practiceUid?'<div class="reading-practice-submit">'+(!review?'<button class="portal-button primary" data-action="check">Check answer</button>':'')+'<button class="portal-button" data-action="submit">Finish and review</button><span data-save-status role="status">'+escape(saveNotice)+'</span></div></article></div>'+readingQuestionHistory(s,review):`<div class="reading-actions">${s.practiceUid?'<button class="portal-button" data-action="home">Question list</button><span>Selection '+(navigationIndex+1)+' of '+libraryQuestions.length+'</span>':''}<button class="portal-button" data-move="-1" ${navigationIndex<=0?'disabled':''}>← Back</button>${!s.done&&s.mode==='practice'&&!review?'<button class="portal-button primary" data-action="check">Check answer</button>':''}${!s.done&&review&&s.practiceUid?'<button class="portal-button" data-action="retry-question">Retry this question</button>':''}${!s.done?'<button class="portal-button" data-action="submit">Finish and review</button>':''}<button class="portal-button reading-next-action" data-move="1" ${navigationIndex<0||navigationIndex>=libraryQuestions.length-1?'disabled':''}>Next <span aria-hidden="true">→</span></button></div></article></div>`}`;
+      ${s.practiceUid?'<div class="reading-practice-submit">'+(!review&&!awaiting?'<button class="portal-button primary" data-action="check">Check answer</button>':'')+(!awaiting?'<button class="portal-button" data-action="submit">Finish and review</button>':'')+'<span data-save-status role="status">'+escape(saveNotice)+'</span></div></article></div>'+readingQuestionHistory(s,review):`<div class="reading-actions">${s.practiceUid?'<button class="portal-button" data-action="home">Question list</button><span>Selection '+(navigationIndex+1)+' of '+libraryQuestions.length+'</span>':''}<button class="portal-button" data-move="-1" ${navigationIndex<=0?'disabled':''}>← Back</button>${!s.done&&s.mode==='practice'&&!review?'<button class="portal-button primary" data-action="check">Check answer</button>':''}${!s.done&&review&&s.practiceUid?'<button class="portal-button" data-action="retry-question">Retry this question</button>':''}${!s.done?'<button class="portal-button" data-action="submit">Finish and review</button>':''}<button class="portal-button reading-next-action" data-move="1" ${navigationIndex<0||navigationIndex>=libraryQuestions.length-1?'disabled':''}>Next <span aria-hidden="true">→</span></button></div></article></div>`}`;
     host.innerHTML=s.practiceUid?studio.wrap(practiceSkill(q.type),practiceRoute(q.type),content):content;
     questionChanged(s);
   }
@@ -525,14 +665,15 @@
     return messages[item.status] ? { ...item, message:messages[item.status] } : item;
   }
   function audioHTML(q) {
-    const s = state.session, item = displayAudioState(s.audioStates?.[q.uid],exam.isExam(s)), locked = !s.done && ['countdown','loading','playing','complete'].includes(item?.status);
+    const s = state.session, item = displayAudioState(s.audioStates?.[q.uid],exam.isExam(s)), skipped=s.practiceTiming&&item?.status==='skipped';
+    const locked = !s.done && (skipped||['countdown','loading','playing','complete'].includes(item?.status));
     const profile = playback(q);
     const statusMessage = item?.message;
-    return `<div class="reading-audio"><button class="portal-button primary" data-action="play" ${locked?'disabled':''}>${s.done?'Replay for review':item?.status==='complete'?'Audio played':item?.status==='countdown'?'Starting soon':item?.status==='loading'?'Starting audio…':item?.status==='playing'?'Playing…':'Play audio'}</button>${s.audioSkipAvailable&&!s.done&&!['complete','skipped'].includes(item?.status)?'<button class="portal-button" data-action="skip-audio">Skip audio</button>':''}<span data-audio-status role="status">${escape(statusMessage || (profile.hideLabels || profile.variant === 'single' ? 'Listen once, then answer. Check that your sound is on.' : profile.label+'. Listen and select the incorrect words.'))}</span></div>`;
+    return `<div class="reading-audio"><button class="portal-button primary" data-action="play" ${locked?'disabled':''}>${s.done?'Replay for review':skipped?'Audio skipped':item?.status==='complete'?'Audio played':item?.status==='countdown'?'Starting soon':item?.status==='loading'?'Starting audio…':item?.status==='playing'?'Playing…':'Play audio'}</button>${s.audioSkipAvailable&&!s.done&&!['complete','skipped'].includes(item?.status)?'<button class="portal-button" data-action="skip-audio">Skip audio</button>':''}<span data-audio-status role="status">${escape(statusMessage || (profile.hideLabels || profile.variant === 'single' ? 'Listen once, then answer. Check that your sound is on.' : profile.label+'. Listen and select the incorrect words.'))}</span></div>`;
   }
   function prepareAudio(q) {
     const s=state?.session;
-    if (!s || s.done || !mock.isAudio(q) || !viewingQuestion || host.hidden || document.hidden || (typeof window !== 'undefined' && window.PortalExamMode?.isLocked?.('reading')) || s.audioStates[q.uid]) return;
+    if (!s || s.done || s.practiceTiming?.awaitingStart || !mock.isAudio(q) || !viewingQuestion || host.hidden || document.hidden || (typeof window !== 'undefined' && window.PortalExamMode?.isLocked?.('reading')) || s.audioStates[q.uid]) return;
     const seconds=bank.mixedMock.audioPreparationSeconds;
     s.audioStates[q.uid]={status:'countdown',readyAt:Date.now()+seconds*1000,message:'Audio starts automatically in '+seconds+' seconds. Get ready to listen.'};
     persist();
@@ -557,6 +698,7 @@
     speaker?.cancel();
   }
   function visibilityChanged() {
+    if(practiceReview){if(document.hidden)speaker?.cancel();return;}
     if(document.hidden){recordTime();parkSession();if(!state?.session?.manualPause)cancelAudio();persist();}
     else if(owner&&identity()===owner&&state?.session&&viewingQuestion&&!host.hidden){if(resumeParkedSession())persist();if(!expireSession())renderSession();}
   }
@@ -567,7 +709,7 @@
       if (el) el.textContent = status === 'complete' ? 'Sound check complete. If you heard the sentence, you are ready.' : message;
       return;
     }
-    const s = state?.session;
+    const s = practiceReview ? practiceReview.saved : state?.session;
     if (!s || !s.questions.some(q=>q.uid===key)) return;
     if (s.done) {
       const label=host.querySelector('[data-review-audio-status="'+encodeURIComponent(key)+'"]');
@@ -575,6 +717,11 @@
       return;
     }
     if(!s.done&&['playing','complete'].includes(status)&&remaining(s)===0){expireSession();return;}
+    if(s.practiceTiming&&s.audioStates[key]?.status==='skipped')return;
+    const q=s.questions[s.index];
+    if(s.practiceTiming&&viewingQuestion&&q.uid===key&&(status==='complete'||status==='playing'&&q.type==='hiw')&&openPracticeResponse(s)){
+      s.audioStates[key]={status,message};persist();renderSession();return;
+    }
     if (!s.done) { s.audioStates[key] = { status, message }; persist(); }
     if (viewingQuestion && s.questions[s.index].uid === key) {
       const el = host.querySelector('[data-audio-status]'); if (el) el.textContent = message;
@@ -662,10 +809,18 @@
     }
     applyReviewFilters(model);
   }
-  function timeModeText(session = state.session) { return Number.isFinite(session?.pausedRemainingSeconds) ? 'Time mode: Timed · Paused' : session?.deadline == null ? 'Time mode: Untimed' : 'Time mode: Timed'; }
-  function timerText() { const left=remaining(state.session, state.session.done ? state.session.finishedAt : Date.now()); return left===null?'Untimed practice':`${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}${state.session.done?' · Finished':''}`; }
+  function timeModeText(session = state.session) {
+    if(session?.practiceTiming)return (session.practiceTiming.mode==='timed'?'Timed':'Untimed')+' practice'+(Number.isFinite(session.pausedRemainingSeconds)?' · Paused':'');
+    return Number.isFinite(session?.pausedRemainingSeconds) ? 'Time mode: Timed · Paused' : session?.deadline == null ? 'Time mode: Untimed' : 'Time mode: Timed';
+  }
+  function timerText() {
+    const s=state.session,left=remaining(s,s.done?s.finishedAt:Date.now());
+    if(left===null)return s.practiceTiming?(s.practiceTiming.awaitingStart?'Response timer starts when you answer.':'Get ready. Your response timer has not started.'):'Untimed practice';
+    return `${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}${s.done?' · Finished':''}`;
+  }
   function tick() {
     if (!owner || identity()!==owner) return reset();
+    if(practiceReview){if(state.session&&!state.session.practiceUid&&!state.session.done)expireSession();return;}
     if (!state?.session || state.session.done) return;
     recordTime();
     if(expireSession()) return;
@@ -677,7 +832,7 @@
   }
   function renderTimerUpdate() {
     // Keep background deadlines current without reopening an exited or hidden test.
-    if (host.hidden || starting) return;
+    if (host.hidden || starting || practiceReview) return;
     if (viewingQuestion) renderSession();
     else renderHomeView();
   }
@@ -688,7 +843,7 @@
     s.completionReason=s.deadline!=null&&Date.now()>=s.deadline?'timeout':'submitted';
     timing.complete(s,s.finishedAt,s.completionReason);
     selectedWord=''; examNotice=null; selectedParagraph={};
-    syncHistory(s); persist(); renderTimerUpdate();
+    syncHistory(s);if(s.practiceUid)pendingPracticeSave=s.id;persist();renderTimerUpdate();
     if(s.practiceUid&&typeof window!=='undefined'&&typeof window.CustomEvent==='function')window.dispatchEvent(new window.CustomEvent('pte:attempt-completed',{detail:{engine:'reading',questionId:s.practiceUid}}));
     s.questions.filter(q=>q.type==='swt'&&String(s.answers[q.uid]?.[0]||'').trim()).forEach(q=>gradeSwt(q));
   }
@@ -736,7 +891,7 @@
     if (state.session?.id===s.id) state.session.assessments=s.assessments;
     syncHistory(s); persist();
     if (s.done && viewingQuestion && state.session?.id===s.id) renderSession();
-    else if (s.done && !viewingQuestion && !host.hidden) renderHomeView();
+    else if (s.done && !viewingQuestion && !host.hidden && !practiceReview) renderHomeView();
   }
   function expireSession() {
     const s=state?.session;
@@ -752,7 +907,7 @@
     if(changed){persist();renderTimerUpdate();resumeSwtAssessments();}
     return changed;
   }
-  function editable() { if(expireSession())return false; const s=state?.session; return s&&!s.done&&!s.manualPause&&!s.checked.includes(s.questions[s.index].uid); }
+  function editable() { if(practiceReview||expireSession())return false; const s=state?.session; return s&&!s.done&&!s.manualPause&&!awaitingPracticeResponse(s)&&!s.checked.includes(s.questions[s.index].uid); }
   function change(e) {
     if(!owner||identity()!==owner)return;
     if(e.target.hasAttribute?.('data-reading-library-timed')&&libraryView){libraryView.timed=e.target.checked;return;}
@@ -822,7 +977,8 @@
   }
   function showWordFeedback(button) {
     const card=button.closest('[data-review-question]'),panel=card?.querySelector('[data-review-blank-feedback]');
-    const q=state.session.questions.find(item=>encodeURIComponent(item.uid)===card?.dataset.reviewQuestion),index=Number(button.dataset.reviewBlank);
+    const session=practiceReview?.saved||state.session;
+    const q=session?.questions.find(item=>encodeURIComponent(item.uid)===card?.dataset.reviewQuestion),index=Number(button.dataset.reviewBlank);
     if(!q||!panel)return;
     if(button.getAttribute('aria-expanded')==='true')return closeWordFeedback(card);
     const content=review.wordFeedback(q,index);if(!content)return;
@@ -867,6 +1023,11 @@
   }
   async function click(e) {
     if(!owner||identity()!==owner||!state)return;
+    if(practiceReview){
+      const button=e.target.closest('button');
+      if(button&&!button.disabled&&!(e.detail>1&&button.dataset.move!==undefined))return clickPracticeReview(button);
+      return;
+    }
     if(expireSession() && viewingQuestion)return;
     // Pearson allows a selected single answer to be clicked again to clear it.
     if(e.target.matches?.('input[type="radio"][data-choice]')&&editable()){
@@ -882,6 +1043,11 @@
     }
     if(b.disabled)return;
     const d=b.dataset,s=state.session;
+    if(d.readingReview){
+      const saved=completedRecords(d.readingReviewUid).find(record=>record.id===d.readingReview);
+      if(saved)return openPracticeReview(saved.practiceUid,saved,captureLibrary(saved.practiceUid));
+      return;
+    }
     if(d.action==='exam-pause'&&s&&!s.done&&exam.isExam(s)){
       if(!parkSession(s,{explicit:true}))return;
       const q=s.questions[s.index],audio=s.audioStates?.[q.uid];
@@ -905,7 +1071,7 @@
       if(Number.isInteger(page)&&page>=0&&page<max){const next=page+(page>libraryView.page?1:-1);libraryView.page=page;refreshLibraryList();(host.querySelector('[data-library-page="'+next+'"]:not([disabled])')||host.querySelector('[data-library-page]:not([disabled])'))?.focus();}return;
     }
     if(d.practiceUid){
-      if(libraryView)Object.assign(libraryView,{queue:studio.libraryQueue(host,libraryQuestions().map(q=>q.uid)),scrollTop:host.scrollTop||0,libraryScrollTop:host.querySelector?.('[data-library-list]')?.scrollTop||0,scrollY:globalThis.scrollY||0,selectedUid:d.practiceUid});
+      if(libraryView)libraryView=captureLibrary(d.practiceUid);
       if(s&&!s.done){parkSession(s);state.drafts=[s,...(state.drafts||[]).filter(r=>r.id!==s.id)];if(!persist())return;}
       return start('practice',d.practiceUid);
     }
@@ -917,7 +1083,11 @@
     if(d.start){if(s&&!s.done){parkSession(s);state.drafts=[s,...(state.drafts||[]).filter(r=>r.id!==s.id)];persist();}return start(d.start);}
     if(d.action==='soundcheck')return speaker.play('soundcheck','Welcome to IPT Brisbane. If you can hear this sentence, your audio is ready for the mixed reading mock.');
     if(d.draft!==undefined){const draft=state.drafts[Number(d.draft)];if(!draft)return;cancelAudio();state.drafts=state.drafts.filter(r=>r.id!==draft.id);if(s&&!s.done){parkSession(s);state.drafts.push(s);}state.session=draft;repairSession(draft);resumeParkedSession(draft);persist();return render();}
-    if(d.history!==undefined){cancelAudio();if(s&&!s.done){parkSession(s);state.drafts=[s,...state.drafts.filter(r=>r.id!==s.id)];}state.session=JSON.parse(JSON.stringify(state.history[Number(d.history)]));repairSession(state.session);persist();render();resumeSwtAssessments();return;}
+    if(d.history!==undefined){
+      const saved=state.history[Number(d.history)];if(!saved)return;
+      if(saved.done&&saved.practiceUid)return openPracticeReview(saved.practiceUid,saved,captureLibrary(saved.practiceUid));
+      cancelAudio();if(s&&!s.done){parkSession(s);state.drafts=[s,...state.drafts.filter(r=>r.id!==s.id)];}state.session=JSON.parse(JSON.stringify(saved));repairSession(state.session);persist();render();resumeSwtAssessments();return;
+    }
     if(d.action==='home')return s?.practiceUid ? browseLibrary(s.questions[0].type) : home();
     if(d.action==='resume'){if(s&&!s.done&&resumeParkedSession(s))persist();return render();}
     if(!s)return;
@@ -936,37 +1106,47 @@
       return;
     }
     recordTime();const q=s.questions[s.index];
+    if(d.action==='start-question'&&s.practiceTiming?.awaitingStart&&!s.done){
+      speaker?.unlock();s.practiceTiming.awaitingStart=false;
+      if(!mock.isAudio(q))openPracticeResponse(s);
+      persist();renderSession();
+      host.querySelector('fieldset input, fieldset select, fieldset button, [data-action="skip-audio"]')?.focus();
+      return;
+    }
     const testing=exam.isExam(s)&&!s.done;
     if(testing&&d.action?.startsWith('exam-'))return examAction(d.action);
     // Exam questions can only advance through Next; review unlocks after submission.
     if(testing&&(d.question!==undefined||d.move!==undefined||d.action==='flag'||d.action==='check'))return;
-    if(d.action==='play'&&mock.isAudio(q)){if(!s.done&&['countdown','loading','playing','complete'].includes(s.audioStates[q.uid]?.status))return;return speaker.play(q.uid,q.audioText,playback(q));}
-    if(d.action==='skip-audio'&&s.practiceUid&&s.audioSkipAvailable&&!s.done&&mock.isAudio(q)){
-      cancelAudio();s.audioStates[q.uid]={status:'skipped',message:'Audio skipped for this reattempt. Answer now or play the audio.'};persist();renderSession();return;
+    if(d.action==='play'&&mock.isAudio(q)){if(!s.done&&(['countdown','loading','playing','complete'].includes(s.audioStates[q.uid]?.status)||s.practiceTiming&&s.audioStates[q.uid]?.status==='skipped'))return;return speaker.play(q.uid,q.audioText,playback(q));}
+    if(d.action==='skip-audio'&&s.practiceUid&&s.audioSkipAvailable&&!s.done&&mock.isAudio(q)&&!s.practiceTiming?.awaitingStart&&!['complete','skipped'].includes(s.audioStates[q.uid]?.status)){
+      s.audioStates[q.uid]={status:'skipped',message:'Audio skipped. You can answer now.'};
+      speaker?.cancel();openPracticeResponse(s);persist();renderSession();return;
     }
     if(d.action==='retry-swt'&&q.type==='swt')return gradeSwt(q);
     if(d.move!==undefined&&s.practiceUid){
       const items=practiceQueue(s),index=items.findIndex(item=>item.uid===s.practiceUid),target=items[index+Number(d.move)];
       if(index<0||!target||starting)return;if(!persist())return;cancelAudio();libraryView=s.practiceContext?{...s.practiceContext,selectedUid:target.uid}:null;
       const saved=[...(state.drafts||[]),...state.history].filter(item=>item.practiceUid===target.uid).sort((a,b)=>b.startedAt-a.startedAt)[0];
-      if(saved){if(!s.done)state.drafts=[s,...(state.drafts||[]).filter(item=>item.id!==s.id)];state.drafts=state.drafts.filter(item=>item.id!==saved.id);state.session=JSON.parse(JSON.stringify(saved));if(libraryView)state.session.practiceContext={...libraryView};libraryView=null;repairSession(state.session);selectedWord='';activeSince=Date.now();persist();renderSession();resumeSwtAssessments();return;}
+      if(saved?.done)return openPracticeReview(saved.practiceUid,saved,libraryView);
+      if(saved){if(!s.done)state.drafts=[s,...(state.drafts||[]).filter(item=>item.id!==s.id)];state.drafts=state.drafts.filter(item=>item.id!==saved.id);state.session=JSON.parse(JSON.stringify(saved));if(libraryView)state.session.practiceContext={...libraryView};libraryView=null;repairSession(state.session);resumeParkedSession(state.session);selectedWord='';activeSince=Date.now();persist();renderSession();resumeSwtAssessments();return;}
       return start('practice',target.uid);
     }
     if(d.question!==undefined||d.move!==undefined){cancelAudio();s.index=Math.max(0,Math.min(s.questions.length-1,d.question!==undefined?Number(d.question):s.index+Number(d.move)));selectedWord='';persist();return renderSession();}
     if(d.action==='flag'){s.flags=s.flags.includes(q.uid)?s.flags.filter(x=>x!==q.uid):[...s.flags,q.uid];persist();return renderSession();}
     if(d.action==='submit'){
+      if(awaitingPracticeResponse(s))return;
       const unfinished=s.questions.filter(item=>mock.isAudio(item)&&s.audioStates[item.uid]?.status!=='complete').length;
       const message=unfinished ? unfinished+' recording'+(unfinished===1?' has':'s have')+' not finished. Your saved selections will be scored; unanswered audio items will remain unassessed. Keep listening or finish and review?' : 'Finish this reading session and show the answers?';
       const accepted=!unfinished || await (typeof globalThis.portalConfirm==='function'
         ? globalThis.portalConfirm(message,{title:'Finish reading session',confirmLabel:'Finish and review'})
         : Promise.resolve(true));
-      if(accepted)finish();return;
+      if(accepted&&state.session?.id===s.id&&!practiceReview)finish();return;
     }
     if(d.action==='retry-question'&&s.practiceUid){
       if(starting)return;cancelAudio();if(!persist())return;
       libraryView=s.practiceContext?{...s.practiceContext,selectedUid:s.practiceUid}:null;
       if(!s.done)state.drafts=[JSON.parse(JSON.stringify(s)),...(state.drafts||[]).filter(item=>item.id!==s.id)];
-      return start('practice',s.practiceUid,true);
+      return start('practice',s.practiceUid);
     }
     if(!editable())return;
     if(q.type==='reorder'){
