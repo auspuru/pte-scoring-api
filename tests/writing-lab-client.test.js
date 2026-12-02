@@ -803,7 +803,7 @@ test('Listening saved feedback never navigates from an empty or wrong-task selec
  }
 });
 test('Listening restores an exact saved Dictation by ID without starting playback, a timer, or another attempt',async()=>{
-  const h=harness({studioMode:true,portal:true}), q={...bank.dictation[0],title:'Private question title',numberOnly:true};
+  const h=harness({studioMode:true,portal:true}), q={...bank.dictation[0],title:'Private question title',numberOnly:true,audioUrl:'/saved-dictation.mp3'};
   h.hooks.setCatalog({mocks:[],dictation:[{id:'before',numberOnly:true},q],spoken:[]});
   const saved={id:'older',testId:q.id,kind:'wfd',mode:'practice',status:'submitted',questions:[q],index:0,startedAt:100000,finishedAt:100001,serverNow:100000,
     answers:['Exact older response'],revisions:[1],completed:[{reason:'Submitted'}],results:[{total:3,maximum:report.maximumFor(q)}],playback:[null]};
@@ -813,8 +813,32 @@ test('Listening restores an exact saved Dictation by ID without starting playbac
   assert.match(html,/Practice feedback/);assert.match(html,/Write from Dictation · #2/);assert.match(html,/Exact older response/);
   assert.match(html,new RegExp('Task mark 3/'+report.maximumFor(q)));assert.equal((html.match(/Practice estimate/g)||[]).length,1);
   assert.doesNotMatch(html,/Private question title|id="timer"|id="audio-start"|autoplay/);
+  const {document}=require('linkedom').parseHTML(html);
+  const [original,scores,feedback]=document.querySelectorAll('.results > :is(.practice-feedback-question,.practice-feedback-scores,.review-card)');
+  assert.deepEqual([original,scores,feedback].map(area=>area.querySelector('h3').textContent),['Original question','Scores','Feedback']);
+  assert.equal(original.querySelector('audio').getAttribute('src'),q.audioUrl);
+  assert.equal(original.textContent.includes(q.text),false);
+  assert.match(feedback.textContent,/Your response.*Correct answer/);
+  assert.equal(document.querySelector('.practice-feedback-date'),null);
   assert.equal(h.recordings.length,0);
   assert.deepEqual(h.requests.map(request=>request.url),['/api/writing-lab/attempts/older?feedback=1']);
+});
+
+test('Listening SST puts the saved audio first and keeps its highlighted transcript and coaching in feedback',()=>{
+  const h=harness({studioMode:true,portal:true});
+  const q={...bank.spoken[0],audioUrl:'/saved-lecture.mp3',text:'Original saved lecture text.',
+    sstIdeas:[{main:'A key idea from the recording',supporting:['A supporting detail']}],sstHighlights:[['saved lecture']]};
+  h.hooks.setCatalog({mocks:[],dictation:[],spoken:[q]});
+  h.context.window.SstFeedback=require('../public/sst-feedback');
+  open(h,{...attempt(0),id:'saved-lecture',testId:q.id,kind:'sst',mode:'practice',status:'submitted',questions:[q],answers:['Retained exact response.'],results:[null],completed:[{reason:'Submitted'}]});
+  const {document}=require('linkedom').parseHTML(h.nodes.get('lab').innerHTML);
+  const [original,scores,feedback]=document.querySelectorAll('.results > :is(.practice-feedback-question,.practice-feedback-scores,.review-card)');
+  assert.deepEqual([original,scores,feedback].map(area=>area.querySelector('h3').textContent),['Original question','Scores','Feedback']);
+  assert.equal(original.querySelector('audio').getAttribute('src'),q.audioUrl);
+  assert.equal(document.querySelectorAll('.results audio').length,1);
+  assert.equal(feedback.querySelector('[data-sst-idea="0"]').textContent,'saved lecture');
+  assert.match(feedback.textContent,/Retained exact response.*A key idea from the recording/);
+  assert.equal(document.querySelector('.practice-feedback-date'),null);
 });
 
 test('Untimed Listening waits for Start and holds the response timer until Skip audio, then retries a failed final save once',async()=>{

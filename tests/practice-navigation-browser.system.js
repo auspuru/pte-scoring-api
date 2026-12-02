@@ -343,6 +343,9 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  },original,extra,prewrittenSample);}
  await show();
  await page.waitForFunction(expected=>document.querySelector('#swtResponseExamples .annotated-text')?.textContent===expected,{},corrected);
+ assert.deepEqual(await page.$$eval('#swtResultsScreen > .practice-feedback-question, #swtResultsScreen > .practice-feedback-scores, #swtResultsScreen > .results-hero, #swtResultsScreen > #swtComparison',nodes=>nodes.map(el=>el.querySelector('h2,h3,.eyebrow')?.textContent)),['Original question','Scores','Feedback','Your summary and sample']);
+ assert.equal(await page.$eval('#swtResultsScreen .practice-feedback-scores',e=>e.contains(document.getElementById('swtReadingEstimate'))),true);
+ assert.equal(await page.$('#swtResultsScreen .practice-feedback-date'),null);
  assert.equal(await page.$$eval('#traitBreakdown .swt-trait-tile',tiles=>tiles.length),5);
  if(width>800){
   await page.hover('#traitBreakdown details:nth-child(3) summary');
@@ -805,6 +808,14 @@ for(const width of [1366,390])test('Reading workspace: all five task menus prese
    await page.waitForSelector('#readingPane [data-review-session="'+first+'"]');
    assert.equal((await snapshot()).session.id,draft);
    assert.equal(await page.$('#readingPane [data-timer]'),null);
+   const readingFeedbackSections='#readingPane [data-review-session] > :is(.practice-feedback-question,.practice-feedback-scores,.reading-review-question,.practice-attempt-history)';
+   assert.deepEqual(await page.$$eval(readingFeedbackSections,nodes=>nodes.map(node=>node.querySelector('h2,h3').textContent.trim())),['Original question','Scores','Feedback','Previous attempts 0']);
+   assert.equal(await page.$('#readingPane .practice-feedback-date'),null);
+   const wordFeedback='#readingPane [data-review-blank="0"]';
+   await page.focus(wordFeedback);await page.keyboard.press('Enter');
+   await page.waitForSelector('#readingPane [data-review-blank-feedback]:not([hidden])',{visible:true});
+   await page.keyboard.press('Escape');
+   await page.waitForSelector('#readingPane [data-review-blank-feedback][hidden]');
    await page.locator('#readingPane .reading-practice-dock [data-move="1"]').click();
    await page.waitForFunction(()=>document.getElementById('readingPane').textContent.includes('No saved feedback for this question yet.'));
    assert.equal((await snapshot()).session.id,draft);
@@ -830,11 +841,13 @@ for(const width of [1366,390])test('Listening workspace: all eight timed audio t
   await page.locator('.listening-practice-dock [data-tab="'+type+'"]').click();
   await page.waitForSelector('#studio-search');
   await page.locator('[data-listening-feedback="saved-feedback-'+type+'"]').click();await page.waitForSelector('.practice-feedback-heading');
+  assert.deepEqual(await page.$$eval('.results > :is(.practice-feedback-question,.practice-feedback-scores,.review-card)',nodes=>nodes.map(n=>n.querySelector('h3').textContent)),['Original question','Scores','Feedback']);
+  assert.equal(await page.$('.results .practice-feedback-date, .results audio[autoplay]'),null);
   assert.match(await page.$eval('.results',n=>n.textContent),/Exact older saved response|No answer submitted/);
   const reviewHeading=await page.$eval('.practice-feedback-heading',n=>n.textContent);
   assert.match(reviewHeading,/#8/);if(type==='wfd')assert.doesNotMatch(reviewHeading,/Saved feedback question/);else assert.match(reviewHeading,/Saved feedback question/);
   assert.equal(await page.$('#answer, #audio-start, #timer'),null);assert.equal(f.attempts.get('saved-feedback-'+type).results[0].total,f.attempts.get('saved-feedback-'+type).results[0].maximum);assert.equal(activeCount(),4);
-  await page.locator('[data-practice-move="1"]').click();await page.waitForFunction(()=>document.querySelector('.practice-feedback-heading')?.textContent.includes('No submitted response'));
+  await page.locator('[data-practice-move="1"]').click();await page.waitForSelector('.listening-empty-feedback');
   assert.equal(activeCount(),4);assert.equal(await page.$('#answer, #audio-start, #timer'),null);
   await page.locator('[data-practice-move="-1"]').click();await page.waitForSelector('#review-0');assert.equal(activeCount(),4);
   await f.browser.close();

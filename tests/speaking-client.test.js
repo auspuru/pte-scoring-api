@@ -56,12 +56,17 @@ async function deliveryReport(h,result){
  const a=[...h.attempts.values()][0];Object.assign(a,{status:'submitted',transcript:'A saved response explaining the technical problem and asking for an extension.',recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},result:{total:6,maximum:6,overview:'Content assessed.',strengths:[],improvements:[],scoringMode:'ai',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:'test-delivery',...result}});
  await h.click({speakingAttempt:a.id});return a;
 }
-test('Speaking saved feedback groups Content, Pronunciation and Oral fluency ahead of the response',async()=>{
+test('Speaking saved feedback presents original question, scores and feedback before the recorded response',async()=>{
  const h=harness();
  const attempt=await deliveryReport(h,{total:0,maximum:6,pronunciation:{score:3,maximum:5},fluency:{score:2,maximum:4}});
  const html=h.host.innerHTML,summary=html.match(/<section class="speaking-card speaking-score-summary"[\s\S]*?<\/section>/)?.[0];
  assert(summary);
- assert(html.indexOf(summary)<html.indexOf('speaking-recording-card'));
+ const question=html.indexOf('class="practice-feedback-question"');
+ const feedback=html.indexOf('id="speaking-feedback-heading"');
+ const response=html.indexOf('speaking-recording-card');
+ assert(question>=0&&question<html.indexOf(summary)&&html.indexOf(summary)<feedback&&feedback<response);
+ assert.match(html.slice(question,html.indexOf(summary)),/You have a friend who wants to borrow/);
+ assert.doesNotMatch(html,/practice-feedback-date|<time| · Brisbane/);
  assert.match(summary,/speaking-metric content is-ready[^]*?Content[^]*?<strong>0<\/strong><span>\/ 6/);
  assert.match(summary,/speaking-metric pronunciation is-ready[^]*?Pronunciation[^]*?<strong>3<\/strong><span>\/ 5/);
  assert.match(summary,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong><span>\/ 4/);
@@ -245,7 +250,10 @@ test('Repeat Sentence hides the transcript prompt, plays once automatically, the
   assert.match(h.host.innerHTML,/data-repeat-review/);
   assert.match(h.host.innerHTML,/<mark class="speaking-repeat-mark">remain<\/mark>/);
   assert.match(h.host.innerHTML,/<h4>Words you missed<\/h4><p>remain<\/p>/);
-  assert.match(h.host.innerHTML,/aria-label="Hear original sentence"/);
+  assert.match(h.host.innerHTML,/<audio controls preload="none" aria-label="Hear original sentence"/);
+  assert.doesNotMatch(h.host.innerHTML,/<audio[^>]*autoplay/);
+  assert(h.host.innerHTML.indexOf('speaking-repeat-mark')<h.host.innerHTML.indexOf('speaking-score-summary'));
+  assert(h.host.innerHTML.indexOf('Words you missed')>h.host.innerHTML.indexOf('speaking-feedback-heading'));
   assert(h.host.innerHTML.includes(h.env.recognizedTranscript));
   assert.doesNotMatch(h.host.innerHTML,/View full word-by-word comparison|Sample response/);
 });
@@ -618,15 +626,35 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
  assert.match(list,/data-speaking-feedback="latest"/);assert.doesNotMatch(list,new RegExp(question.title));
  await h.click({speakingFeedback:'latest',speakingFeedbackQuestion:questionId});await flush();
  assert.match(h.host.innerHTML,/Practice feedback/);assert.match(h.host.innerHTML,/Latest saved words/);
- assert.match(h.nodes.get('speaking-question-history').innerHTML,/data-speaking-feedback="older"/);
+ const history=h.nodes.get('speaking-question-history').innerHTML;
+ assert.match(history,/data-speaking-feedback="older"/);
+ assert.doesNotMatch(history,/Brisbane|<time|1970/);
  await h.click({speakingFeedback:'older',speakingFeedbackQuestion:questionId});
  assert.match(h.host.innerHTML,/Earlier saved words/);assert.doesNotMatch(h.host.innerHTML,/Latest saved words/);
  await h.click({speakingMove:'1'});
- assert.match(h.host.innerHTML,/No saved feedback in this mode/);
+ assert.match(h.host.innerHTML,/No submitted response is available for this question in timed practice/);
  assert.equal(h.nodes.has('speaking-clock'),false);
  assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);assert.equal(h.attempts.size,2);
  assert.deepEqual(h.requests.filter(r=>r.url.endsWith('?review=1')).map(r=>r.url.split('/').at(-1)),['latest?review=1','older?review=1']);
  assert(h.requests.every(r=>!r.body));h.controller.reset();
+});
+
+test('An authenticated saved situation prompt loads only after a student chooses the audio control',async()=>{
+ const h=harness(),q=bank.questions.find(question=>question.type==='rts');
+ const {promptAudioKey,...questionSnapshot}={...q,audioPrompt:false};
+ const saved={id:'saved-situation',questionId:q.id,questionSnapshot,status:'submitted',practiceMode:'timed',startedAt:1000,
+  transcript:'My recorded answer.',result:{total:3,maximum:6,overview:'Develop the main request.',strengths:[],improvements:[],scoringMode:'ai'}};
+ h.attempts.set(saved.id,saved);
+ await h.controller.open('rts',q.id,{attemptId:saved.id,feedback:true,navigation:true});
+ const url=present(saved).question.audioUrl;
+ assert.match(url,/^\/api\/speaking\/attempts\/.+\/prompt$/);
+ assert.match(h.host.innerHTML,/Load question audio/);
+ assert(!h.requests.some(request=>request.url===url));
+ await h.click({speakingAction:'load-review-prompt'});
+ assert.equal(h.requests.filter(request=>request.url===url&&!request.body).length,1);
+ assert.match(h.nodes.get('speaking-review-prompt').innerHTML,/<audio controls preload="none"/);
+ assert.doesNotMatch(h.nodes.get('speaking-review-prompt').innerHTML,/autoplay/);
+ assert.equal(h.audio.length,0);assert.equal(h.recorders.length,0);h.controller.reset();
 });
 
 test('Skip audio during playback stops the prompt and advances once, before either mode submits',async()=>{

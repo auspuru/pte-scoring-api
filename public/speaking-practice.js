@@ -144,7 +144,7 @@
       try{
         catalog ||= await api('/catalog');if(!valid(ticket,user)||!visible)return;
         if(request.context)libraryFilters.set(type,{...request.context});
-        if(request.library){attempt=null;reviewQuestionId='';releasePlayback();phase='idle';return library();}
+        if(request.library){attempt=null;reviewQuestionId='';releasePromptSource();releasePlayback();phase='idle';return library();}
         if(request.attemptId){
           if(!request.context)delete filters().queue;
           return resume(request.attemptId,{capture:false,feedback:request.feedback,questionId});
@@ -205,7 +205,7 @@
         return {
           id:q.id,number:all.findIndex(item=>item.id===q.id)+1,title:q.title,numberOnly,passage:numberOnly?null:previews?.get(String(q.id)),
           status:saved.length?'Completed · '+saved.length+' saved '+(saved.length===1?'response':'responses')+' in '+modeName(practiceMode).toLowerCase():draft?'In progress':'Not attempted',
-          detail:q.predictionSource?'Weekly Prediction'+(q.predictionSource.week?' · '+q.predictionSource.week:''):'',
+          detail:q.predictionSource?'Weekly Prediction':'',
           actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
             +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
             +(draft?'<button type="button" class="portal-button practice-library-resume" data-speaking-resume-question="'+esc(q.id)+'" data-speaking-attempt="'+esc(draft.id)+'">Resume draft</button>':'')
@@ -226,7 +226,7 @@
         const rows=doc.getElementById('speaking-library-list');if(rows)rows.scrollTop=f.libraryScrollTop||0;
       }
       restoreListPosition();
-      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+esc(new Date(a.startedAt).toLocaleString())+' · '+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?'Saved — assessment needs retry':a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':a.result.total+'/'+a.result.maximum+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
+      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?'Saved — assessment needs retry':a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':a.result.total+'/'+a.result.maximum+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
     }
     async function start(questionId) {
       stopComparisonPoll();stopAssessmentPoll();
@@ -264,7 +264,7 @@
       attempt=null;reviewQuestionId=id;phase='idle';notice='';
       const draft=questionRecords(id).find(a=>!completed(a));
       chrome(questionNavigation()
-        +studio.feedbackHeading({task:catalog.types[activeType].name,number:questionNumber(id),title:activeType==='rs'?'':q.title,status:'No saved feedback in this mode'})
+        +studio.feedbackHeading({task:catalog.types[activeType].name,number:questionNumber(id),title:activeType==='rs'?'':q.title})
         +'<p>No submitted response is available for this question in '+esc(modeName(practiceMode).toLowerCase())+'.</p>'
         +'<button type="button" class="portal-button" data-speaking-question="'+esc(id)+'">Practise</button>'
         +(draft?'<button type="button" class="portal-button" data-speaking-attempt="'+esc(draft.id)+'" data-speaking-resume-question="'+esc(id)+'">Resume draft</button>':''));
@@ -311,7 +311,7 @@
       try{const rows=await loadHistory();if(!valid(ticket,user)||attempt?.id!==id||!visible)return;
         const node=doc.getElementById('speaking-question-history');if(!node)return;
         const matching=rows.filter(a=>a.questionId===questionId&&(!reviewQuestionId||completed(a))).sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt)||(String(a.id).localeCompare(String(b.id))));
-        node.innerHTML=studio.attemptHistory(matching.map((a,i)=>({a,i})).filter(({a})=>a.id!==id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),date:studio.brisbaneDate(a.startedAt),mode:modeName(modeOf(a)),status:a.assessment?.status==='pending'?'Scoring':a.assessment?.status==='error'?'Saved — feedback needs retry':a.status==='submitted'?'Completed':'Saved draft',actions:'<button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" data-speaking-feedback-question="'+esc(questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button>'})),{label:reviewQuestionId?'Other submitted attempts · all modes':'Other attempts · all modes'});
+        node.innerHTML=studio.attemptHistory(matching.map((a,i)=>({a,i})).filter(({a})=>a.id!==id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:modeName(modeOf(a)),status:a.assessment?.status==='pending'?'Scoring':a.assessment?.status==='error'?'Saved — feedback needs retry':a.status==='submitted'?'Completed':'Saved draft',actions:'<button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" data-speaking-feedback-question="'+esc(questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button>'})),{label:reviewQuestionId?'Other submitted attempts · all modes':'Other attempts · all modes'});
       }catch(error){const node=doc.getElementById('speaking-question-history');if(node&&attempt?.id===id)node.textContent='Previous attempts could not load. Return to questions and retry.';}
     }
     async function openSelectedQuestion(questionId,{fresh=false}={}) {
@@ -352,7 +352,7 @@
         if(saved)await resume(saved.id);else await start(target.id);
       }catch(e){message(e.message);}finally{navigationPending=false;refreshControls();}
     }
-    function repeatSentenceReview(q, result) {
+    function repeatSentenceComparison(q, result) {
       const transcript=(attempt.transcript||'').trim();
       const reference=q.reference||'';
       const changes=transcript&&Array.isArray(result?.changes)?result.changes:[];
@@ -376,15 +376,48 @@
         }).join('')+esc(reference.slice(end));
       }
       const extras=aligned?changes.filter(change=>change.kind==='insertion').map(change=>change.actual):[];
-      return '<section class="speaking-card speaking-repeat-review" aria-label="Repeat Sentence feedback">'
-        +'<div class="speaking-repeat-transcripts"><section><h3>Your response</h3><p>'+ (transcript?esc(transcript):'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
-        +'<section><h3>Original sentence</h3><p>'+ (original||'Original sentence unavailable.')+'</p>'
-        +(q.audioUrl?'<audio controls preload="none" aria-label="Hear original sentence" src="'+esc(q.audioUrl)+'"></audio>':'')
-        +'</section></div>'
-        +(aligned?'<div class="speaking-repeat-differences"><h4>Words you missed</h4><p>'+esc(missed.length?missed.join(', '):'No omitted words.')+'</p>'
-          +(replacements.length?'<h4>Words heard differently</h4><p>'+esc(replacements.join(', '))+'</p>':'')
-          +(extras.length?'<h4>Extra words</h4><p>'+esc(extras.join(', '))+'</p>':'')+'</div>':'')
-        +'</section>';
+      const details=aligned?'<div class="speaking-repeat-differences"><h4>Words you missed</h4><p>'+esc(missed.length?missed.join(', '):'No omitted words.')+'</p>'
+        +(replacements.length?'<h4>Words heard differently</h4><p>'+esc(replacements.join(', '))+'</p>':'')
+        +(extras.length?'<h4>Extra words</h4><p>'+esc(extras.join(', '))+'</p>':'')+'</div>':'';
+      return {original,details};
+    }
+    function promptImage(q) {
+      return q.imageUrl?'<figure class="speaking-question-image"><button type="button" class="speaking-image-button" data-speaking-action="zoom-image" aria-label="Enlarge question image">'+images.image(q,'speaking-image')+'</button><button type="button" class="portal-button" data-speaking-action="zoom-image">Enlarge image</button>'+images.legend(q)+'</figure>':'';
+    }
+    function reviewAudio(source,label='Original question audio') {
+      return '<audio controls preload="none" aria-label="'+label+'" src="'+esc(source)+'"></audio>';
+    }
+    function reviewQuestion(q, repeat) {
+      const text=repeat?.original?'<p class="speaking-review-prompt">'+repeat.original+'</p>'
+        :q.text?'<p class="speaking-review-prompt">'+esc(q.text)+'</p>'
+        :q.reference&&q.audioUrl?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p class="speaking-review-prompt">'+esc(q.reference)+'</p></details>':'';
+      const image=promptImage(q);
+      const audio=!q.audioUrl?'':q.audioUrl.startsWith('/api/speaking/attempts/')
+        ?'<div id="speaking-review-prompt">'+(promptSource&&promptAttemptId===attempt.id?reviewAudio(promptSource)
+          :'<button type="button" class="portal-button" data-speaking-action="load-review-prompt">Load question audio</button>')+'</div>'
+        :reviewAudio(q.audioUrl,q.type==='rs'?'Hear original sentence':undefined);
+      return studio.feedbackQuestion(text+image+audio);
+    }
+    async function loadReviewPrompt(button) {
+      const url=attempt?.question.audioUrl;
+      if(!reviewQuestionId||!url?.startsWith('/api/speaking/attempts/')||promptRequest)return;
+      const id=attempt.id,ticket=serial,user=owner;
+      const request=new AbortController();promptRequest=request;
+      button.disabled=true;
+      try {
+        const response=await env.fetch(url,{headers:{'x-session-token':token()},cache:'no-store',signal:AbortSignal.any([request.signal,AbortSignal.timeout(90000)])});
+        if(!response.ok)throw Error('Question audio could not load. Try again.');
+        const blob=await response.blob();
+        if(!valid(ticket,user)||attempt?.id!==id||!reviewQuestionId)return;
+        promptSource=env.URL.createObjectURL(blob);promptAttemptId=id;
+        const container=doc.getElementById('speaking-review-prompt');
+        if(container){container.innerHTML=reviewAudio(promptSource);container.querySelector?.('audio')?.focus();}
+      }catch(error){
+        if(!request.signal.aborted&&valid(ticket,user)&&attempt?.id===id)message('Question audio could not load. Try again.');
+      }finally{
+        if(promptRequest===request)promptRequest=null;
+        button.disabled=false;
+      }
     }
     function savedDelivery(result) {
       const expected=catalog.deliveryVersions?.[attempt.question.type]||catalog.deliveryVersion;
@@ -435,25 +468,26 @@
           +'</section>'
         : '';
       const delivery=reviewing?savedDelivery(r):null;
-      const status=pending?'Feedback pending':attempt.assessment?.status==='error'||!r?'Feedback unavailable':contentNeedsReview(r)?'Content feedback unavailable':'Completed';
-      const outcome=pending?'':q.type==='di'&&r?.coaching?.nextTry?r.coaching.nextTry:r?.improvements?.[0]||r?.overview;
       const header=reviewing
-        ? studio.feedbackHeading({task:q.name,number,title,date:attempt.startedAt,status,outcome})
+        ? studio.feedbackHeading({task:q.name,number,title})
         : '<div class="speaking-heading"><div><p class="portal-eyebrow">'+esc(q.name)+' · '+modeName(modeOf(attempt))+'</p><h2>'+esc([number?'#'+number:'',title].filter(Boolean).join(' · ')||q.name)+'</h2></div></div>';
-      const reference='<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p>'+(q.reference&&!['ra','rts'].includes(q.type)?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p>'+esc(q.reference).replace(/\n/g,'<br>')+'</p></details>':'')+'</details>';
-      const review=reviewing
-        ? (q.type==='rs'?repeatSentenceReview(q,pending?null:r):'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>')
-          +(q.type==='rs'?'':reference)
-          +'<section class="speaking-card speaking-result-card">'+(pending?'<h3>Feedback pending</h3><p>Your response is saved. Feedback will appear here when ready.</p>'
-            :r?feedback(r,delivery):'<h3>Feedback unavailable</h3><p>Your recording is saved.</p>'+(attempt.recording?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))+'</section>'
-        : (attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
+      const repeat=reviewing&&q.type==='rs'?repeatSentenceComparison(q,pending?null:r):null;
       const summary=reviewing
-        ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Speaking scores</h3>'
+        ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Scores</h3>'
           +'<div class="speaking-metrics" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
-      chrome(header+summary+(!reviewing?'<p class="speaking-intro">'+esc(q.instruction)+'</p>':'')
-        +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')
-        +(q.imageUrl?'<figure class="speaking-question-image"><button type="button" class="speaking-image-button" data-speaking-action="zoom-image" aria-label="Enlarge question image">'+images.image(q,'speaking-image')+'</button><button type="button" class="portal-button" data-speaking-action="zoom-image">Enlarge image</button>'+images.legend(q)+'</figure>':'')
-        +examPanel+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
+      const reference=q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
+      const review=reviewing
+        ? reviewQuestion(q,repeat)+summary
+          +'<section class="speaking-card speaking-result-card" aria-labelledby="speaking-feedback-heading"><h3 id="speaking-feedback-heading">Feedback</h3>'
+          +(pending?'<p role="status">Feedback pending. Your response is saved.</p>'
+            :r?feedback(r,delivery):'<p role="status">Feedback unavailable. Your recording is saved.</p>'+(attempt.recording?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
+          +(repeat?.details||'')+'</section>'
+          +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
+          +reference
+        : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
+          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')+promptImage(q)+examPanel
+          +(attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
+      chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
       env.PortalQuestionNavigation?.update({question:attempt.questionId,attempt:attempt.id,mode:reviewing?practiceMode:modeOf(attempt),feedback:reviewing,context:filters()});
@@ -854,6 +888,7 @@
       }
       const action=d.speakingAction;
       if(action==='reattempt')return openSelectedQuestion(attempt.questionId,{fresh:true});
+      if(action==='load-review-prompt')return loadReviewPrompt(b);
       if(action==='zoom-image')return imageViewer.open(doc.getElementById('speaking-image-dialog'),attempt?.question);
       if(action==='practice'){leave();env.switchSection('practice-hub');return;}
       if(action==='reload')return open(activeType);
@@ -869,7 +904,7 @@
       }
       if(action==='finish')return finishRecording();
       if(action==='upload-retry')return uploadRecording();if(action==='submit')return submit();
-      if(action==='list'){if(navigationPending||phase==='saving'||busy||uploadBlob){message('Wait for your response to save before opening your question list.');return;}navigationPending=true;refreshControls();try{if(!reviewQuestionId&&!await prepareNavigation())return;stopAssessmentPoll();stopComparisonPoll();attempt=null;reviewQuestionId='';releasePlayback();await library();}catch(e){message(e.message);}finally{navigationPending=false;refreshControls();}return;}
+      if(action==='list'){if(navigationPending||phase==='saving'||busy||uploadBlob){message('Wait for your response to save before opening your question list.');return;}navigationPending=true;refreshControls();try{if(!reviewQuestionId&&!await prepareNavigation())return;stopAssessmentPoll();stopComparisonPoll();attempt=null;reviewQuestionId='';releasePromptSource();releasePlayback();await library();}catch(e){message(e.message);}finally{navigationPending=false;refreshControls();}return;}
       if(action==='save'){try{await saveTranscript();message('Transcript saved to your account.');}catch(e){message(e.message);}return;}
       if(action==='transcribe'){if(busy)return;if(doc.getElementById('speaking-transcript')?.value.trim()){message('Your transcript already contains words. Review them, or clear and save it before transcribing.');return;}busy=true;refreshControls();message('Transcribing. Please keep the words you actually said.');const id=attempt.id,user=owner;try{await saveTranscript();const a=await api('/attempts/'+id+'/transcribe',{});if(owner===user&&identity()===user&&attempt?.id===id){attempt=a;render();message('Check the transcript against your recording before assessment.');}}catch(e){message(e.message);}finally{busy=false;refreshControls();}}
     }

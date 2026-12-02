@@ -104,6 +104,14 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
  await page.waitForSelector('.speaking-content-fallback');
  assert.match(await page.$eval('.practice-feedback-heading h2',e=>e.textContent),/Practice feedback/);
+ const order=await page.$eval('#speakingPane .practice-studio-content',content=>{
+  const sections=[...content.children];
+  return ['.practice-feedback-question','.speaking-score-summary','.speaking-result-card','.speaking-recording-card']
+   .map(selector=>sections.findIndex(section=>section.matches(selector)));
+ });
+ assert(order[0]>=0&&order.every((position,index)=>!index||position>order[index-1]));
+ assert(await page.$('.practice-feedback-question .speaking-image'));
+ assert.equal(await page.$('.practice-feedback-date, .speaking-attempt-history time'),null);
  const scores=await page.$$eval('.speaking-score-summary article',cards=>cards.map(card=>({
   label:card.querySelector('.speaking-metric-label').textContent,
   mark:card.querySelector('.speaking-metric-value, .speaking-metric-status').textContent,

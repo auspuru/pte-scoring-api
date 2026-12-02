@@ -6,15 +6,19 @@ const studio = require('../public/practice-studio'), catalogue = require('../pub
 const workspace = require('../public/portal-workspace');
 const source = fs.readFileSync(path.join(__dirname, '../public/index.js'), 'utf8');
 
-test('Shared feedback displays the actual task mark and one labelled estimate', () => {
-  const html=studio.feedbackHeading({task:'Write From Dictation',number:87,date:'2026-12-01T18:00:00Z',mark:'0 / 13',estimate:'10 / 90',outcome:'Review <these words>'});
-  assert.match(html,/Write From Dictation · #87/);
-  assert.match(html,/02 Dec 2026.*Brisbane/);
-  assert.match(html,/Task mark 0 \/ 13/);
-  assert.equal((html.match(/10 \/ 90/g)||[]).length,1);
-  assert.match(html,/Review &lt;these words&gt;/);
-  assert.match(studio.feedbackHeading({status:'Feedback pending'}),/role="status">Feedback pending/);
-  assert.doesNotMatch(studio.feedbackHeading({status:'Feedback pending'}),/Task mark|Practice estimate/);
+test('Shared feedback separates date-free question context from the original question and scores', () => {
+  const heading=studio.feedbackHeading({task:'Write From Dictation',number:87,date:'2026-12-01T18:00:00Z'});
+  const question=studio.feedbackQuestion('<p>Listen to the original recording.</p>');
+  const scores=studio.feedbackScore({mark:'0 / 13',estimate:'10 / 90',status:'Review <these words>'});
+  assert.match(heading,/Write From Dictation · #87/);
+  assert.doesNotMatch(heading,/2026|Brisbane|Task mark/);
+  assert.match(question,/<h3>Original question<\/h3><p>Listen to the original recording.<\/p>/);
+  assert.match(scores,/Task mark 0 \/ 13/);
+  assert.equal((scores.match(/10 \/ 90/g)||[]).length,1);
+  assert.match(scores,/Review &lt;these words&gt;/);
+  const pending=studio.feedbackScore({status:'Feedback pending'});
+  assert.match(pending,/role="status">Feedback pending/);
+  assert.doesNotMatch(pending,/Task mark|Practice estimate/);
 });
 
 test('Task navigation uses the catalogue routes and identifies exactly one current task', () => {
@@ -121,7 +125,7 @@ test('Shared practice dock and attempt history retain exact result actions and e
  const toolbar=studio.questionToolbar({title:'Read <Aloud>',position:'Question 2 of 5',mode:'Timed practice',status:'In progress',actions:'<button data-native-action="next">Next</button>'});
  assert.match(toolbar,/Read &lt;Aloud&gt;/);assert.match(toolbar,/Question 2 of 5/);assert.match(toolbar,/data-native-action="next"/);
  const history=studio.attemptHistory([{id:'saved-1',label:'Attempt 1',date:'4 Nov',mode:'Timed',status:'<img src=x>',actions:'<button data-native-attempt="saved-1">Answer &amp; feedback</button>'}]);
- assert.match(history,/data-practice-attempt="saved-1"/);assert.match(history,/data-native-attempt="saved-1"/);assert.doesNotMatch(history,/<img/);assert.match(history,/Previous attempts/);
+ assert.match(history,/data-practice-attempt="saved-1"/);assert.match(history,/data-native-attempt="saved-1"/);assert.doesNotMatch(history,/<img|4 Nov|Brisbane/);assert.match(history,/Previous attempts/);
 });
 
 test('Shared SWT library renderer provides one accessible structure with escaped question metadata and separate actions',()=>{
@@ -142,7 +146,7 @@ test('Legacy embedded Listening uses the same versioned shared renderer and styl
 
 test('Question list scores use the newest saved result, including zero and pending, without changing history',()=>{
  const attempts=[{id:'best',date:10,scores:{total:26}},{id:'recent',date:30,scores:{total:0}},{id:'middle',date:20,scores:{total:18}}],before=JSON.stringify(attempts);
- assert.match(studio.latestWritingScore(attempts,'essay'),/^Latest score: 0 \/ 26 · /);
+ assert.equal(studio.latestWritingScore(attempts,'essay'),'Latest score: 0 / 26');
  assert.match(studio.latestWritingScore([...attempts,{date:40,score_provisional:true,scores:{total:26}}],'essay'),/^Latest attempt: Score pending/);
  assert.match(studio.latestWritingScore([{date:40,scores:{total:null}}],'essay'),/^Latest score unavailable/);
  assert.match(studio.latestWritingScore([{timestamp:20,trait_scores:{content:3,form:1,grammar:2,vocabulary:2},overall_score:80}],'swt'),/^Latest score: 8 \/ 9/);

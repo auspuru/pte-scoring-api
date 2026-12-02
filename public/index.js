@@ -12513,8 +12513,8 @@ function ensureReadingRuntimeLoaded() {
       ['reading-mock-tools.js?v=sha256-3d835f090b38', 'reading mock tools'],
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
-      ['reading-review.js?v=sha256-2efd6fb28c1d', 'reading review'],
-      ['reading-practice.js?v=sha256-9e82ec4f5859', 'reading practice']
+      ['reading-review.js?v=sha256-3fd82b33b17a', 'reading review'],
+      ['reading-practice.js?v=sha256-980610f8997e', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12545,7 +12545,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (window.SpeakingPractice) return Promise.resolve(window.SpeakingPractice);
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
-  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-c1de72396128', 'speaking practice'))
+  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-45ef85332555', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12584,7 +12584,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-ac2c11305084', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-56ff1d687cfe', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12937,7 +12937,7 @@ function openSavedSwtResponse(entry) {
     updateResultsNav();
     showResults({...result,__timestamp:saved.timestamp}, passages[position], result.__spellData || saved.spellData || null, saved.text || '');
     showSwtScreen('swtResultsScreen');
-    globalThis.PracticeWritingWorkspace?.presentSwtFeedback(entry,result,passages[position],saved);
+    globalThis.PracticeWritingWorkspace?.presentSwtFeedback(entry,passages[position],saved);
   };
   const record = resolve();
   if (record) { render(record); return; }
@@ -13814,11 +13814,11 @@ function renderPracticeHistory() {
       const isActive = (a.id === practiceState.viewingAttemptId);
       const total = a.scores?.total || 0;
       const scoreBand = total >= 22 ? 'high' : (total >= 15 ? 'mid' : 'low');
-      const dateStr = a.date ? formatPracticeDate(a.date) : '';
+      const ordinal = g.attempts.length - g.attempts.indexOf(a);
       return `
         <div class="practice-history-item ${isActive ? 'active' : ''}" style="margin-left: 8px; padding: 10px 14px; position: relative;" onclick="event.stopPropagation(); viewPracticeAttempt('${a.id}')">
           <div class="practice-history-meta" style="margin-bottom: 2px;">
-            <span>${dateStr}</span>
+            <span>Attempt ${ordinal}</span>
             <span class="practice-history-score ${scoreBand}">${total}/${PRACTICE_MAX_TOTAL}</span>
           </div>
           <div style="font-size:12px; color: var(--ink-soft); line-height: 1.4;">
@@ -13855,16 +13855,6 @@ function toggleGroupHeader(el) {
   const qKey = el.getAttribute('data-qkey');
   practiceState.expandedQuestions[qKey] = !practiceState.expandedQuestions[qKey];
   renderPracticeHistory();
-}
-
-function formatPracticeDate(ts) {
-  const d = new Date(ts);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return 'Today ' + d.toTimeString().slice(0, 5);
-  const yest = new Date(now); yest.setDate(yest.getDate() - 1);
-  if (d.toDateString() === yest.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 async function deletePracticeAttempt(id) {
@@ -14835,8 +14825,15 @@ function renderPracticeSample(a) {
 function resultsView() {
   const a = practiceState.currentAttempt;
   if (!a) return welcomeView();
-  const total = a.scores?.total || 0;
   const structuredFeedback = !!a.feedbackVersion && a.feedbackVersion === window.EssayFeedback?.VERSION;
+  const pending = a.score_provisional || a.ai_feedback_degraded;
+  const hasMark = Number.isFinite(a.scores?.total);
+  const originalQuestion = window.PracticeStudio.feedbackQuestion(a.questionText?.trim()
+    ? '<p class="annotated-text">'+escapeHtml(a.questionText)+'</p>' : '');
+  const scores = window.PracticeStudio.feedbackScore({
+    mark: hasMark && !pending ? a.scores.total+' / '+PRACTICE_MAX_TOTAL : null,
+    status: pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
+  });
 
   // Form check banner
   let formBanner = '';
@@ -14881,21 +14878,6 @@ function resultsView() {
     <span style="flex:1;">${escapeHtml(a.templateNote || tplDefaultNote)}</span>
   </div>`;
 
-  const pteDashboardHtml = `
-    <div class="pte-dashboard" style="margin-bottom: 24px;">
-      <div class="pte-score-circle-wrap">
-        <div class="practice-score-circle total">
-          <span class="practice-score-num">${total}<sub>/26</sub></span>
-        </div>
-        <span class="pte-metric-label">Practice score</span>
-      </div>
-      <div class="essay-result-meta">
-        <strong>${wc} words</strong>
-        <p>A practice assessment using the portal’s 26-point rubric. Read the explanation beside each mark below.</p>
-      </div>
-    </div>
-  `;
-
   const scoreBreakdown = window.EssayFeedback?.renderScoreBreakdown(a) || '';
 
   // Strengths / improvements summary
@@ -14931,39 +14913,27 @@ function resultsView() {
 
   const sampleResponseSection = renderPracticeSample(a);
 
-  // Show the original question + essay for context
-  const questionPanel = `
-    <details style="margin-bottom:18px; background:var(--bg-card); border:1px solid var(--line); border-radius:8px; padding:10px 14px;">
-      <summary style="cursor:pointer; font-weight:600; font-size:13px;">▸ View your question &amp; essay (${a.wordCount} words)</summary>
-      <div style="margin-top:10px; font-size:12.5px; color:var(--ink-soft); line-height:1.6;">
-        <div style="font-weight:700; color:var(--accent); font-size:12px; letter-spacing:0.12em; text-transform:uppercase; margin-bottom:4px;">Question</div>
-        <div style="margin-bottom:10px; color:var(--ink);">${escapeHtml(a.questionText)}</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="font-weight:700; color:var(--accent); font-size:12px; letter-spacing:0.12em; text-transform:uppercase;">Your essay</span>
-          <button class="admin-btn" style="padding:2px 8px; font-size:12px; cursor:pointer;" onclick="copyPracticeText('attempted')">📋 Copy Original</button>
-        </div>
-        <div style="white-space:pre-wrap; color:var(--ink); font-family:var(--serif); font-size:13px; line-height:1.7;">${escapeHtml(a.essayText)}</div>
-      </div>
-    </details>
-  `;
-
   return `
     <div class="practice-results">
-      ${pteDashboardHtml}
-      ${formBanner}
-      ${templateBanner}
-      ${taskFocusSection}
+      ${originalQuestion}
+      ${scores}
       ${scoreBreakdown}
-
-      ${structuredFeedback ? window.EssayFeedback.render(a,{includeLanguage:false,includeScores:false}) : legacyOverall + summaryRow}
-
-      ${grammarSection}
-      ${optionalSection}
-      ${window.EssayNextSteps?.render(a) || ''}
-
+      <section class="practice-feedback-section" aria-label="Feedback">
+        <h3>Feedback</h3>
+        ${formBanner}
+        ${templateBanner}
+        ${taskFocusSection}
+        ${structuredFeedback ? window.EssayFeedback.render(a,{includeLanguage:false,includeScores:false}) : legacyOverall + summaryRow}
+        ${grammarSection}
+        ${optionalSection}
+        ${window.EssayNextSteps?.render(a) || ''}
+      </section>
+      <section class="practice-feedback-section">
+        <h3>Your response</h3>
+        <p class="annotated-text" style="white-space:pre-wrap">${escapeHtml(a.essayText || 'Response unavailable.')}</p>
+        ${a.essayText ? '<button type="button" class="admin-btn" onclick="copyPracticeText(\'attempted\')">Copy response</button>' : ''}
+      </section>
       ${sampleResponseSection}
-
-      ${questionPanel}
 
       <div class="practice-actions">
         <button class="practice-action-btn primary" onclick="revisePracticeEssay()">Revise this essay</button>
@@ -15953,7 +15923,7 @@ async function scoreSummary(submission = null){
     }
     showResults(data, resultPassage, spellData, text);
     showSwtScreen('swtResultsScreen');
-    globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(data,resultPassage,text,saved);
+    globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(resultPassage,text,saved);
     if (!saved) toast('Your score is ready, but this device could not save it. Keep this result open.', true);
   } catch(e){
     if (sameOwner()) toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
@@ -16019,28 +15989,9 @@ function loadPreviousAnswer(){
   if(!stored){ toast('No previous answer for this passage.'); return; }
   const p = swtPassageAt(currentPassageId);
   if(!p){ return; }
-  const summaryInputEl = document.getElementById('summaryInput');
-  if(stored.__text && summaryInputEl){ summaryInputEl.value = stored.__text; onSummaryInput(); }
+  globalThis.PracticeWritingWorkspace?.suspendSwtClock();
   showResults(stored, p, stored.__spellData || null, stored.__text || '');
   showSwtScreen('swtResultsScreen');
-}
-
-function formatAttemptTime(iso){
-  if(!iso) return '';
-  const then = new Date(iso);
-  if(isNaN(then.getTime())) return '';
-  const now = new Date();
-  const diffMs = now - then;
-  const diffMin = Math.round(diffMs / 60000);
-  if(diffMin < 1) return 'just now';
-  if(diffMin < 60) return diffMin + (diffMin === 1 ? ' minute ago' : ' minutes ago');
-  const diffHr = Math.round(diffMin / 60);
-  if(diffHr < 24) return diffHr + (diffHr === 1 ? ' hour ago' : ' hours ago');
-  try {
-    return then.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  } catch(e){
-    return then.toISOString().slice(0,16).replace('T',' ');
-  }
 }
 
 function showResults(data, passage, spellData, submittedText){
@@ -16060,13 +16011,8 @@ function showResults(data, passage, spellData, submittedText){
   const rawMax = display.max;
   const rawScore = display.score;
 
-  let crumb = 'Results · ' + (passage.title || 'Passage ' + currentPassageId);
-  if(data.__timestamp){
-    const when = formatAttemptTime(data.__timestamp);
-    if(when) crumb += '  ·  your attempt from ' + when;
-  }
   const breadcrumbEl = document.getElementById('resultsBreadcrumb');
-  if (breadcrumbEl) breadcrumbEl.textContent = crumb;
+  if (breadcrumbEl) breadcrumbEl.textContent = passage.title || 'Passage ' + currentPassageId;
 
   const ringCirc = 339.29;
   const heroRing = document.getElementById('heroRing');
@@ -16144,6 +16090,7 @@ function showResults(data, passage, spellData, submittedText){
   switchSbsView('summary');
 
   updateResultsNav();
+  globalThis.PracticeWritingWorkspace?.arrangeSwtFeedbackSections(data,passage);
 }
 
 function showSwtRetryStatus(available, message){

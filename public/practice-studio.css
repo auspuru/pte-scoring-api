@@ -474,6 +474,18 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
 .practice-feedback-heading > :is(h2, p),
 #writingLabScreen .practice-feedback-heading > :is(h2, p) { margin: 0; }
 .practice-feedback-heading h2 { color: inherit; }
-.practice-feedback-date { font-size: .875rem; color: #d7ebe6; }
+.practice-feedback-question,
+.practice-feedback-scores {
+  margin-bottom: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-card);
+  color: var(--ink);
+}
+.practice-feedback-question > h3,
+.practice-feedback-scores > h3 { margin: 0 0 .75rem; }
+.practice-feedback-question > :last-child { margin-bottom: 0; }
+.practice-feedback-question audio { display: block; width: min(100%, 32rem); }
 .practice-feedback-outcome { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .practice-feedback-outcome:empty { display: none; }

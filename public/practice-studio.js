@@ -16,17 +16,21 @@
   function heading(skill, title, description, badge = '') {
     return '<header class="practice-studio-heading"><div><p class="practice-studio-eyebrow">'+esc(skill)+' practice</p><h2>'+esc(title)+'</h2>'+(description?'<p class="practice-studio-description">'+esc(description)+'</p>':'')+'</div>'+(badge?'<span class="practice-studio-badge">'+esc(badge)+'</span>':'')+'</header>';
   }
-  function feedbackHeading({task, number, title, date, mark, estimate, status, outcome} = {}) {
+  function feedbackHeading({task, number, title} = {}) {
     const question = [number ? '#'+number : '', title].filter(Boolean).join(' · ');
     const context = [task, question].filter(Boolean).join(' · ');
     return '<header class="practice-feedback-heading">'
-      + '<h2 data-question-heading>Practice feedback</h2><p>'+esc(context)+'</p>'
-      + (date != null ? '<p class="practice-feedback-date">'+esc(brisbaneDate(date))+' · Brisbane</p>' : '')
-      + '<div class="practice-feedback-outcome">'
+      + '<h2 data-question-heading>Practice feedback</h2><p>'+esc(context)+'</p></header>';
+  }
+  function feedbackQuestion(content) {
+    return '<section class="practice-feedback-question"><h3>Original question</h3>'
+      + (content || '<p>The original question is unavailable for this saved attempt.</p>') + '</section>';
+  }
+  function feedbackScore({mark, estimate, status} = {}) {
+    return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
       + (mark != null && mark !== '' ? '<strong>Task mark '+esc(mark)+'</strong>' : '')
       + (estimate != null && estimate !== '' ? '<span>Practice estimate '+esc(estimate)+'</span>' : '')
-      + (status ? '<span role="status">'+esc(status)+'</span>' : '')
-      + '</div>'+(outcome ? '<p>'+esc(outcome)+'</p>' : '')+'</header>';
+      + (status ? '<span role="status">'+esc(status)+'</span>' : '')+'</div></section>';
   }
   function wrap(skill, active, content) {
     return '<div class="practice-studio">'+navigation(skill, active)+'<div class="practice-studio-content">'+content+'</div></div>';
@@ -87,7 +91,7 @@
     return '<nav class="practice-question-toolbar '+esc(className)+'" aria-label="'+esc(label)+'"><div class="practice-question-context"><strong>'+esc(title)+'</strong><div><span>'+esc(position)+'</span>'+(attempt?'<span>'+esc(attempt)+'</span>':'')+(mode?'<span>'+esc(mode)+'</span>':'')+(status?'<span class="practice-attempt-status">'+esc(status)+'</span>':'')+'</div></div><div class="practice-question-actions">'+actions+'</div></nav>';
   }
   function attemptHistory(rows,{empty='No earlier attempts for this question.',label='Previous attempts'}={}) {
-    return '<section class="practice-attempt-history" aria-label="'+esc(label)+'"><header><h3>'+esc(label)+' <span>'+rows.length+'</span></h3><p>For this question · Newest first · Your saved responses and feedback remain separate.</p></header>'+(rows.length?'<div class="practice-attempt-table-scroll"><table><thead><tr><th>Attempt</th><th>Saved · Brisbane</th><th>Mode</th><th>Status</th><th><span class="sr-only">Open result</span></th></tr></thead><tbody>'+rows.map(row=>'<tr data-practice-attempt="'+esc(row.id)+'"><td>'+esc(row.label)+'</td><td>'+esc(row.date)+'</td><td>'+esc(row.mode)+'</td><td>'+esc(row.status)+'</td><td>'+row.actions+'</td></tr>').join('')+'</tbody></table></div>':'<p class="practice-attempt-empty">'+esc(empty)+'</p>')+'</section>';
+    return '<section class="practice-attempt-history" aria-label="'+esc(label)+'"><header><h3>'+esc(label)+' <span>'+rows.length+'</span></h3><p>Newest first</p></header>'+(rows.length?'<div class="practice-attempt-table-scroll"><table><thead><tr><th>Attempt</th><th>Mode</th><th>Status</th><th><span class="sr-only">Open result</span></th></tr></thead><tbody>'+rows.map(row=>'<tr data-practice-attempt="'+esc(row.id)+'"><td>'+esc(row.label)+'</td><td>'+esc(row.mode)+'</td><td>'+esc(row.status)+'</td><td>'+row.actions+'</td></tr>').join('')+'</tbody></table></div>':'<p class="practice-attempt-empty">'+esc(empty)+'</p>')+'</section>';
   }
   function essayAttempts(question,attempts=[]) {
     const text=value=>String(value??'').normalize('NFC').replace(/\s+/g,' ').trim();
@@ -107,8 +111,7 @@
     const total=kind==='essay'?latest.scores?.total:native?parts.reduce((n,x)=>n+x,0):latest.overall_score;
     const maximum=kind==='essay'?26:native?9:90;
     const pending=latest.score_provisional||latest.ai_feedback_degraded;
-    const label=pending?'Latest attempt: Score pending':Number.isFinite(total)&&total>=0&&total<=maximum?'Latest score: '+total+' / '+maximum+(kind==='swt'&&!native?' estimate':''):'Latest score unavailable';
-    return label+(Number.isFinite(stamp(latest))?' · '+brisbaneDate(when(latest)):'');
+    return pending?'Latest attempt: Score pending':Number.isFinite(total)&&total>=0&&total<=maximum?'Latest score: '+total+' / '+maximum+(kind==='swt'&&!native?' estimate':''):'Latest score unavailable';
   }
   function matchesQuestionNumber(query, number) {
     return /^#\d+$/.test(query) ? Number(query.slice(1)) === number : null;
@@ -232,9 +235,5 @@
     const newControl = task ? '<button type="button" class="practice-timed-switch" role="switch" aria-checked="false" data-library-new-only>New only</button>' : '';
     return '<section class="practice-question-library '+esc(className)+'"'+(task?' data-practice-library-task="'+esc(task)+'"':'')+'><header class="practice-library-heading"><div><p class="practice-library-eyebrow">'+esc(skill)+' practice</p><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div><span class="practice-library-count" role="status">'+esc(total)+' questions</span></header>'+(options||newControl?'<div class="practice-library-options">'+options+newControl+'</div>':'')+'<div class="practice-library-filters"><label>Find a question<input type="search" '+(searchId?'id="'+esc(searchId)+'" ':'')+searchAttrs+' value="'+esc(search)+'" placeholder="'+esc(searchPlaceholder)+'"></label><label>Show<select '+(filterId?'id="'+esc(filterId)+'" ':'')+filterAttrs+'>'+filters.map(([value,label])=>'<option value="'+esc(value)+'" '+(value===filter?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="practice-library-rows '+esc(rowsClass)+'" '+(rowsId?'id="'+esc(rowsId)+'" ':'')+rowsAttrs+'>'+rows+'</div>'+(extras?'<div class="practice-library-extras">'+extras+'</div>':'')+'</section>';
   }
-  function brisbaneDate(value) {
-    const date=new Date(value);if(!Number.isFinite(date.getTime()))return 'Saved attempt';
-    return date.toLocaleString('en-AU',{timeZone:'Australia/Brisbane',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  }
-  return { navigation, heading, feedbackHeading, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, brisbaneDate, essayAttempts, latestWritingScore };
+  return { navigation, heading, feedbackHeading, feedbackQuestion, feedbackScore, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, essayAttempts, latestWritingScore };
 });

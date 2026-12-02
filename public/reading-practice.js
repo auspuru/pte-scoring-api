@@ -528,7 +528,7 @@
   function readingQuestionHistory(s, submittedOnly) {
     const unique=new Map();for(const a of [state.session,...state.history,...(state.drafts||[])])if(a?.practiceUid===s.practiceUid&&(!submittedOnly||a.done)&&!unique.has(a.id))unique.set(a.id,a);
     const ordered=[...unique.values()].sort((a,b)=>a.startedAt-b.startedAt);
-    return studio.attemptHistory(ordered.map((a,i)=>({a,i})).filter(({a})=>a.id!==s.id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),date:studio.brisbaneDate(a.finishedAt||a.startedAt),mode:timeModeText(a),status:a.done?'Completed':'Saved draft',actions:'<button class="portal-button" data-saved-practice-attempt="'+escape(a.id)+'">'+(a.done?'Answer &amp; feedback':'Open saved attempt')+'</button>'})));
+    return studio.attemptHistory(ordered.map((a,i)=>({a,i})).filter(({a})=>a.id!==s.id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:timeModeText(a),status:a.done?'Completed':'Saved draft',actions:'<button class="portal-button" data-saved-practice-attempt="'+escape(a.id)+'">'+(a.done?'Answer &amp; feedback':'Open saved attempt')+'</button>'})));
   }
   function openPracticeReview(uid, saved, context) {
     const q=saved?.questions?.[0] || practiceLibraries().flatMap(l=>l.questions).find(item=>item.uid===uid);
@@ -552,8 +552,7 @@
     const task=taskLabels[type];
     const status=item?{pending:'Awaiting assessment',excluded:'Feedback unavailable',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[item.status]:'No submitted response';
     const mark=item&&!['pending','excluded'].includes(item.status)?item.points.earned+'/'+item.points.possible+' points':null;
-    const header=studio.feedbackHeading({task,number:bankIndex<0?null:bankIndex+1,title,date:saved?.finishedAt||saved?.startedAt,mark,status,
-      outcome:saved?.completionReason==='timeout'?'Time is up. Your answers were submitted automatically.':''});
+    const header=studio.feedbackHeading({task,number:bankIndex<0?null:bankIndex+1,title});
     const navigation=studio.questionToolbar({title:task,position:index<0?'Open the question list to select a queue':'Question '+(index+1)+' of '+queue.length,
       className:'reading-actions reading-practice-dock',actions:'<button class="portal-button" data-action="home">← Return to questions</button>'
         +'<button class="portal-button" data-move="-1" '+(index<=0?'disabled':'')+'>← Back</button>'
@@ -562,8 +561,11 @@
     const draft=questionRecords(uid).find(record=>!record.done);
     const resume=draft?'<button class="portal-button" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'';
     const retrySave=saved&&pendingPracticeSave===saved.id?'<p role="status" data-save-status>'+escape(saveNotice)+'</p><button class="portal-button" data-action="retry-save">Retry saving</button>':'';
-    const content=item?'<h2>Answer &amp; feedback</h2>'+review.question(item.q,saved.answers[item.q.uid],saved.assessments?.[item.q.uid],saved.audioStates?.[item.q.uid],item.points,item.index,saved.questions.length,task,{singlePractice:true})+readingQuestionHistory(saved,true):'<p>No saved feedback for this question yet.</p>';
-    host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+navigation+retrySave+resume+content+'</section>');
+    const timeout=saved?.completionReason==='timeout'?'<p role="status">Time is up. Your answers were submitted automatically.</p>':'';
+    const content=item?studio.feedbackQuestion(review.originalQuestion(item.q))+studio.feedbackScore({mark,status})+timeout
+      +review.question(item.q,saved.answers[item.q.uid],saved.assessments?.[item.q.uid],saved.audioStates?.[item.q.uid],item.points,item.index,saved.questions.length,task,{singlePractice:true})
+      +retrySave+resume+readingQuestionHistory(saved,true):'<p role="status">No saved feedback for this question yet.</p>'+resume;
+    host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+navigation+content+'</section>');
     studio.pinNavigation(host,'.reading-practice-dock');
     if (focus) {
       globalThis.PortalQuestionNavigation?.update({question:uid,attempt:saved?.id,feedback:true,context});

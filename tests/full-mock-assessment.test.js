@@ -951,13 +951,11 @@ test('Shared practice libraries finish the exact deployed Full Mock snapshot wit
  const marked=structuredClone((await f.state()).assessment.items);await f.engine.request('alice',f.id,{retry:true});await f.engine.drain();assert.equal(calls,65);assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
-test('Practice feedback release retains the previous Full Mock snapshot and finished marks',async t=>{
+const {practiceQuestionFirstBaseline,practiceFeedbackBaseline}=require('./helpers/sst-coaching-baseline');
+for(const [release,baseline] of [['question-first feedback',practiceQuestionFirstBaseline],['practice feedback',practiceFeedbackBaseline]])test('The '+release+' release retains prior Full Mock snapshots and finished marks',async t=>{
  let calls=0;
  const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
- const pins=require('../content/full-mock/practice-feedback-compatible-pins.json');
- const original=structuredClone(f.engine.snapshot);
- for(const [name,source] of Object.entries(pins.previousFiles)) original.scoringSources.files[name]=source;
- assert.equal(digest(original.scoringSources),pins.previousDigest);
+ const original=baseline(f.engine.snapshot);
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);await f.engine.drain();
  assert.equal((await f.engine.results('alice',f.id)).ready,true);

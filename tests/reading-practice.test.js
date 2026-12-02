@@ -1100,7 +1100,11 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  const latest=snapshot(h).history[0].id;
  clock.add(1000);await h.click({action:'retry-question'});
  const draft=snapshot(h).session.id;
- await h.click({action:'home'});
+ const records=snapshot(h);
+ records.history.find(attempt=>attempt.id===older).questions[0].passage+=' Archived text <marker>.';
+ h.values.set(storageKey('first'),JSON.stringify(records));
+ h.ctx.ReadingPractice.reset();
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
  assert.match(h.host.innerHTML,new RegExp('data-reading-review="'+latest+'"'));
  assert.match(h.host.innerHTML,new RegExp('data-reading-resume="'+draft+'"'));
  const before=h.values.get(storageKey('first'));
@@ -1111,6 +1115,12 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  await h.click({savedPracticeAttempt:older});
  assert.match(h.host.innerHTML,new RegExp('data-review-session="'+older+'"'));
  assert.match(h.host.innerHTML,/Task mark 1\//);
+ const original=h.host.innerHTML.match(/<div class="reading-original-question">([\s\S]+?)<\/div>/)?.[1];
+ assert.match(original,/Archived text &lt;marker&gt;/);
+ assert.match(original,/\[Blank 1\]/);
+ assert.doesNotMatch(original,/data-review-blank/);
+ assert.match(h.host.innerHTML,/<h3>Original question<\/h3>.*<h3>Scores<\/h3>.*<h2>Feedback<\/h2>.*data-review-blank="0".*Previous attempts/s);
+ assert.doesNotMatch(h.host.innerHTML,/practice-feedback-date|Saved · Brisbane/);
  await h.click({move:'1'});
  assert.match(h.host.innerHTML,/No saved feedback for this question yet/);
  assert.match(h.host.innerHTML,new RegExp(next.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));

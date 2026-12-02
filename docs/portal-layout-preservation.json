@@ -233,11 +233,11 @@
     }
   },
   "practiceFeedbackUpdates": {
-    "baselineCommit": "a010d5182249178dab553efc93321c0235e941a0",
-    "scope": "Exact deployed practice sources and the follow-up presentation and Listening controls. Native grading and Full Mock compatibility are preserved.",
+    "baselineCommit": "80c5427314e269332809b26e19de9f704f4d0d68",
+    "scope": "Exact deployed practice sources and question-first individual feedback. Native grading and Full Mock compatibility are preserved.",
     "files": {
       "server.js": "813cc3dcf9eabfe94754adccf555e1320d9475f02bf6ba76e0a079f54ba6ef0f",
-      "full-mock/assessment.js": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
+      "full-mock/assessment.js": "d80086425d363c6e88a39d56bf64a2e1fc9da08be837d4bccea1f3c27e5bacb8",
       "full-mock/adapters.js": "5fcdd97e8589da94c62c640056f3b006816e3a782c45ffb69f720f84d658450b",
       "full-mock/rubrics.js": "b83def63d2675379162ab95a073b4e0320806e6e9e095c273514ceb992039313",
       "full-mock/report.js": "7f01264c08718b83d5959c4a4625152280d333377fa548a9fede08b2f7490a97",
@@ -248,13 +248,13 @@
       "writing-lab.js": "4bfeac008d54a0d68214aaa7439b74f74a22ec0f9d623665875e4ca14563839b",
       "mock-content-assessment.js": "e7da8c62012ed6e000da655013d039c57762fad6164c84332128427342beb79a",
       "public/full-mock-report.js": "50e1c1cf38d72c5369cbd5bc61fe6f909f4b234904c9d97f01af3ff1172b15c6",
-      "public/writing-lab-client.js": "ac2c11305084a30cc0f97e42ea30803c374b526e58b11233de67c74ff505a434",
-      "public/speaking-practice.js": "c1de723961280826d1981fb42ad632fab48fb2dfdd438cd2636d05409d91a893",
+      "public/writing-lab-client.js": "56ff1d687cfee3ebe712d01bf2ea25d9b4ef12520f6186c4421b9612e78a28ae",
+      "public/speaking-practice.js": "45ef85332555014097f9af59ff4d01811644580bc8c430c7c955d5133bcb9775",
       "public/speaking-mock-client.js": "7c3347a90632e52c5aeb91b08fbaaf25b54008550496e43ca3c858303bc002f6",
-      "public/reading-practice.js": "9e82ec4f5859fdd5c60905b4ceb9cbc00436abbd0b1836f457dad2a678694590",
-      "public/reading-review.js": "2efd6fb28c1d5c048de95ddc684a0dfe3a4729ac942018d40d72ab2863da0778",
+      "public/reading-practice.js": "980610f8997e239afb0102d8e588f58f6993a10fa8943a8ef7003ae90af5a713",
+      "public/reading-review.js": "3fd82b33b17ae1876d37b2aeabab54c013918e1895f19620e7a36b2c955c543c",
       "public/essay-scoring.js": "6e297010b9b27a6568696f072fe70a4900a588df36ce4cee9632e6bc60558e50",
-      "content/full-mock/scoring-lock.json": "0b30ca3c4b70d9f0b51fe8ba0d743b8f5ffe28e99a2326fa8ef03062f0f367c4",
+      "content/full-mock/scoring-lock.json": "f7c993af31fbd8ee4db76542dc1df3dc0e3756c94e7e73dbea454dfa03e08d2d",
       "speaking-mock.js": "b723f6e109398c0fc59531a19b3b3ee3131881dddce578897c5022d2a8f3028e",
       "speaking-mock-reassessment.js": "f7f3a595e533daad36da41f424ece0a3e1e8e41f1541dcf8aaa74376b3850d1b",
       "full-mock/delivery-reassessment.js": "e6a6301a3c32c70bf51bda3e63e3ebf35e663610d246c96fb7ebb1152d8ab4b3"
@@ -267,7 +267,9 @@
     },
     "writingFunctions": {
       "submitPracticeEssay": "ff0b338222147f107f3c6ca2b7dd62ac25acbc6bff6364740eebb63865e03f5f",
-      "scoreSummary": "8c9d562a76ae22a8e4196f5fa26f151e38e3887e2789180fafb191a13808528e"
+      "scoreSummary": "81529bf539150f76dfbe2e718c54d9e3290fc3b5d66f6e87e675b3582bf5a205",
+      "showResults": "74349db0dd0edf6ea7ebdef2725c17efb0a82c900d6a246c8515a7723732e69d",
+      "resultsView": "e1568a5f0eb88fe2383b09abe66fcb6b079394643994e2c9b6c58b8c7f2dfc9a"
     },
     "readingFunctions": {
       "gradeSwt": "6f50862d9c850014d130d85c12fdd0e149f9d1b2d91e5e5817297e19992e239e",

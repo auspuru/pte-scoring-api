@@ -2,6 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const feedback=require('../public/essay-feedback'),policy=require('../public/essay-scoring');
+const studio=require('../public/practice-studio');
+const {parseHTML}=require('linkedom');
 const format=require('../essay-judge-format');
 const root=path.join(__dirname,'..');
 function assessed(){
@@ -52,19 +54,29 @@ test('Feedback presentation escapes student wording and long explanations withou
   assert(html.includes(long));assert.equal(feedback.renderScoreBreakdown({}), '');
 });
 
-test('The actual essay results view puts the breakdown before corrections for both feedback contracts',()=>{
+test('Essay feedback shows the saved question, marks, corrections and response in order for both contracts',()=>{
   const source=fs.readFileSync(path.join(root,'public/index.js'),'utf8');
   const view=source.slice(source.indexOf('function resultsView()'),source.indexOf('\nfunction reattemptPractice()'));
-  const sandbox={practiceState:{currentAttempt:assessed()},window:{EssayFeedback:feedback,EssayNextSteps:{render:()=>''}},
+  const attempt={...assessed(),questionText:'The exact saved question.',date:Date.parse('2026-10-01T10:00:00Z')};
+  const sandbox={practiceState:{currentAttempt:attempt},PRACTICE_MAX_TOTAL:26,
+    window:{PracticeStudio:studio,EssayFeedback:feedback,EssayNextSteps:{render:()=>''}},
     EssayScoring:{taskFocusNote:()=>''},escapeHtml:s=>String(s),renderGrammarSpellingSection:()=>'<section>Grammar corrections</section>',renderPracticeSample:()=>'',welcomeView:()=>''};
   vm.createContext(sandbox);vm.runInContext(view,sandbox);
   for(const version of [feedback.VERSION,undefined]) {
-    sandbox.practiceState.currentAttempt.feedbackVersion=version;
+    attempt.feedbackVersion=version;
     const html=vm.runInContext('resultsView()',sandbox);
     assert.equal((html.match(/class="essay-score-table"/g)||[]).length,1);
+    const {document}=parseHTML(html);
+    const result=document.querySelector('.practice-results');
+    assert.deepEqual([...result.children].slice(0,5).map(section=>section.querySelector('h3')?.textContent),['Original question','Scores','Score breakdown','Feedback','Your response']);
+    assert.match(result.children[0].textContent,/The exact saved question/);
+    assert.match(result.children[1].textContent,/21 \/ 26/);
+    assert.doesNotMatch(result.textContent,/2026|Brisbane/);
     assert(html.indexOf('Score breakdown')<html.indexOf('Grammar corrections'));
     assert.doesNotMatch(html,/<details[^>]*><summary>Score breakdown/);
   }
+  attempt.questionText='';
+  assert.match(vm.runInContext('resultsView()',sandbox),/The original question is unavailable/);
 });
 
 test('Essay scoring defaults to Sonnet independently of the general model and honours an explicit essay override',()=>{

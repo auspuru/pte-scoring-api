@@ -287,7 +287,7 @@
         const all=await api('/attempts');listeningHistory=all;
         if(!target.isConnected) return;
         const history=all.filter(a=>a.kind===historyKind && (historyKind!=='mock'||(a.module||'writing')===mockModule));
-        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt)+' · '+(isPractice(a)?practiceModeLabel(a):a.mode==='exam'?'Exam-style':'')+' · '+(a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
+        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+(isPractice(a)?practiceModeLabel(a):new Date(a.startedAt).toLocaleString()+' · '+(a.mode==='exam'?'Exam-style':''))+' · '+(a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
         if(window.MockReportUI&&historyKind==='mock'&&history.length)target.innerHTML='<div class="ipr-history-grid">'+history.map(a=>window.MockReportUI.historyCard({title:a.title,at:a.startedAt,status:a.status==='submitted'?'Completed':'In progress',score:a.score90,detail:a.status==='submitted'?a.questions+' questions':a.completed+'/'+a.questions+' submitted',actions:'<button class="secondary" data-resume="'+esc(a.id)+'">'+(a.status==='submitted'?'Score report':'Continue')+'</button>'+(a.status==='submitted'?'<button class="secondary" data-resume="'+esc(a.id)+'" data-mock-target="lab-'+esc(a.id)+'" data-mock-open="answers">Answers</button>':'')})).join('')+'</div>';
       } catch(e) { if(target.isConnected) target.innerHTML='<p class="error">'+esc(e.message)+'</p><button class="secondary" data-tab="history">Retry</button>'; }
     }
@@ -364,8 +364,8 @@
     if(!practiceTypes.includes(type)||!questionsFor(type).some(q=>q.id===testId))return hub(type);
     clearInterval(timer);clearTimeout(saveTimer);stopAudio();setMockMode(false);shell.classList.remove('exam-mode');
     attempt=null;emptyFeedback={type,testId};view=type;historyKind=type;setRegionLabel(type,true);setListeningStyle(true);
-    const q=questionsFor(type).find(row=>row.id===testId), heading=window.PracticeStudio.feedbackHeading({task:report.labels[type],number:bankNumber(type,testId),title:type==='wfd'?'':q.title,status:'No submitted response for this question in the selected mode.'});
-    root.innerHTML=studioWrap(practiceNavigation()+heading,type);
+    const q=questionsFor(type).find(row=>row.id===testId), heading=window.PracticeStudio.feedbackHeading({task:report.labels[type],number:bankNumber(type,testId),title:type==='wfd'?'':q.title});
+    root.innerHTML=studioWrap(practiceNavigation()+heading+'<p class="listening-empty-feedback" role="status">No submitted response for this question.</p>',type);
     window.PracticeStudio.pinNavigation(root,'nav[aria-label="Practice questions"]');
     window.PortalQuestionNavigation?.update({question:testId,feedback:true,context:practiceContext});
     window.PracticeStudio.focusQuestion(root);
@@ -769,7 +769,7 @@
     if(!attempt||attempt.kind==='mock'||!practiceTypes.includes(attempt.kind))return '';
     const rows=studio?studio.recordsFor(listeningHistory,attempt.testId):listeningHistory.filter(a=>a.testId===attempt.testId).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
     const history=rows.map((a,i)=>({a,number:rows.length-i})).filter(({a})=>a.id!==attempt.id&&(attempt.status!=='submitted'||a.status==='submitted'));
-    return window.PracticeStudio.attemptHistory(history.map(({a,number})=>({id:a.id,label:'Attempt '+number,date:window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt),mode:practiceModeLabel(a),status:a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress',actions:'<button type="button" class="secondary" data-listening-'+(a.status==='submitted'?'feedback':'attempt')+'="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'">'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button>'})),{label:attempt.status==='submitted'?'Other submissions':'Attempt history'});
+    return window.PracticeStudio.attemptHistory(history.map(({a,number})=>({id:a.id,label:'Attempt '+number,mode:practiceModeLabel(a),status:a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress',actions:'<button type="button" class="secondary" data-listening-'+(a.status==='submitted'?'feedback':'attempt')+'="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'">'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button>'})),{label:attempt.status==='submitted'?'Other submissions':'Attempt history'});
   }
   async function movePractice(direction,button) {
     if(moving||saveConflict||(!attempt&&!emptyFeedback))return;
@@ -847,21 +847,32 @@
     attempt.impactFeedback=layout.impact.forLab(attempt,report.summarize(attempt.questions,attempt.results,attempt),report.needsReview,layout.contributionProfiles);
     return layout.impactFeedback(attempt.impactFeedback);
   }
+  function practiceRecording(q) {
+    return q.audioUrl?'<audio controls src="'+esc(q.audioUrl)+'" preload="none" aria-label="Listen to the recording"></audio>':'';
+  }
+  function originalListeningQuestion(q) {
+    const instruction=q.prompt||(q.type==='wfd'?'Listen and type the sentence.':q.type==='sst'?'Listen and write a summary of 50–70 words.':'Listen and answer the question.');
+    const passage=typeof q.passage==='string'&&q.passage?'<div class="response">'+esc(q.passage.replace(/\[\[(\d+)\]\]/g,'[Blank $1]'))+'</div>':'';
+    const choices=Array.isArray(q.choices)&&q.choices.length?'<ol type="A">'+q.choices.map(choice=>'<li>'+esc(choice)+'</li>').join('')+'</ol>':'';
+    return window.PracticeStudio.feedbackQuestion('<p>'+esc(instruction)+'</p>'+(practiceRecording(q)||'<p class="muted">Recording unavailable.</p>')+passage+choices);
+  }
   function renderPracticeResults() {
     const q=attempt.questions[0],result=attempt.results[0],objective=!!listeningTasks?.isObjective(q);
     const summary=report.summarize(attempt.questions,attempt.results,attempt);
     const status=attempt.assessmentStatus==='unavailable'?'Feedback estimate unavailable':!summary.complete?'Marking pending':result?.sstCoveragePending?'Detailed feedback pending':'';
-    const heading=window.PracticeStudio.feedbackHeading({task:report.labels[q.type],number:bankNumber(q.type,attempt.testId),title:q.type==='wfd'?'':q.title,
-      date:attempt.finishedAt||attempt.startedAt,mark:summary.complete?summary.total+'/'+summary.maximum:null,estimate:summary.complete&&summary.score90!=null?summary.score90+'/90':null,
-      status,outcome:result?.improvements?.[0]||attempt.completed[0]?.reason});
+    const heading=window.PracticeStudio.feedbackHeading({task:report.labels[q.type],number:bankNumber(q.type,attempt.testId),title:q.type==='wfd'?'':q.title});
+    const original=originalListeningQuestion(q);
+    const scores=window.PracticeStudio.feedbackScore({mark:summary.complete?summary.total+'/'+summary.maximum:null,
+      estimate:summary.complete&&summary.score90!=null?summary.score90+'/90':null,status});
     const answer=objective?listeningTasks.response(q,attempt.answers[0]):attempt.answers[0];
     const reference=objective?listeningTasks.correct(q):q.type==='wfd'?q.text:q.sample;
-    const transcript=q.audioUrl||q.type!=='wfd'&&q.text?'<details><summary>'+(q.type==='wfd'?'Listen to the recording':'Recording and transcript')+'</summary>'+(q.audioUrl?'<audio controls src="'+esc(q.audioUrl)+'" preload="none" aria-label="Listen to the recording"></audio>':'')+(q.type==='wfd'?'':'<div class="response">'+esc(q.text)+'</div>')+'</details>':'';
+    const transcript=q.type!=='wfd'&&q.text?'<details><summary>Recording transcript</summary><div class="response">'+esc(q.text)+'</div></details>':'';
     const words=q.type==='wfd'&&Array.isArray(result?.wordFeedback)?'<h3>Word marking</h3><div class="word-feedback">'+result.wordFeedback.map(word=>'<span class="'+(word.correct?'word-correct':'word-missed')+'">'+esc(word.word)+'</span>').join(' ')+'</div>':'';
     const detail=objective?listeningTasks.review(q,attempt.answers[0])+(q.explanation?'<p>'+esc(q.explanation)+'</p>':''):q.type==='wfd'&&listeningTasks?.wordDiff?'<h3>Sentence comparison</h3>'+listeningTasks.wordDiff(q.text,answer)+words:words;
-    const card=q.type==='sst'?sstReviewCard(q,0,true):'<article class="review-card" id="review-0"><h3>Your response</h3><div class="response">'+esc(answer||'No answer submitted.')+'</div><h3>Correct answer</h3><div class="response sample">'+esc(reference||'Reference answer unavailable.')+'</div>'+detail+transcript+'</article>';
+    const outcome=result?.improvements?.[0]||attempt.completed[0]?.reason;
+    const card=q.type==='sst'?sstReviewCard(q,0,true):'<article class="review-card" id="review-0"><h3>Feedback</h3>'+(outcome?'<p>'+esc(outcome)+'</p>':'')+detail+'<h3>Your response</h3><div class="response">'+esc(answer||'No answer submitted.')+'</div><h3>Correct answer</h3><div class="response sample">'+esc(reference||'Reference answer unavailable.')+'</div>'+transcript+'</article>';
     const retry=!summary.complete&&q.type!=='sst'?'<button class="secondary" id="retry-practice-mark">Retry assessment</button>':'';
-    const content='<section class="results">'+heading+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
+    const content='<section class="results">'+heading+original+scores+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
     setListeningStyle(true);setRegionLabel(attempt.kind,true);
     root.innerHTML=studioWrap(practiceNavigation()+content+practiceHistory(),q.type);
     questionChanged();
@@ -877,7 +888,7 @@
     const randomActions=attempt.practiceSet?'<button class="secondary" data-random-practice>Practice sets</button><button class="secondary" data-random-again>New random set</button>':null;
     const retry=practiceTypes.includes(attempt.kind) && attempt.questions.length===1 ? '<button class="primary" data-reattempt="'+esc(attempt.testId)+'">Reattempt this question</button>' : '';
     const scores=sharedSstReview?'':'<div class="score-banner"><div class="score-total">'+(scored?summary.score90:'—')+'<small> / 90</small></div><div><h2>Practice estimate</h2><p>'+(scored?'Practice results.':attempt.kind==='sst'?'Your practice feedback is ready below.':'Your answers are submitted. Preparing your estimate…')+'</p></div></div><div class="task-scores">'+summary.byType.map(g=>'<div class="task-score"><span>'+esc(g.label)+'</span><strong>'+(g.score90==null?'—':g.score90)+'<small> / 90</small></strong><small>'+g.count+' question'+(g.count===1?'':'s')+(g.score90==null?' · Estimate pending':' · estimated score')+'</small></div>').join('')+'</div>';
-    let resultsHTML='<section class="results"><div class="results-header"><div><p class="eyebrow" style="color:#287e8a">Attempt complete</p><h2>'+esc(attempt.title)+'</h2><p class="muted">'+new Date(attempt.startedAt).toLocaleString()+' · Saved to '+esc(username)+'</p></div><div class="results-actions"><button class="secondary" data-tab="history">My attempts</button>'+retry+'</div></div>'+scores+'<div data-integrity-report>'+(window.PortalExamMode?.reportHTML?.(attempt.integrity)||'')+'</div><div id="overall-feedback"></div><div id="scoring-status" class="scoring-status"></div>'+attempt.questions.map(renderReviewCard).join('')+'</section>';
+    let resultsHTML='<section class="results"><div class="results-header"><div><p class="eyebrow" style="color:#287e8a">Attempt complete</p><h2>'+esc(attempt.title)+'</h2><p class="muted">'+(isPractice(attempt)?'':new Date(attempt.startedAt).toLocaleString()+' · ')+'Saved to '+esc(username)+'</p></div><div class="results-actions"><button class="secondary" data-tab="history">My attempts</button>'+retry+'</div></div>'+scores+'<div data-integrity-report>'+(window.PortalExamMode?.reportHTML?.(attempt.integrity)||'')+'</div><div id="overall-feedback"></div><div id="scoring-status" class="scoring-status"></div>'+attempt.questions.map(renderReviewCard).join('')+'</section>';
     if(attempt.kind==='mock'&&window.MockReportUI){
       const layout=window.MockReportUI,skill=attempt.module==='listening'?'Listening':'Writing';
       const taskFilters='<div class="ipr-section-tabs" role="group" aria-label="Filter answers by task"><button type="button" data-mock-filter="all" aria-pressed="true">All tasks</button>'+[...new Set(attempt.questions.map(q=>q.type))].map(type=>'<button type="button" data-mock-filter="'+esc(type)+'" aria-pressed="false">'+esc(report.labels[type])+'</button>').join('')+'</div>';
@@ -975,11 +986,11 @@
       scores:confirmed?result.scores:undefined,maxima:confirmed?result.maxima:undefined,
       total:confirmed?result.total:undefined,maximum:confirmed?result.maximum:undefined,
       criterionFeedback:confirmed?sstCriterionFeedback(result):undefined,status,
-      recordingHtml:q.audioUrl?'<audio controls src="'+esc(q.audioUrl)+'" preload="none" aria-label="Listen to the recording"></audio>':''
+      recordingHtml:sharedHeading?'':practiceRecording(q)
     });
     if(!feedback){
       if(!sharedHeading)return reviewCard(q,i);
-      return '<article class="review-card" id="review-'+i+'"><h3>Your response</h3><div class="response">'+esc(response||'No answer submitted.')+'</div><h3>Reference</h3><div class="response sample">'+esc(q.sample||q.text||'Reference unavailable.')+'</div>'+sstPracticeFeedback(q,result)+'</article>';
+      return '<article class="review-card" id="review-'+i+'"><h3>Feedback</h3>'+sstPracticeFeedback(q,result)+'<h3>Your response</h3><div class="response">'+esc(response||'No answer submitted.')+'</div><h3>Reference</h3><div class="response sample">'+esc(q.sample||q.text||'Reference unavailable.')+'</div></article>';
     }
     const estimate=!mock&&confirmed?'<strong>Estimate '+esc(report.itemEstimate(q,result))+'/90</strong>':'';
     const form=mock?'':sstPracticeFeedback(q,result);
@@ -987,12 +998,12 @@
     const notes=confirmed?sstFeedbackNotes(result,nextStep):'';
     const overview=confirmed?textSstFeedback(result.overallVerdict)||textSstFeedback(result.overview):'';
     const sample=q.teachingSample||q.sample;
+    const details='<p class="muted">'+count(response)+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>';
     return '<article class="review-card ipr-question-card" id="review-'+i+'" tabindex="-1" data-mock-question-type="sst">'+(sharedHeading?'':'<header class="review-top"><div>'+
       '<p class="ipr-eyebrow">'+(mock?'Question '+(i+1)+' · ':'')+esc(report.labels.sst)+'</p><h2>'+esc(q.title)+'</h2></div>'+estimate+'</header>')+
-      '<p class="muted">'+count(response)+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>'+
-      '<section class="sst-review-surface" aria-labelledby="'+id+'"><h3 id="'+id+'">Summarise Spoken Text feedback</h3>'+feedback+form+unclassified+
+      (sharedHeading?'':details)+'<section class="sst-review-surface" aria-labelledby="'+id+'"><h3 id="'+id+'">'+(sharedHeading?'Feedback':'Summarise Spoken Text feedback')+'</h3>'+feedback+form+unclassified+
       (overview&&overview!==nextStep?'<p>'+esc(overview)+'</p>':'')+notes+'</section>'+
-      (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+'</article>';
+      (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+(sharedHeading?details:'')+'</article>';
   }
   function renderReviewCard(q,i) {
     if (q.type==='sst' && window.SstFeedback?.render) return sstReviewCard(q,i);
