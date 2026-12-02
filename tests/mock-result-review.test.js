@@ -107,6 +107,51 @@ test('Two settled Speaking review rounds return confirmed Content validation gap
  assert.deepEqual(saved.responses.filter((_,index)=>index!==i),a.responses.filter((_,index)=>index!==i));
  assert.equal(report.summarize(saved).azure.excludedCount,0);
 });
+for(const interrupted of [false,true])test('Opening a reviewed report completes its settled or interrupted handoff ('+interrupted+')',async t=>{
+ const express=require('express'),app=express();
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-report-handoff-'));
+ const a=speaking(),i=8,q=a.questions[i],r=a.responses[i],owner='owner';
+ const original=structuredClone(r.content);
+ delete r.content;
+ a.assessmentProfile={mode:'progressive-v1',owner};
+ a.assessment={status:'processing',recoveryFromPublication:true};
+ let calls=0;
+ const lab=require('../speaking-mock').installSpeakingMock(app,{directory,backgroundEnabled:true,
+  verifyToken:token=>token===owner?owner:null,getAccount:async()=>({username:owner}),
+  gradeResponse:async()=>{calls++;return {content:original};}});
+ const jobs=lab.progressive.jobs,id='historical-answer-job',inputHash=hash({recording:r.recording.hash,question:q});
+ const row={id,owner,group_id:a.id,status:'needs_attention',
+  data:{index:i,questionHash:hash(q),recordingHash:r.recording.hash,patch:{},
+   stages:{content:{status:'needs_attention',failure:'validation'}},repairs:[]}};
+ for(let n=1;n<=2;n++){
+  const plan=review.speakingPlan(a,a,[row],3000);
+  Object.assign(a,review.applySpeaking(a,a,[row],command(plan,'analyse','review:entry-round-'+n),3000));
+  if(!interrupted||n===1)row.data.repairs.push({operation:a.instructorReview.rounds.at(-1).targets[0].operation});
+ }
+ if(!interrupted){row.status='ready';row.data.patch.content=original;row.data.stages.content={status:'ready'};}
+ await lab.store.update(owner,a.id,()=>a);
+ await jobs.enqueue({id,owner,groupId:a.id,inputHash,data:row.data});
+ const claimed=await jobs.claim();await jobs.save(claimed,claimed.data,{status:row.status});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));await lab.stop();await fs.rm(directory,{recursive:true,force:true});});
+ const url='http://127.0.0.1:'+server.address().port+'/api/speaking-mocks/attempts/'+a.id,headers={'x-session-token':owner};
+ const initial=await(await fetch(url+'/status',{headers})).json();
+ assert.equal(initial.ready,false);
+ assert.equal(initial.accountedFor,interrupted?26:27);
+ assert.equal(calls,0,'Status polling is read-only.');
+ for(let n=0;n<20;n++){
+  assert.equal((await fetch(url,{headers})).status,200);
+  await lab.waitForJobs();
+  if((await(await fetch(url+'/status',{headers})).json()).ready)break;
+ }
+ const saved=await lab.store.get(owner,a.id);
+ assert.equal(saved.assessment.status,'ready');
+ assert.equal(review.held(saved),false);
+ assert.deepEqual(saved.responses[i].content,original);
+ assert.deepEqual(saved.responses[i].azure,r.azure);
+ assert.deepEqual(saved.responses[i].recording,r.recording);
+ assert.equal(calls,interrupted?1:0);
+});
 test('A quiet recording confirmed during Speaking review keeps its quiet exclusion at publication',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-review-quiet-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const store=require('../writing-lab-store').createStore(null,directory,{table:'speaking_mock_attempts'});

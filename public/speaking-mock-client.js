@@ -404,14 +404,21 @@
     }
     function updatePreparing(){
       const progress=a.resultStatus||{},node=doc.getElementById('sm-preparing-progress'),status=doc.getElementById('sm-preparing-status');
+      const help=doc.getElementById('sm-preparing-help');
       if(node)node.textContent=progress.accountedFor==null?'':progress.accountedFor+' of '+progress.total+' questions accounted for.';
       const waiting=progress.status==='finalizing',incomplete=progress.status==='incomplete',retry=doc.getElementById('sm-reconcile-upload');if(retry)retry.hidden=!waiting;
       if(waiting||incomplete){
         if(status)status.textContent=waiting?'Time is up. Finishing your recording upload…':'Submission incomplete — no final score published.';
-        const help=doc.getElementById('sm-preparing-help');if(help)help.textContent=waiting?'No new answers can begin. Keep this page open while your existing recording is saved.':'Your saved recordings are retained. A final score has not been published. Contact IPT Brisbane and keep this device’s saved data.';
+        if(help)help.textContent=waiting?'No new answers can begin. Keep this page open while your existing recording is saved.':'Your saved recordings are retained. A final score has not been published. Contact IPT Brisbane and keep this device’s saved data.';
         if(node)node.textContent=(waiting?progress.pendingUploads:progress.missingUploads)?.length+' recording upload(s) '+(waiting?'pending.':'missing.')+(!waiting&&progress.unattemptedQuestions?.length?' '+progress.unattemptedQuestions.length+' question(s) were not reached before time expired.':'');
         if(incomplete)stopPolling();return;
       }
+      if(progress.status==='awaiting-instructor'){
+        if(status)status.textContent='Your results are under review.';
+        if(help)help.textContent='Your answers are saved. You can leave this page and return later.';
+        return;
+      }
+      if(help)help.textContent=progress.delayed?'Your answers are saved. You can leave this page and return later.':'Your answers are saved. Results may take around 5–10 minutes. This page will open your complete report automatically. You can leave and return later.';
       if(status)status.textContent=progress.delayed?'Your results are taking longer than usual. Your answers are saved; we are checking the remaining assessments.':'Preparing your results. Please wait.';
     }
     function results(){

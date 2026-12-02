@@ -41,7 +41,12 @@ function imageFeedbackAvailable(a,q,response,result){
     && speakingReport.validResponseContent(q,response,a.assessmentProfile?.fluencyPolicy);
 }
 function present(a,now=Date.now(),{completeOnly=false,progress}={}){
-  if(require('./mock-result-review').held(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,resultsReady:false,resultStatus:{status:'awaiting-instructor',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null};
+  if(require('./mock-result-review').held(a)){
+    const summary=speakingReport.summarize(a).azure;
+    return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,
+      resultsReady:false,resultStatus:{status:'awaiting-instructor',ready:false,total:a.questionCount,accountedFor:summary.assessedCount+summary.excludedCount},
+      speakingReport:null,overall:null,overallAzure:null};
+  }
   const submitted=a.status==='submitted';
   const continuationPlan=submitted?require('./speaking-mock-continuation').inspect(a):null;
   const continuation=continuationPlan?.eligible?{continuationPlan}:{};
@@ -210,8 +215,8 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     finally{clearInterval(heartbeat);}
   }
   function queue(uid,a,options){
-    if(require('./mock-result-review').held(a))return;
     if(useProgressive(a)&&!options?.overallOnly&&!options?.azureOverallOnly){const task=progressive.ensure(uid,a);task.catch(()=>console.warn('[speaking-mock] Saved answers will resume in the recovery scan.'));return task;}
+    if(require('./mock-result-review').held(a))return;
     if(jobs.has(a.id))return jobs.get(a.id);
     if(submission.blocked(a)||a.status!=='submitted'||!['pending','processing'].includes(a.grading?.status)||jobs.size>=2)return;
     const job=score(uid,a.id,options);jobs.set(a.id,job);
