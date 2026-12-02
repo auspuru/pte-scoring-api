@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-2efd6fb28c1d', 'reading review'],
-      ['reading-practice.js?v=sha256-4fc037bba7d7', 'reading practice']
+      ['reading-practice.js?v=sha256-9e82ec4f5859', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -13589,7 +13589,7 @@ function archivePracticeDraftForUndo(message='Previous draft archived') {
   try{localStorage.setItem('ipt_essay_draft_archive_v1:'+encodeURIComponent(currentUserId),JSON.stringify({savedAt:Date.now(),draft:snapshot}));}catch(_){}
   window.portalUndoToast?.(message,()=>{
     stopPracticeTimer();practiceState=emptyPracticeState();
-    for(const key of ['essayText','questionText','questionTitle','selectedQuestionId','questionSource','writeStep','sampleBand','timerEnabled','timerStartedAt']) if(snapshot[key]!==undefined)practiceState[key]=snapshot[key];
+    for(const key of ['essayText','questionText','questionTitle','selectedQuestionId','questionSource','writeStep','sampleBand','timerEnabled','timerStartedAt','responseCountdown','responseDeadlineHandled']) if(snapshot[key]!==undefined)practiceState[key]=snapshot[key];
     practiceState.view='write';portalDraftStore?.write(currentUserId,practiceState);renderPracticeMain();updatePortalResume();queueSync();document.getElementById('practiceEssayInput')?.focus();
   });
   return true;

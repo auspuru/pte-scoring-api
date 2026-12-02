@@ -23,7 +23,7 @@ test('Home resume is activity-aware and can reopen exact Reading or Writing atte
 test('Writing mocks explain forward-only navigation once and submit Next without routine dialogs', () => {
   assert.match(writingClient, /Next locks each answer and you cannot return to an earlier question/);
   assert.doesNotMatch(writingClient, /attempt\.kind==='mock' && final && !await confirmAction/);
-  assert.match(writingClient,/unanswered&&attempt\.kind!=='mock'&&!await confirmAction/);
+  assert.match(writingClient, /if\(unanswered&&attempt\.kind!=='mock'&&!expired&&!automatic&&!await confirmAction\('Submit without an answer\?'/);
   assert.doesNotMatch(writingClient, /final\?'Finish this attempt\?':'Submit this answer\?'/);
   assert.match(writingClient, /Leave this attempt\?/);
 });

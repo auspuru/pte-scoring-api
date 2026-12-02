@@ -88,10 +88,11 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
  assert.equal(await page.evaluate(()=>practiceState.writeStep),1,'Closing does not start writing or mark the guide as seen');
  await page.locator('#practiceStartBtn').click();await page.waitForSelector('#essay-guide[open]');
  await page.locator('.essay-guide-skip').click();await page.waitForSelector('#practiceEssayInput');
- assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
+ assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');
+ const started=await page.evaluate(()=>practiceState.timerStartedAt);assert(started>0);
  assert.equal(await page.evaluate(()=>document.activeElement.id),'practiceEssayInput');
  const draft='Television helps me relax after a demanding workday.';await page.type('#practiceEssayInput',draft);
- const started=await page.evaluate(()=>practiceState.timerStartedAt);assert(started>0);
+ assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),started,'Typing does not restart the response clock');
  await page.locator('#practiceEssayGuideBtn').click();await page.waitForSelector('#essay-guide[open]');
  assert.equal(await page.$eval('#essay-guide [data-guide-auto]',e=>e.checked),true);
  await page.locator('.essay-guide-primary').click();
@@ -104,6 +105,7 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
  await page.locator('#toast.show .toast-undo').click();await page.waitForSelector('#practiceEssayInput');
  assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),draft,'Undo remains clickable and restores the archived response');
  assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),started);
+ assert.equal(await page.evaluate(()=>practiceState.responseCountdown),true);
  await prepare(prompt);assert.equal(await page.$eval('#toast',e=>e.classList.contains('show')),true);
  await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));document.getElementById('practiceScreen').getAnimations({subtree:true}).forEach(a=>a.finish());});
  await page.$eval('#practiceStartBtn',e=>e.scrollIntoView({block:'nearest',behavior:'instant'}));
@@ -125,6 +127,7 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
  // A multi-part question must retain alternatives under every stance, including an own approach.
  const deductions=require('../public/essay-guidance-data').guides.find(q=>q.n===1);
  await prepare(deductions.prompt);await page.locator('#practiceStartBtn').click();await page.waitForSelector('#practiceEssayInput');
+ const manualStarted=await page.evaluate(()=>practiceState.timerStartedAt);assert(manualStarted>0);
  await page.locator('#practiceEssayGuideBtn').click();await page.waitForSelector('#essay-guide[open]');
  for(const choice of ['0','1','2','own']){
   await page.locator('[data-guide-choice="'+choice+'"]').click();
@@ -139,7 +142,7 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
    await essayGuideScreenshot(page,width,'deductions-body-hints');
   }
  }
- assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
+ assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),manualStarted);
  await page.evaluate(()=>switchSection('writing-mocks'));await page.waitForFunction(()=>document.body.dataset.section==='writing-mocks');assert.equal(await page.$('#essay-guide'),null);
  await page.evaluate(()=>openPracticeEssayGuide());assert.equal(await page.$('#essay-guide'),null,'No practice guidance can open in a timed mock workspace');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);

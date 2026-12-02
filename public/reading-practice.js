@@ -336,7 +336,7 @@
   }
   function questionList(set) { return set.questions.map(q => mock.strengthenFib({ ...q, uid: set.id + ':' + q.id, reasoning: set.reasoning[q.id] || {} }, 'practice-set:'+set.id+':'+q.id)); }
 
-  async function start(mode, practiceUid) {
+  async function start(mode, practiceUid, skipAudio=false) {
     if (starting || !owner || identity() !== owner) return;
     const preset = bank.mockCatalogue?.find(item => item.id === mode);
     const set = bank.sets.find(s => s.id === (preset?.setId || host.querySelector('#readingSet')?.value)) || bank.sets[0];
@@ -390,9 +390,11 @@
       state.session = session;
       if(practiceUid){
         session.practiceUid=practiceUid;
-        session.practiceTiming={mode:timed?'timed':'untimed',limitSeconds:plan.minutes*60,awaitingStart:!timed};
-        if(mock.isAudio(preparedQuestions[0]))session.audioSkipAvailable=true;
-        if(session.audioSkipAvailable)session.deadline=null;
+        // Historical HCS/HIW use the earlier Reading player and its fixed audio
+        // sequence. The current Listening bank owns the new audio practice flow.
+        if(mock.isAudio(preparedQuestions[0])){
+          if(skipAudio)session.audioSkipAvailable=true;
+        }else session.practiceTiming={mode:timed?'timed':'untimed',limitSeconds:plan.minutes*60,awaitingStart:!timed};
         const context=libraryView?.id===preparedQuestions[0].type?libraryView:null;
         session.practiceContext=context?{...context,queue:context.queue||libraryQuestions().map(q=>q.uid),selectedUid:practiceUid}:null;
       }
@@ -502,7 +504,10 @@
     const saved=(matches(state.session||{})&&!state.session.done?`<div class="portal-resume"><strong>${escape(state.session.name)}</strong><button class="portal-button" data-action="resume">Continue question</button></div>`:'')
       + (drafts.length?`<details class="reading-home-help"><summary>Saved question drafts <span>${drafts.length}</span></summary><ul class="reading-history">${drafts.map(({r,i})=>`<li><strong>${escape(r.name)}</strong><button class="portal-button" data-draft="${i}">Continue</button></li>`).join('')}</ul></details>`:'')
       + (history.length?`<details class="reading-home-help"><summary>Question attempts <span>${history.length}</span></summary><ul class="reading-history">${history.map(({r,i})=>`<li><div><strong>${escape(r.name)}</strong><span>${r.earned}/${r.possible} points</span></div><button class="portal-button" data-history="${i}">Review</button></li>`).join('')}</ul></details>`:'');
-    host.innerHTML=studio.wrap(practiceSkill(id),practiceRoute(id),studio.questionLibrary({skill:practiceSkill(id)==='listening'?'Listening':'Reading',task:practiceRoute(id),title:library.name,total:libraryQuestions().length,searchAttrs:'data-library-search',searchPlaceholder:practiceSkill(id)==='listening'?'Title, transcript or #number':'Title, passage text or #number',search:query,filterAttrs:'data-library-status',filter:libraryView.status||'all',rowsAttrs:'data-library-list',rowsClass:'reading-library-rows',rows:libraryList(),options:'<label class="practice-library-timer"><input type="checkbox" role="switch" data-reading-library-timed '+(libraryView.timed===true?'checked':'')+' aria-describedby="reading-practice-timing-help"> Timed</label><span id="reading-practice-timing-help">On starts the question immediately. Off waits for Start question. Both modes time your response.</span>',extras:saved+'<p data-start-status role="status" aria-live="polite"></p>'}));
+    const reading=practiceSkill(id)==='reading';
+    const timingHelp=reading?'<span id="reading-practice-timing-help">On starts the question immediately. Off waits for Start question. Both modes time your response.</span>':'';
+    const timerOption='<label class="practice-library-timer"><input type="checkbox" role="switch" data-reading-library-timed '+(libraryView.timed===true?'checked':'')+(reading?' aria-describedby="reading-practice-timing-help"':'')+'> Timed</label>'+timingHelp;
+    host.innerHTML=studio.wrap(practiceSkill(id),practiceRoute(id),studio.questionLibrary({skill:reading?'Reading':'Listening',task:practiceRoute(id),title:library.name,total:libraryQuestions().length,searchAttrs:'data-library-search',searchPlaceholder:reading?'Title, passage text or #number':'Title, transcript or #number',search:query,filterAttrs:'data-library-status',filter:libraryView.status||'all',rowsAttrs:'data-library-list',rowsClass:'reading-library-rows',rows:libraryList(),options:timerOption,extras:saved+'<p data-start-status role="status" aria-live="polite"></p>'}));
     if(practiceSkill(id)==='listening'){const source=document.createElement?.('p');if(source){source.className='reading-note';source.innerHTML='Question source: Earlier bank · <button type="button" class="portal-button" data-action="current-listening-bank">Current bank</button>';host.querySelector?.('.practice-library-extras')?.prepend(source);}}
     const selected=[...(host.querySelectorAll?.('[data-reading-review-uid], [data-practice-uid]')||[])].find(b=>(b.dataset.readingReviewUid||b.dataset.practiceUid)===libraryView.selectedUid);
     selected?.setAttribute('aria-current','true');selected?.focus({preventScroll:true});
@@ -600,7 +605,7 @@
       if(state.session&&!state.session.done&&!persist()){
         practiceReview={uid,type,context,saved};renderPracticeReview({focus:false});return;
       }
-      return start('practice',uid);
+      return start('practice',uid,true);
     }
     if(d.reviewBlank!==undefined)return showWordFeedback(button);
     if(d.reviewBlankClose!==undefined)return closeWordFeedback(button.closest('[data-review-question]'),true);
@@ -665,15 +670,14 @@
     return messages[item.status] ? { ...item, message:messages[item.status] } : item;
   }
   function audioHTML(q) {
-    const s = state.session, item = displayAudioState(s.audioStates?.[q.uid],exam.isExam(s)), skipped=s.practiceTiming&&item?.status==='skipped';
-    const locked = !s.done && (skipped||['countdown','loading','playing','complete'].includes(item?.status));
+    const s = state.session, item = displayAudioState(s.audioStates?.[q.uid],exam.isExam(s)), locked = !s.done && ['countdown','loading','playing','complete'].includes(item?.status);
     const profile = playback(q);
     const statusMessage = item?.message;
-    return `<div class="reading-audio"><button class="portal-button primary" data-action="play" ${locked?'disabled':''}>${s.done?'Replay for review':skipped?'Audio skipped':item?.status==='complete'?'Audio played':item?.status==='countdown'?'Starting soon':item?.status==='loading'?'Starting audio…':item?.status==='playing'?'Playing…':'Play audio'}</button>${s.audioSkipAvailable&&!s.done&&!['complete','skipped'].includes(item?.status)?'<button class="portal-button" data-action="skip-audio">Skip audio</button>':''}<span data-audio-status role="status">${escape(statusMessage || (profile.hideLabels || profile.variant === 'single' ? 'Listen once, then answer. Check that your sound is on.' : profile.label+'. Listen and select the incorrect words.'))}</span></div>`;
+    return `<div class="reading-audio"><button class="portal-button primary" data-action="play" ${locked?'disabled':''}>${s.done?'Replay for review':item?.status==='complete'?'Audio played':item?.status==='countdown'?'Starting soon':item?.status==='loading'?'Starting audio…':item?.status==='playing'?'Playing…':'Play audio'}</button>${s.audioSkipAvailable&&!s.done&&!['complete','skipped'].includes(item?.status)?'<button class="portal-button" data-action="skip-audio">Skip audio</button>':''}<span data-audio-status role="status">${escape(statusMessage || (profile.hideLabels || profile.variant === 'single' ? 'Listen once, then answer. Check that your sound is on.' : profile.label+'. Listen and select the incorrect words.'))}</span></div>`;
   }
   function prepareAudio(q) {
     const s=state?.session;
-    if (!s || s.done || s.practiceTiming?.awaitingStart || !mock.isAudio(q) || !viewingQuestion || host.hidden || document.hidden || (typeof window !== 'undefined' && window.PortalExamMode?.isLocked?.('reading')) || s.audioStates[q.uid]) return;
+    if (!s || s.done || !mock.isAudio(q) || !viewingQuestion || host.hidden || document.hidden || (typeof window !== 'undefined' && window.PortalExamMode?.isLocked?.('reading')) || s.audioStates[q.uid]) return;
     const seconds=bank.mixedMock.audioPreparationSeconds;
     s.audioStates[q.uid]={status:'countdown',readyAt:Date.now()+seconds*1000,message:'Audio starts automatically in '+seconds+' seconds. Get ready to listen.'};
     persist();
@@ -717,11 +721,6 @@
       return;
     }
     if(!s.done&&['playing','complete'].includes(status)&&remaining(s)===0){expireSession();return;}
-    if(s.practiceTiming&&s.audioStates[key]?.status==='skipped')return;
-    const q=s.questions[s.index];
-    if(s.practiceTiming&&viewingQuestion&&q.uid===key&&(status==='complete'||status==='playing'&&q.type==='hiw')&&openPracticeResponse(s)){
-      s.audioStates[key]={status,message};persist();renderSession();return;
-    }
     if (!s.done) { s.audioStates[key] = { status, message }; persist(); }
     if (viewingQuestion && s.questions[s.index].uid === key) {
       const el = host.querySelector('[data-audio-status]'); if (el) el.textContent = message;
@@ -843,7 +842,8 @@
     s.completionReason=s.deadline!=null&&Date.now()>=s.deadline?'timeout':'submitted';
     timing.complete(s,s.finishedAt,s.completionReason);
     selectedWord=''; examNotice=null; selectedParagraph={};
-    syncHistory(s);if(s.practiceUid)pendingPracticeSave=s.id;persist();renderTimerUpdate();
+    if(s.practiceUid)pendingPracticeSave=s.id;
+    syncHistory(s); persist(); renderTimerUpdate();
     if(s.practiceUid&&typeof window!=='undefined'&&typeof window.CustomEvent==='function')window.dispatchEvent(new window.CustomEvent('pte:attempt-completed',{detail:{engine:'reading',questionId:s.practiceUid}}));
     s.questions.filter(q=>q.type==='swt'&&String(s.answers[q.uid]?.[0]||'').trim()).forEach(q=>gradeSwt(q));
   }
@@ -1107,8 +1107,8 @@
     }
     recordTime();const q=s.questions[s.index];
     if(d.action==='start-question'&&s.practiceTiming?.awaitingStart&&!s.done){
-      speaker?.unlock();s.practiceTiming.awaitingStart=false;
-      if(!mock.isAudio(q))openPracticeResponse(s);
+      s.practiceTiming.awaitingStart=false;
+      openPracticeResponse(s);
       persist();renderSession();
       host.querySelector('fieldset input, fieldset select, fieldset button, [data-action="skip-audio"]')?.focus();
       return;
@@ -1117,10 +1117,9 @@
     if(testing&&d.action?.startsWith('exam-'))return examAction(d.action);
     // Exam questions can only advance through Next; review unlocks after submission.
     if(testing&&(d.question!==undefined||d.move!==undefined||d.action==='flag'||d.action==='check'))return;
-    if(d.action==='play'&&mock.isAudio(q)){if(!s.done&&(['countdown','loading','playing','complete'].includes(s.audioStates[q.uid]?.status)||s.practiceTiming&&s.audioStates[q.uid]?.status==='skipped'))return;return speaker.play(q.uid,q.audioText,playback(q));}
-    if(d.action==='skip-audio'&&s.practiceUid&&s.audioSkipAvailable&&!s.done&&mock.isAudio(q)&&!s.practiceTiming?.awaitingStart&&!['complete','skipped'].includes(s.audioStates[q.uid]?.status)){
-      s.audioStates[q.uid]={status:'skipped',message:'Audio skipped. You can answer now.'};
-      speaker?.cancel();openPracticeResponse(s);persist();renderSession();return;
+    if(d.action==='play'&&mock.isAudio(q)){if(!s.done&&['countdown','loading','playing','complete'].includes(s.audioStates[q.uid]?.status))return;return speaker.play(q.uid,q.audioText,playback(q));}
+    if(d.action==='skip-audio'&&s.practiceUid&&s.audioSkipAvailable&&!s.done&&mock.isAudio(q)){
+      cancelAudio();s.audioStates[q.uid]={status:'skipped',message:'Audio skipped for this reattempt. Answer now or play the audio.'};persist();renderSession();return;
     }
     if(d.action==='retry-swt'&&q.type==='swt')return gradeSwt(q);
     if(d.move!==undefined&&s.practiceUid){
@@ -1146,7 +1145,7 @@
       if(starting)return;cancelAudio();if(!persist())return;
       libraryView=s.practiceContext?{...s.practiceContext,selectedUid:s.practiceUid}:null;
       if(!s.done)state.drafts=[JSON.parse(JSON.stringify(s)),...(state.drafts||[]).filter(item=>item.id!==s.id)];
-      return start('practice',s.practiceUid);
+      return start('practice',s.practiceUid,true);
     }
     if(!editable())return;
     if(q.type==='reorder'){

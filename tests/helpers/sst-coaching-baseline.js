@@ -10,6 +10,7 @@ const contextualFluencyPins = require('../../content/full-mock/contextual-fluenc
 const praatFluencyPins = require('../../content/full-mock/praat-fluency-compatible-pins.json');
 const fluencySecondReviewPins = require('../../content/full-mock/fluency-second-review-compatible-pins.json');
 const quickRecoveryFluencyPins = require('../../content/full-mock/quick-recovery-fluency-compatible-pins.json');
+const practiceFeedbackPins = require('../../content/full-mock/practice-feedback-compatible-pins.json');
 
 function restoreSnapshot(current, snapshotPins) {
   const snapshot = structuredClone(current);
@@ -21,7 +22,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const quickRecoveryFluencyBaseline = current => restoreSnapshot(current, quickRecoveryFluencyPins);
+const quickRecoveryFluencyBaseline = current =>
+  restoreSnapshot(restoreSnapshot(current, practiceFeedbackPins), quickRecoveryFluencyPins);
 const writingDescriptorPins = require('../../content/full-mock/writing-descriptors-compatible-pins.json');
 const writingDescriptorBaseline = current => restoreSnapshot(quickRecoveryFluencyBaseline(current), writingDescriptorPins);
 const fluencySecondReviewBaseline = current => restoreSnapshot(writingDescriptorBaseline(current), fluencySecondReviewPins);
