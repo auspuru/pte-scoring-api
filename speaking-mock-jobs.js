@@ -46,10 +46,21 @@ async function reviewPearsonContent(question,recording,grade=pearson.grade){
 }
 async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.now}={}){
   const {recording,content}=response;
+  let failure;
+  const review=reviewFluency||((audio,options)=>fluency.assessRecording(audio,{...options,request:async(url,init)=>{
+    const reply=await fetch(url,init);
+    if(!reply.ok){
+      const body=await reply.json().catch(()=>null);
+      throw Object.assign(Error('The fluency review service did not complete the assessment.'),{status:reply.status,code:body?.error?.code});
+    }
+    return reply;
+  }}));
   const result=await fluency.apply(recording,{fluency:{}},{
     question,transcript:content.transcript,policyVersion:fluency.QUICK_RECOVERY_VERSION,
-    review:reviewFluency,previous:response.azure
+    review:async(...args)=>{try{return await review(...args);}catch(error){failure=error;throw error;}},
+    previous:response.azure
   });
+  if(failure)throw failure;
   return {...result,status:'assessed',recordingHash:recording.hash,assessedAt:now(),
     deliveryVersion:fluency.QUICK_RECOVERY_VERSION,deliveryProvider:'openai-pearson',
     pronunciation:report.pearsonPronunciation(response)};
@@ -156,6 +167,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       const held=Object.entries(row.data.stages||{}).filter(([,stage])=>stage.status==='needs_attention');
       if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
         ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
+        ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
         ||name==='azure'&&row.data.patch?.azure?.deliveryEvidence?.sufficient===false))continue;
       // Remote retries must be justified by a confirmed retryable receipt.
       if(held.some(([name])=>name==='academy')&&(row.data.remoteFailures||[]).some(f=>f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status))))continue;

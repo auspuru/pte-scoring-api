@@ -28,14 +28,9 @@ async function recover({username,attemptId,operation,action='diagnose',indices=[
     if(q.id!==questionId||!response?.recording?.hash)throw Error('Exclusion question or recording does not match the requested scope.');
     const row=(await progressive.jobs.list(username,attemptId)).find(row=>row.data.index===index);
     if(!row||row.owner!==username||row.group_id!==attemptId||row.data.questionHash!==hash(q)||row.data.recordingHash!==response.recording.hash)throw Error('Exclusion recording or question changed.');
-    const prior=attempt.assessmentExclusions?.[index]||row.data.assessmentExclusion;
-    if(prior&&(prior.operation!==operation||prior.note!==note))throw Error('A different exclusion is already recorded.');
-    if(!prior){
-      const candidate=await progressive.hydrate(username,attempt);
-      if(report.validContent(q,candidate.responses[index]?.content)||row.status!=='needs_attention')throw Error('Only the missing feedback of a held question can be excluded.');
-    }
-    const exclusion=prior||{attemptId,username,index,questionId,questionHash:hash(q),recordingHash:response.recording.hash,
-      operation,note,reason:'feedback-unavailable',authorizedBy:'administrator',excludedAt:Date.now()};
+    const exclusion=attempt.assessmentExclusions?.[index]||row.data.assessmentExclusion;
+    if(!exclusion)throw Error('Unavailable assessments stay pending. Only confirmed quiet recordings can be excluded.');
+    if(exclusion.operation!==operation||exclusion.note!==note)throw Error('A different exclusion is already recorded.');
     if(!report.validExclusion(exclusion,q,response,index,attemptId))throw Error('Invalid exclusion receipt.');
     await progressive.jobs.exclude(username,row.id,exclusion);
     await mockStore.update(username,attemptId,current=>{
