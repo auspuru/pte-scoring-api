@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),ui=require('../public/admin-result-review');
-function diagnostic(n=0){return{owner:'owner',attemptId:'saved-attempt',ready:false,review:{started:n>0,retries:n,limit:2,busy:false,evidenceHash:'evidence-'+n,inputsHash:'retained-input',canRetry:n<2,canPublish:n===2,assessedCount:26,questions:[{id:'rts',number:27,type:'rts',reason:'Assessment unavailable',retryable:true}]}};}
+function diagnostic(n=0){return{owner:'owner',attemptId:'saved-attempt',ready:false,review:{started:n>0,retries:n,limit:2,busy:false,evidenceHash:'evidence-'+n,inputsHash:'retained-input',canAnalyse:n===0,canRetry:n<2,canPublish:n===2,assessedCount:26,questions:[{id:'rts',number:27,type:'rts',reason:'Assessment unavailable',retryable:true}]}};}
 test('Admin analysis performs two retry rounds, stops for review, and never sends publication implicitly',async()=>{
  let d=diagnostic(),posts=[],notices=[],locked=[];const host={isConnected:true};
  const options={host,diagnostic:d,operations:new Map(),operationId:()=>String(posts.length)+'-operation',pause:async()=>{},request:async body=>{if(body){posts.push(body);d=diagnostic(posts.length);}return d;},commit:value=>{d=value;},lock:v=>locked.push(v),notice:v=>notices.push(v)};
@@ -25,4 +25,37 @@ test('Deadline-only gaps explain that no recorded answers can be recovered',()=>
  const d=diagnostic();d.review.questions=[{number:18,type:'di',reason:'Not reached before time expired',retryable:false}];
  assert.match(ui.render(d),/There are no recorded answers to retry/);
  d.review.questions[0].reason='Assessment unavailable';assert.doesNotMatch(ui.render(d),/There are no recorded answers to retry/);
+});
+
+test('Analysis waits for active scoring and refreshes after a rejected stale request',async()=>{
+ const start=diagnostic(),settled={...start,review:{...start.review,evidenceHash:'settled'}};
+ const changed={...settled,review:{...settled.review,evidenceHash:'updated'}};
+ const ready={...changed,ready:true,review:{...changed.review,canAnalyse:false,canRetry:false}};
+ const reads=[settled,changed],posts=[],notices=[];
+ const busy={...start,review:{...start.review,busy:true,canAnalyse:false,canRetry:false}};
+ assert.match(ui.render(busy),/Analyse when scoring finishes/);
+ await ui.act({target:{closest:selector=>selector==='[data-result-analyse]'}},{
+  host:{isConnected:true},diagnostic:busy,operations:new Map(),operationId:()=>String(posts.length),
+  pause:async()=>{},request:async body=>{
+   if(!body)return reads.shift();
+   posts.push(body);
+   if(posts.length===1)throw Error('Saved evidence changed. Analyse the exact attempt again.');
+   return ready;
+  },commit:()=>{},lock:()=>{},notice:value=>notices.push(value)
+ });
+ assert.deepEqual(posts.map(post=>[post.action,post.evidenceHash]),[['analyse','settled'],['analyse','updated']]);
+ assert.equal(notices.at(-1),'The complete report is ready.');
+});
+
+test('Analysis sends no retry if background scoring finishes while the instructor waits',async()=>{
+ const start=diagnostic(),posts=[],notices=[];
+ await ui.act({target:{closest:selector=>selector==='[data-result-analyse]'}},{
+  host:{isConnected:true},diagnostic:{...start,review:{...start.review,busy:true,canAnalyse:false}},
+  operations:new Map(),pause:async()=>{},request:async body=>{
+   if(body)posts.push(body);
+   return {...start,ready:true};
+  },commit:()=>{},lock:()=>{},notice:value=>notices.push(value)
+ });
+ assert.deepEqual(posts,[]);
+ assert.equal(notices.at(-1),'The complete report is ready.');
 });
