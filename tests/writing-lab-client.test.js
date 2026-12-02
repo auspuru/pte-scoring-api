@@ -194,8 +194,8 @@ test('Task pages and saved attempts stay scoped to individual practice or mocks'
  const h=harness();h.hooks.setCatalog({mocks:bank.mocks,spoken:bank.spoken,dictation:bank.mocks[0].questions.filter(q=>q.type==='wfd')});
  await h.hooks.hub('sst');assert.match(h.nodes.get('lab').innerHTML,/Summarise Spoken Text/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/data-board|Start Exam/);
  await h.hooks.hub('wfd');assert.match(h.nodes.get('lab').innerHTML,/Write From Dictation/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/Summarise Spoken Text/);
- h.context.reply=[{id:'d',kind:'wfd',title:'Dictation saved',startedAt:1,status:'ready'}, {id:'s',kind:'sst',title:'Spoken saved',startedAt:1,status:'ready'}, {id:'m',kind:'mock',title:'Mock saved',startedAt:1,status:'active'}];
- await h.hooks.hub('history');assert.match(h.nodes.get('history-list').innerHTML,/Dictation saved/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Spoken saved|Mock saved/);
+ h.context.reply=[{id:'d',kind:'wfd',testId:bank.mocks[0].questions.find(q=>q.type==='wfd').id,title:'Dictation saved',startedAt:1,status:'ready'}, {id:'s',kind:'sst',title:'Spoken saved',startedAt:1,status:'ready'}, {id:'m',kind:'mock',title:'Mock saved',startedAt:1,status:'active'}];
+ await h.hooks.hub('history');assert.match(h.nodes.get('history-list').innerHTML,/<b>#1<\/b>/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Dictation saved|Spoken saved|Mock saved/);
  await h.hooks.handleRequest({tab:'history',requestId:'mock-history'});
  assert.match(h.nodes.get('history-list').innerHTML,/Mock saved/);assert.doesNotMatch(h.nodes.get('history-list').innerHTML,/Dictation saved|Spoken saved/);
 });

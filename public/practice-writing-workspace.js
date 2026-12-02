@@ -285,6 +285,7 @@
   if(!attempt)return false;
   const question=essayQuestionForAttempt(attempt);
   if(questionId!=null&&String(attempt.questionId)!==String(questionId)&&String(question?.id)!==String(questionId))return false;
+  stopPracticeTimer();
   if(!await saveEssayBeforeLeave()||ticket!==writingSelection||uid!==currentUserId||token!==sessionToken||portalWorkspace?.current()!=='practice')return false;
   if(doc.getElementById('practiceContent')?.dataset.view==='questions'&&context)env.PortalQuestionNavigation?.update({library:true,context});
   writingFeedback={kind:'essay',id:question?.id,context};
@@ -298,6 +299,7 @@
   const uid=currentUserId,token=sessionToken,ticket=++writingSelection;
   const question=kind==='swt'?swtPassageAt(swtPosition(id)):essays.find(q=>String(q.id)===String(id));
   if(!question){toast('This practice question is unavailable.',true);return;}
+  if(kind==='essay')stopPracticeTimer();
   const saved=kind==='swt'?!doc.getElementById('swtPracticeScreen').classList.contains('active')||await saveSwtBeforeLeave():await saveEssayBeforeLeave();
   if(!saved||ticket!==writingSelection||uid!==currentUserId||token!==sessionToken||portalWorkspace?.current()!==(kind==='swt'?'swt':'practice'))return;
   showEmptyFeedback(kind,question,context);
@@ -394,6 +396,6 @@
  const swtDeadlineReached=()=>swtResponseClock&&timerSeconds===0&&portalWorkspace?.current()==='swt'&&doc.getElementById('swtPracticeScreen').classList.contains('active');
  const moveSwtFeedback=direction=>{if(writingFeedback?.kind!=='swt')return false;moveFeedback(direction);return true;};
  const showLatestSwtFeedback=(result,passage,text,saved)=>presentSwtFeedback({context:libraryContext('swt')},result,passage,saved&&swtHistory(passage.id).find(record=>record.text===text)||{});
- const swtViewGeneration=()=>portalWorkspace?.current()==='swt'?writingSelection:null;
+ const swtViewGeneration=()=>portalWorkspace?.current()==='swt'?writingSelection+':'+(openSavedSwtResponse.generation||0):null;
  env.PracticeWritingWorkspace={openSwtMenu,openEssayMenu,openEssayQuestion,openEssayFeedback,openEmptyFeedback,refreshSwt,refreshEssay,presentSwtFeedback,showLatestSwtFeedback,suspendSwtClock,returnSwtFeedback,moveSwtFeedback,swtDeadlineReached,swtViewGeneration};
 })(window);

@@ -106,6 +106,24 @@ test('An actual grading failure restores the unchanged essay without consuming q
   assert.match(h.messages[0], /Your essay is safe/);
 });
 
+test('An expired Essay countdown submits a partial response once and retains it after failure', async () => {
+  const h = harness(), partial='A partially written response.';
+  h.ctx.PRACTICE_TIMER_LIMIT_MIN=20;
+  Object.assign(h.ctx.practiceState,{responseCountdown:true,timerStartedAt:Date.now()-21*60000,essayText:partial});
+  const pending=h.ctx.submitPracticeEssay();
+  await h.ctx.submitPracticeEssay();
+  assert.equal(h.requests.length,1);
+  assert.equal(JSON.parse(h.requests[0].options.body).essay,partial);
+  h.requests[0].fail();await pending;
+  assert.equal(h.ctx.practiceState.view,'write');
+  assert.equal(h.ctx.practiceState.essayText,partial);
+  assert.equal(h.quota(),0);
+  h.ctx.practiceState.essayText='';
+  await h.ctx.submitPracticeEssay();
+  assert.equal(h.requests.length,1);
+  assert.match(h.messages.at(-1),/No essay was entered/);
+});
+
 test('Retrying a sample updates the same attempt without changing scores or quota', async () => {
   const h = harness();
   const attempt = { ...result(), id: 'attempt', date: 1, questionText: question, essayText: essay, sampleBand: '6',

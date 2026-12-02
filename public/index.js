@@ -12584,7 +12584,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-5970cdb83f13', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-f51ac88d7bd0', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12912,6 +12912,7 @@ function openSavedSwtResponse(entry) {
   const position = passages.findIndex(p => String(p.id) === String(entry.passageId));
   if (position < 0) { toast('This saved SWT passage is no longer available.', true); return; }
   if (entry.draft) { setSwtPracticeMode('summary'); loadPassage(position + 1); showSwtScreen('swtPracticeScreen'); return; }
+  globalThis.PracticeWritingWorkspace?.suspendSwtClock();
   const resolve = () => {
     // Use the same owner-bound, reconciled snapshot as My Progress. Cloud
     // history may be retained in memory when browser storage is unavailable.
@@ -12930,7 +12931,6 @@ function openSavedSwtResponse(entry) {
   const render = record => {
     if (!same()) return;
     const {saved,result} = record;
-    globalThis.PracticeWritingWorkspace?.suspendSwtClock();
     currentPassageId = position + 1;
     loadStoredData();
     populatePassageDropdowns();
@@ -13568,7 +13568,7 @@ function openPractice(defaultToWelcome = false, options = {}) {
   if (defaultToWelcome && !practiceState.essayText && !practiceSubmissionPending) {
     practiceState.view = 'welcome';
   }
-  if (defaultToWelcome || !document.getElementById('practiceContent').children.length) renderPracticeMain();
+  if (!(options.essayRequest?.attemptId||options.essayRequest?.feedback) && (defaultToWelcome || !document.getElementById('practiceContent').children.length)) renderPracticeMain();
   updatePracticeStats();
   if (options.essayRequest?.attemptId) {
     const {attemptId:id,questionId,context}=options.essayRequest,owner=currentUserId,token=sessionToken;

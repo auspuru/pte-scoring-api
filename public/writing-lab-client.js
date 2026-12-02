@@ -520,9 +520,9 @@
     finally {
       if(attempt?.id===originalId && attempt.index===originalIndex && attempt.status==='active') {
         moving=false;
-        const locked=saveConflict||(responseClock()&&!beforeDeadline());
-        const editor=document.getElementById('answer');if(editor)editor.readOnly=locked;
-        if(button.isConnected)button.disabled=saveConflict;listeningTasks?.setEditable?.(root,!locked);
+        const expired=responseClock()&&!beforeDeadline();
+        const editor=document.getElementById('answer');if(editor)editor.readOnly=expired;
+        if(button.isConnected)button.disabled=saveConflict;listeningTasks?.setEditable?.(root,!saveConflict&&!expired);
       }
     }
   }
@@ -606,7 +606,7 @@
         if(attempt.status!=='active'){player.pause();showAttempt();return;}
         document.getElementById('answer').disabled=false;document.getElementById('next').disabled=false;
         const notes=document.getElementById('notes');if(notes)notes.disabled=false;
-        listeningTasks?.setEditable?.(root,true);tick();
+        listeningTasks?.setEditable?.(root,true);if(waitForResponse)tick();
       }).finally(()=>{responseStart=null;});
       return responseStart;
     }
