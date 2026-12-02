@@ -386,6 +386,38 @@
           +(extras.length?'<h4>Extra words</h4><p>'+esc(extras.join(', '))+'</p>':'')+'</div>':'')
         +'</section>';
     }
+    function savedDelivery(result) {
+      const expected=catalog.deliveryVersions?.[attempt.question.type]||catalog.deliveryVersion;
+      const stale=!!(result&&!result.quickRecovery&&expected&&result.deliveryVersion&&expected!==result.deliveryVersion);
+      return {
+        stale,
+        pronunciation:stale?null:result?.pronunciation,
+        fluency:stale?null:result?.fluency
+      };
+    }
+    const hasScore=trait=>trait?.score!=null&&String(trait.score).trim()!==''&&Number.isFinite(Number(trait.score));
+    function scoreCards(result,pending,delivery) {
+      const content=!pending&&!contentNeedsReview(result)&&result?{score:result.total,maximum:result.maximum}:null;
+      const contentPending=pending||result?.scoringMode==='local'||result?.needs_semantic_review
+        ||result?.score_provisional&&result?.contentStatus!=='unavailable';
+      const contentStatus=contentPending?'Pending':'Unavailable';
+      const deliveryStatus=pending?'Pending':result?.contentGate?'Not scored'
+        :result?.deliveryComparisons?.azure?.status==='pending'?'Pending':delivery.stale?'Update available':'Unavailable';
+      function card(label,value,kind,status) {
+        const ready=hasScore(value);
+        return '<article class="speaking-metric '+kind+(ready?' is-ready':' is-pending')+'"><span class="speaking-metric-label">'+label+'</span>'
+          +(ready?'<div class="speaking-metric-value"><strong>'+esc(value.score)+'</strong>'
+            +(value.maximum!=null?'<span>/ '+esc(value.maximum)+'</span>':'')+'</div>'
+            :'<span class="speaking-metric-status">'+status+'</span>')
+          +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+'</article>';
+      }
+      const showDelivery=!pending&&!result?.contentGate;
+      const pronunciation=showDelivery?delivery.pronunciation:null;
+      const fluency=showDelivery?delivery.fluency:null;
+      return card('Content',content,'content',contentStatus)
+        +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus)
+        +card('Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus);
+    }
     function render() {
       if(!attempt)return;
       const q=attempt.question,r=attempt.result,pending=attempt.assessment?.status==='pending';
@@ -402,21 +434,23 @@
           +'<p class="speaking-exam-note">'+(modeOf(attempt)==='untimed'?'Choose when to start. Once recording begins, your response submits automatically at the time limit.':'The microphone opens automatically when preparation ends. Recording stops at the response limit, or you can submit once you are finished.')+' Next saves your recording before opening the next question.</p>'
           +'</section>'
         : '';
-      const mark=!pending&&r&&!contentNeedsReview(r)&&Number.isFinite(r.total)&&Number.isFinite(r.maximum)
-        ?r.total+' / '+r.maximum+' Content':'';
+      const delivery=reviewing?savedDelivery(r):null;
       const status=pending?'Feedback pending':attempt.assessment?.status==='error'||!r?'Feedback unavailable':contentNeedsReview(r)?'Content feedback unavailable':'Completed';
       const outcome=pending?'':q.type==='di'&&r?.coaching?.nextTry?r.coaching.nextTry:r?.improvements?.[0]||r?.overview;
       const header=reviewing
-        ? studio.feedbackHeading({task:q.name,number,title,date:attempt.startedAt,mark,status,outcome})
+        ? studio.feedbackHeading({task:q.name,number,title,date:attempt.startedAt,status,outcome})
         : '<div class="speaking-heading"><div><p class="portal-eyebrow">'+esc(q.name)+' · '+modeName(modeOf(attempt))+'</p><h2>'+esc([number?'#'+number:'',title].filter(Boolean).join(' · ')||q.name)+'</h2></div></div>';
       const reference='<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p>'+(q.reference&&!['ra','rts'].includes(q.type)?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p>'+esc(q.reference).replace(/\n/g,'<br>')+'</p></details>':'')+'</details>';
       const review=reviewing
         ? (q.type==='rs'?repeatSentenceReview(q,pending?null:r):'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>')
           +(q.type==='rs'?'':reference)
           +'<section class="speaking-card speaking-result-card">'+(pending?'<h3>Feedback pending</h3><p>Your response is saved. Feedback will appear here when ready.</p>'
-            :r?feedback(r,!!mark):'<h3>Feedback unavailable</h3><p>Your recording is saved.</p>'+(attempt.recording?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))+'</section>'
+            :r?feedback(r,delivery):'<h3>Feedback unavailable</h3><p>Your recording is saved.</p>'+(attempt.recording?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))+'</section>'
         : (attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
-      chrome(header+(!reviewing?'<p class="speaking-intro">'+esc(q.instruction)+'</p>':'')
+      const summary=reviewing
+        ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Speaking scores</h3>'
+          +'<div class="speaking-metrics" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
+      chrome(header+summary+(!reviewing?'<p class="speaking-intro">'+esc(q.instruction)+'</p>':'')
         +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')
         +(q.imageUrl?'<figure class="speaking-question-image"><button type="button" class="speaking-image-button" data-speaking-action="zoom-image" aria-label="Enlarge question image">'+images.image(q,'speaking-image')+'</button><button type="button" class="portal-button" data-speaking-action="zoom-image">Enlarge image</button>'+images.legend(q)+'</figure>':'')
         +examPanel+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
@@ -455,6 +489,8 @@
           if(!valid(ticket,user)||!visible||attempt?.id!==id)return;
           attempt.result=updated.result;
           const panel=doc.getElementById('speaking-provider-scores');if(panel)panel.innerHTML=providerScores(updated.result);
+          const scores=doc.getElementById('speaking-score-cards');
+          if(scores)scores.innerHTML=scoreCards(updated.result,false,savedDelivery(updated.result));
           if(updated.result?.deliveryComparisons?.azure?.status!=='pending')stopComparisonPoll();
         } catch {stopComparisonPoll();}
         finally {comparisonBusy=false;}
@@ -474,25 +510,13 @@
         +'<article class="speaking-coaching-try"><h4>Try next</h4><p>'+esc(c.nextTry)+'</p><p class="speaking-footnote">'+esc(c.tip)+'</p></article>'
         +'<details class="speaking-inner-details"><summary>Your improved response</summary><p>'+esc(c.revisedResponse)+'</p><p class="speaking-footnote">A suggested revision of your words. Content coaching uses the transcript; pronunciation and fluency use your saved audio assessment.</p></details></section>';
     }
-    function feedback(r,showMarkInHeader=false) {
+    function feedback(r,{pronunciation:pronunciationCurrent,fluency:fluencyCurrent,stale:staleDelivery}) {
       const contentPending=contentNeedsReview(r);
       if(contentPending) r={...r,total:null,overview:r.quickRecovery?'We could not confirm a mark for this recording.':'Your transcript is saved. A reliable content assessment is still needed.',
         strengths:[],improvements:[],coverage:(r.coverage||[]).map(c=>({...c,status:'unverified',feedback:'Content accuracy has not been verified.'}))};
       const list=items=>'<ul>'+items.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>';
-      const scoreCard=(label,value,kind,detail='')=>{
-        const ready=value&&value.score!==null&&value.score!==undefined&&Number.isFinite(Number(value.score));
-        return '<article class="speaking-metric '+kind+(ready?' is-ready':' is-pending')+'"><span class="speaking-metric-label">'+esc(label)+'</span>'
-          +(ready?'<div class="speaking-metric-value"><strong>'+esc(value.score)+'</strong><span>/ '+esc(value.maximum||5)+'</span></div>':'<div class="speaking-metric-value speaking-metric-pending">—</div>')
-          +(detail?'<small>'+detail+'</small>':'')+'</article>';
-      };
-      const expectedDeliveryVersion=catalog.deliveryVersions?.[attempt?.question.type]||catalog.deliveryVersion;
-      const staleDelivery=!r.quickRecovery&&!!(expectedDeliveryVersion&&r.deliveryVersion&&expectedDeliveryVersion!==r.deliveryVersion);
-      const pronunciationCurrent=!staleDelivery?r.pronunciation:null,fluencyCurrent=!staleDelivery?r.fluency:null;
-      const pronunciationReady=!!(pronunciationCurrent&&pronunciationCurrent.score!==null&&pronunciationCurrent.score!==undefined&&Number.isFinite(Number(pronunciationCurrent.score)));
-      const fluencyReady=!!(fluencyCurrent&&fluencyCurrent.score!==null&&fluencyCurrent.score!==undefined&&Number.isFinite(Number(fluencyCurrent.score)));
+      const pronunciationReady=hasScore(pronunciationCurrent),fluencyReady=hasScore(fluencyCurrent);
       const deliveryReady=pronunciationReady&&fluencyReady;
-      const pronunciationDetail=deliveryReady?(pronunciationCurrent.descriptor?esc(pronunciationCurrent.descriptor):'Audio assessed'):'';
-      const fluencyDetail=deliveryReady?(fluencyCurrent.descriptor?esc(fluencyCurrent.descriptor):'Audio assessed'):'';
       const patternSummary=trait=>trait?.pattern&&trait.reason?'<p><strong>Overall delivery:</strong> '+esc(trait.reason)+'</p>':'';
       const simpleDelivery=(label,trait)=>{
         const why=trait.reason||trait.descriptor;
@@ -552,11 +576,6 @@
         : '';
       const providerComparison=r.deliveryComparisons?'<section class="speaking-provider-scores" id="speaking-provider-scores" aria-live="polite">'+providerScores(r)+'</section>':'';
       return '<div class="speaking-result-head"><div><span class="speaking-kicker">Your result</span><h3>'+esc(r.overview)+'</h3></div><span class="speaking-result-label">Practice estimate</span></div>'
-        +'<div class="speaking-metrics">'
-          +(showMarkInHeader?'':scoreCard('Content',{score:r.total,maximum:r.maximum},'content'))
-          +scoreCard('Pronunciation',pronunciationCurrent,'pronunciation',pronunciationDetail)
-          +scoreCard('Oral fluency',fluencyCurrent,'fluency',fluencyDetail)
-        +'</div>'
         +providerComparison
         +contentFallback
         +(r.quickRecovery&&r.quote?'<p>You said “'+esc(r.quote)+'”.</p>':'')

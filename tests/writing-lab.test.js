@@ -57,6 +57,16 @@ test('An individual Listening response clock retains the latest answer through e
   assert.equal((await request(attempt+'?feedback=1',undefined,'other')).status,404);
   assert.deepEqual(await service.store.get('tester',id),before);
   assert.equal((await (await request('')).json()).length,1);
+
+  const hiw=individualQuestions.find(question=>question.type==='hiw'),hiwId=randomUUID();
+  await request('',{id:hiwId,testId:hiw.id,mode:'practice',responseClock:true});
+  const hiwDraft=await (await request('/'+hiwId+'/answer',{index:0,text:'[1,4]',revision:1,next:false})).json();
+  assert.equal(hiwDraft.status,'ready');assert.equal(hiwDraft.deadline,null);assert.equal(hiwDraft.answers[0],'[1,4]');
+  const tooEarly=await (await request('/'+hiwId+'/answer',{index:0,text:'[0]',revision:2,next:true})).json();
+  assert.equal(tooEarly.status,'ready');assert.equal(tooEarly.answers[0],'[1,4]');
+  assert.equal((await (await request('/'+hiwId)).json()).answers[0],'[1,4]');
+  const hiwActive=await (await request('/'+hiwId+'/begin',{})).json();
+  assert.equal(hiwActive.status,'active');assert.equal(hiwActive.answers[0],'[1,4]');assert.equal(hiwActive.deadline,now+hiw.minutes*60000);
 });
 test('Zero-form answers never call the model or receive invented marks',async()=>{
   const r=await policy.grade(bank.mocks[0].questions[0],'',()=>{throw Error('Must not call model');});

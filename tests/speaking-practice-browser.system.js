@@ -104,6 +104,15 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
  await page.waitForSelector('.speaking-content-fallback');
  assert.match(await page.$eval('.practice-feedback-heading h2',e=>e.textContent),/Practice feedback/);
+ const scores=await page.$$eval('.speaking-score-summary article',cards=>cards.map(card=>({
+  label:card.querySelector('.speaking-metric-label').textContent,
+  mark:card.querySelector('.speaking-metric-value, .speaking-metric-status').textContent,
+  top:card.getBoundingClientRect().top,
+ })));
+ assert.deepEqual(scores.map(({label,mark})=>({label,mark})),[
+  {label:'Content',mark:'Unavailable'},{label:'Pronunciation',mark:'4/ 5'},{label:'Oral fluency',mark:'4/ 5'}
+ ]);
+ assert(scores.every(score=>score.top===scores[0].top));
  assert.equal(await page.$('#speaking-clock'),null);
  assert.equal(await page.evaluate(()=>window.reviewMediaCalls),0);
  assert.equal((await service.store.list('fixture')).length,1);

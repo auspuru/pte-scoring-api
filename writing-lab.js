@@ -464,7 +464,8 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       if(!value) throw bad('Attempt not found.',404);
       reconcile(value);
       // A repeated Next request returns the new state without skipping another item.
-      if(value.status !== 'active' || value.pause || index !== value.index) return saveSstPracticeFeedback(value);
+      const savingHiwPrompt=value.kind==='hiw'&&value.responseClock===true&&value.status==='ready'&&next===false;
+      if((value.status!=='active'&&!savingHiwPrompt) || value.pause || index!==value.index) return saveSstPracticeFeedback(value);
       if(revision <= value.revisions[index]) return value;
       value.answers[index]=text; value.revisions[index]=revision;
       if(typeof notes === 'string') value.notes=notes;

@@ -14,10 +14,11 @@ test('Activity uses Brisbane calendar days, excludes drafts and future dates, an
  const days=ctx.PortalUx.activityDays([{at:'2026-11-04T14:05:00Z',status:'Feedback ready'},{at:'2026-11-04T13:59:00Z',status:'Assessment pending'},{at:now,status:'Saved draft'},{at:'2026-11-06T14:00:00Z',status:'Feedback ready'},{at:'invalid'}],now);
  assert.equal(days.at(-1).day,'2026-11-05');assert.equal(days.at(-1).count,1);assert.equal(days.at(-2).count,1);assert.equal(days.reduce((n,d)=>n+d.count,0),2);
 });
-test('Fuzzy catalogue matching preserves Listening mode/bookmarks and mock module/status filters',()=>{
+test('Fuzzy catalogue matching includes legacy Listening completions and respects bookmarks and mock filters',()=>{
  const ctx=context();vm.runInContext(fs.readFileSync(path.join(root,'public/listening-studio.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'public/practice-catalogue.js'),'utf8'),ctx);
  const items=[{id:'sst-a',title:'Neuron intensity'},{id:'sst-b',title:'Language'}],history=[{testId:'sst-a',mode:'exam',status:'submitted'}];
- const visible=ctx.ListeningStudio.visibleQuestions({items,history,search:'neuronn',filter:'new',mode:'practice'});assert.equal(visible.length,1);assert.equal(visible[0].q,items[0]);assert.equal(visible[0].index,0);
+ const visible=ctx.ListeningStudio.visibleQuestions({items,history,search:'neuronn',filter:'done'});assert.equal(visible.length,1);assert.equal(visible[0].q,items[0]);assert.equal(visible[0].index,0);
+ assert.equal(ctx.ListeningStudio.visibleQuestions({items,history,search:'neuronn',filter:'new'}).length,0);
  assert.equal(ctx.ListeningStudio.visibleQuestions({items,search:'neuronn',filter:'bookmarked',bookmarks:['sst-b']}).length,0);
  const mocks=[{id:'a',title:'Speaking Sectional Mock',mode:'sectional',module:'speaking',number:1},{id:'b',title:'Writing Sectional Mock',mode:'sectional',module:'writing',number:2}];
  assert.equal(ctx.PracticeCatalogue.filterMocks(mocks,{module:'speaking',search:'sectonal',attempt:'unattempted'},{a:{status:'Done'}}).length,0);
