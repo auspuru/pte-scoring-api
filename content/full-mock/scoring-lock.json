@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "80c5427314e269332809b26e19de9f704f4d0d68",
+  "baseCommit": "90f221933f269ff831d1d193137bcc3106fe99a3",
   "checkedAt": "2026-12-02",
-  "scope": "Practice feedback question-first presentation. Retains prior Full Mock source compatibility, native scoring, paper identity and saved marks.",
+  "scope": "Preserve submitted Full Mock reports when a question has no assessment job. Retain the previous assessment source compatibility.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d80086425d363c6e88a39d56bf64a2e1fc9da08be837d4bccea1f3c27e5bacb8",
+        "sha256": "3095db6351dce7cab40011bd87baa0cba6bbf0f61c1c02353c2152997625a7b2",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,7 +160,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "7f01264c08718b83d5959c4a4625152280d333377fa548a9fede08b2f7490a97",
+        "sha256": "c8a3990d4058bd4f175e102d34bb86a63b539327750d6a2ba6e2ce2f035c1232",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {

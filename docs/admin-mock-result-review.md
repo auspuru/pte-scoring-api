@@ -1,10 +1,10 @@
-# Analyse and publish incomplete mock results
+# Analyse and publish mock results
 
 In **Admin → Users → View**, open the Speaking or Full mock recovery panel. Enter the exact saved attempt ID from its alert and inspect it. Active student attempts and active assessment work cannot be released through this flow.
 
 1. Choose **Analyse and retry up to twice**. Only missing, safely retryable assessments are retried. Confirmed results, answers, original recordings and the saved paper remain intact.
 2. Review the assessed/unresolved counts, question numbers, reasons and retry-round count. If all missing work recovers in the first round, the second round is unnecessary. A missing recording, an uncertain provider request or an account/billing hold is labelled as unavailable for a safe retry; no substitute answer or mark is invented.
-3. Choose **Publish results**, add a visible report note and confirm publication with the listed exclusions. This separate authenticated action publishes the available report. Unresolved questions leave their task's scoring denominator and remain visible with their explanation; their original evidence is retained.
+3. Choose **Publish results**, add a visible report note and confirm publication. Speaking results stay pending until the assessments are complete. A verified quiet recording appears with an explanation and is the only automatic exclusion. Full Mock instructor publication can still include the listed exclusions and their explanations.
 
 Starting this review holds automatic publication for that attempt, including when the retry recovers every assessment. The student report and completion alerts wait for the instructor's publication. Ordinary mock recovery is unchanged until an instructor starts the review.
 

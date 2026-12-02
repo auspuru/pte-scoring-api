@@ -224,7 +224,7 @@ function buildReport(paper, state, at = Date.now()) {
     const recordings = response.segments.filter(segment => !segment.cancelled).map((segment, position) => ({ id:segment.id, number:position + 1,
       ready:segment.finished && segment.chunkCount > 0 && Object.keys(segment.chunks).length === segment.chunkCount && Object.values(segment.chunks).every(chunk => chunk.stored),
       reviewRequired:!!segment.lateActivation || response.segments.filter(value => !value.cancelled && value.chunkCount !== 0).length > 1 }));
-    const content = job.stages?.content?.status === 'complete' ? job.stages.content.value : null;
+    const content = job?.stages?.content?.status === 'complete' ? job.stages.content.value : null;
     const transcription = !trusted ? '' : content?.version === PEARSON_CONTENT_VERSION ? clean(content.transcript, 20000) :
       job.stages?.transcription?.status === 'complete' ? clean(job.stages.transcription.value, 20000) : '';
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,

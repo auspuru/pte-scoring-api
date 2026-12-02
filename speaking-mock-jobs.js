@@ -25,6 +25,8 @@ function retainMarks(question,response,patch,policy){
     const prior=report.deliveryTraits(response,provider,policy);
     if(prior.missing.length===0){delete marks[provider];continue;}
     const next={...marks[provider]};
+    const incoming=report.deliveryTraits({...response,[provider]:next},provider,policy);
+    if(prior.missing.length<2&&prior.missing.every(name=>incoming[name]===null)){delete marks[provider];continue;}
     for(const name of ['pronunciation','fluency'])if(prior[name]!==null&&response[provider]?.[name])next[name]=response[provider][name];
     marks[provider]=next;
   }
@@ -181,10 +183,10 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
 async function repair(uid,id,body={}){if(body.mode==='score-deadline')return scoreDeadline(uid,id,body);if(body.mode==='instructor-review')return reviewAction(uid,id,body);if(body.mode==='release-deadline')return releaseDeadline(uid,id,body);if(require('./mock-result-review').held(await store.get(uid,id)))throw Object.assign(Error('Use the instructor review controls for this report.'),{status:409});const {jobId,stage:stageName,stages:stageNames,operation,acknowledgeUncertain=false}=body;const row=await jobs.get(uid,jobId);if(!row||row.group_id!==id)throw Object.assign(Error('Job not found.'),{status:404});const attempt=await store.get(uid,id);if(row.data.assessmentExclusion||attempt&&report.exclusionFor(attempt,attempt.questions[row.data.index],row.data.index))throw Object.assign(Error('This question is excluded from the overall assessment.'),{status:409});const selected=stageNames||[stageName];if(!Array.isArray(selected)||!selected.length||selected.length>6||selected.some(name=>!['transcription','content','azure','academy'].includes(name)))throw Object.assign(Error('Invalid repair stage.'),{status:400});if(selected.includes('academy')&&row.data.remote&&row.data.remoteFailures?.length){const remote=await academyClient.poll(row.data.remote,row.data.recordingHash);if(remote.inputReady===false){const saved=await store.getResponse(uid,id,row.data.index);await academyClient.submit({id:row.data.remote.id,requested:row.data.remoteRequest.requested,question:saved.question,recording:saved.response.recording,transcript:row.data.patch.transcript||saved.response.transcript,expected:row.data.remote});}await academyClient.retry(row.data.remote,{stages:row.data.remoteFailures.map(f=>f.stage),operation,acknowledgeUncertain});}await jobs.retry(uid,jobId,{stages:selected,operation,acknowledgeUncertain});await worker.wake();return{status:'queued',jobId};};
   async function ensure(uid,a){
     if(!a||a.lease?.expiresAt>now()||require('./mock-result-review').held(a))return;
-    if(a.status==='submitted'&&a.assessment?.status==='ready'&&!submission.blocked(a)){
-      if(complete(a))return;
+    if(a.status==='submitted'&&a.assessment?.status==='ready'){
+      if(submission.blocked(a)||complete(a))return;
       a=await store.update(uid,a.id,current=>{
-        if(current.status==='submitted'&&current.assessment?.status==='ready'&&!complete(current)
+        if(current.status==='submitted'&&current.assessment?.status==='ready'&&!submission.blocked(current)&&!complete(current)
           &&!require('./mock-result-review').held(current)&&!(current.lease?.expiresAt>now())){
           current.assessment.status='processing';
           current.assessment.recoveryFromPublication=true;
@@ -215,10 +217,12 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const saved=await store.update(uid,id,async a=>{
       if(!a)throw Object.assign(Error('Mock attempt not found.'),{status:404});
       const hydrated=await hydrate(uid,a);
-      if(body.action==='publish'&&a.instructorReview?.publication?.operation!==body.operation
-        &&(submission.blocked(hydrated)||report.summarize(hydrated).azure.status!=='assessed'))
-        throw Object.assign(Error('Results are held until every response is assessed or confirmed too quiet.'),{status:409});
-      return require('./mock-result-review').applySpeaking(a,hydrated,await jobs.list(uid,id),body,now());
+      const publishing=body.action==='publish'&&!(a.instructorReview?.status==='published'&&a.instructorReview.publication?.operation===body.operation);
+      const hold=()=>Object.assign(Error('Results are held until every response is assessed or confirmed too quiet.'),{status:409});
+      if(publishing&&!reviewReady(a,hydrated))throw hold();
+      const next=require('./mock-result-review').applySpeaking(a,hydrated,await jobs.list(uid,id),body,now());
+      if(publishing&&next.instructorReview.publication.questionIds.length)throw hold();
+      return next;
     });
     if(body.action==='analyse'){
       for(const round of saved.instructorReview.rounds)if(!round.completedAt)for(const target of round.targets){
@@ -266,6 +270,10 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>600000};
   }
   async function sweep(){if(sweeping)return;sweeping=true;try{const rows=await store.scanForScoring(cursor,20,{includePrematureSpeaking:true});cursor=rows.length?rows.at(-1).data.id:'';for(const {username,data}of rows){if(!includeLegacy&&data.assessmentProfile?.mode!=='progressive-v1')continue;let a=data;if(submission.due(a,now()))a=await store.update(username,a.id,current=>{return submission.reconcile(current,now());});await ensure(username,a);}}finally{sweeping=false;}}
+  function reviewReady(a,hydrated){
+    const candidate=require('./speaking-mock-deadline-release').candidate(a,hydrated);
+    return !submission.blocked(candidate)&&report.summarize(candidate).azure.status==='assessed';
+  }
   const api={ensure,hydrate,status,publish,jobs,recover:sweep,repair,
     async diagnostics(uid,id){
       const a=await store.get(uid,id,{omitMockAudio:true});if(!a)return null;
@@ -273,7 +281,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
       const release=require('./speaking-mock-deadline-release').inspect(a,hydrated,rows,at);
       const review=require('./mock-result-review').speakingPlan(a,hydrated,rows,at);
       review.requireComplete=true;
-      if(review.canPublish&&(submission.blocked(hydrated)||report.summarize(hydrated).azure.status!=='assessed')){
+      if(review.canPublish&&!reviewReady(a,hydrated)){
         review.canPublish=false;
         review.problem||='Results are held until every response is assessed or confirmed too quiet.';
       }
