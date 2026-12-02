@@ -13,6 +13,7 @@ function forAttempt(attempt,current){
   // including samples and descriptor, instead of silently adopting this review.
   const {mapping}=entry;
   return {...current,title:mapping.title,imageCategory:mapping.category,
+    instruction:entry.instruction??current.instruction,
     facts:structuredClone(mapping.facts),visual:structuredClone(mapping.visual),
     optionalFactIndices:[...mapping.optionalFactIndices],sample:entry.sample,
     imageReference:{version:history.version,questionId:current.id,

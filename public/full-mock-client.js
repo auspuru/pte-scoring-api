@@ -81,7 +81,7 @@
     try { const saved = env.localStorage?.getItem('ipt-exam-volume'); if (saved != null && Number.isFinite(Number(saved))) volume = Math.max(0, Math.min(1, Number(saved))); } catch {}
     const volumeControl = () => '<label class="fm-volume">Volume <input type="range" id="fm-volume" min="0" max="1" step="0.05" value="' + volume + '" aria-label="Mock volume"></label>';
     const volatile = new Map(), segmentCounts = new Map(), paperTitles = new Map();
-    const reviewUrls = new Map();
+    const reviewUrls = new Map(), imageFeedback = new Map();
     const uid = () => String(getUserId() || '').trim().toLowerCase();
     const valid = ticket => ticket === generation && uid() === owner;
     const monotonic = () => env.performance?.now?.() ?? Date.now();
@@ -112,7 +112,7 @@
       if (body !== undefined) headers['Content-Type'] = options.raw ? options.mime : 'application/json';
       let reply;
       try { reply = await env.fetch(apiBase + route, { method: options.method || (body === undefined ? 'GET' : 'POST'), headers,
-        body: body === undefined ? undefined : options.raw ? body : JSON.stringify(body), cache: 'no-store', signal: env.AbortSignal?.timeout?.(20000) }); }
+        body: body === undefined ? undefined : options.raw ? body : JSON.stringify(body), cache: 'no-store', signal: env.AbortSignal?.timeout?.(options.timeout ?? 20000) }); }
       catch { throw Object.assign(Error(attempt?.status === 'submitted' ? 'Connection interrupted. Your submitted answers are saved. Retry when connected.' : 'Connection interrupted. Responses on this device will retry when connected; the exam clock continues.'), { network: true }); }
       const data = await reply.json(); if (uid() !== expectedOwner || owner !== expectedOwner) throw Error('Your account changed.');
       if (!reply.ok) throw Object.assign(Error(data.error || 'This action could not finish.'), { status: reply.status });
@@ -319,7 +319,7 @@
           if (summaryOpen) doc.querySelector('.fm-task-summary').open = true;
           doc.getElementById('fm-review-navigation').innerHTML = reports.selector(report, reviewId);
           const currentItem = report.items.find(row => row.id === reviewId);
-          if (JSON.stringify(previousItem) !== JSON.stringify(currentItem)) { clearReviewMedia(); doc.getElementById('fm-review-detail').innerHTML = reports.review(currentItem); }
+          if (JSON.stringify(previousItem) !== JSON.stringify(currentItem)) { clearReviewMedia(); doc.getElementById('fm-review-detail').innerHTML = reports.review(currentItem, imageFeedback.get(imageFeedbackKey(currentItem))); }
           const mediaStatus = doc.getElementById('fm-report-media-status');
           mediaStatus.hidden = !report.mediaPending;
           mediaStatus.textContent = report.mediaPending ? 'Saving ' + report.mediaPending + ' recording(s)… Keep this tab open.' : '';
@@ -333,8 +333,26 @@
       const item = report?.items.find(row => row.id === id); if (!item) return;
       clearReviewMedia(); reviewId = item.id;
       doc.getElementById('fm-review-navigation').innerHTML = reports.selector(report, reviewId);
-      doc.getElementById('fm-review-detail').innerHTML = reports.review(item);
+      doc.getElementById('fm-review-detail').innerHTML = reports.review(item, imageFeedback.get(imageFeedbackKey(item)));
       doc.getElementById('fm-review-title')?.focus?.({ preventScroll:true });
+    }
+    const imageFeedbackKey = item => JSON.stringify([attempt?.id, item?.id, item?.transcript]);
+    function updateImageFeedback() {
+      const panel = doc.getElementById('fm-image-feedback'), item = report?.items.find(row => row.id === reviewId);
+      if (panel && item) panel.outerHTML = reports.imageFeedbackPanel(item, imageFeedback.get(imageFeedbackKey(item)));
+    }
+    async function requestImageFeedback() {
+      const item = report?.items.find(row => row.id === reviewId);
+      if (!item?.feedback.imageFeedbackAvailable) return;
+      const id = attempt.id, ticket = generation, token = sessionToken(), key = imageFeedbackKey(item), saved = imageFeedback.get(key);
+      if (saved?.pending || saved?.coaching) return;
+      const current = () => valid(ticket) && attempt?.id === id && sessionToken() === token;
+      imageFeedback.set(key, {pending:true}); updateImageFeedback();
+      try {
+        const {coaching} = await api('/attempts/' + encodeURIComponent(id) + '/review/' + encodeURIComponent(item.question.id) + '/image-feedback', {}, {timeout:100000});
+        if (current()) imageFeedback.set(key, {coaching});
+      } catch (error) { if (current()) imageFeedback.set(key, {error:error.message}); }
+      if (current()) updateImageFeedback();
     }
     async function loadReviewMedia(button) {
       const item = report?.items.find(row => row.id === reviewId); if (!item) return;
@@ -659,6 +677,7 @@
           case 'retry': await flush(); if (attempt?.status === 'submitted') await syncReport(true); else if (attempt) { const value = await api('/attempts/' + attempt.id); accept(value); render(); } break;
           case 'assessment-retry': await retryAssessment(button); break;
           case 'review-media': await loadReviewMedia(button); break;
+          case 'image-feedback': await requestImageFeedback(); break;
           case 'review-type': selectReview(report?.items.find(row => row.type === button.dataset.type)?.id); break;
           case 'review-previous': case 'review-next': { const index = report?.items.findIndex(row => row.id === reviewId), delta = button.dataset.fm === 'review-next' ? 1 : -1; if (index != null) selectReview(report.items[index + delta]?.id); break; }
           case 'reload': await open(); break;
@@ -676,7 +695,7 @@
       stream?.getTracks().forEach(track => { track.onended = null; track.stop(); }); stream = null;
       context?.close?.().catch?.(() => {}); context = null; analyser = null;
       env.PortalExamMode?.set(OWNER, false, host); attempt = null; claim = null; rendering = ''; anchor = 0; lastClock = 0; loadingState = false; advancing = false;
-      report = null; reviewId = ''; reportLoading = false; assessmentRetrying = false;
+      report = null; reviewId = ''; reportLoading = false; assessmentRetrying = false; imageFeedback.clear();
       host?.replaceChildren();
     }
     env.addEventListener?.('online', () => { flush(); sync(); });

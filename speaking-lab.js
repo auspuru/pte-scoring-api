@@ -4,8 +4,8 @@ const bank=require('./content/speaking-bank'),scoring=require('./speaking-scorin
 const {createStore}=require('./writing-lab-store');
 const contextualFluency=require('./speaking-fluency');
 const pearsonContent=require('./speaking-pearson-content');
-const describeFeedback=require('./describe-image-feedback');
 const describeAcademy=require('./describe-image-academy');
+const practiceImageFeedback=require('./speaking-practice-image-feedback');
 const rtsPrompts=require('./rts-prompts');
 const rtsContent=require('./situation-content-policy-developed');
 const diReferences=require('./di-practice-references');
@@ -37,7 +37,8 @@ function question(q,reveal=false) {
     ...(hasPrompt(q)?(approvedAudio.publicAudio(q)||rtsPrompts.publicAudio(q,'/speaking-audio')||{audioUrl:'/speaking-audio/'+q.id+'.mp3?v='+bank.version}):{}),
     ...(q.imageUrl?{imageUrl:q.imageUrl,...require('./di-image-display').forQuestion(q)}:q.visual?{imageUrl:'/speaking-image/'+q.id+'.svg'}:{}),
     ...(q.predictionSource?{predictionSource:q.predictionSource}:{}),
-    ...(reveal?{sample:q.sample,reference:q.text,facts:q.facts,visual:q.visual}:{})};
+    ...(reveal?{sample:q.type==='di'?practiceImageFeedback.example(q):q.sample,reference:q.text,
+      facts:q.type==='di'?practiceImageFeedback.evidence(q).facts:q.facts,visual:q.visual}:{})};
 }
 function present(a) {
   const q=attemptQuestion(a),shown=question(q,a.status==='submitted');
@@ -45,22 +46,29 @@ function present(a) {
   return {practiceMode:a.practiceMode||'timed',id:a.id,questionId:a.questionId,status:a.status,startedAt:a.startedAt,transcript:a.transcript||'',revision:a.revision||0,
     recording:a.recording?{mime:a.recording.mime,bytes:Buffer.byteLength(a.recording.data,'base64')}:null,
     assessment:a.assessment||null,
-    transcribed:!!a.transcription,result:azureResult(a),question:shown};
+    transcribed:!!a.transcription,result:azureResult(a,q),question:shown};
 }
 function attemptQuestion(a){
   const q=diReferences.forAttempt(a,rtsPrompts.forAttempt(a,bank.questions.find(q=>q.id===a.questionId)));
   // Attempts started before the policy was versioned must finish under the original rules.
   return rtsContent.forSavedQuestion(q,q?.rtsContentPolicyVersion??a.result?.contentPolicyVersion);
 }
-function azureResult(a){
+function azureResult(a,q){
   const source=scoring.resultForClient(a.result,a.transcript||'');if(!source)return null;
+  const imageFeedback={overview:'Describe Image content reviewed.',strengths:[],improvements:[],quote:undefined,coverage:undefined,
+    coaching:source.coaching?.version===practiceImageFeedback.VERSION ? source.coaching : undefined,
+    coachingStatus:source.coachingStatus};
   if(a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION){
     const confirmed=pearsonContent.confirmed(a.result,a.recording);
     const contentGate=confirmed&&a.result.total===0;
+    const image=confirmed&&q.type==='di';
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
       scoringMode:confirmed?'ai':'unavailable',contentStatus:confirmed?'assessed':'unavailable',
-      assessment:source.assessment,overview:source.overview,strengths:source.strengths||[],improvements:source.improvements||[],
-      quote:confirmed?source.quote:null,changes:confirmed?source.changes:undefined,
+      ...(!confirmed&&q.type==='di'?{score_provisional:true}:{}),
+      assessment:source.assessment,
+      ...(image ? imageFeedback
+        : {overview:source.overview,strengths:source.strengths||[],improvements:source.improvements||[],
+          quote:confirmed?source.quote:null,changes:confirmed?source.changes:undefined}),
       ...(confirmed&&!contentGate?{
         deliveryVersion:contextualFluency.VERSION,deliveryProvider:'openai',
         pronunciation:require('./speaking-feedback-view').deliveryTrait(source.pronunciation),
@@ -69,7 +77,7 @@ function azureResult(a){
   }
   const cached=source.deliveryComparisons?.azure;
   const native=(source.deliveryProvider==='azure-speech-pronunciation'||/^azure-/.test(source.deliveryVersion||''))?source:cached?.status==='assessed'&&(!cached.recordingHash||cached.recordingHash===a.recording?.hash)?cached:null;
-  const out={...source};
+  const out=q.type==='di'&&Number.isInteger(source.total)&&!source.score_provisional ? {...source,...imageFeedback} : {...source};
   for(const key of ['pronunciation','fluency','deliveryVersion','deliveryProvider','deliveryModel','deliveryEvidence','deliveryStatus','deliveryAssessment','deliveryRubricVersion','deliveryCalibration','deliveryObservation','deliveryFailureTraits'])out[key]=native?.[key]??null;
   if(native)out.deliveryProvider='azure-speech-pronunciation';
   delete out.deliveryComparisons;delete out.deliveryComparisonHistory;delete out.deliveryRequestedModel;
@@ -129,7 +137,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   if(assessDelivery===delivery.assessRecording)console.info('[speaking-delivery-config]',JSON.stringify(delivery.configurationSummary()));
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>{res.set('Cache-Control','no-store');res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved work is safe; please retry.'});});
   const get=(uid,id)=>practiceAssessments.get(uid,id);
-  router.get('/catalog',(_,res)=>res.json({version:bank.version,contentVersion:scoring.VERSION,describeFeedbackVersion:describeFeedback.VERSION,source:bank.source,transcriptionAvailable,deliveryAssessment:deliveryAssessmentAvailable?'audio':'teacher',deliveryAssessmentAvailable,deliveryVersion:delivery.VERSION,deliveryVersions:Object.fromEntries([...new Set(bank.questions.map(q=>q.type))].map(type=>[type,delivery.VERSION])),deliveryProvider:'azure',types:bank.types,questions:bank.questions.filter(diReferences.available).map(q=>({id:q.id,type:q.type,title:q.title,seconds:q.seconds,preparation:q.preparation,...(q.topic?{topic:q.topic}:{}),...(q.predictionSource?.sourceId?{predictionSource:{sourceId:q.predictionSource.sourceId,provider:q.predictionSource.provider,week:q.predictionSource.week,weekly:q.predictionSource.weekly,monthly:q.predictionSource.monthly,priority:q.predictionSource.priority}}:{}),...(q.type==='di'?{imageCategory:q.imageCategory||q.visual?.kind||'unclassified'}:{})}))}));
+  router.get('/catalog',(_,res)=>res.json({version:bank.version,contentVersion:scoring.VERSION,describeFeedbackVersion:practiceImageFeedback.VERSION,source:bank.source,transcriptionAvailable,deliveryAssessment:deliveryAssessmentAvailable?'audio':'teacher',deliveryAssessmentAvailable,deliveryVersion:delivery.VERSION,deliveryVersions:Object.fromEntries([...new Set(bank.questions.map(q=>q.type))].map(type=>[type,delivery.VERSION])),deliveryProvider:'azure',types:bank.types,questions:bank.questions.filter(diReferences.available).map(q=>({id:q.id,type:q.type,title:q.title,seconds:q.seconds,preparation:q.preparation,...(q.topic?{topic:q.topic}:{}),...(q.predictionSource?.sourceId?{predictionSource:{sourceId:q.predictionSource.sourceId,provider:q.predictionSource.provider,week:q.predictionSource.week,weekly:q.predictionSource.weekly,monthly:q.predictionSource.monthly,priority:q.predictionSource.priority}}:{}),...(q.type==='di'?{imageCategory:q.imageCategory||q.visual?.kind||'unclassified'}:{})}))}));
   router.use(async(req,res,next)=>{try{const uid=verifyToken(req.headers['x-session-token']||'');const account=uid&&await getAccount(uid);if(!account||account.blocked)return res.status(401).json({error:'Please sign in to your practice account.'});req.speakingUser=uid;res.set('Cache-Control','no-store');next();}catch{res.status(503).json({error:'Your account could not be checked. Please retry.'});}});
   const limiter=require('express-rate-limit')({windowMs:600000,max:40,keyGenerator:req=>req.speakingUser,standardHeaders:true,legacyHeaders:false,message:{error:'Please wait before starting another speaking action.'}});
   router.get('/attempts',wrap(async(req,res)=>{const entries=await store.list(req.speakingUser);res.json(entries.map(a=>({id:a.id,questionId:a.questionId,title:bank.questions.find(q=>q.id===a.questionId)?.title,type:bank.questions.find(q=>q.id===a.questionId)?.type,status:a.status,practiceMode:a.practiceMode||'timed',assessment:a.assessment||null,startedAt:a.startedAt,result:a.result?{total:a.result.scoringMode==='local'?null:a.result.total,maximum:a.result.maximum,scoringMode:a.result.scoringMode,score_provisional:a.result.scoringMode==='local'||a.result.score_provisional===true}:null})));}));
@@ -162,7 +170,23 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   }));
   async function assessAttempt(uid,id,{refreshDescribeFeedback=false}={}) {
     let describeReview,contentReview,deliveryReview,fluencyReview;
-    let a=await store.update(uid,id,async a=>{if(!a)throw fail('Attempt not found.',404);if(refreshDescribeFeedback&&bank.questions.find(q=>q.id===a.questionId)?.type!=='di')throw fail('Image feedback is only available for Describe Image.');if(a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION&&!a.recording)throw fail('Record your answer before requesting a Speaking score.');if(a.fluencyPolicy!==contextualFluency.QUICK_RECOVERY_VERSION&&!a.transcript?.trim()){
+    async function imageCoaching(question,result,transcript){
+      if(result.coaching?.version===practiceImageFeedback.VERSION)return {};
+      const coaching=await (describeReview ||= practiceImageFeedback.review(question,transcript,callModel).catch(()=>null));
+      return {...(coaching?{coaching}:{}),coachingStatus:coaching?'assessed':'unavailable'};
+    }
+    if(refreshDescribeFeedback)return store.update(uid,id,async a=>{
+      if(!a)throw fail('Attempt not found.',404);
+      const q=attemptQuestion(a);
+      if(q.type!=='di')throw fail('Image feedback is only available for Describe Image.');
+      const confirmed=a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION
+        ? pearsonContent.confirmed(a.result,a.recording)
+        : a.result?.scoringMode==='ai'&&Number.isInteger(a.result.total)&&!a.result.score_provisional;
+      if(a.status!=='submitted'||!confirmed)throw fail('Complete speaking assessment before updating image feedback.',409);
+      a.result={...a.result,...await imageCoaching(q,a.result,a.transcript)};
+      return a;
+    });
+    let a=await store.update(uid,id,async a=>{if(!a)throw fail('Attempt not found.',404);if(a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION&&!a.recording)throw fail('Record your answer before requesting a Speaking score.');if(a.fluencyPolicy!==contextualFluency.QUICK_RECOVERY_VERSION&&!a.transcript?.trim()){
       if(a.recording&&!a.transcription){a.transcription=await transcribe(a.recording);a.transcript=a.transcription;a.revision++;}
       if(!a.transcript?.trim())throw fail('No spoken words were recognised. Review your recording and enter what you said, or record a new attempt.');
     }a.status='submitted';return a;});
@@ -184,12 +208,14 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           return a;
         }
         a.transcript=result.transcript;
+        const coaching=q.type==='di'&&result.total>0&&!previous ? imageCoaching(q,result,result.transcript) : null;
         if(result.total>0){
           const assessed=await (fluencyReview ||= contextualFluency.apply(a.recording,{fluency:result.fluency||{}},
             {question:q,transcript:result.transcript,policyVersion:a.fluencyPolicy,review:reviewFluency,previous}));
           result={...result,...assessed};
         }
-        a.result=result;return a;
+        a.result=coaching ? {...result,...await coaching} : result;
+        return a;
       }
       if(!a.result || a.result.scoringMode==='local' || (q.type==='di'&&a.result.contentPolicyVersion===describeAcademy.VERSION&&describeAcademy.needsReview(a.result))) {
         const previous=a.result,next=await (contentReview ||= gradePracticeContent(q,a.transcript,callModel));
@@ -201,13 +227,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           a.result={...next,...savedDelivery};
         }
       }
-      // Updating old coaching is explicit. Preserve its existing content and audio marks.
-      if(refreshDescribeFeedback&&q.type==='di'&&a.result?.scoringMode==='ai'&&a.result.coaching?.version!==describeFeedback.VERSION){
-        // Reuse the review if the optimistic store retries this same update.
-        const reviewed=await (describeReview ||= scoring.grade(q,a.transcript,callModel));
-        a.result={...a.result,...(reviewed.coaching?{coaching:reviewed.coaching}:{}),coachingStatus:reviewed.coaching?'assessed':'unavailable'};
-      }
-      if(!refreshDescribeFeedback&&a.result&&a.recording&&deliveryAssessmentAvailable&&(a.result.pronunciation==null||a.result.deliveryVersion!==versionFor(q))) {
+      if(a.result&&a.recording&&deliveryAssessmentAvailable&&(a.result.pronunciation==null||a.result.deliveryVersion!==versionFor(q))) {
         try {
           const cached=a.result.deliveryComparisons?.azure;
           const options={question:q,transcript:a.transcript,transcribe,contentIndependent:true};
@@ -226,7 +246,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           a.result={...a.result,deliveryStatus:'Azure audio assessment temporarily unavailable'};
 
         }
-      } else if(!refreshDescribeFeedback&&a.result&&a.result.pronunciation==null&&!deliveryAssessmentAvailable) {
+      } else if(a.result&&a.result.pronunciation==null&&!deliveryAssessmentAvailable) {
         a.result={...a.result,deliveryStatus:'Teacher review — automated audio assessment not configured'};
       }
       return a;

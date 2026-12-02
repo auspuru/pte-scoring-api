@@ -14,6 +14,11 @@ function suppliedMockImage(q){
   const original=supplied.get(q.id),entry=references.manifest.entries[q.id];
   const web=[...webImages,...replacementImages].find(item=>item.id===q.id);
   if(web)return web.imageUrl===q.imageUrl&&entry?.source.sha256===web.contentOrigin.sha256&&entry.mapping.category!=='photo';
+  if(original?.predictionSource?.contentStatus==='verified-source-variant'){
+    const parent=entry?.contentOrigin?.sourceVariantOf;
+    return !!(supplied.get(parent)?.predictionSource?.suppliedFile&&entry.mapping.category!=='photo'
+      &&entry.portalImageUrl===q.imageUrl&&q.imageReference?.source?.sha256===entry.source.sha256);
+  }
   return !!(original?.predictionSource?.suppliedFile&&original.imageUrl===q.imageUrl&&entry?.source.kind==='image-sha256'
     &&entry.mapping.category!=='photo'&&/^\/assets\/di-predictions-\d{8}\/\d+\.(?:png|jpe?g)$/.test(q.imageUrl||''));
 }

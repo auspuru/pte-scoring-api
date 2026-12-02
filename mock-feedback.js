@@ -17,7 +17,7 @@ function speaking(a, report) {
     const acoustic=response?.azure, fresh=acoustic?.recordingHash===response?.recording?.hash;
     const trait=['pronunciation','fluency'].find(key=>complete&&row[key]<5&&row[key]>0);
     const delivery=trait&&fresh&&acoustic?.status==='assessed'?acoustic[trait]:null;
-    const details=evidence(result,response?.transcript||'');
+    const details=evidence(row.type==='di'?null:result,response?.transcript||'');
     // Never diagnose delivery from transcripts or archived GPT evidence.
     if(delivery&&(delivery.coaching||delivery.nextStep))details.advice=clean(delivery.coaching||delivery.nextStep);
     return {type:row.type,number:a.questions.slice(0,row.index+1).filter(q=>q.type!=='intro').length,

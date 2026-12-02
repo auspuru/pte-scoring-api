@@ -29,6 +29,7 @@ function validate() {
   const bookletRepeatSentences = require('../content/user-rs-pte-nepal-20261122.json');
   const bookletReadAloud = require('../content/user-ra-pte-nepal-20261122.json');
   const bookletReadAloudById = new Map(bookletReadAloud.map(q => [q.id, q]));
+  const imageReferences = require('../di-reference').manifest.entries;
   const expectedCounts = {
     rs: 5 + suppliedRepeatSentences.length + bookletRepeatSentences.length,
     ra: 5 + originalReadAloud.length + bookletReadAloud.length,
@@ -51,13 +52,23 @@ function validate() {
     if (suppliedPassage) assert.equal(q.text, suppliedPassage.text, q.id + ' supplied wording');
     if (!suppliedScenario && !suppliedPassage && !bookletScenario && ['ra','rts'].includes(q.type))assert(q.text.split(/\s+/).length<=60,q.id+' prompt length');
     if (q.type === 'di') {
-      assert(q.sample.startsWith('The given image provides the detailed information about'));
+      const reference=imageReferences[q.id], restored=q.predictionSource?.contentStatus==='verified-source-variant';
+      if(restored||reference.assessmentAvailability?.status==='limited-to-visible-features'){
+        assert.equal(q.sample,q.facts.filter((_,i)=>!q.optionalFactIndices.includes(i)).join(' '),q.id);
+      }else assert(q.sample.startsWith('The given image provides the detailed information about'),q.id);
       assert(q.facts.length >= 2);
       if (q.imageUrl) {
         assert(fs.statSync(path.join(__dirname, '../public', q.imageUrl)).size > 0);
         if (q.id === 'di-user-20261129-earth-centred-model') {
           assert.equal(q.imageUrl, '/assets/di-practice-20261129/earth-centred-model.png');
           assert.equal(q.contentOrigin.kind, 'ai-recreated-user-provided-image');
+        } else if(restored){
+          const origin=reference.contentOrigin;
+          assert.match(q.imageUrl,/^\/assets\/di-practice-\d{8}\/[a-z0-9-]+\.png$/);
+          assert(imageReferences[origin.sourceVariantOf]);
+          assert.equal(q.predictionSource.url,origin.sourceUrl);
+          assert.match(origin.sourceAssetSha256,/^[a-f0-9]{64}$/);
+          assert(origin.credit&&origin.license);
         } else {
           assert.match(q.imageUrl, /^\/assets\/di-predictions-20260930\/\d+\.(?:png|jpg|jpeg)$/);
           assert.equal(q.predictionSource.contentStatus, 'verbatim-user-provided');

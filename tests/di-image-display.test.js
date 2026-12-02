@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const display=require('../di-image-display'),bank=require('../content/speaking-bank'),mock=require('../content/speaking-mocks');
 test('every supplied original and all mock placements have a verified matching clear display file',()=>{
-  assert.deepEqual(require('../scripts/verify-di-display').verify(),{images:214,mockPlacements:54,version:'di-display-2026-10-28.1'});
+  assert.deepEqual(require('../scripts/verify-di-display').verify(),{images:215,mockPlacements:54,version:'di-display-2026-10-28.1'});
 });
 test('display variants do not alter saved questions, scorer references or answers shown before submission',()=>{
   for(const q of bank.questions.filter(q=>q.type==='di'&&q.imageUrl)){
@@ -45,6 +45,12 @@ test('reviewed PNG displays retain exact original-source bindings and immutable 
     const e=display.manifest.entries[row.questionId],old=history.entries[row.questionId];
     assert.equal(e.originalSha256,old.originalSha256);assert.equal(e.originalImageUrl,old.originalImageUrl);
     assert(fs.existsSync(__dirname+'/../public'+old.displayImageUrl));
+    if(row.questionId==='di-pred-3001061'){
+      assert.equal(e.derivation,'same-image-higher-resolution');
+      assert.equal(e.sourceUrl,'https://api.ptenepal.com/api/ptenepal/uploads/public/di-3001061.jpeg');
+      assert.deepEqual(e.displayDimensions,[742,268]);
+      continue;
+    }
     if(row.decision!=='approved-display'){assert.deepEqual(e,old);continue;}
     const bytes=fs.readFileSync(__dirname+'/../public'+e.displayImageUrl);
     assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');

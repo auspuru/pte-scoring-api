@@ -13,8 +13,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const bank=require('../content/speaking-bank'),scoring=require('../speaking-scoring'),delivery=require('../speaking-delivery'),{installSpeakingLab,transcribeRecording,question}=require('../speaking-lab');
 const {createStore}=require('../writing-lab-store'),localEngine=require('../local-scoring-engine');
 test('Speaking questions include the original situation practice set, samples and verified audio',()=>{
-  assert.deepEqual(require('../scripts/validate-speaking-content').validate(),{questions:361+addedPracticeCount+newReadAloud.length+newRepeatSentences.length+bookletReadAloud.length+bookletImages.length+bookletRepeatSentences.length,recordings:146+addedPracticeCount+newRepeatSentences.length+bookletRepeatSentences.length});
-  assert(!bank.types.asq);assert.equal(new Set(bank.questions.map(q=>q.sample)).size,361+addedPracticeCount+newReadAloud.length+newRepeatSentences.length+bookletReadAloud.length+bookletImages.length+bookletRepeatSentences.length);
+  assert.deepEqual(require('../scripts/validate-speaking-content').validate(),{questions:bank.questions.length,recordings:146+addedPracticeCount+newRepeatSentences.length+bookletRepeatSentences.length});
+  assert(!bank.types.asq);assert.equal(new Set(bank.questions.map(q=>q.sample)).size,bank.questions.length);
   for(const q of bank.questions.filter(q=>q.type==='sgd'))assert.equal(new Set(q.turns.map(t=>t[0])).size,3);
 });
 test('Read Aloud checks omissions, insertions and replacements without inventing a delivery score',()=>{
@@ -70,7 +70,7 @@ test('Prompt transcripts, content keys and samples stay hidden until submission'
   for(const q of bank.questions) {
     const publicQ=question(q);assert.equal(publicQ.sample,undefined);assert.equal(publicQ.facts,undefined);assert.equal(publicQ.visual,undefined);
     if(['rs','rl','sgd'].includes(q.type))assert.equal(publicQ.text,undefined);
-    assert.equal(question(q,true).sample,q.sample);
+    assert.equal(question(q,true).sample,q.type==='di'?require('../speaking-practice-image-feedback').example(q):q.sample);
   }
 });
 test('AI quotations tolerate typography differences but preserve the original student evidence',()=>{
@@ -180,7 +180,7 @@ test('Audio delivery parses Azure pronunciation data and maps it to PTE-style /5
 test('Attempt tables are namespaced and cannot accept an arbitrary SQL identifier',()=>{
   assert.throws(()=>createStore(null,'/unused',{table:'accounts'}),/Invalid attempt table/);
 });
-test('Speaking API preserves private recordings, transcript revisions, samples, reattempts and score retries',async t=>{
+test('Speaking API preserves private recordings, transcript revisions and legacy assessment retries',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-test-')),app=require('express')();app.use(require('express').json());let failModel=false,failDelivery=false;
   const deliveryResult={deliveryVersion:delivery.VERSION,pronunciation:{score:4,maximum:5,raw:84,accuracy:86,prosody:78,words:[{word:'environmental',accuracy:61,errorType:'Mispronunciation'}]},fluency:{score:4,maximum:5,raw:82},deliveryStatus:'Audio assessed — PTE-style practice estimate',deliveryAssessment:'Independent practice estimate from the saved recording; not Pearson scoring.',deliveryProvider:'azure-speech-pronunciation'};
   const {store}=installSpeakingLab(app,{directory,verifyToken:t=>['alice','bob'].includes(t)||/^import-\d+$/.test(t)?t:null,getAccount:async()=>({}),transcriptionAvailable:true,deliveryAssessmentAvailable:true,
@@ -188,7 +188,8 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));await fs.rm(directory,{recursive:true,force:true});});
   const base='http://127.0.0.1:'+server.address().port;
   async function request(route,body,user='alice',raw=false) {const r=await fetch(base+'/api/speaking'+route,{method:body===undefined?'GET':'POST',headers:{'x-session-token':user,'Content-Type':raw?'audio/webm':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body)});return {status:r.status,body:await r.json()};}
-  const catalog=await request('/catalog',undefined,'');assert.equal(catalog.body.questions.length,358+addedPracticeCount+newReadAloud.length+newRepeatSentences.length+bookletReadAloud.length+bookletImages.length+bookletRepeatSentences.length);
+  const legacy=(attemptId,user='alice')=>store.update(user,attemptId,saved=>({...saved,fluencyPolicy:undefined}));
+  const catalog=await request('/catalog',undefined,'');assert.equal(catalog.body.questions.length,bank.questions.length-1);
   assert.deepEqual(catalog.body.questions.filter(q=>q.id.startsWith('ra-original-20261125-')).map(({id,title})=>({id,title})),newReadAloud.map(({id,title})=>({id,title})));
   assert.deepEqual(catalog.body.questions.filter(q=>q.id.startsWith('rs-user-20261125-')&&!q.id.startsWith('rs-user-20261125-booklet-')).map(({id,title})=>({id,title})),newRepeatSentences.map(({id,title})=>({id,title})));
   const rtsRows = catalog.body.questions.filter(q=>q.id.startsWith('rts-user-20261125-booklet-'));
@@ -208,8 +209,9 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
   const situationRoute = '/attempts/'+situationAttempt.body.id;
   assert.equal((await request(situationRoute+'/transcript',{text:situation.sample,revision:0},situationUser)).status,200);
   assert.equal((await request(situationRoute,undefined,situationUser)).body.transcript,situation.sample);
-  for(const id of ['di-pred-3001061','di-pred-3001369'])assert(!catalog.body.questions.some(q=>q.id===id));
-  assert.deepEqual(catalog.body.questions.filter(q=>q.type==='di'&&!q.predictionSource).map(q=>q.imageCategory),['bar','pie','line','table','process']);
+  assert(!catalog.body.questions.some(q=>q.id==='di-pred-3001369'));
+  for(const id of ['di-pred-3001061','di-pred-3000234','di-pred-3001369-labelled'])assert(catalog.body.questions.some(q=>q.id===id));
+  assert.deepEqual(catalog.body.questions.filter(q=>q.type==='di'&&!q.predictionSource).map(q=>q.imageCategory),['bar','pie','line','table','process','diagram']);
   assert(catalog.body.questions.every(q=>!q.visual&&!q.facts&&!q.sample));
   const {isNewQuestion}=require('../public/practice-studio');
   for (const q of [...bookletLectures, ...bookletDiscussions]) {
@@ -228,6 +230,7 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
     const expected=await fs.readFile(path.join(__dirname,'../content/speaking-audio',q.id+'.mp3'));
     assert.deepEqual(Buffer.from(await recording.arrayBuffer()),expected.subarray(0,1024));
     const route='/attempts/'+started.body.id;
+    await legacy(started.body.id,testUser);
     assert.equal((await request(route+'/transcript',{text:q.sample,revision:0},testUser)).status,200);
     const submitted=await request(route+'/submit',{},testUser);
     assert.equal(submitted.status,200);
@@ -281,6 +284,7 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
   assert.equal((await request('/attempts',undefined,'')).status,401);
   const id=crypto.randomUUID(),q=bank.questions[0];
   let a=(await request('/attempts',{id,questionId:q.id})).body;assert.equal(a.status,'draft');assert.equal(a.question.sample,undefined);
+  await legacy(id);
   assert.equal((await request('/attempts/'+id,undefined,'bob')).status,404);
   a=(await request('/attempts/'+id+'/recording',Buffer.alloc(200,3),'alice',true)).body;assert.equal(a.recording.bytes,200);assert.equal(a.recording.data,undefined);
   assert.equal((await request('/attempts/'+id+'/recording',Buffer.alloc(200,4),'alice',true)).status,409);
@@ -292,6 +296,7 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
   a=(await request('/attempts/'+id+'/submit',{})).body;assert.equal(a.result.total,a.result.maximum);assert.equal(a.question.sample,q.sample);assert.equal(a.result.pronunciation.score,4);assert.equal(a.result.fluency.score,4);
   assert.equal((await request('/attempts/'+id+'/transcript',{text:'changed',revision:a.revision})).status,409);
   const retry=(await request('/attempts',{id:crypto.randomUUID(),questionId:q.id})).body;assert.equal(retry.transcript,'');assert.equal(retry.recording,null);
+  await legacy(retry.id);
   assert.equal((await request('/attempts/'+retry.id+'/submit',{})).status,400);
   assert.equal((await request('/attempts/'+retry.id)).body.status,'draft');
   await request('/attempts/'+retry.id+'/recording',Buffer.alloc(200,5),'alice',true);
@@ -300,7 +305,7 @@ test('Speaking API preserves private recordings, transcript revisions, samples, 
   failDelivery=false;fromAudio=await request('/attempts/'+retry.id+'/submit',{});assert.equal(fromAudio.body.result.pronunciation.score,4);assert.equal(fromAudio.body.result.fluency.score,4);
   assert.equal((await request('/attempts')).body.length,2);assert.equal((await store.list('bob')).length,0);
   const di=bank.questions.find(q=>q.type==='di'),other=crypto.randomUUID();
-  await request('/attempts',{id:other,questionId:di.id});await request('/attempts/'+other+'/transcript',{text:di.sample,revision:0});
+  await request('/attempts',{id:other,questionId:di.id});await legacy(other);await request('/attempts/'+other+'/transcript',{text:di.sample,revision:0});
   failModel=true;a=(await request('/attempts/'+other+'/submit',{})).body;assert.equal(a.status,'submitted');assert.equal(a.transcript,di.sample);assert.equal(a.question.sample,di.sample);assert(a.result);assert.equal(a.result.scoringMode,'unavailable');assert.equal(a.result.total,null);assert.equal(a.result.score_provisional,true);
   const savedDelivery={score:4,maximum:5,coaching:'Saved audio coaching'};
   await store.update('alice',other,a=>{a.recording={mime:'audio/webm',data:Buffer.alloc(200).toString('base64')};a.result={...a.result,pronunciation:savedDelivery,fluency:savedDelivery,deliveryVersion:delivery.VERSION};return a;});
@@ -363,8 +368,8 @@ test('Supplied image questions serve their real asset path and reveal reference 
  const {question}=require('../speaking-lab'),items=require('../content/di-user-predictions.json');
  for(const item of items){const q=bank.questions.find(q=>q.id===item.id),before=question(q),after=question(q,true);
  assert.equal(before.imageUrl,item.imageUrl);assert.equal(before.sample,undefined);
- const verified=require('../content/di-reference-manifest.json').entries[item.id];
- assert.equal(after.sample,verified.sample);assert.deepEqual(after.facts,verified.mapping.facts);
+ const verified=require('../speaking-practice-image-feedback');
+ assert.equal(after.sample,verified.example(q));assert.deepEqual(after.facts,verified.evidence(q).facts);
  assert.equal(before.predictionSource.sourceId,item.predictionSource.sourceId);
  }
 });

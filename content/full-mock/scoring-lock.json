@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "90f221933f269ff831d1d193137bcc3106fe99a3",
+  "baseCommit": "43a4bf38f63159e6caff9c801680ec1d28b4b86a",
   "checkedAt": "2026-12-02",
-  "scope": "Preserve submitted Full Mock reports when a question has no assessment job. Retain the previous assessment source compatibility.",
+  "scope": "Describe Image coaching and reviewed Practice sources. Preserves frozen question sources and native scoring.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -84,7 +84,7 @@
         "version": null
       },
       "di-reference.js": {
-        "sha256": "3699d9f1ef5c01503add68ec7bf5f8e0675b81fc8367da777a2eb05f5239921e",
+        "sha256": "96cbc3bd7bbf67f29788c42debd4a258c2c5c0505c215f509449246fef9afa88",
         "version": null
       },
       "essay-assessment-service.js": {
@@ -120,7 +120,7 @@
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
-        "sha256": "c47c1a2fafa9c9963448008af78c311180a53f7c0454e0942fe95a1158e7baa1",
+        "sha256": "c4eaab076af71507401559cc136677691cc98fc53b4398fdbbd5a7f4a13e80b2",
         "version": null
       },
       "full-mock/asq-scoring.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "3095db6351dce7cab40011bd87baa0cba6bbf0f61c1c02353c2152997625a7b2",
+        "sha256": "d31a5e8db7f184bbc8b28a2f7d32f2ff87f8c639b0003abaa17b714debe1668d",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,7 +160,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "c8a3990d4058bd4f175e102d34bb86a63b539327750d6a2ba6e2ce2f035c1232",
+        "sha256": "f420dd9f13eff878b9ccc29a5f82fc77d4a91dfd228b8d5aecb96e65b2341b3b",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -229,7 +229,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "813cc3dcf9eabfe94754adccf555e1320d9475f02bf6ba76e0a079f54ba6ef0f",
+        "sha256": "7a6230fa4d84096a513495c962428485b1df08eec5e799195a5cc0cfe44ca14a",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "9d2e35943aaf5e02bd5c1a8439e5ab2f5ac0e4a6534646be51aec609364e644e",
+        "sha256": "a07e3aff4458ffb93c92b13e1030454e357651a743a9ec085ff6570bdd056b34",
         "version": null
       },
       "speaking-pearson-content.js": {

@@ -16,6 +16,7 @@
     const doc=env.document,OWNER='speaking-mock',memory=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
     let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,silence=0,heard=false,reportVisible=false,reportRefresh=null;
     let pauseRequest=null,playerVersion=0;
+    const imageFeedback=new Map();
     let volume=1;try{const saved=env.localStorage?.getItem('ipt-exam-volume');if(saved!=null&&Number.isFinite(Number(saved)))volume=Math.max(0,Math.min(1,Number(saved)));}catch{}
     const localNow=()=>env.Date?.now?.()||Date.now(),now=()=>localNow()+serverOffset,identity=()=>String(getUserId()||'').trim().toLowerCase();
     const valid=ticket=>ticket===serial&&identity()===owner;
@@ -26,11 +27,11 @@
       try{const current=env.sessionStorage?.getItem('pte_impersonate_token')||env.sessionStorage?.getItem('pte_session_token');if(current)return current;}catch{}
       try{return env.localStorage?.getItem('pte_session_token')||'';}catch{return '';}
     };
-    async function api(route,body,raw=false){
+    async function api(route,body,raw=false,timeout=30000){
       const headers={'x-session-token':token()};if(body!==undefined)headers['Content-Type']=raw?body.type.split(';')[0]:'application/json';
       const ticket=serial,version=playerVersion;
       try{
-        const response=await env.fetch('/api/speaking-mocks'+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',keepalive:route.endsWith('/pause'),signal:AbortSignal.timeout(30000)});
+        const response=await env.fetch('/api/speaking-mocks'+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',keepalive:route.endsWith('/pause'),signal:AbortSignal.timeout(timeout)});
         const data=await response.json();if(valid(ticket)&&version===playerVersion&&Number.isFinite(data.serverNow))serverOffset=data.serverNow-localNow();if(!response.ok)throw Object.assign(Error(data.error||'The mock could not finish this action.'),{status:response.status,retryable:response.status===408||response.status===429||response.status>=500});return data;
       }catch(error){
         if(error.status)throw error;
@@ -54,7 +55,7 @@
     function stopTimer(){env.clearInterval(timer);timer=null;}
     function stopPolling(){env.clearInterval(poller);poller=null;pollMode=null;}
     function release(){stopCheck();flow=null;imageViewer.close();stopTimer();stopPrompt();startCue.close();rsCue=null;if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());stream=null;analyser=null;context?.close?.().catch(()=>{});context=null;}
-    function leave(){reportVisible=false;pauseRequest=null;stopPolling();release();serial++;}
+    function leave(){reportVisible=false;pauseRequest=null;imageFeedback.clear();stopPolling();release();serial++;}
     function reset(){leave();a=null;owner='';selected=null;reportFilter='all';reportSection='overview';reportProvider='azure';responsePane='feedback';reviewSignature='';for(const url of urls.values())env.URL.revokeObjectURL(url);urls.clear();host?.replaceChildren();}
     function shell(html){reportVisible=false;imageViewer.close();host.innerHTML=html;images.bindFallback(host);host.onclick=click;host.onchange=e=>{if(e.target.id==='sm-check-heard'&&check){check.confirmed=!!e.target.checked;checkControls();}else reportChange(e);};host.onkeydown=reportKeydown;host.oninput=e=>{if(e.target.id==='sm-volume'){volume=Math.max(0,Math.min(1,Number(e.target.value)));if(prompt)prompt.volume=volume;if(check?.audio)check.audio.volume=volume;try{env.localStorage?.setItem('ipt-exam-volume',String(volume));}catch{}}};}
     function protectedMode(){env.PortalExamMode?.set(OWNER,a?.status==='active'&&!a.pause,host,{onEvent:event=>{if(a)api('/attempts/'+a.id+'/integrity',{events:[event]}).catch(()=>{});},onLock:()=>{stopPrompt();startCue.cancel();rsCue=null;played='';if(recorder?.state==='recording')recorder.stop();},onResume:()=>{if(a&&!pauseRequest)refresh().catch(e=>message(e.message));}});}
@@ -68,7 +69,7 @@
       catch(error){if(valid(ticket))shell('<p role="alert">'+esc(error.message)+'</p><button class="portal-button" data-sm="reload">Retry</button>');}
     }
     function hub(history,options={}){
-      a=null;release();stopPolling();env.PortalExamMode?.set(OWNER,false,host);
+      a=null;imageFeedback.clear();release();stopPolling();env.PortalExamMode?.set(OWNER,false,host);
       shell('<div class="sm-hub"><h2>'+(options.history?'Saved speaking mocks':'Speaking mock test')+'</h2><p>A timed speaking paper with saved prompt recordings and one chance to record each answer.</p>'
         +(options.history?'':catalog.papers.filter(p=>!options.paperId||p.id===options.paperId).map(p=>'<article class="sm-paper"><h3>'+esc(p.title)+'</h3><p>'+esc(p.scope)+'</p><p>'+p.questionCount+' scored questions · about '+p.minutes+' minutes · unscored introduction</p><p>Use headphones and a working microphone. Questions play once. Review your saved responses and feedback after the test.</p><button class="portal-button primary" data-sm="start" data-paper="'+esc(p.id)+'">Start speaking mock</button></article>').join(''))
         +'<h3>Your saved attempts</h3><div class="ipr-history-grid">'+history.map(row=>layout.historyCard({title:row.title,at:row.startedAt,status:row.continuationPlan?.eligible?'Timed out · '+row.continuationPlan.indices.length+' questions remaining':row.resultStatus?.status==='finalizing'?'Saving recording':row.resultStatus?.status==='incomplete'?'Submission incomplete':row.pause?'Paused':row.status==='active'?'In progress':row.resultsReady===false?'Assessing':'Completed',score:row.continuationPlan?.eligible?null:row.speakingReport?.azure?.status==='assessed'?row.speakingReport.azure.overallScore:null,actions:row.continuationPlan?.eligible?'<button class="portal-button primary" data-sm="continue" data-id="'+esc(row.id)+'" data-evidence="'+esc(row.continuationPlan.evidenceHash)+'">Continue remaining questions</button><button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">View prior report</button>':'<button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':row.resultsReady===false?'View status':'Score report')+'</button>'+(row.status==='submitted'?'<button class="portal-button" data-sm="reattempt" data-id="'+esc(row.id)+'">Reattempt</button>':'')})).join('')+'</div>' +'<p id="sm-notice" role="status"></p></div>');
@@ -452,6 +453,26 @@
       const rows=doc.getElementById('sm-result-rows');setMarkup(rows,answers().map(r=>'<tr><th scope="row">'+esc(answerLabel(r))+'</th><td>'+(r.exclusion?'Excluded':r.content?.total==null?'—':esc(r.content.total)+'/'+esc(r.content.maximum))+'</td><td>'+(r.exclusion?'—':score(r.providers.azure?.pronunciation)+' / '+score(r.providers.azure?.fluency))+'</td><td><button class="portal-button" data-sm="review" data-index="'+r.index+'">Review</button></td></tr>').join(''));
       updateReportState();updateNextSteps();const visible=visibleAnswers();if(!visible.some(r=>r.index===selected)&&visible.length)review(visible[0].index);else{updateQuestionNavigation();refreshReviewFeedback();}
     }
+    const imageFeedbackKey=response=>JSON.stringify([a.id,response.index,response.transcript]);
+    function imageFeedbackPanel(response){
+      if(!response.imageFeedbackAvailable)return '';
+      const saved=imageFeedback.get(imageFeedbackKey(response));
+      return '<section class="sm-practice-focus"><h4>Personalised image feedback</h4>'
+        +(saved?.coaching?imageSample.imageFeedback(saved.coaching,esc):'<button type="button" class="portal-button" data-sm="image-feedback"'+(saved?.pending?' disabled':'')+'>Get image feedback</button><p role="status">'+esc(saved?.pending?'Preparing image feedback…':saved?.error||'')+'</p>')+'</section>';
+    }
+    async function requestImageFeedback(){
+      const response=answers().find(row=>row.index===selected);
+      if(!reportVisible||!response?.imageFeedbackAvailable)return;
+      const id=a.id,ticket=serial,ownerToken=token(),cacheKey=imageFeedbackKey(response),saved=imageFeedback.get(cacheKey);
+      if(saved?.pending||saved?.coaching)return;
+      const current=()=>valid(ticket)&&a?.id===id&&reportVisible&&token()===ownerToken;
+      imageFeedback.set(cacheKey,{pending:true});refreshReviewFeedback();
+      try{
+        const {coaching}=await api('/attempts/'+id+'/review/'+response.index+'/image-feedback',{},false,100000);
+        if(current())imageFeedback.set(cacheKey,{coaching});
+      }catch(error){if(current())imageFeedback.set(cacheKey,{error:error.message});}
+      if(current())refreshReviewFeedback();
+    }
     function reviewFeedback(response){
       const content=response.content,q=response.question,providers=response.providers||{},unique=values=>[...new Set(values.filter(Boolean))];
       const shown=['azure'];
@@ -469,11 +490,11 @@
         const why=trait.reason||trait.descriptor;
         return '<section class="sm-practice-focus"><h4>'+label+'</h4><h5>'+(lost?'Where you lost marks':'What worked')+'</h5>'+(why?'<p>'+esc(why)+'</p>':'')+replay+(lost?imageSample?.stressCue(trait.evidence,esc)||'':'')+(step?'<h5>'+(lost?'What to practise next':'Optional practice')+'</h5><p>'+esc(step)+'</p>':'')+'</section>';
       }).join(''):'';
-      const simpleContent=response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
+      const simpleContent=q.type!=='di'&&response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
         ? '<section class="sm-practice-focus"><h4>Where you lost Content marks</h4><p>'+esc(content.overview||content.improvements?.[0]||'Compare your answer with the question.')+'</p>'
           +(content.quote?'<p>You said “'+esc(content.quote)+'”.</p>':'')+'</section>':'';
       return '<div class="sm-response-tabs" role="tablist" aria-label="Response details">'+[['feedback','Feedback'],['transcript','Transcript'],['sample',q.type==='di'?'Sample answer':'Reference']].map(([value,label])=>'<button type="button" role="tab" id="sm-response-tab-'+value+'" data-sm="response-pane" data-pane="'+value+'" aria-controls="sm-response-'+value+'" aria-selected="'+(responsePane===value)+'">'+label+'</button>').join('')+'</div>'
-        +'<section id="sm-response-feedback" role="tabpanel" aria-labelledby="sm-response-tab-feedback"'+(responsePane!=='feedback'?' hidden':'')+'>'+(response.exclusion?'<section class="sm-practice-focus" role="note"><h4>Excluded from the overall score</h4><p>'+esc(response.exclusion.note)+'</p></section>':''+(response.unanswered?'<section class="sm-practice-focus" role="note"><h4>'+esc(response.unanswered.reason==='skipped'?'Skipped response':'Unattempted before time expired')+'</h4><p>'+esc(response.unanswered.note)+'</p></section>':'')+(response.deliveryOutcome?'<section class="sm-practice-focus" role="note"><h4>Short response</h4><p>'+esc(response.deliveryOutcome.note)+'</p></section>':'')+'<div class="sm-review-score-strip"><span class="sm-trait-score">Content <strong>'+(content?.total==null?'—':esc(content.total)+'/'+esc(content.maximum))+'</strong>'+(content?.total==null?'<small>Unavailable</small>':'')+'</span>'+delivery+'</div>'+simpleContent+simpleDelivery+'<section class="sm-content-feedback"><h4>What worked well</h4><p>'+esc(content?.strengths?.[0]||'No specific strength is available yet.')+'</p>'+(content?.improvements?.[0]?'<div class="sm-practice-focus"><h4>Try this next</h4><p>'+esc(content.improvements[0])+'</p></div>':'')+'</section><details class="sm-provider-details"><summary>Full saved feedback</summary><p>'+esc(content?.overview||'Content review is unavailable for this response.')+'</p>'+list('What worked',content?.strengths)+list('Next steps',content?.improvements)+(response.quickRecovery?'':'<div class="sm-provider-feedback">'+['azure'].map(provider=>'<section><h4>'+esc('Speaking feedback')+'</h4>'+['pronunciation','fluency'].map(kind=>{const trait=providers[provider]?.[kind];return '<h5>'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+' · '+score(trait)+'</h5><p>'+esc(unique([trait?.reason,trait?.coaching||trait?.nextStep]).join(' ')||'No delivery feedback available.')+'</p>'
+        +'<section id="sm-response-feedback" role="tabpanel" aria-labelledby="sm-response-tab-feedback"'+(responsePane!=='feedback'?' hidden':'')+'>'+(response.exclusion?'<section class="sm-practice-focus" role="note"><h4>Excluded from the overall score</h4><p>'+esc(response.exclusion.note)+'</p></section>':''+(response.unanswered?'<section class="sm-practice-focus" role="note"><h4>'+esc(response.unanswered.reason==='skipped'?'Skipped response':'Unattempted before time expired')+'</h4><p>'+esc(response.unanswered.note)+'</p></section>':'')+(response.deliveryOutcome?'<section class="sm-practice-focus" role="note"><h4>Short response</h4><p>'+esc(response.deliveryOutcome.note)+'</p></section>':'')+'<div class="sm-review-score-strip"><span class="sm-trait-score">Content <strong>'+(content?.total==null?'—':esc(content.total)+'/'+esc(content.maximum))+'</strong>'+(content?.total==null?'<small>Unavailable</small>':'')+'</span>'+delivery+'</div>'+simpleContent+simpleDelivery+imageFeedbackPanel(response)+(q.type==='di'?'':'<section class="sm-content-feedback"><h4>What worked well</h4><p>'+esc(content?.strengths?.[0]||'No specific strength is available yet.')+'</p>'+(content?.improvements?.[0]?'<div class="sm-practice-focus"><h4>Try this next</h4><p>'+esc(content.improvements[0])+'</p></div>':'')+'</section>')+'<details class="sm-provider-details"><summary>Full saved feedback</summary><p>'+esc(content?.overview||'Content review is unavailable for this response.')+'</p>'+list('What worked',content?.strengths)+list('Next steps',content?.improvements)+(response.quickRecovery?'':'<div class="sm-provider-feedback">'+['azure'].map(provider=>'<section><h4>'+esc('Speaking feedback')+'</h4>'+['pronunciation','fluency'].map(kind=>{const trait=providers[provider]?.[kind];return '<h5>'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+' · '+score(trait)+'</h5><p>'+esc(unique([trait?.reason,trait?.coaching||trait?.nextStep]).join(' ')||'No delivery feedback available.')+'</p>'
         +(kind==='fluency'&&Array.isArray(trait?.evidence)?trait.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>
           '<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+'s</strong> “'+esc(item.phrase)+'”'
           +(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join(''):'');}).join('')+'</section>').join('')+'</div>')+'</details>')+'</section>'
@@ -482,7 +503,7 @@
     }
     function refreshReviewFeedback(){
       const response=answers().find(r=>r.index===selected),node=doc.getElementById('sm-review-feedback');if(!response||!node)return;
-      const signature=JSON.stringify([response.exclusion,response.unanswered,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane]);if(signature===reviewSignature)return;
+      const signature=JSON.stringify([response.exclusion,response.unanswered,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane,response.imageFeedbackAvailable?imageFeedback.get(imageFeedbackKey(response)):null]);if(signature===reviewSignature)return;
       const expanded=node.querySelector?.('.sm-provider-details')?.open;
       node.innerHTML=reviewFeedback(response);if(expanded){const details=node.querySelector?.('.sm-provider-details');if(details)details.open=true;}reviewSignature=signature;
     }
@@ -558,6 +579,7 @@
       if(data.sm==='reconcile-upload'){if(busy)return;busy=true;try{await retryPending();await refresh();}catch(error){message(error.message);}finally{busy=false;}return;}
       if(data.sm==='next')return next();
       if(data.sm==='refresh-report')return refreshPublishedReport({manual:true});
+      if(data.sm==='image-feedback')return requestImageFeedback();
       if(data.sm==='section'){if(['overview','answers','analysis','next'].includes(data.section)){reportSection=data.section;updateReportState();if(reportSection==='next')updateNextSteps();if(reportSection==='overview')return refreshPublishedReport();}return;}
       if(data.sm==='response-pane'){if(['feedback','transcript','sample'].includes(data.pane)){responsePane=data.pane;refreshReviewFeedback();doc.getElementById('sm-response-tab-'+data.pane)?.focus?.({preventScroll:true});}return;}
       if(data.sm==='zoom-image')return showImage();

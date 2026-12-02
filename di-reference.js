@@ -10,8 +10,11 @@ function apply(question){
   if(source.kind==='image-sha256'){
     if(question.imageUrl!==entry.portalImageUrl||hash(fs.readFileSync(path.join(__dirname,'public',question.imageUrl)))!==source.sha256)throw Error('DI original image changed: '+question.id);
   }else if(source.kind!=='visual-sha256'||hash(question.visual)!==source.sha256)throw Error('DI structured image changed: '+question.id);
+  const availability=entry.assessmentAvailability;
+  const scoped=availability?.status==='limited-to-visible-features';
+  if(scoped&&(availability.sourceSha256!==source.sha256||!availability.instruction?.trim()))throw Error('DI practice scope does not match the source: '+question.id);
   return{...question,title:mapping.title,imageCategory:mapping.category,facts:structuredClone(mapping.facts),visual:structuredClone(mapping.visual),
-    optionalFactIndices:[...mapping.optionalFactIndices],sample:entry.sample,imageReference:descriptor(question.id,entry)};
+    ...(scoped?{instruction:availability.instruction}:{}),optionalFactIndices:[...mapping.optionalFactIndices],sample:entry.sample,imageReference:descriptor(question.id,entry)};
 }
 function referenceFor(question){
   if(!question.imageReference)return null; // Retain the exact body of legacy saved/prepared jobs.

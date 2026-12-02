@@ -1308,6 +1308,54 @@
     }
   },
   {
+    "id": "di-pred-3001369-labelled",
+    "title": "Influenced English",
+    "imageCategory": "pie",
+    "imageUrl": "/assets/di-practice-20261202/origins-of-english.png",
+    "facts": [
+      "The pie chart shows the reported origins of English words, expressed as percentages.",
+      "Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent.",
+      "Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent."
+    ],
+    "sample": "The pie chart shows the reported origins of English words, expressed as percentages. Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent. Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent.",
+    "visual": {
+      "kind": "pie",
+      "title": "Influenced English",
+      "description": "The pie chart shows the reported origins of English words, expressed as percentages. Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent. Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent.",
+      "unit": "percent",
+      "panels": [
+        {
+          "name": "English word origins",
+          "labels": [
+            "Latin",
+            "French",
+            "Germanic Languages",
+            "Greek",
+            "Other Languages / Unknown",
+            "Derived from Proper Names"
+          ],
+          "values": [
+            29,
+            29,
+            26,
+            6,
+            6,
+            4
+          ]
+        }
+      ]
+    },
+    "predictionSource": {
+      "provider": "Wikimedia Commons",
+      "sourceId": "3001369-labelled",
+      "sourceTitle": "Origins of English PieChart",
+      "sourceVariantOf": "di-pred-3001369",
+      "contentStatus": "verified-source-variant",
+      "url": "https://commons.wikimedia.org/wiki/File:Origins_of_English_PieChart.svg",
+      "lastReviewed": "2026-12-02"
+    }
+  },
+  {
     "id": "di-pred-3001366",
     "title": "Gender Social Activities",
     "imageCategory": "bar",

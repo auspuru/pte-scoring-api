@@ -1,0 +1,132 @@
+{
+  "77d705c8eec30ff46b4f37aba0f266fec43fa7879779eebfe910e83404bc0e0a": {
+    "facts": [
+      "The photo shows two people working at a laboratory bench.",
+      "The person on the left holds a small orange tube and a flask with blue liquid.",
+      "The person on the right leans in and looks toward the glassware the other person is handling.",
+      "Both people wear lab coats and safety goggles."
+    ],
+    "optionalFactIndices": [
+      3
+    ]
+  },
+  "7f12d20a28e574fceab4fa8d22165b77fb6465cf4ca1ea7398e4d612ad0f30c1": {
+    "facts": [
+      "The map shows climate zones across Australia based on temperature and humidity.",
+      "The far north is hot and humid.",
+      "The belt below the humid north and the large central zone both have hot, dry summers. The belt has warm winters, while the central zone has cold winters.",
+      "Temperate climates run along parts of the southern and eastern coasts, with cool temperate areas in the southeast and south of the mainland.",
+      "A warm humid zone also appears along parts of the eastern coast."
+    ],
+    "optionalFactIndices": [
+      4
+    ]
+  },
+  "08afd0b82664ba8b0aed7589140f154d2712cf0cfea3e85783b7e73bf01debdd": {
+    "sameEvidenceAs": "7f12d20a28e574fceab4fa8d22165b77fb6465cf4ca1ea7398e4d612ad0f30c1"
+  },
+  "7162c890865a956ad1b2ed17fbdf2e65e1a4d17712a8ef787d9ec285f5c90027": {
+    "facts": [
+      "The diagram shows the stages of grape distribution.",
+      "The sequence begins with grapes on a vine and continues with transportation by truck.",
+      "The grapes pass along a conveyor, are packed in a box and end up in a shopping trolley."
+    ],
+    "optionalFactIndices": []
+  },
+  "27f5170b738149e666609d362df1cd3a4b4d18c4d6b2ce29f970a9bc63d4f361": {
+    "facts": [
+      "The chart compares the share of people living in urban areas in Australia, China and India from 1960 to 2023.",
+      "Australia remains the most urbanised, increasing from about 80 percent to nearly 90 percent.",
+      "China rises from below 20 percent to above 60 percent and overtakes India in the mid-1980s.",
+      "India increases more gradually and finishes at roughly 35 percent."
+    ],
+    "optionalFactIndices": []
+  },
+  "26447e45e1725a8a532b9a866214d4772bee5f10cb257fb7c9aa879c15977442": {
+    "facts": [
+      "The two pie charts compare the distribution of male and female births across the days of the week.",
+      "Thursday accounts for the largest share of births in both charts.",
+      "Monday has the smallest share of female births and a visibly larger share of male births."
+    ],
+    "optionalFactIndices": []
+  },
+  "15f82c2d5ca7402984153ef46641d087a1bd4bdbc927d8ad62ee290fb109cbfb": {
+    "facts": [
+      "The graph compares oil prices in dollars with a food price index from 2000 through 2009.",
+      "Both rise sharply before peaking between the 2007 and 2008 ticks, with oil near $130 and the food index above 210, then drop steeply.",
+      "Both recover afterwards; by the end oil is near $80 and the food price index is around 200."
+    ],
+    "optionalFactIndices": []
+  },
+  "9eb4caa7a63b6248c333960cc4cfd85e2adaa477e611a07ae5aa92cd7b31a09c": {
+    "facts": [
+      "The line graph compares oil prices and a food-price index from 2000 to 2009, using separate vertical scales.",
+      "Both series rise overall towards a major peak between the 2007 and 2008 ticks, then fall sharply.",
+      "Both recover after the drop, although the ending values remain below their earlier peaks.",
+      "Oil prices are measured in dollars on the left axis, while the food-price index uses the right axis; their numbers are not directly interchangeable."
+    ],
+    "optionalFactIndices": []
+  },
+  "c84cc4a0a3e4155bea3faa7de0ed6bc50740a2ac547552acf2b3748cf65ea5f9": {
+    "facts": [
+      "The photo shows a customer facing a staff member across a cafe counter.",
+      "The staff member is using a tablet mounted on a stand.",
+      "Other people and cafe equipment are visible in the background."
+    ],
+    "optionalFactIndices": [
+      2
+    ],
+    "category": "photo"
+  },
+  "ec952f7bce569ad1c13c2151fc3408fc10e0db3de5b8eb248b1ef7d18b55093d": {
+    "facts": [
+      "The diagram compares sunlight received at the emergent, canopy, under-canopy and shrub levels of a forest.",
+      "The sun symbols show progressively less sunlight from the emergent level down to the shrubs.",
+      "The tallest trees receive the most sunlight, while vegetation near the ground receives the least."
+    ],
+    "optionalFactIndices": [
+      2
+    ]
+  },
+  "4375c1c5df99fa2e02a71439e6e60aa8f8935c9d74eafba18cf0c9ebb97f3b99": {
+    "category": "photo",
+    "facts": [
+      "On the left, an adult helps a child with a backpack.",
+      "On the right, a child wears a backpack and holds pencils.",
+      "Both scenes show school supplies."
+    ],
+    "optionalFactIndices": [
+      2
+    ]
+  },
+  "5af7c8fdbc42e872bff4c94e0b466d4851888217c2fafc934153f152691330ac": {
+    "category": "photo",
+    "facts": [
+      "The photo shows several people working with plants in a nursery.",
+      "In the foreground, two people work with potted plants. Others handle a large planter.",
+      "One person steadies a ladder in the background."
+    ],
+    "optionalFactIndices": [
+      2
+    ]
+  },
+  "7c97a4211d7f0fb0c4fcbb67d91e7c91d0bd7c2b2ebe9fe40847eb2eb8cbe0ee": {
+    "category": "photo",
+    "facts": [
+      "Four people are sitting together at a cafe table.",
+      "They are smiling and facing one another."
+    ],
+    "optionalFactIndices": []
+  },
+  "078fd1d48f364d1f2cba53cf525d6984f442bdcebbbf9a6ff5ca5e30cd3fb04f": {
+    "category": "photo",
+    "facts": [
+      "The photo shows a person in a wheelchair on a path in a park.",
+      "Another person stands behind the wheelchair with hands near its handles.",
+      "Both people are smiling."
+    ],
+    "optionalFactIndices": [
+      2
+    ]
+  }
+}

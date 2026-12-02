@@ -30,9 +30,15 @@ function timing(a,now=Date.now()){
 function reconcile(a,now=Date.now()){
   return submission.reconcile(a,now,timing);
 }
+const imageFeedback = require('./mock-image-feedback');
+
 function pearsonContentForStudent(content){
   const {total,maximum,overview,strengths,improvements,quote,changes}=content;
   return {total,maximum,overview,strengths,improvements,quote,...(changes?{changes}:{})};
+}
+function imageFeedbackAvailable(a,q,response,result){
+  return Number.isInteger(result.content) && !result.excluded && !!response?.recording && imageFeedback.available(q,response.transcript)
+    && speakingReport.validResponseContent(q,response,a.assessmentProfile?.fluencyPolicy);
 }
 function present(a,now=Date.now(),{completeOnly=false,progress}={}){
   if(require('./mock-result-review').held(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,resultsReady:false,resultStatus:{status:'awaiting-instructor',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null};
@@ -44,7 +50,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress}={}){
 
   const currentReport=submitted?speakingReport.summarize(a):null;
   const hasExclusions=!!currentReport?.azure.excludedCount;
-  const savedContent=!hasExclusions&&a.combinedOverall?.status==='assessed'&&a.combinedOverall.sourceFingerprint===combined.fingerprint(a)?a.combinedOverall.content:null;
+  const savedContent=!hasExclusions&&!a.questions.some(q=>q.type==='di')&&a.combinedOverall?.status==='assessed'&&a.combinedOverall.sourceFingerprint===combined.fingerprint(a)?a.combinedOverall.content:null;
   return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,
     ...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),
     ...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),
@@ -60,14 +66,21 @@ function present(a,now=Date.now(),{completeOnly=false,progress}={}){
       const exclusion=result.excluded?result.exclusion:null;
       const quickRecovery=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION;
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
-      const savedContent=quickRecovery
+      let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
         :scoring.resultForClient(r.content,r.transcript||'');
+      if(q.type==='di'&&savedContent) savedContent={total:savedContent.total,maximum:savedContent.maximum,overview:savedContent.total===null?'Content review is unavailable for this response.':savedContent.total===0?'This answer received no Content marks.':imageFeedback.overview};
       const delivery=quickRecovery ? Object.fromEntries(['pronunciation','fluency'].map(key=>[key,
         result.status==='content-gated'?{score:0,maximum:5,reason:'The response earned no Content marks.'}:
           result[key]===null?null:require('./speaking-feedback-view').deliveryTrait(savedDelivery?.[key])])) :
         structuredClone(academy.deliveryForClient(r.content,savedDelivery)||{});
-      return {index:i,question:bank.publicQuestion(q,true),recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
+      const question=bank.publicQuestion(q,true);
+      if(q.type==='di'){
+        question.sample=imageFeedback.example(q);
+        question.facts=imageFeedback.evidence(q).facts;
+      }
+      return {index:i,question,recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
+        ...(imageFeedbackAvailable(a,q,r,result)?{imageFeedbackAvailable:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
         ...(exclusion?{exclusion:{reason:exclusion.reason,note:exclusion.note}}:{}),
         ...(result.status==='unanswered'?{unanswered:{reason:result.deadlineUnattempted?'deadline-unattempted':'skipped',note:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.'}}:{}),
@@ -82,6 +95,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   require('./approved-audio').install(app);
   const gptAvailable=false;
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
+  const reviewImageFeedback=imageFeedback.createReviewer(callModel);
   const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
   const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,now,...deliveryReassessment});let deliverySweep;
   randomPractice.registerSpeaking(app,store);
@@ -274,6 +288,18 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   }));
   router.get('/attempts/:id/status',wrap(async(req,res)=>{const a=await readResults(req.mockUser,req.params.id);res.json(await progressive.status(req.mockUser,a));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{const a=await readResults(req.mockUser,req.params.id);res.json(view(a));queue(req.mockUser,a);}));
+  router.post('/attempts/:id/review/:index/image-feedback',imageFeedback.limit(req=>req.mockUser),wrap(async(req,res)=>{
+    const a=await store.get(req.mockUser,req.params.id,{omitMockAudio:true});
+    if(!a)throw fail('Mock attempt not found.',404);
+    const index=Number(req.params.index),q=a.questions[index],response=a.responses[index]||{};
+    if(!Number.isInteger(index)||q?.type!=='di')throw fail('Describe Image response not found.',404);
+    if(!mockJobs.complete(a))throw fail('Image feedback is available after the mock report is ready.',409);
+    const result=speakingReport.questionResult(a,q,response,index,'azure');
+    if(!imageFeedbackAvailable(a,q,response,result))throw fail('This response does not have a verified transcript and Content mark.',409);
+    const coaching=await reviewImageFeedback(req.mockUser,a.id,index,q,response.transcript);
+    if(!coaching)throw fail('Image feedback could not be completed. Try again later.',503);
+    res.json({coaching});
+  }));
   router.post('/attempts/:id/pause',limiter,wrap(async(req,res)=>{
     const requestedAt=now();
     const a=await store.update(req.mockUser,req.params.id,a=>{
