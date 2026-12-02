@@ -89,9 +89,13 @@ test('Speaking Mock 6 loads its prompts, fits all five images and reports the sa
  let offset=0,browser;
  const app=express();app.use(express.json());
  const service=installSpeakingMock(app,{directory,now:()=>Date.now()+offset,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),azureAvailable:true,
-   gradeResponse:async q=>{
+   gradeResponse:async (q, recording)=>{
      const maximum=require('../speaking-mock-report').contentMaximum(q);
-     return {transcript:'Saved answer for '+q.id,content:{scoringMode:'ai',total:maximum,maximum},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:4,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION}}};
+     const transcript='Saved answer for '+q.id;
+     return {transcript,content:{scoringMode:'ai',total:maximum,maximum,transcript,recordingHash:recording.hash,
+       version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,contentReview:{marks:[maximum]}},
+       azure:{status:'assessed',deliveryProvider:'azure-speech-pronunciation',recordingHash:recording.hash,pronunciation:{score:4},
+         fluency:{score:4,fluencyPolicy:require('../speaking-delivery').STRICT_VERSION}}};
    }});
  await service.store.initialise();
  app.use(express.static(path.join(root,'public'),{index:false}));
