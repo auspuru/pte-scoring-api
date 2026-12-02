@@ -5,6 +5,7 @@ const { createJudgmentService } = require('../swt-judgment-service');
 const { applyScoringPolicy } = require('../swt-scoring-policy');
 const fixture = require('./swt-meaning-fixtures.json')[1];
 const good = () => ({ content_score: 4, summary_assessment: structuredClone(fixture.assessment),
+  sentence_complete: true, sentence_evidence: '', sentence_reason: '',
   grammar_score: 2, vocabulary_score: 2, grammar_annotations: [], vocabulary_annotations: [], cohesion: 'strong' });
 const service = (call, extra = {}) => createJudgmentService({ call,
   buildPrompt: (text, source, ideas) => JSON.stringify({ text, source, ideas }), policyVersion: 'test',

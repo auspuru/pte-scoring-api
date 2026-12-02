@@ -40,7 +40,7 @@ test('legacy sample recovery requires the complete known source and preserves au
 });
 
 const summary='Producing energy locally reduces reliance on fossil fuels, although careful planning is required.';
-function judgment() { return {content_score:2,grammar_score:1.5,vocabulary_score:2,cohesion:'adequate',
+function judgment() { return {content_score:2,grammar_score:1.5,vocabulary_score:2,cohesion:'adequate',sentence_complete:true,
   grammar_annotations:[],vocabulary_annotations:[],summary_assessment:{
     main_idea_accurate:true,main_idea_evidence:'Producing energy locally reduces reliance on fossil fuels',
     supporting_evidence:['careful planning is required'],conclusion_status:'captured',relationships_clear:false,

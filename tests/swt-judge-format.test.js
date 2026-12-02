@@ -6,6 +6,7 @@ const { materialiseEvidence, createJudgmentService } = require('../swt-judgment-
 const { applyScoringPolicy } = require('../swt-scoring-policy');
 const fixture = require('./swt-meaning-fixtures.json')[1];
 const complete = () => ({ content_score: 4, grammar_score: 2, vocabulary_score: 2, cohesion: 'strong',
+  sentence_complete: true, sentence_evidence: '', sentence_reason: '',
   summary_assessment: structuredClone(fixture.assessment), grammar_annotations: [], vocabulary_annotations: [],
   per_idea_scores: {}, feedback_note: 'The main idea and supporting relationships are clear.' });
 const envelope = input => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: format.tool.name, input }] });
