@@ -8,7 +8,8 @@
  const words=value=>text(value).split(/\s+/).filter(Boolean).length;
  function project(raw={},options={}){
   const answer=String(options.answer||''),source=String(options.source||'');
-  if(options.confirmed!==true||raw.score_provisional||raw.needs_semantic_review||['local','unavailable'].includes(raw.scoringMode))return {version:1,status:'pending'};
+  const highlights = strings(options.highlights);
+  if(options.confirmed!==true||raw.score_provisional||raw.needs_semantic_review||['local','unavailable'].includes(raw.scoringMode))return {version:1,status:'pending',...(highlights.length?{highlights}:{})};
   const a=raw.summary_assessment||{},scores=raw.diagnosticScores||raw.scores||options.scores||{},gated=options.gated===true||raw.gated===true;
   const formKnown=Number.isFinite(scores.form)&&(!gated||raw.diagnosticScores!=null);
   const valid=formKnown?scores.form>=1:null;
@@ -42,7 +43,7 @@
    language.push({phrase,fix,reason:text(item.explanation),required:true,...(span?{span}:{}),...(trait?{trait}:{})});
   }
   const why=needsContent?text(dependency?.explanation)||text(a.relationship_explanation)||text(a.synthesis?.explanation):'';
-  return {version:1,status:'complete',content:{full:fullContent,
+  return {version:1,status:'complete',...(highlights.length?{highlights}:{}),content:{full:fullContent,
    overview:needsContent&&!why?text(raw.feedback?.content||raw.overallVerdict||raw.overview):'',action,why,
    quote:needsContent?(wordBudget?editTarget:quote(answer,dependency?.effect)||quote(answer,a.synthesis?.evidence)):'',
    sourceQuote:needsContent?(wordBudget?editSource:quote(source,dependency?.missing_context)||quote(source,a.synthesis?.sourceQuote)):'',
@@ -69,9 +70,22 @@
  function answerCard(title,body) {
   return '<section class="swt-submitted-card"><h4>'+title+'</h4>'+body+'</section>';
  }
- function reviewLayout(review, submitted, corrected, details) {
+ function highlightedPassage(source, highlights) {
+  const spans = strings(highlights).flatMap(phrase => {
+   const start = source.indexOf(phrase);
+   return start < 0 || source.indexOf(phrase, start + 1) >= 0 ? [] : [{ start, end:start + phrase.length }];
+  }).sort((a,b)=>a.start-b.start || b.end-a.end);
+  let cursor = 0, html = '';
+  for (const { start, end } of spans) {
+   if (start < cursor) continue;
+   html += esc(source.slice(cursor, start)) + '<mark>' + esc(source.slice(start, end)) + '</mark>';
+   cursor = end;
+  }
+  return html + esc(source.slice(cursor));
+ }
+ function reviewLayout(review, submitted, corrected, details, highlights) {
   const passage='<section class="swt-submitted-passage"><h4>Passage</h4>'+(review.instruction?'<p>'+esc(review.instruction)+'</p>':'')+
-   '<div class="swt-submitted-text">'+esc(review.passage||'The saved passage is unavailable.')+'</div></section>';
+   '<div class="swt-submitted-text">'+highlightedPassage(review.passage||'The saved passage is unavailable.', highlights)+'</div></section>';
   const answers='<div class="swt-submitted-columns">'+
    answerCard('Your submitted summary',submitted)+answerCard('Corrected summary',corrected)+
    '<details class="swt-submitted-card swt-submitted-sample"><summary>'+(review.plainSample?'Plain-English sample':'Sample summary')+
@@ -88,7 +102,7 @@
    const pendingDetails=details('<p>Feedback is being prepared. Your submitted response is saved.</p>',
     '<p>Language feedback is not ready yet.</p>','<p>Form feedback is not ready yet.</p>');
    return review?reviewLayout(review,'<div class="swt-submitted-text">'+esc(answer||'No summary submitted.')+'</div>',
-    '<p>A corrected summary is not available yet.</p>',pendingDetails):pendingDetails;
+    '<p>A corrected summary is not available yet.</p>',pendingDetails,data.highlights):pendingDetails;
   }
   const c=data.content||{},form=data.form||{},count=words(answer);
   const language=(Array.isArray(data.language)?data.language:[]).filter(issue=>
@@ -139,7 +153,7 @@
    }
   }
   if(!corrected)corrected='<p>No checked revision is available.</p>';
-  return reviewLayout(review,'<div class="swt-submitted-text">'+(annotated||'No summary submitted.')+'</div>',corrected,feedback);
+  return reviewLayout(review,'<div class="swt-submitted-text">'+(annotated||'No summary submitted.')+'</div>',corrected,feedback,data.highlights);
  }
  function install(doc){if(!doc||doc.__swtMockFeedbackInstalled)return;doc.__swtMockFeedbackInstalled=true;doc.addEventListener('click',e=>{const button=e.target.closest?.('[data-swt-mock-fix]'),root=button?.closest('[data-swt-mock-feedback]');if(!root)return;const panel=root.querySelector('[data-swt-mock-correction="'+Number(button.dataset.swtMockFix)+'"]');if(!panel)return;panel.open=true;button.setAttribute('aria-expanded','true');panel.scrollIntoView?.({block:'nearest'});});}
  return {project,render,install};

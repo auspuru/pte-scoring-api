@@ -303,5 +303,8 @@ test('SWT report projects validated coaching from saved native results without e
  job.result.native={scores:{content:4,form:1,grammar:2,vocabulary:2},feedback:{content:'Saved content explanation'},summary_assessment:{next_step:'Review the saved recommendation.',repair:'A possible repair uses the saved evidence.'},errors:[{phrase:'improves',correction:'improve',explanation:'Use a plural verb.',affectsScore:true},{phrase:'Trees',correction:'Urban trees',explanation:'Optional wording.',affectsScore:false}],apiKey:'SECRET',summary_assessment_private:{credentials:'SECRET'}};
  const before=JSON.stringify(state),item=reports.buildReport(paper,state).items[index-1];assert.equal(item.feedback.swt.status,'complete');assert.equal(item.feedback.swt.language.length,1);assert.equal(item.feedback.swt.language[0].required,true);assert(!JSON.stringify(item).includes('SECRET'));assert.equal(JSON.stringify(state),before);
  const {document}=parseHTML(renderer.review(item));assert.equal(document.querySelectorAll('.swt-mock-section').length,3);assert.equal(document.querySelector('textarea,input,select'),null);
+ assert(item.feedback.swt.highlights.length > 0);
+ assert.deepEqual([...document.querySelectorAll('.swt-submitted-passage mark')].map(mark=>mark.textContent),
+  [...item.feedback.swt.highlights].sort((a,b)=>candidate.question.text.indexOf(a)-candidate.question.text.indexOf(b)));
  job.inputHash='stale';const stale=reports.buildReport(paper,state).items[index-1];assert.equal(stale.feedback.swt,undefined);assert(!renderer.review(stale).includes('Use a plural verb.'));
 });

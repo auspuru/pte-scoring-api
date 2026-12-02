@@ -868,7 +868,7 @@
     const confirmed = !!r && !report.needsReview(r,q);
     const estimate = confirmed && Number.isFinite(r.itemScore90) ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
     const traits = window.SwtTraitReview?.render({ key, scores:r?.scores, maxima:r?.maxima, details:r?.feedback, pending:!confirmed, gated:r?.gated }) || '';
-    const feedback = window.SwtMockFeedback.project(r || {}, { confirmed, answer, source:q.text || '' });
+    const feedback = window.SwtMockFeedback.project(r || {}, { confirmed, answer, source:q.text || '', highlights:q.swtHighlights });
     return '<article class="review-card ipr-question-card" id="review-'+i+'" tabindex="-1" data-mock-question-type="swt"><header class="review-top"><div><p class="ipr-eyebrow">Question '+(i+1)+' · '+esc(report.labels.swt)+'</p><h2>'+esc(q.title)+'</h2></div>'+estimate+'</header>'+
       window.SwtMockFeedback.render(feedback, answer, key, { passage:q.text, sample:q.teachingSample || q.sample, plainSample:!!q.teachingSample, traits })+'</article>';
   }
