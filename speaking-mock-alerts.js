@@ -38,7 +38,7 @@ function messageFor(incident,{recipient,from,origin}){
     subject:'[IPT Brisbane] Speaking mock needs attention: '+clean(incident.username,80),
     messageId:'<speaking-mock-'+hash(incident.attemptId).slice(0,40)+'@'+new URL(origin).hostname+'>',text:lines.join('\n')};
 }
-function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,from='',recipient='',origin='https://swt.up.railway.app',enabled=false,now=Date.now,logger=console,intervalMs=60000}={}){
+function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,from='',recipient='',origin='https://swt.up.railway.app',enabled=false,sendAssessmentAlerts=false,now=Date.now,logger=console,intervalMs=60000}={}){
   if(enabled&&(!/^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/.test(recipient)||!/^https:\/\/[^/]+$/.test(origin)))throw Error('Invalid speaking alert configuration.');
   const jobs=createJobs({pool,directory:path.join(directory,'admin-alerts'),table:'speaking_mock_alert_jobs',now});
   const testJobs=createJobs({pool,directory:path.join(directory,'admin-alert-tests'),table:'admin_alert_test_jobs',now});
@@ -96,6 +96,10 @@ function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,f
   }
   const worker=createWorker({store:jobs,now,concurrency:1,run:async ctx=>{
     if(ctx.data.outcome==='sent')return{status:'ready'};
+    if(!sendAssessmentAlerts){
+      await ctx.save(d=>{d.outcome='suppressed';d.closedAt=now();});
+      return{status:'ready'};
+    }
     const a=await mockStore.get(ctx.row.owner,ctx.row.group_id,{omitMockAudio:true}),current=await incident(ctx.row.owner,a);
     if(!current){await ctx.save(d=>{d.outcome='resolved-before-email';d.closedAt=now();});return{status:'ready'};}
     await ctx.save(d=>{d.incident=current;});
@@ -127,11 +131,7 @@ function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,f
       text:['THIS IS A TEST EMAIL — no student scoring incident has been created.','',
         'Hi Puru,','This is the sample administrator email you requested from the PTE speaking mock alert workflow.','',
         'The production alert service queued this message using the same durable delivery, retry and duplicate-protection code as real scoring alerts.','',
-        'Real alerts will be sent to '+recipient+' when:',
-        '- A submitted speaking mock requires staff intervention.',
-        '- Its complete result remains unpublished after 10 minutes.','',
-        'They will include the student username, affected attempt, missing question assessments, safe failure codes and suggested checks.',
-        'Describe Image alerts include Visual Academy failures when relevant.','',
+        sendAssessmentAlerts?'Scoring alerts include pending assessments and provider status.':'Speaking mock assessment and automatic retries run in the background. Submission receipts confirm the attempt was saved.','',
         'Admin portal: '+origin+'/admin','Test reference: '+operation,'',
         'This test does not assess recordings, change marks or create a student attempt.'].join('\n')};
     const row=await testJobs.enqueue({id,owner:recipient,groupId:operation,inputHash:hash({version:VERSION,recipient,operation}),data:{version:VERSION,test:true,message,openedAt:now(),stages:{}}});
@@ -146,7 +146,7 @@ function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,f
       ORDER BY a.id LIMIT 100`,[cursor])).rows;
     return(await mockStore.scanForScoring(cursor,100)).map(row=>({id:row.data.id,username:row.username}));
   }
-  async function check(){if(!enabled||checking)return;checking=true;try{
+  async function check(){if(!enabled||!sendAssessmentAlerts||checking)return;checking=true;try{
     const rows=await candidates();cursor=rows.length?rows.at(-1).id:'';
     for(const row of rows){try{const a=await mockStore.get(row.username,row.id,{omitMockAudio:true});if(await incident(row.username,a))await jobs.enqueue({id:row.id,owner:row.username,groupId:row.id,inputHash:hash({version:VERSION,username:row.username,id:row.id}),data:{version:VERSION,openedAt:now(),stages:{}}});}catch{logger.warn('[speaking-alerts]',JSON.stringify({event:'attempt_check_failed',attemptId:row.id}));}}
     await worker.wake();
@@ -158,6 +158,6 @@ function createSpeakingMockAlerts({pool,directory,mockStore,progressive,mailer,f
   }catch(error){health.verified=false;health.verification='failed';health.lastError=mailer?.configurationError||(provider==='smtp'?(error?.code==='EAUTH'?'SMTP_AUTH':'SMTP_CONNECTION'):'MAIL_CONNECTION');
     logger.warn('[speaking-alerts]',JSON.stringify({event:'transport_verification_failed',provider,code:health.lastError}));
   }return{...health};}
-  return{jobs,testJobs,eventJobs,notify,setEventValidator(fn){validateEvent=fn;},sendTest,check,verify,health:()=>({...health}),async start(){if(!enabled||started)return;started=true;await jobs.initialise();await testJobs.initialise();await eventJobs.initialise();await worker.start();await testWorker.start();await eventWorker.start();await check();timer=setInterval(()=>check().catch(()=>logger.warn('[speaking-alerts] monitor scan will retry')),intervalMs);timer.unref?.();verification=verify();},async stop(){started=false;clearInterval(timer);await Promise.all([worker.stop(),testWorker.stop(),eventWorker.stop()]);await verification;},wait:()=>Promise.all([worker.wait(),testWorker.wait(),eventWorker.wait()])};
+  return{jobs,testJobs,eventJobs,notify,setEventValidator(fn){validateEvent=fn;},sendTest,check,verify,health:()=>({...health}),async start(){if(!enabled||started)return;started=true;await jobs.initialise();await testJobs.initialise();await eventJobs.initialise();await worker.start();await testWorker.start();await eventWorker.start();if(sendAssessmentAlerts){await check();timer=setInterval(()=>check().catch(()=>logger.warn('[speaking-alerts] monitor scan will retry')),intervalMs);timer.unref?.();}verification=verify();},async stop(){started=false;clearInterval(timer);await Promise.all([worker.stop(),testWorker.stop(),eventWorker.stop()]);await verification;},wait:()=>Promise.all([worker.wait(),testWorker.wait(),eventWorker.wait()])};
 }
 module.exports={VERSION,TEN_MINUTES,createSpeakingMockAlerts,messageFor,smtpFailure};
