@@ -292,7 +292,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
         throw Object.assign(Error('Automatic scoring has resumed for this attempt.'),{status:409});
       const hydrated=await hydrate(uid,a);
       const publishing=body.action==='publish'&&!(a.instructorReview?.status==='published'&&a.instructorReview.publication?.operation===body.operation);
-      const hold=()=>Object.assign(Error('Results are held until every response is assessed or confirmed too quiet.'),{status:409});
+      const hold=()=>Object.assign(Error('Final results require every response to be assessed or confirmed too quiet.'),{status:409});
       if(publishing&&!reviewReady(a,hydrated))throw hold();
       const next=require('./mock-result-review').applySpeaking(a,hydrated,await jobs.list(uid,id),body,now());
       if(publishing&&next.instructorReview.publication.questionIds.length)throw hold();
@@ -362,7 +362,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
       review.requireComplete=true;
       if(review.canPublish&&!reviewReady(a,hydrated)){
         review.canPublish=false;
-        review.problem||='Results are held until every response is assessed or confirmed too quiet.';
+        review.problem||='Final results require every response to be assessed or confirmed too quiet.';
       }
       return {owner:uid,attemptId:id,...await status(uid,a),accountedFor:release.assessedCount+release.excludedCount,
         assessedCount:release.assessedCount,excludedCount:release.excludedCount,inputsHash:release.inputsHash,confirmedHash:release.confirmedHash,

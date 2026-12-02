@@ -8,6 +8,7 @@ const fluency=require('./speaking-fluency');
 const pearson=require('./speaking-pearson-content');
 
 const VERSION='speaking-task-weighted-azure-2026-11-11.1';
+const PROVISIONAL_AFTER_MS=10*60*1000;
 const INSUFFICIENT_SPEECH_NOTE='This response has too little speech for reliable pronunciation and fluency estimates. Its saved content points count; no delivery points are awarded in this practice result.';
 // Pearson's rounded average Speaking contributions total 101, not 100.
 // Normalise their relative weights; never silently change RTS from 13 to 12.
@@ -108,15 +109,24 @@ function questionResult(a,q,response,index,provider){
   return {...base,...traits,content,status:traits.missing.length?'pending':'scored',
     total:traits.missing.length?null:content+traits.pronunciation+traits.fluency};
 }
-function providerReport(a,provider){
+function providerReport(a,provider,{provisional=false}={}){
   const rows=a.questions.flatMap((q,index)=>q.type==='intro'?[]:[questionResult(a,q,a.responses?.[index],index,provider)]);
   const included=rows.filter(r=>!r.excluded),excluded=rows.filter(r=>r.excluded);
-  const missingTypes=Object.keys(WEIGHTS).filter(type=>!included.some(r=>r.type===type));
+  const pending=included.filter(r=>r.total===null);
   const supported=included.every(r=>r.maximum!==null&&Object.hasOwn(WEIGHTS,r.type));
   const coverageValid=Number.isInteger(a.questionCount)&&a.questionCount===rows.length&&rows.length>0;
-  const byType=[...new Set(included.map(r=>r.type))].map(type=>{
-    const items=included.filter(r=>r.type===type),marked=items.filter(r=>r.total!==null),maximum=items.reduce((n,r)=>n+(r.maximum||0),0);
-    const total=marked.reduce((n,r)=>n+r.total,0),sum=key=>marked.reduce((n,r)=>n+r[key],0);
+  const counted=provisional?included.flatMap(row=>{
+    if(row.total!==null)return [row];
+    // Delivery credit depends on the Content gate. Only use marks that have passed it.
+    if(row.content===null)return [];
+    const unavailableTraits=['pronunciation','fluency'].filter(trait=>row[trait]===null);
+    return [{...row,unavailableTraits,maximum:row.maximum-5*unavailableTraits.length,
+      total:row.content+(row.pronunciation??0)+(row.fluency??0)}];
+  }):included;
+  const missingTypes=Object.keys(WEIGHTS).filter(type=>!counted.some(r=>r.type===type));
+  const byType=[...new Set(counted.map(r=>r.type))].map(type=>{
+    const items=counted.filter(r=>r.type===type),marked=items.filter(r=>r.total!==null),maximum=items.reduce((n,r)=>n+(r.maximum||0),0);
+    const total=marked.reduce((n,r)=>n+r.total,0),sum=key=>marked.reduce((n,r)=>n+(r[key]??0),0);
     return {type,label:LABELS[type]||type,count:items.length,marked:marked.length,total,maximum,
       content:{total:sum('content'),maximum:items.reduce((n,r)=>n+(r.contentMaximum||0),0)},
       pronunciation:{total:sum('pronunciation'),maximum:5*items.filter(r=>!r.unavailableTraits?.includes('pronunciation')).length},fluency:{total:sum('fluency'),maximum:5*items.filter(r=>!r.unavailableTraits?.includes('fluency')).length},
@@ -124,10 +134,11 @@ function providerReport(a,provider){
   });
   const weightTotal=byType.reduce((n,g)=>n+g.weight,0);
   for(const group of byType)group.normalizedWeight=weightTotal?100*group.weight/weightTotal:0;
-  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))&&included.every(r=>r.total!==null);
-  const ratio=complete&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
+  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))&&!pending.length;
+  const available=provisional&&supported&&coverageValid&&pending.length>0&&counted.some(r=>r.status!=='unanswered');
+  const ratio=(complete||available)&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
-  return {status:complete?'assessed':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,
+  return {status:complete?'assessed':available?'provisional':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,
     overallScore:ratio!==null?Math.round(10+80*ratio):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),
     questionCount:included.length,originalQuestionCount:rows.length,assessedCount:included.filter(r=>r.total!==null).length,
     excludedCount:excluded.length,excludedQuestions:excluded.map(r=>({index:r.index,number:a.questions.slice(0,r.index+1).filter(q=>q.type!=='intro').length,questionId:r.questionId,title:a.questions[r.index].title,note:r.exclusion.note})),
@@ -135,16 +146,27 @@ function providerReport(a,provider){
     deadlinePublicationNote:require('./speaking-mock-deadline-score').valid(a)?a.deadlineZeroPublication.note:null,
     unansweredCount:rows.filter(r=>r.status==='unanswered').length,contentGatedCount:rows.filter(r=>r.status==='content-gated').length,
     insufficientSpeechCount:rows.filter(r=>r.status==='insufficient-speech').length,
-    partialCount:rows.filter(r=>r.unavailableTraits?.length).length,
+    partialCount:counted.filter(r=>r.unavailableTraits?.length).length,
     manualOverrideCount:rows.filter(r=>r.manualTraits.length).length,
-    missingQuestions:included.filter(r=>r.total===null).map(r=>({index:r.index,missing:r.missing})),
+    missingQuestions:pending.map(r=>({index:r.index,missing:r.missing})),
     coverageValid,supported,fullProfile:missingTypes.length===0,missingTypes,weightTotal,byType,questions:rows};
 }
-function summarize(a,{includeArchived=false}={}){
-  const azure=providerReport(a,'azure');
+function summarize(a,{includeArchived=false,provisional=false}={}){
+  const azure=providerReport(a,'azure',{provisional});
   return {version:VERSION,scope:'speaking-sectional',weights:{...WEIGHTS},
     calibration:'uncalibrated',conversion:'round(10 + 80 × weighted task accuracy)',
     assessment:'Provisional Speaking practice estimate. Pearson item difficulty and proprietary scaling are not available.',
     provider:azure.provider,requiredProviders:['azure'],...(includeArchived?{openai:providerReport(a,'gpt')}:{}),azure};
 }
-module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize};
+function dueForProvisional(a,now){
+  return a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=PROVISIONAL_AFTER_MS
+    &&!require('./speaking-mock-submission').blocked(a);
+}
+function provisionalReport(a,now,{awaitingPublication=false}={}){
+  if(!dueForProvisional(a,now))return null;
+  const report=summarize(a,{provisional:true});
+  if(awaitingPublication&&report.azure.status==='assessed'&&Number.isFinite(report.azure.overallScore))
+    return {...report,azure:{...report.azure,status:'provisional'}};
+  return report.azure.status==='provisional'?report:null;
+}
+module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,dueForProvisional,provisionalReport};
