@@ -19,7 +19,7 @@ function timedOut(){
   a.grading={status:'complete'};
   return a;
 }
-test('A published 23-of-27 timeout reopens only four never-reached questions with their normal time',()=>{
+test('A historical 23-of-27 timeout reopens only four never-reached questions with their normal time',()=>{
   const a=timedOut(),before=structuredClone(a),plan=policy.inspect(a);
   assert(plan.eligible);assert.deepEqual(plan.indices,[24,25,26,27]);
   const command={operation:'student:continue-23-of-27',evidenceHash:plan.evidenceHash};
@@ -30,7 +30,8 @@ test('A published 23-of-27 timeout reopens only four never-reached questions wit
   assert.deepEqual(next.responses.slice(0,24),before.responses.slice(0,24));
   assert(next.responses.slice(24).every(value=>value===undefined));
   assert.equal(next.continuation.previous.report.assessedCount,23);
-  assert.equal(next.continuation.previous.report.excludedCount,4);
+  assert.equal(next.continuation.previous.report.excludedCount,0);
+  assert.deepEqual(next.continuation.previous.report.missingQuestions.map(q=>q.index),plan.indices);
   assert.deepEqual(next.continuation.previous.assessment,before.assessment);
   assert.equal(next.assessment.status,'pending');assert.equal(next.submission,undefined);
   assert.deepEqual(policy.apply(next,command,4000),next);
@@ -59,7 +60,7 @@ test('Only unchanged, settled deadline omissions can be continued',()=>{
   a.responses[1].azure.pronunciation.score=4;
   assert.throws(()=>policy.apply(a,command,3000),/changed/);
 });
-test('Only the owner can continue the exact saved attempt through the student route',async t=>{
+test('Only the owner can continue a newly held timeout attempt through the student route',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-continuation-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const app=express();app.use(express.json());
@@ -67,7 +68,7 @@ test('Only the owner can continue the exact saved attempt through the student ro
     verifyToken:token=>token==='owner'?'mandeep':token==='other'?'other':null,
     getAccount:async()=>({}),now:()=>3000,azureAvailable:false});
   t.after(()=>service.stop());
-  const a=timedOut();delete a.assessmentProfile.mode;
+  const a=timedOut();a.grading={status:'incomplete'};delete a.assessment;
   await service.store.update('mandeep',a.id,()=>a);
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));
@@ -77,7 +78,7 @@ test('Only the owner can continue the exact saved attempt through the student ro
     return {status:reply.status,value:await reply.json()};
   };
   const detail=await request('owner','');assert.equal(detail.status,200);
-  assert(detail.value.continuationPlan?.eligible);
+  assert(detail.value.continuationPlan?.eligible);assert.equal(detail.value.resultsReady,false);assert.equal(detail.value.speakingReport,null);
   const command={operation:'student:continue-23-of-27',evidenceHash:detail.value.continuationPlan.evidenceHash};
   assert.equal((await request('other','/continue',command)).status,404);
   assert.equal((await request('owner','/continue',{...command,evidenceHash:'f'.repeat(64)})).status,409);

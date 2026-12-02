@@ -87,29 +87,19 @@ function questionResult(a,q,response,index,provider){
   // available-marks report froze it as a missing-recording omission. An active
   // upload receipt still takes precedence: it is missing evidence, not a skip.
   const pendingRecording=[...(a.submission?.pending||[]),...(a.submission?.missing||[]),...(a.submission?.unattempted||[])].includes(index);
+  // Pre-receipt attempts used the saved question index to identify the unreached tail.
+  const legacyUnreached=a.status==='submitted'&&!a.submission&&response==null&&Number.isInteger(a.index)&&index>=a.index&&!completion.active(a);
+  if(legacyUnreached)return {...base,status:'unanswered',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   if(!response?.recording&&!response?.transcript?.trim()&&response?.skipped===true&&!pendingRecording)
     return {...base,status:'unanswered',unansweredNote:'This question was skipped. It counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
-  const available=provider==='azure'&&(completion.active(a)||completion.replacement(a,index));
-  const outcome=available&&completion.validOutcome(q,response)?response.assessmentOutcome:null;
-  const skipped=available&&a.status==='submitted'&&(!response?.recording||completion.frozenMissing(a,index)&&!completion.replacement(a,index))?'recording-missing':outcome&&outcome.reason!=='available'?outcome.reason:null;
-  if(skipped)return {...base,status:'excluded',excluded:true,exclusion:{reason:skipped,note:completion.notes[skipped]},missing:[]};
-  // An explicit skip, or an unvisited item when the timer submitted the test,
-  // is zero. An unexplained hole in an already visited response stays pending.
-  if(!response?.recording&&[...(a.submission?.pending||[]),...(a.submission?.missing||[]),...(a.submission?.unattempted||[])].includes(index))return {...base,status:'pending',missing:['recording']};
-  const unanswered=!response?.recording&&!response?.transcript?.trim()
-    &&(response?.skipped===true||response==null&&Number.isInteger(a.index)&&index>=a.index);
-  if(unanswered)return {...base,status:'unanswered',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
+  if(provider==='azure'&&response?.assessmentOutcome?.reason==='quiet-audio'&&completion.active(a)&&completion.quietOutcome(q,response))
+    return {...base,status:'excluded',excluded:true,exclusion:{reason:'quiet-audio',note:completion.notes['quiet-audio']},missing:[]};
   if(!response?.recording)return {...base,status:'pending',missing:['recording']};
   const policy=a.assessmentProfile?.fluencyPolicy;
   if(!validResponseContent(q,response,policy))return {...base,status:'pending',missing:['content']};
   const content=response.content.total;
   if(content===0)return {...base,status:'content-gated',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   const traits=deliveryTraits(response,provider,policy);
-  if(available&&outcome&&traits.missing.length){
-    const present=['pronunciation','fluency'].filter(key=>traits[key]!==null);
-    return {...base,...traits,status:'available-marks',content,missing:[],unavailableTraits:traits.missing,
-      maximum:cmax+5*present.length,nativeMaximum:maximum,total:content+present.reduce((n,key)=>n+traits[key],0)};
-  }
   if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider)){
     const pronunciation=traits.pronunciation??0,fluency=traits.fluency??0;
     return {...base,...traits,content,pronunciation,fluency,status:'insufficient-speech',missing:[],
@@ -134,7 +124,7 @@ function providerReport(a,provider){
   });
   const weightTotal=byType.reduce((n,g)=>n+g.weight,0);
   for(const group of byType)group.normalizedWeight=weightTotal?100*group.weight/weightTotal:0;
-  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||completion.active(a))&&included.every(r=>r.total!==null);
+  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))&&included.every(r=>r.total!==null);
   const ratio=complete&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
   return {status:complete?'assessed':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,

@@ -39,8 +39,10 @@ async function fixture(t){
   const claim=await progressive.jobs.claim();await progressive.jobs.save(claim,claim.data,{status:'needs_attention'});
   return{a,store,progressive,job,logs,calls:()=>providerCalls,options:{username:'student',attemptId:a.id,operation:'exclude-headphones-test',action:'exclude',indices:[27],questionId:'rts-4',note:NOTE,mockStore:store,progressive,logger:{info:(tag,value)=>logs.push(value)}}};
 }
-test('one scoped exclusion publishes 26 scored answers, preserves recordings and marks, and cannot be repaired into a paid regrade',async t=>{
-  const f=await fixture(t),before=structuredClone(f.a),result=await recover(f.options);
+test('a historical scoped exclusion retains its published report and cannot be repaired into a paid regrade',async t=>{
+  const f=await fixture(t),before=structuredClone(f.a);
+  await f.progressive.jobs.exclude('student',f.job.id,receipt(f.a));
+  const result=await recover(f.options);
   assert.equal(result.status,'ready');assert.equal(result.accountedFor,27);assert.equal(result.assessedCount,26);assert.equal(result.excludedCount,1);assert.equal(result.overallScore,87);assert.equal(f.calls(),0);
   const saved=await f.store.get('student',f.a.id);assert.equal(saved.assessment.status,'ready');assert.equal(saved.grading.status,'complete');assert.deepEqual(saved.responses,before.responses);assert.deepEqual(saved.questions,before.questions);assert.equal(saved.assessmentExclusions[27].note,NOTE);
   const row=await f.progressive.jobs.get('student',f.job.id);assert.equal(row.status,'ready');assert.equal(row.data.stages.content.attempts,3);assert.equal(row.data.stages.content.status,'needs_attention');assert.equal(row.data.assessmentExclusion.operation,f.options.operation);assert.equal((await f.progressive.jobs.list('student',f.a.id)).length,1);
@@ -51,11 +53,13 @@ test('one scoped exclusion publishes 26 scored answers, preserves recordings and
 test('exclusion rejects unrelated questions, malformed scope and changed input before writing a receipt',async t=>{
   const f=await fixture(t),before=await f.store.get('student',f.a.id);
   for(const change of [{indices:[]},{indices:[26,27]},{indices:[26]},{questionId:'rts-3'},{note:''},{username:'other'},{operation:'bad operation'}])await assert.rejects(recover({...f.options,...change}));
+  await assert.rejects(recover(f.options),/Only confirmed quiet recordings/);
   assert.deepEqual(await f.store.get('student',f.a.id),before);assert.equal((await f.progressive.jobs.get('student',f.job.id)).status,'needs_attention');assert.equal(f.calls(),0);
   await f.store.update('student',f.a.id,a=>{a.responses[27].recording.hash='changed';return a;});await assert.rejects(recover(f.options),/changed/);assert.equal(f.calls(),0);
 });
 test('a restart between settling the held job and saving the attempt converges through the same exclusion receipt',async t=>{
   const f=await fixture(t);let first=true;
+  await f.progressive.jobs.exclude('student',f.job.id,receipt(f.a));
   const interrupted={get:(...args)=>f.store.get(...args),update:(...args)=>{if(first){first=false;throw Error('Simulated interruption');}return f.store.update(...args);}};
   await assert.rejects(recover({...f.options,mockStore:interrupted}),/Simulated interruption/);assert.equal((await f.progressive.jobs.get('student',f.job.id)).status,'ready');assert.equal((await f.store.get('student',f.a.id)).assessmentExclusions,undefined);
   assert.equal((await recover(f.options)).status,'ready');assert.equal(f.calls(),0);

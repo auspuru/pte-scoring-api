@@ -42,6 +42,22 @@ function createJobs({pool,directory,table,now=Date.now}={}){
     if(pool){const row=await get(owner,id),data=change(row);if(!data)return row;const result=await pool.query(`UPDATE ${table} SET data=$3,status='pending',run_after=0,lease_token=NULL,lease_until=0,updated_at=$4 WHERE id=$1 AND owner=$2 AND status='needs_attention' AND lease_token IS NOT DISTINCT FROM $5 RETURNING id`,[id,owner,JSON.stringify(data),now(),row.lease_token]);if(!result.rows.length)throw Object.assign(Error('Job changed during repair.'),{status:409});return get(owner,id);}
     return serial(async()=>{const row=await readFile(id),data=change(row);return data?write({...row,data,status:'pending',run_after:0,lease_until:0,lease_token:null,updated_at:now()}):row;});
   }
+  // Reclassify an old Speaking job that was closed with incomplete marks.
+  // Keep every stage receipt and let the usual recovery policy decide retries.
+  async function reopenSpeakingJob(row,{status,runAfter=0}){
+    if(table!=='speaking_answer_jobs'||row.status!=='ready'||!['needs_attention','retry_wait'].includes(status))throw Error('Invalid Speaking assessment recovery.');
+    if(pool){
+      await pool.query(`UPDATE ${table} SET status=$3,run_after=$4,lease_token=NULL,lease_until=0,updated_at=$5
+        WHERE id=$1 AND owner=$2 AND status='ready' AND data=$6::jsonb AND updated_at=$7 AND lease_token IS NOT DISTINCT FROM $8`,
+      [row.id,row.owner,status,runAfter,now(),JSON.stringify(row.data),row.updated_at,row.lease_token??null]);
+      return;
+    }
+    await serial(async()=>{
+      const current=await readFile(row.id);
+      if(current?.owner===row.owner&&current.status==='ready'&&current.updated_at===row.updated_at&&current.lease_token===row.lease_token&&hash(current.data)===hash(row.data))
+        await write({...current,status,run_after:runAfter,lease_until:0,lease_token:null,updated_at:now()});
+    });
+  }
   async function retire(owner,id,names){
     if(!Array.isArray(names)||names.some(name=>!['gpt','academy'].includes(name)))throw Error('Invalid retired stages.');
     const change=row=>{if(!row||row.owner!==owner||row.status==='running')return null;const data=structuredClone(row.data);let changed=false;
@@ -65,7 +81,7 @@ function createJobs({pool,directory,table,now=Date.now}={}){
     }
     return serial(async()=>{const row=await readFile(id),data=change(row);return data?write({...row,data,status:'ready',run_after:0,lease_token:null,lease_until:0,updated_at:now()}):row;});
   }
-  return{initialise,enqueue,get,list,claim,save,heartbeat,retry,retire,exclude};
+  return{initialise,enqueue,get,list,claim,save,heartbeat,retry,reopenSpeakingJob,retire,exclude};
 }
 function createWorker({store,run,onSettled=async()=>{},concurrency=2,intervalMs=2000,now=Date.now}={}){
   const active=new Set();let timer,stopped=false,pumping;

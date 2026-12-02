@@ -33,10 +33,14 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
   if(ledger?.status==='published'&&!review.publicationValid(a,'speaking'))throw fail('The earlier instructor publication cannot be verified.');
   const before={responses:a.responses.map(metadata),assessment:structuredClone(a.assessment||null),grading:structuredClone(a.grading||null),profile:structuredClone(a.assessmentProfile||null),instructorReview:structuredClone(ledger||null),profiles:profiles(a),jobHashes:rows.map(row=>({id:row.id,hash:hash(row)})),activatedAt:now()};
   a.assessmentProfile={...a.assessmentProfile,completionPolicy:completion.policy(a.questions)};
-  for(const [index,q]of a.questions.entries()){if(q.type==='intro'||!a.responses[index]?.recording||report.exclusionFor(a,q,index))continue;const r=a.responses[index];if(!completion.replacement(a,index)){const {recording,...marks}=settled(q,r,index,rows);Object.assign(r,marks);}r.assessmentOutcome=completion.receipt(q,r,report.validContent(q,r.content)?'available':r.transcriptionStatus==='assessed'&&!r.transcript?.trim()?'unintelligible-audio':'assessment-unavailable',now());}
+  for(const [index,q]of a.questions.entries()){
+   const r=a.responses[index];
+   if(q.type==='intro'||!r?.recording||report.exclusionFor(a,q,index)||completion.replacement(a,index))continue;
+   const {recording,...marks}=settled(q,r,index,rows);
+   Object.assign(r,marks);
+  }
   if(ledger?.status==='published'){const confirmed=review.confirmed(a,'speaking');if(Object.entries(ledger.confirmed).some(([key,value])=>confirmed[key]!==value))throw fail('A confirmed earlier mark changed.');ledger.confirmed=confirmed;if(!review.publicationValid(a,'speaking'))throw fail('The earlier instructor publication could not be preserved.');}
-  a.assessment={...a.assessment,status:'ready',publishedAt:now(),omissions:completion.omissions(a,now())};a.grading={status:'complete'};
-  if(report.summarize(a).azure.status!=='assessed')throw fail('The saved attempt has an input or assessment integrity issue.');return before;
+  return before;
  }
  function blocked(a,index,rows){return rows.some(row=>row.data.index===index&&row.data.recordingHash===a.responses[index]?.recording?.hash&&Object.values(row.data.stages||{}).some(s=>s.status==='calling'||s.failure==='uncertain_provider_outcome'))
   ||Object.values(a.deliveryReassessments||{}).some(op=>op.items?.some(item=>item.index===index&&(['running','confirmation-pending'].includes(item.status)||['queued','running','paused','review','partial'].includes(op.status)&&['queued','complete'].includes(item.status)&&op.evidenceHash===fingerprint(a)))||op.status==='published'&&op.items?.some(item=>item.index===index&&item.deliveryUncertain));}

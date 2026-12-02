@@ -92,6 +92,71 @@ test('Pause during a Speaking prompt freezes its timer and Continue seeks to the
  const resumed=await h.active();assert.equal(resumed.pause,undefined);assert(resumed.deadline>before.deadline);
  assert(h.audios.at(-1).offset>=3.25&&h.audios.at(-1).offset<4);
 });
+test('Speaking Pause freezes before an in-flight answer upload and retries that saved answer after Continue',async t=>{
+ const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-4'});
+ const first=await h.active(),q=first.questions[0],responseWindowMs=(3+q.preparation+q.seconds)*1000;
+ await h.lab.store.update('alice',first.id,a=>{a.deadline=a.questionStartedAt+responseWindowMs+1500;return a;});
+ await h.controller.open({attemptId:first.id});
+ const request=h.env.fetch;let release,firstUpload=true,started,settled;
+ const waiting=new Promise(resolve=>{release=resolve;}),uploadStarted=new Promise(resolve=>{started=resolve;}),uploadSettled=new Promise(resolve=>{settled=resolve;});
+ h.env.fetch=async(url,options)=>{
+  if(firstUpload&&options.method==='POST'&&url.includes('/recordings/')){
+   firstUpload=false;started();await waiting;try{return await request(url,options);}finally{settled();}
+  }
+  return request(url,options);
+ };
+ t.after(()=>release());
+ await h.tick((3+q.preparation)*1000);assert.equal(h.starts(),1);
+ await h.tick(q.seconds*1000);await uploadStarted;
+ try{
+  const pausing=h.rawClick({sm:'pause'});
+  await h.flush();
+  assert(h.requests.some(r=>r.url.endsWith('/pause')),'The pause request must not wait for the audio upload.');
+  await pausing;
+  const paused=await h.active();assert.equal(paused.deadline,null);assert.equal(paused.pause.partialPending,false);
+  await h.tick(120000);
+  const fromServer=await h.env.fetch('/api/speaking-mocks/attempts/'+first.id,{headers:{'x-session-token':'alice'}}).then(r=>r.json());
+  assert.equal(fromServer.status,'active');assert.equal(fromServer.pause.id,paused.pause.id);assert.equal(fromServer.index,0);
+  await h.click({sm:'unpause'});
+  const resumed=await h.active();assert.equal(resumed.status,'active');assert.equal(resumed.index,0);assert(resumed.responses[0].recording);
+  assert.equal(resumed.deadline-h.env.Date.now(),paused.pause.remainingMs);
+ }finally{release();await uploadSettled;}
+ await h.flush();assert.match(h.host.innerHTML,/Item 1 of/);
+});
+test('Speaking Pause recovers an interrupted acknowledgement and the same recording fragment when reopened',async t=>{
+ const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-4'});
+ const first=await h.active(),q=first.questions[0],request=h.env.fetch;
+ let lostPauseReply=true,interruptedFragment=true;
+ h.env.fetch=async(url,options)=>{
+  if(lostPauseReply&&url.endsWith('/pause')){lostPauseReply=false;assert((await request(url,options)).ok);throw Error('Response connection closed');}
+  if(interruptedFragment&&url.includes('/fragments/')){interruptedFragment=false;throw Error('Upload connection closed');}
+  return request(url,options);
+ };
+ await h.tick((3+q.preparation)*1000+100);assert.equal(h.starts(),1);
+ await h.click({sm:'pause'});
+ const paused=await h.active();assert.equal(paused.index,0);assert.equal(paused.pause.partialPending,true);
+ assert.equal(paused.responses[0],undefined);assert.match(h.host.innerHTML,/data-sm="unpause" disabled/);
+ h.controller.leave();await h.tick(first.deadline-h.env.Date.now()+1000);
+ await h.controller.open({attemptId:first.id});
+ const reopened=await h.active();assert.equal(reopened.pause.id,paused.pause.id);assert.equal(reopened.pause.partialPending,false);
+ assert.equal(reopened.responses[0].fragments[0].pauseId,paused.pause.id);assert(reopened.responses[0].fragments[0].hash);
+ assert.doesNotMatch(h.host.innerHTML,/data-sm="unpause" disabled/);
+ await h.click({sm:'unpause'});assert.equal((await h.active()).index,0);assert.equal(h.starts(),2);
+});
+test('A delayed Pause cannot freeze a different Speaking question or replay after Continue',async t=>{
+ const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-4'});
+ const first=await h.active(),pauseId=h.env.crypto.randomUUID(),base='/api/speaking-mocks/attempts/'+first.id;
+ const post=(route,body)=>h.env.fetch(base+route,{method:'POST',headers:{'x-session-token':'alice','Content-Type':'application/json'},body:JSON.stringify(body)});
+ await h.click({sm:'next'});assert.equal((await h.active()).index,1);
+ assert.equal((await post('/pause',{index:0,pauseId})).status,409);assert.equal((await h.active()).pause,undefined);
+ const pauseBody={index:1,pauseId,expectedDeadline:first.deadline};
+ const paused=await post('/pause',pauseBody).then(r=>r.json());assert.equal(paused.pause.id,pauseId);
+ assert.deepEqual((await post('/pause',pauseBody).then(r=>r.json())).pause,paused.pause);
+ await h.tick(1000);
+ assert((await post('/resume',{pauseId})).ok);
+ assert.equal((await post('/pause',pauseBody)).status,409);assert.equal((await h.active()).pause,undefined);
+ assert.equal((await post('/pause',{...pauseBody,pauseId:h.env.crypto.randomUUID()})).status,409);
+});
 for(const type of ['rl','sgd','rts'])test(type+': a full visible lead-in and preparation follow real prompt completion, even when playback is delayed',async t=>{
  const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
  const first=await h.active(),index=first.questions.findIndex(q=>q.type===type);await h.lab.store.update('alice',first.id,a=>{a.index=index;delete a.questionStartedAt;return a;});
@@ -228,19 +293,22 @@ async function savedReview(h){
   await h.controller.open({history:true});await h.click({sm:'resume',id});return id;
 }
 
-test('An aborted result fetch keeps saved results visible and automatically recovers polling',async t=>{
+test('An aborted result fetch keeps the report pending and automatically resumes status polling',async t=>{
   const h=await harness(t),id=await savedReview(h),request=h.env.fetch;let failed=false;
-  h.env.fetch=async(url,args)=>{if(!failed&&url.endsWith('/attempts/'+id)){failed=true;throw new DOMException('Fetch is aborted','AbortError');}return request(url,args);};
+  h.env.fetch=async(url,args)=>{if(!failed&&url.endsWith('/attempts/'+id+'/status')){failed=true;throw new DOMException('Fetch is aborted','AbortError');}return request(url,args);};
   await h.tick(3000);assert.match(h.nodes.get('sm-notice').textContent,/retrying results automatically/);
-  assert.doesNotMatch(h.nodes.get('sm-notice').textContent,/Fetch is aborted/);assert.match(h.host.innerHTML,/Individual question feedback/);
-  await h.lab.store.update('alice',id,a=>{a.grading.status='complete';a.overall={overallScore:82,summary:'Saved complete assessment.'};return a;});
-  await h.tick(3000);assert.match(h.nodes.get('sm-results-summary').innerHTML,/Pending/);assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/>82</);assert.equal(h.nodes.get('sm-notice').textContent,'');
+  assert.doesNotMatch(h.nodes.get('sm-notice').textContent,/Fetch is aborted/);assert.doesNotMatch(h.host.innerHTML,/Individual question feedback/);
+  await h.lab.store.update('alice',id,a=>{a.grading.status='complete';a.overall={overallScore:82,summary:'Saved legacy overall.'};return a;});
+  await h.tick(3000);assert.match(h.host.innerHTML,/Preparing your results/);assert.doesNotMatch(h.host.innerHTML,/>82</);
+  await h.lab.store.update('alice',id,a=>{a.responses=a.questions.map(()=>({skipped:true}));return a;});
+  await h.tick(3000);assert.match(h.nodes.get('sm-results-summary').innerHTML,/27 skipped or unattempted responses count as zero/);
+  assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/>82</);assert.equal(h.nodes.get('sm-notice').textContent,'');
   const reads=h.requests.length;await h.tick(29999);assert.equal(h.requests.length,reads);await h.tick(1);assert.equal(h.requests.length,reads+1,'Completed results refresh saved marks every 30 seconds.');assert.equal(h.requests.at(-1).method,'GET');
 });
 
 test('Transient server errors back off, while an expired sign-in stops result polling',async t=>{
   const h=await harness(t),id=await savedReview(h),request=h.env.fetch;let calls=0;
-  h.env.fetch=async(url,args)=>{if(url.endsWith('/attempts/'+id)){calls++;return {ok:false,status:calls<3?503:401,json:async()=>({error:calls<3?'Temporarily unavailable':'Please sign in again.'})};}return request(url,args);};
+  h.env.fetch=async(url,args)=>{if(url.endsWith('/attempts/'+id+'/status')){calls++;return {ok:false,status:calls<3?503:401,json:async()=>({error:calls<3?'Temporarily unavailable':'Please sign in again.'})};}return request(url,args);};
   await h.tick(3000);assert.equal(calls,1);await h.tick(3000);assert.equal(calls,2);
   await h.tick(3000);assert.equal(calls,2,'Repeated failures wait longer.');await h.tick(3000);assert.equal(calls,3);
   assert.equal(h.nodes.get('sm-notice').textContent,'Please sign in again.');await h.tick(30000);assert.equal(calls,3);
@@ -257,8 +325,8 @@ test('Repeated retry clicks send one action and a disconnected retry resumes rea
 
 test('A late polling failure cannot alter the history screen after leaving results',async t=>{
   const h=await harness(t),id=await savedReview(h),request=h.env.fetch;let rejectRead;
-  h.env.fetch=async(url,args)=>url.endsWith('/attempts/'+id)?new Promise((resolve,reject)=>{rejectRead=reject;}):request(url,args);
-  const polling=h.tick(3000);await h.controller.open({history:true});rejectRead(Error('Fetch is aborted'));await polling;
+  h.env.fetch=async(url,args)=>url.endsWith('/attempts/'+id+'/status')?new Promise((resolve,reject)=>{rejectRead=reject;}):request(url,args);
+  const polling=h.tick(3000);while(!rejectRead)await new Promise(resolve=>setImmediate(resolve));await h.controller.open({history:true});rejectRead(Error('Fetch is aborted'));await polling;
   assert.match(h.host.innerHTML,/Your saved attempts/);assert.equal(h.nodes.get('sm-notice').textContent,'');
 });
 
@@ -271,12 +339,12 @@ test('Instructor overrides are labeled beside the RS scores in the results table
  assert.match(h.nodes.get('sm-results-summary').innerHTML,/>90</);assert.match(h.nodes.get('sm-results-summary').innerHTML,/alt="IPT Brisbane"/);assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/>75</);
 });
 
-test('The score report keeps provider diagnostics private and does not substitute a legacy whole score',async t=>{
+test('Incomplete reports hide provider diagnostics and legacy overall scores',async t=>{
  const h=await harness(t),id=require('node:crypto').randomUUID(),q=require('../content/speaking-mocks').papers[0].questions.find(q=>q.type==='rs');
  await h.lab.store.update('alice',id,()=>({id,title:'Saved mock',status:'submitted',startedAt:1,deadline:2,index:1,questionCount:1,questions:[q],responses:[{}],grading:{status:'complete'},overall:{overallScore:85,pronunciation:{score:5},fluency:{score:5}},overallAzure:{status:'assessed',summary:'Fresh audio assessment.',pronunciation:{raw:96,score:5},fluency:{raw:92,score:4}}}));
  await h.controller.open({history:true});await h.click({sm:'resume',id});
- const summary=h.nodes.get('sm-results-summary').innerHTML;
- assert.match(summary,/Overall score/);assert.doesNotMatch(summary,/96\/100|92\/100|Saved Azure whole-mock|task-weighted/);assert.doesNotMatch(summary,/>85</);
+ assert.match(h.host.innerHTML,/Preparing your results/);
+ assert.doesNotMatch(h.host.innerHTML,/Individual question feedback|96\/100|92\/100|Saved Azure whole-mock|task-weighted|>85</);
 });
 
 async function sampleReport(h,{paperIndex=0,processing=false}={}){
@@ -313,7 +381,7 @@ test('an excluded faulty-headphones response shows its note and an overall for t
  const h=await harness(t),{id}=await sampleReport(h,{paperIndex:1}),note='Feedback could not be generated for your response to the faulty headphones question. This question is excluded from your overall assessment.';
  await h.lab.store.update('alice',id,a=>{const q=a.questions[27],r=a.responses[27];delete r.content;a.assessmentExclusions={27:{attemptId:id,username:'alice',index:27,questionId:q.id,questionHash:require('../scoring-jobs').hash(q),recordingHash:r.recording.hash,operation:'exclude-headphones-ui',note,reason:'feedback-unavailable',authorizedBy:'administrator',excludedAt:1}};return a;});
  await h.controller.open({history:true});await h.click({sm:'resume',id});const summary=h.nodes.get('sm-results-summary').innerHTML;
- assert.match(summary,/26 of 26 responses assessed/);assert.match(summary,/Responses requiring attention/);assert(summary.includes(note));assert.doesNotMatch(summary,/Pending/);assert.match(h.nodes.get('sm-assessment-status').textContent,/26 of 26 content scores available/);
+ assert.match(summary,/26 of 27 responses assessed/);assert.match(summary,/Responses requiring attention/);assert(summary.includes(note));assert.doesNotMatch(summary,/Pending/);assert.match(h.nodes.get('sm-assessment-status').textContent,/26 of 26 content scores available/);
  await h.click({sm:'review',index:'27'});assert.match(h.nodes.get('sm-question-list').innerHTML,/Excluded/);assert(h.nodes.get('sm-review-details').innerHTML.includes(note));assert.match(h.nodes.get('sm-review-details').innerHTML,/Excluded from the overall score/);assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/Unavailable/);
  assert.match(h.nodes.get('sm-review-audio').innerHTML,/<audio/);await h.click({sm:'response-pane',pane:'transcript'});assert.match(h.nodes.get('sm-review-feedback').innerHTML,/A saved response/);
 });
@@ -321,7 +389,7 @@ test('an excluded faulty-headphones response shows its note and an overall for t
 test('Task-weighted reports update with question marks and never fall back to a legacy whole score',async t=>{
  const h=await harness(t),{id}=await sampleReport(h,{processing:true});
  await h.lab.store.update('alice',id,a=>{a.responses[1].azure.fluency.score=null;return a;});
- await h.click({sm:'resume',id});assert.match(h.nodes.get('sm-results-summary').innerHTML,/Pending/);
+ await h.click({sm:'resume',id});assert.match(h.host.innerHTML,/Preparing your results/);assert.doesNotMatch(h.host.innerHTML,/Individual question feedback|>75</);
  await h.lab.store.update('alice',id,a=>{a.grading.status='complete';a.responses[1].azure.fluency.score=5;a.combinedOverall={status:'assessed',overallScore:75};return a;});
  await h.tick(3000);const html=h.nodes.get('sm-results-summary').innerHTML;
  for(const text of ['Overall score','85','27 of 27 responses assessed'])assert(html.includes(text));assert.doesNotMatch(html,/Task weights|31%|101%|weighted task accuracy/);
@@ -331,7 +399,7 @@ test('Task-weighted reports update with question marks and never fall back to a 
 for(const sameOverall of [false,true])test('A completed Speaking report refreshes a restored DI on focus, including unchanged rounded scores: '+sameOverall,async t=>{
  const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='di'),hash=require('../scoring-jobs').hash;
  await h.lab.store.update('alice',id,a=>{const q=a.questions[index],r=a.responses[index];a.assessmentExclusions={[index]:{attemptId:id,index,questionId:q.id,questionHash:hash(q),recordingHash:r.recording.hash,operation:'excluded-di-refresh-test',note:'This saved image response was previously unavailable.',reason:'feedback-unavailable',authorizedBy:'administrator',excludedAt:1}};return a;});
- await h.controller.open({history:true});await h.click({sm:'resume',id});assert.match(h.nodes.get('sm-results-summary').innerHTML,/26 of 26 responses assessed/);assert.match(h.nodes.get('sm-results-summary').innerHTML,/>85</);
+ await h.controller.open({history:true});await h.click({sm:'resume',id});assert.match(h.nodes.get('sm-results-summary').innerHTML,/26 of 27 responses assessed/);assert.match(h.nodes.get('sm-results-summary').innerHTML,/>85</);
  await h.lab.store.update('alice',id,a=>{delete a.assessmentExclusions[index];if(!sameOverall){a.responses[index].content.total=1;a.responses[index].azure.pronunciation.score=1;a.responses[index].azure.fluency.score=1;}return a;});
  const saved=await h.lab.store.get('alice',id),expected=require('../speaking-mock-report').summarize(saved).azure.overallScore;assert.equal(expected===85,sameOverall);
  h.requests.length=0;await h.fire('focus');const html=h.nodes.get('sm-results-summary').innerHTML;

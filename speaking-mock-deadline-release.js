@@ -1,16 +1,17 @@
 'use strict';
-const {hash}=require('./scoring-jobs'),report=require('./speaking-mock-report'),submission=require('./speaking-mock-submission');
+const {hash}=require('./scoring-jobs'),report=require('./speaking-mock-report'),submission=require('./speaking-mock-submission'),completion=require('./speaking-mock-completion');
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 // Merge only missing confirmed stages. Retain every saved recording, answer,
 // successful content result, delivery trait and manual override.
 function candidate(a,hydrated){
- const next=structuredClone(a);
+ const next=structuredClone(a),policy=a.assessmentProfile?.fluencyPolicy;
  for(let i=0;i<a.questions.length;i++){
   const r=next.responses[i],h=hydrated.responses[i],q=a.questions[i];if(!r?.recording||!h||h.recording?.hash!==r.recording.hash)continue;
   if(!r.transcript&&r.transcriptionStatus!=='assessed'){if(h.transcript!=null)r.transcript=h.transcript;if(h.transcriptionStatus)r.transcriptionStatus=h.transcriptionStatus;}
-  if(!report.validContent(q,r.content)&&report.validContent(q,h.content))r.content=structuredClone(h.content);
-  const old=report.deliveryTraits(r,'azure');
+  if(!report.validResponseContent(q,r,policy)&&report.validResponseContent(q,h,policy))r.content=structuredClone(h.content);
+  const old=report.deliveryTraits(r,'azure',policy);
   if(old.missing.length&&h.azure){const fresh=structuredClone(h.azure);for(const key of ['pronunciation','fluency'])if(old[key]!==null&&r.azure?.[key])fresh[key]=structuredClone(r.azure[key]);r.azure=fresh;}
+  if(completion.quietOutcome(q,h)&&h.assessmentOutcome.evidenceHash===completion.evidence(q,r))r.assessmentOutcome=structuredClone(h.assessmentOutcome);
  }
  return next;
 }
