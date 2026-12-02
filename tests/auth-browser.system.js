@@ -242,40 +242,73 @@ test('Staff releases the final failed Repeat Sentence or ASQ with one explicit e
   assert.equal(await page.$eval('#fullMockRecoveryPanel',e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();
  }
 });
-test('Staff releases the final unreached Speaking question on mobile and desktop',{timeout:60000},async t=>{
+test('Staff releases the final unreached Speaking question with zero credit on mobile and desktop',{timeout:60000},async t=>{
  const f=await fixture(t),username='deadline-release-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'deadline-release@example.test'});
+ const store=require('../writing-lab-store').createStore(null,require('node:path').join(f.directory,'speaking-mock'),{table:'speaking_mock_attempts'});
+ const {attempt}=require('./helpers/speaking-deadline-zero-fixture'),report=require('../speaking-mock-report');
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440]){
+  const a=attempt(),last=a.questions.length-1;a.assessmentProfile.owner=username;
+  for(let i=a.index;i<last;i++){
+   const response=structuredClone(a.responses[1]),maximum=report.contentMaximum(a.questions[i]);
+   response.recording.hash='retained-'+i;response.content.total=maximum;response.content.maximum=maximum;a.responses[i]=response;
+  }
+  a.index=last;a.submission.unattempted=[last];await store.update(username,a.id,()=>a);
+  const route='/api/admin/speaking-mocks/'+username+'/'+a.id+'/scoring',posts=[];
+  const diagnostic=(await f.request(route,undefined,null,true)).body;
+  assert.equal(diagnostic.ready,false);assert.equal(diagnostic.deadlineRelease.eligible,false);assert.equal(diagnostic.deadlineScore.eligible,true);
+  const exclusion={mode:'release-deadline',operation:'staff:blocked-final-release',questionId:diagnostic.deadlineRelease.questionId,
+   evidenceHash:diagnostic.deadlineRelease.evidenceHash,note:'This would exclude the final question.',confirmInstructorExclusion:true};
+  assert.equal((await f.request(route+'/retry',exclusion,null,true)).status,409);
+  assert.deepEqual(await store.get(username,a.id),a);
   const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd',route='/api/admin/speaking-mocks/'+username+'/'+id+'/scoring',posts=[];let released=false;
-  const diagnostic=()=>({owner:username,attemptId:id,status:released?'ready':'incomplete',ready:released,accountedFor:released?27:26,total:27,assessedCount:26,excludedCount:released?1:0,inputsHash:'retained-inputs',confirmedHash:'retained-marks',jobs:[],deadlineRelease:{eligible:!released,number:27,questionId:'saved-last-rts',evidenceHash:'a'.repeat(64)}});
-  await page.setRequestInterception(true);page.on('request',async req=>{const pathname=new URL(req.url()).pathname;if(pathname===route||pathname===route+'/retry'){if(req.method()==='POST'){posts.push(JSON.parse(req.postData()));released=true;}return req.respond({status:200,contentType:'application/json',body:JSON.stringify(diagnostic())});}await req.continue();});
+  page.on('request',req=>{if(req.method()==='POST'&&new URL(req.url()).pathname===route+'/retry')posts.push(JSON.parse(req.postData()));});
   await page.goto(f.base+'/admin');if(await page.$eval('#dashboard',e=>getComputedStyle(e).display==='none')){await page.type('#adminKeyInput','isolated-auth-test-admin');await page.click('#authCard > button');}
   await page.waitForSelector('#dashboard',{visible:true});await page.type('[aria-label="Search users"]',username);await page.click('button[onclick="viewUser(\''+username+'\')"]');
-  await page.waitForSelector('[data-mock-attempt]',{visible:true});await page.type('[data-mock-attempt]',id);await page.click('[data-mock-inspect]');await page.waitForSelector('[data-mock-deadline-release]');
-  assert.match(await page.$eval('[data-mock-diagnostics]',e=>e.textContent),/Question 27 was not reached/);await page.click('[data-mock-deadline-release]');assert.equal(posts.length,0);
-  await page.click('[data-mock-deadline-confirm]');await page.focus('[data-mock-deadline-release]');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('[data-mock-notice]')?.textContent.startsWith('Report ready.'));
-  assert.equal(posts.length,1);assert.equal(posts[0].mode,'release-deadline');assert.equal(posts[0].questionId,'saved-last-rts');assert.equal(posts[0].confirmInstructorExclusion,true);assert.match(await page.$eval('[data-mock-notice]',e=>e.textContent),/26 assessed and 1 excluded/);assert.equal(await page.$eval('#mockRecoveryPanel',e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();
+  await page.waitForSelector('[data-mock-attempt]',{visible:true});await page.type('[data-mock-attempt]',a.id);await page.click('[data-mock-inspect]');
+  await page.waitForSelector('[data-mock-zero-publish]',{visible:true});assert.equal(await page.$('[data-mock-deadline-release]'),null);
+  assert.match(await page.$eval('[data-deadline-score]',e=>e.textContent),/26 assessed answers retained.*Questions 27/);
+  await page.locator('[data-mock-zero-publish]').click();assert.equal(posts.length,0);await page.locator('[data-mock-zero-confirm]').click();
+  const published=page.waitForResponse(r=>new URL(r.url()).pathname===route+'/retry'&&r.request().method()==='POST');
+  await page.locator('[data-mock-zero-publish]').click();assert.equal((await published).status(),200);
+  await page.waitForFunction(()=>document.querySelector('[data-mock-notice]')?.textContent.startsWith('Results published.'));
+  assert.equal(posts.length,1);assert.equal(posts[0].mode,'score-deadline');assert.equal(posts[0].confirmDeadlineZeros,true);
+  const saved=await store.get(username,a.id),score=report.summarize(saved).azure;
+  assert.deepEqual(saved.responses,a.responses);assert.equal(score.assessedCount,27);assert.equal(score.excludedCount,0);assert.equal(score.questions.at(-1).total,0);
+  assert.equal(await page.$eval('#mockRecoveryPanel',e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();
  }
 });
-test('Staff analyses missing mock results twice and publishes separately on mobile and desktop',{timeout:60000},async t=>{
+test('Staff analyses missing mock results twice and keeps unresolved Speaking scores pending on mobile and desktop',{timeout:60000},async t=>{
  const f=await fixture(t),username='review-publish-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'review-publish@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440])for(const engine of ['speaking','full']){
   const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd',route='/api/admin/'+engine+'-mocks/'+username+'/'+id+'/scoring',posts=[];let retries=0,published=false;
-  const diagnostic=()=>({owner:username,attemptId:id,status:published?'ready':'delayed',ready:published,accountedFor:published?27:26,total:27,assessedCount:26,excludedCount:published?1:0,jobs:[],questions:[],recovery:{},review:{started:retries>0,published,status:published?'published':'analysing',retries,limit:2,busy:false,canAnalyse:retries===0,canRetry:retries<2,canPublish:retries===2&&!published,assessedCount:26,excludedCount:0,evidenceHash:'evidence-'+retries,inputsHash:'saved-inputs',questions:[{id:'missing-question',number:27,type:'rts',reason:'Assessment unavailable',retryable:true}]}});
+  const speaking=engine==='speaking',assessedCount=speaking?26:64,total=assessedCount+1;
+  const holdMessage='Results are held until every response is assessed or confirmed too quiet.';
+  const diagnostic=()=>({owner:username,attemptId:id,status:published?'ready':'delayed',ready:published,accountedFor:published?total:assessedCount,total,assessedCount,excludedCount:published?1:0,jobs:[],questions:[],recovery:{},
+   review:{started:retries>0,published,status:published?'published':'analysing',retries,limit:2,busy:false,requireComplete:speaking,canAnalyse:retries===0,canRetry:retries<2,
+    canPublish:!speaking&&retries===2&&!published,problem:speaking&&retries===2?holdMessage:null,assessedCount,excludedCount:0,evidenceHash:'evidence-'+retries,inputsHash:'saved-inputs',
+    questions:[{id:'missing-question',number:total,type:'rts',reason:'Assessment unavailable',retryable:true}]}});
   await page.setRequestInterception(true);page.on('request',async req=>{const pathname=new URL(req.url()).pathname;if(pathname===route||pathname===route+(engine==='speaking'?'/retry':'/review')){if(req.method()==='POST'){const body=JSON.parse(req.postData());posts.push(body);if(body.action==='analyse')retries++;else if(body.action==='publish')published=true;}return req.respond({status:200,contentType:'application/json',body:JSON.stringify(diagnostic())});}await req.continue();});
   await page.goto(f.base+'/admin');if(await page.$eval('#dashboard',e=>getComputedStyle(e).display==='none')){await page.type('#adminKeyInput','isolated-auth-test-admin');await page.click('#authCard > button');}
   await page.waitForSelector('#dashboard',{visible:true});await page.type('[aria-label="Search users"]',username);await page.click('button[onclick="viewUser(\''+username+'\')"]');
   const panel=engine==='speaking'?'#mockRecoveryPanel':'#fullMockRecoveryPanel',input=engine==='speaking'?'[data-mock-attempt]':'[data-full-attempt]',inspect=engine==='speaking'?'[data-mock-inspect]':'[data-full-inspect]';
   await page.waitForSelector(input,{visible:true});await page.type(input,id);await page.click(inspect);await page.waitForSelector(panel+' [data-result-analyse]');await page.click(panel+' [data-result-analyse]');
+  if(speaking){
+   await page.waitForFunction(message=>document.querySelector('[data-mock-notice]')?.textContent===message,{},holdMessage);
+   assert.equal(await page.$(panel+' [data-result-publish]'),null);assert.equal(posts.length,2);assert(posts.every(p=>p.mode==='instructor-review'&&p.action==='analyse'));
+   const detail=await page.$eval(panel,e=>e.textContent);
+   assert.match(detail,/Retry rounds 2\/2/);assert.match(detail,/Speaking results stay pending/);
+   await page.screenshot({path:'.cache/admin-result-review-'+(width===390?'mobile':'desktop')+'.png',fullPage:true});
+   assert.equal(await page.$eval(panel,e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();continue;
+  }
   await page.waitForSelector(panel+' [data-result-publish]',{visible:true});await page.waitForFunction(selector=>!document.querySelector(selector).disabled,{},panel+' [data-result-publish]');
   assert.equal(posts.length,2);assert(posts.every(p=>p.action==='analyse'));assert.match(await page.$eval(panel,e=>e.textContent),/Retry rounds 2\/2/);
   await page.click(panel+' [data-result-publish]');assert.equal(posts.length,2);await page.click(panel+' [data-result-confirm]');
-  if(engine==='speaking')await page.screenshot({path:'.cache/admin-result-review-'+(width===390?'mobile':'desktop')+'.png',fullPage:true});
+  await page.screenshot({path:'.cache/admin-result-review-full-'+(width===390?'mobile':'desktop')+'.png',fullPage:true});
   await page.focus(panel+' [data-result-publish]');await page.keyboard.press('Enter');await page.waitForFunction(selector=>document.querySelector(selector).textContent.includes('Results published.'),{},panel);
-  assert.equal(posts.length,3);assert.equal(posts[2].action,'publish');assert.equal(posts[2].confirmPublish,true);if(engine==='speaking')assert(posts.every(p=>p.mode==='instructor-review'));
+  assert.equal(posts.length,3);assert.equal(posts[2].action,'publish');assert.equal(posts[2].confirmPublish,true);
   assert.equal(await page.$eval(panel,e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();
  }
 });

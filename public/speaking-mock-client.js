@@ -15,20 +15,23 @@
   function createController(env,{getUserId=()=>env.currentUserId||''}={}){
     const doc=env.document,OWNER='speaking-mock',memory=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
     let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,silence=0,heard=false,reportVisible=false,reportRefresh=null;
+    let pauseRequest=null,playerVersion=0;
     let volume=1;try{const saved=env.localStorage?.getItem('ipt-exam-volume');if(saved!=null&&Number.isFinite(Number(saved)))volume=Math.max(0,Math.min(1,Number(saved)));}catch{}
     const localNow=()=>env.Date?.now?.()||Date.now(),now=()=>localNow()+serverOffset,identity=()=>String(getUserId()||'').trim().toLowerCase();
     const valid=ticket=>ticket===serial&&identity()===owner;
     const settledReport=()=>a?.status==='submitted'&&a.resultsReady!==false&&a.grading?.status==='complete'&&a.combinedRecovery?.status!=='processing'&&a.providerComparisonStatus!=='processing';
     const key=(id,index)=>owner+':'+id+':'+index;
+    const fragmentKey=(id,index,pauseId)=>key(id,index)+':fragment:'+pauseId;
     const token=()=>{
       try{const current=env.sessionStorage?.getItem('pte_impersonate_token')||env.sessionStorage?.getItem('pte_session_token');if(current)return current;}catch{}
       try{return env.localStorage?.getItem('pte_session_token')||'';}catch{return '';}
     };
     async function api(route,body,raw=false){
       const headers={'x-session-token':token()};if(body!==undefined)headers['Content-Type']=raw?body.type.split(';')[0]:'application/json';
+      const ticket=serial,version=playerVersion;
       try{
-        const response=await env.fetch('/api/speaking-mocks'+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(30000)});
-        const data=await response.json();if(Number.isFinite(data.serverNow))serverOffset=data.serverNow-localNow();if(!response.ok)throw Object.assign(Error(data.error||'The mock could not finish this action.'),{status:response.status,retryable:response.status===408||response.status===429||response.status>=500});return data;
+        const response=await env.fetch('/api/speaking-mocks'+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',keepalive:route.endsWith('/pause'),signal:AbortSignal.timeout(30000)});
+        const data=await response.json();if(valid(ticket)&&version===playerVersion&&Number.isFinite(data.serverNow))serverOffset=data.serverNow-localNow();if(!response.ok)throw Object.assign(Error(data.error||'The mock could not finish this action.'),{status:response.status,retryable:response.status===408||response.status===429||response.status>=500});return data;
       }catch(error){
         if(error.status)throw error;
         throw Object.assign(Error('The connection was interrupted. Your saved mock is safe; please retry.'),{retryable:true});
@@ -51,13 +54,13 @@
     function stopTimer(){env.clearInterval(timer);timer=null;}
     function stopPolling(){env.clearInterval(poller);poller=null;pollMode=null;}
     function release(){stopCheck();flow=null;imageViewer.close();stopTimer();stopPrompt();startCue.close();rsCue=null;if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());stream=null;analyser=null;context?.close?.().catch(()=>{});context=null;}
-    function leave(){reportVisible=false;stopPolling();release();serial++;}
+    function leave(){reportVisible=false;pauseRequest=null;stopPolling();release();serial++;}
     function reset(){leave();a=null;owner='';selected=null;reportFilter='all';reportSection='overview';reportProvider='azure';responsePane='feedback';reviewSignature='';for(const url of urls.values())env.URL.revokeObjectURL(url);urls.clear();host?.replaceChildren();}
     function shell(html){reportVisible=false;imageViewer.close();host.innerHTML=html;images.bindFallback(host);host.onclick=click;host.onchange=e=>{if(e.target.id==='sm-check-heard'&&check){check.confirmed=!!e.target.checked;checkControls();}else reportChange(e);};host.onkeydown=reportKeydown;host.oninput=e=>{if(e.target.id==='sm-volume'){volume=Math.max(0,Math.min(1,Number(e.target.value)));if(prompt)prompt.volume=volume;if(check?.audio)check.audio.volume=volume;try{env.localStorage?.setItem('ipt-exam-volume',String(volume));}catch{}}};}
-    function protectedMode(){env.PortalExamMode?.set(OWNER,a?.status==='active'&&!a.pause,host,{onEvent:event=>{if(a)api('/attempts/'+a.id+'/integrity',{events:[event]}).catch(()=>{});},onLock:()=>{stopPrompt();startCue.cancel();rsCue=null;played='';if(recorder?.state==='recording')recorder.stop();},onResume:()=>{if(a)refresh().catch(e=>message(e.message));}});}
+    function protectedMode(){env.PortalExamMode?.set(OWNER,a?.status==='active'&&!a.pause,host,{onEvent:event=>{if(a)api('/attempts/'+a.id+'/integrity',{events:[event]}).catch(()=>{});},onLock:()=>{stopPrompt();startCue.cancel();rsCue=null;played='';if(recorder?.state==='recording')recorder.stop();},onResume:()=>{if(a&&!pauseRequest)refresh().catch(e=>message(e.message));}});}
     async function open(options={}){
       if(check)release();
-      if(owner&&owner!==identity())reset();stopPolling();owner=identity();if(!owner)return;host=doc.getElementById('speakingMockPane');const ticket=++serial;
+      if(owner&&owner!==identity())reset();pauseRequest=null;stopPolling();owner=identity();if(!owner)return;host=doc.getElementById('speakingMockPane');const ticket=++serial;
       shell('<p role="status">Loading speaking practice…</p><p id="sm-notice" role="alert"></p>');
       if(options.practiceSet){start(null,null,options.practiceSet);return;}
       if(options.attemptId){await resume(options.attemptId);return;}
@@ -68,7 +71,7 @@
       a=null;release();stopPolling();env.PortalExamMode?.set(OWNER,false,host);
       shell('<div class="sm-hub"><h2>'+(options.history?'Saved speaking mocks':'Speaking mock test')+'</h2><p>A timed speaking paper with saved prompt recordings and one chance to record each answer.</p>'
         +(options.history?'':catalog.papers.filter(p=>!options.paperId||p.id===options.paperId).map(p=>'<article class="sm-paper"><h3>'+esc(p.title)+'</h3><p>'+esc(p.scope)+'</p><p>'+p.questionCount+' scored questions · about '+p.minutes+' minutes · unscored introduction</p><p>Use headphones and a working microphone. Questions play once. Review your saved responses and feedback after the test.</p><button class="portal-button primary" data-sm="start" data-paper="'+esc(p.id)+'">Start speaking mock</button></article>').join(''))
-        +'<h3>Your saved attempts</h3><div class="ipr-history-grid">'+history.map(row=>layout.historyCard({title:row.title,at:row.startedAt,status:row.continuationPlan?.eligible?'Timed out · '+row.continuationPlan.indices.length+' questions remaining':row.resultStatus?.status==='finalizing'?'Saving recording':row.resultStatus?.status==='incomplete'?'Submission incomplete':row.status==='active'?'In progress':row.resultsReady===false?'Assessing':'Completed',score:row.continuationPlan?.eligible?null:row.speakingReport?.azure?.status==='assessed'?row.speakingReport.azure.overallScore:null,actions:row.continuationPlan?.eligible?'<button class="portal-button primary" data-sm="continue" data-id="'+esc(row.id)+'" data-evidence="'+esc(row.continuationPlan.evidenceHash)+'">Continue remaining questions</button><button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">View prior report</button>':'<button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':row.resultsReady===false?'View status':'Score report')+'</button>'+(row.status==='submitted'?'<button class="portal-button" data-sm="reattempt" data-id="'+esc(row.id)+'">Reattempt</button>':'')})).join('')+'</div>' +'<p id="sm-notice" role="status"></p></div>');
+        +'<h3>Your saved attempts</h3><div class="ipr-history-grid">'+history.map(row=>layout.historyCard({title:row.title,at:row.startedAt,status:row.continuationPlan?.eligible?'Timed out · '+row.continuationPlan.indices.length+' questions remaining':row.resultStatus?.status==='finalizing'?'Saving recording':row.resultStatus?.status==='incomplete'?'Submission incomplete':row.pause?'Paused':row.status==='active'?'In progress':row.resultsReady===false?'Assessing':'Completed',score:row.continuationPlan?.eligible?null:row.speakingReport?.azure?.status==='assessed'?row.speakingReport.azure.overallScore:null,actions:row.continuationPlan?.eligible?'<button class="portal-button primary" data-sm="continue" data-id="'+esc(row.id)+'" data-evidence="'+esc(row.continuationPlan.evidenceHash)+'">Continue remaining questions</button><button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">View prior report</button>':'<button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':row.resultsReady===false?'View status':'Score report')+'</button>'+(row.status==='submitted'?'<button class="portal-button" data-sm="reattempt" data-id="'+esc(row.id)+'">Reattempt</button>':'')})).join('')+'</div>' +'<p id="sm-notice" role="status"></p></div>');
     }
     async function microphone(){
       if(stream)return;if(!env.MediaRecorder||!env.navigator?.mediaDevices?.getUserMedia)throw Error('This browser cannot record microphone audio. Use a supported browser for the speaking mock.');stream=await env.navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
@@ -130,51 +133,89 @@
         if(saved.resultStatus?.status==='finalizing'){a=saved;await retryPending();release();results();return;}
         if(saved.status==='active'&&!saved.pause){const ready=await env.PortalExamMode.prepare(OWNER,host,{immediate:true});if(!ready||!valid(ticket))return;await microphone();if(!valid(ticket)){release();return;}}
         a=saved;selected=null;reportFilter='all';reportSection='overview';responsePane='feedback';reviewSignature='';
-        if(a.status==='active'){if(a.pause){showPause();return;}const blob=await pending('get',key(a.id,a.index));if(blob){done.add(key(a.id,a.index));await upload(blob,a.id,a.index);}await begin();}else{startCue.close();results();}
+        if(a.status==='active'){if(a.pause){release();showPause();await retryFragment();return;}await resumeQuestion();}else{startCue.close();results();}
       }catch(error){message(error.message);env.PortalExamMode?.set(OWNER,false,host);}
       finally{busy=false;}
+    }
+    async function resumeQuestion(){
+      const {id,index}=a,ticket=serial;
+      const blob=await pending('get',key(id,index));
+      if(!valid(ticket))return;
+      if(blob)done.add(key(id,index));
+      await begin();
+      if(blob)try{await upload(blob,id,index);}catch(error){if(valid(ticket)){message(error.message);const node=doc.getElementById('sm-upload');if(node)node.hidden=false;}}
     }
     async function begin(){
       if(a.status!=='active'||a.submission){results();return;}
       if(a.pause){showPause();return;}
       const fresh=a.timing.phase==='ready';if(fresh)a=await api('/attempts/'+a.id+'/begin',{index:a.index,timingVersion:2});
       flow={key:key(a.id,a.index),leadUntil:localNow()+(fresh?3000:Math.max(0,a.timing.audioAt-now())),fresh,ended:a.timing.playbackDriven&&a.timing.prepAt!=null,prepUntil:null,finishing:false};
+      if(a.timing.resumedRecording&&a.question.type==='rs'){rsCue={key:flow.key,ready:true};promptFinished.add(flow.key);}
       notice='';renderExam();protectedMode();stopTimer();timer=env.setInterval(tick,100);tick();
     }
     function showPause(){
       stopTimer();stopPrompt();startCue.cancel();rsCue=null;env.PortalExamMode?.set(OWNER,false,host);
-      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Speaking mock paused</p><h1>'+esc(a.title)+'</h1><p>Question '+(a.index+1)+' of '+a.totalItems+' · '+clock(a.pause.remainingMs/1000)+' remains. Your earlier answers and any recorded part of this question are saved.</p>'
-        +(a.pause.partialPending?'<p role="alert">The partial recording still needs to save from this device. Retry before continuing.</p><button class="portal-button" data-sm="retry-fragment">Retry saving partial recording</button>':'')
+      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Speaking mock paused</p><h1>'+esc(a.title)+'</h1><p>Question '+(a.index+1)+' of '+a.totalItems+' · '+clock(a.pause.remainingMs/1000)+' remains.</p>'
+        +(a.pause.partialPending?'<p role="status">The partial recording still needs to save from this device.</p><button class="portal-button" data-sm="retry-fragment">Retry saving partial recording</button>':'<p>Your question and remaining time are saved.</p>')
         +'<p id="sm-notice" role="status">'+esc(notice)+'</p><button class="portal-button primary" data-sm="unpause"'+(a.pause.partialPending?' disabled':'')+'>Continue mock</button></section>');
     }
     async function saveFragment(blob,id,index,pauseId){
-      const route='/attempts/'+id+'/fragments/'+index+'/'+pauseId;
+      const route='/attempts/'+id+'/fragments/'+index+'/'+pauseId,ticket=serial,storedKey=fragmentKey(id,index,pauseId);
       const saved=blob?.size>=100?await api(route,blob,true):await api(route,{empty:true});
-      await pending('delete',key(id,index)+':fragment:'+pauseId);
-      if(a?.id===id&&a.pause?.id===pauseId){a=saved;showPause();}
+      await pending('delete',storedKey);
+      if(valid(ticket)&&a?.id===id&&a.pause?.id===pauseId){a=saved;notice='';showPause();}
+    }
+    async function retryFragment({explicit=false}={}){
+      if(!a?.pause?.partialPending)return;
+      const {id,index,pause}=a,ticket=serial;
+      try{
+        const blob=await pending('get',fragmentKey(id,index,pause.id));
+        if(!valid(ticket)||a?.pause?.id!==pause.id)return;
+        if(blob!==undefined)await saveFragment(blob,id,index,pause.id);
+        else if(explicit)message('This device has no saved partial recording. Return to the device that recorded it.');
+      }catch(error){if(valid(ticket)&&a?.pause?.id===pause.id)message(error.message);}
     }
     async function pauseMock(){
-      if(busy||!a||a.status!=='active'||a.pause)return;busy=true;
-      const id=a.id,index=a.index,ticket=serial,position=prompt&&!prompt.ended?prompt.currentTime:null;
-      stopTimer();if(prompt)prompt.pause();startCue.cancel();rsCue=null;
+      if(busy||ending||!a||a.status!=='active'||a.pause)return;busy=true;
+      const {id,index}=a,ticket=serial,position=prompt&&!prompt.ended?prompt.currentTime:null;
+      const partial=capture?.id===id&&capture.index===index&&recorder?.state==='recording';
+      if(pauseRequest?.id!==id||pauseRequest.index!==index)pauseRequest={id,index,pauseId:env.crypto.randomUUID(),expectedDeadline:a.deadline,hasPartial:partial,...(Number.isFinite(position)?{audioPositionSeconds:position}:{})};
+      const request=pauseRequest;
+      if(partial)capture.pauseId=request.pauseId;
+      playerVersion++;stopTimer();stopPrompt();startCue.cancel();rsCue=null;
       try{
-        if(recorder?.state!=='recording'&&recordingPromise)await recordingPromise;
-        const partial=recorder?.state==='recording';
-        a=await api('/attempts/'+id+'/pause',{hasPartial:partial,...(Number.isFinite(position)?{audioPositionSeconds:position}:{})});
+        const {pauseId,expectedDeadline,hasPartial,audioPositionSeconds}=request,route='/attempts/'+id+'/pause',body={index,pauseId,expectedDeadline,hasPartial,audioPositionSeconds};
+        const saving=api(route,body);
+        if(partial)recorder.stop();
+        const saved=await saving.catch(async error=>{
+          const current=await api('/attempts/'+id).catch(()=>null);
+          if(current&&(current.pause||current.status==='submitted'||current.submission||current.index!==index||current.deadline!==expectedDeadline))return current;
+          if(current?.status==='active'&&error.retryable&&valid(ticket))return api(route,body);
+          throw error;
+        });
         if(!valid(ticket))return;
-        if(partial&&capture){capture.pauseId=a.pause.id;recorder.stop();if(recordingPromise)await recordingPromise;}
-        capture=null;recordingPromise=null;flow=null;showPause();
-      }catch(error){if(valid(ticket)){message(error.message);await refresh().catch(()=>{});}}
+        a=saved;pauseRequest=null;
+        if(!a.pause){
+          capture=null;recordingPromise=null;played='';
+          if(a.status==='submitted'||a.submission){release();results();}else await resumeQuestion();
+          return;
+        }
+        release();notice='';showPause();
+        if(request.hasPartial&&a.pause.id===request.pauseId)await recordingPromise;
+        if(!valid(ticket))return;
+        capture=null;recordingPromise=null;await retryFragment();
+      }catch(error){if(valid(ticket))message(error.message+' Select Pause mock to try again.');}
       finally{busy=false;}
     }
     async function unpause(){
-      if(busy||!a?.pause)return;busy=true;const id=a.id,pauseId=a.pause.id,ticket=serial;
+      if(busy||!a?.pause||a.pause.partialPending)return;busy=true;const id=a.id,pauseId=a.pause.id,ticket=serial;
+      startCue.unlock();
       try{
-        if(a.pause.partialPending){const blob=await pending('get',key(id,a.index)+':fragment:'+pauseId);if(blob===undefined)throw Error('This device has no saved partial recording. Keep this mock paused and contact support.');await saveFragment(blob,id,a.index,pauseId);}
         const ready=await env.PortalExamMode.prepare(OWNER,host,{immediate:true});if(!ready||!valid(ticket))return;
         await microphone();if(!valid(ticket))return;
-        a=await api('/attempts/'+id+'/resume',{pauseId});capture=null;recordingPromise=null;played='';await begin();
-      }catch(error){if(valid(ticket))message(error.message);}
+        const saved=await api('/attempts/'+id+'/resume',{pauseId});if(!valid(ticket))return;
+        a=saved;playerVersion++;capture=null;recordingPromise=null;played='';await resumeQuestion();
+      }catch(error){if(valid(ticket)){if(a?.pause){release();showPause();}message(error.message);}}
       finally{busy=false;}
     }
     function renderExam(){
@@ -191,7 +232,7 @@
     async function playPrompt(){
       if(!a?.question.audioUrl||env.PortalExamMode?.isLocked(OWNER))return;
       const clipKey=key(a.id,a.index);played=clipKey;stopPrompt();prompt=new env.Audio(a.question.audioUrl);prompt.volume=volume;
-      const audio=prompt;audio.currentTime=flow?.fresh?0:a.resumedAudio?.index===a.index?Math.max(0,a.resumedAudio.positionSeconds+(now()-a.resumedAudio.at)/1000):Math.max(0,(now()-a.timing.audioAt)/1000);
+      const audio=prompt;audio.currentTime=flow?.fresh?0:a.resumedAudio?.index===a.index?a.resumedAudio.positionSeconds:Math.max(0,(now()-a.timing.audioAt)/1000);
       const ticket=serial;promptFinished.delete(clipKey);
       audio.onended=()=>{if(!valid(ticket)||!a||key(a.id,a.index)!==clipKey||prompt!==audio)return;promptFinished.add(clipKey);stopPrompt();if(a.timing.playbackDriven){flow.ended=true;finishPrompt();}else tick();};
       audio.onerror=()=>{const node=doc.getElementById('sm-play');if(node)node.hidden=false;message('The prompt audio could not load. Select Play remaining audio to retry.');};
@@ -211,8 +252,8 @@
     async function finishPrompt(){
       const active=flow;if(!active||active.finishing||!a||!a.timing.playbackDriven||a.timing.prepAt!=null)return;
       active.finishing=true;const id=a.id,index=a.index,ticket=serial;
-      try{const saved=await api('/attempts/'+id+'/playback',{index});if(!valid(ticket)||flow!==active||a?.id!==id||a.index!==index)return;a=saved;active.prepUntil=localNow()+a.question.preparation*1000;const button=doc.getElementById('sm-play');if(button){button.hidden=true;button.textContent='Play remaining audio';}message('');tick();}
-      catch(error){if(valid(ticket)&&flow===active){message(error.message+' Select Continue after audio to retry.');const button=doc.getElementById('sm-play');if(button){button.textContent='Continue after audio';button.hidden=false;}}}
+      try{const saved=await api('/attempts/'+id+'/playback',{index});if(!valid(ticket)||pauseRequest||flow!==active||a?.id!==id||a.index!==index)return;a=saved;active.prepUntil=localNow()+a.question.preparation*1000;const button=doc.getElementById('sm-play');if(button){button.hidden=true;button.textContent='Play remaining audio';}message('');tick();}
+      catch(error){if(valid(ticket)&&!pauseRequest&&flow===active){message(error.message+' Select Continue after audio to retry.');const button=doc.getElementById('sm-play');if(button){button.textContent='Continue after audio';button.hidden=false;}}}
       finally{active.finishing=false;}
     }
     function startRecording(){
@@ -220,21 +261,22 @@
       const options=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(type=>env.MediaRecorder.isTypeSupported?.(type));
       try{
         recorder=new env.MediaRecorder(stream,options?{mimeType:options}:undefined);const activeRecorder=recorder,chunks=[],current={key:captureKey,id:a.id,index:a.index,ticket:serial,startedAt:now(),endsAt:Number.isFinite(a.timing.endsAt)?a.timing.endsAt:now()+a.question.seconds*1000};capture=current;
-        heard=false;silence=0;if(a.question.type!=='rs')beep();
+        heard=false;silence=0;if(a.question.type!=='rs'&&!a.timing.resumedRecording)beep();
         recordingPromise=new Promise(resolve=>{
           recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
           recorder.onstop=async()=>{if(!current.pauseId)done.add(current.key);analyser&&=(context?.state==='closed'?null:analyser);
             const blob=new env.Blob(chunks,{type:activeRecorder.mimeType||options||'audio/webm'}),pendingKey=current.pauseId?current.key+':fragment:'+current.pauseId:current.key;
             await pending('put',pendingKey,blob);
-            if(valid(current.ticket)){try{if(current.pauseId)await saveFragment(blob,current.id,current.index,current.pauseId);else await upload(blob,current.id,current.index);}catch(error){message(error.message+' Your recording is saved on this device; retry saving it.');const node=doc.getElementById('sm-upload');if(node)node.hidden=false;}}
+            if(valid(current.ticket)&&!current.pauseId&&!pauseRequest&&!a?.pause){try{await upload(blob,current.id,current.index);}catch(error){if(valid(current.ticket)&&!pauseRequest&&!a?.pause){message(error.message+' Your recording is saved on this device; retry saving it.');const node=doc.getElementById('sm-upload');if(node)node.hidden=false;}}}
             resolve();};
         });
         recorder.onerror=()=>{message('Recording was interrupted. Continue when your saved response is ready.');if(recorder.state==='recording')recorder.stop();};recorder.start(500);
       }catch(error){message('The microphone could not start: '+error.message);}
     }
     async function upload(blob,id,index){
-      const saved=await api('/attempts/'+id+'/recordings/'+index,blob,true);await pending('delete',key(id,index));
-      if(a?.id===id&&identity()===owner){a=saved;message('Recording saved. Select Next to continue.');const node=doc.getElementById('sm-upload');if(node)node.hidden=true;tick();}
+      const ticket=serial,version=playerVersion,storedKey=key(id,index);
+      const saved=await api('/attempts/'+id+'/recordings/'+index,blob,true);await pending('delete',storedKey);
+      if(valid(ticket)&&version===playerVersion&&a?.id===id&&a.index===index&&!pauseRequest&&!a.pause){a=saved;message('Recording saved. Select Next to continue.');const node=doc.getElementById('sm-upload');if(node)node.hidden=true;tick();}
     }
     async function finishAtDeadline(){
       if(ending)return;ending=true;const ticket=serial;
@@ -247,7 +289,7 @@
       finally{ending=false;}
     }
     function tick(){
-      if(!a||a.status!=='active'||a.pause)return;
+      if(!a||a.status!=='active'||a.pause||pauseRequest)return;
       const overallLeft=Math.max(0,a.deadline-now()),overall=doc.getElementById('sm-overall-time');if(overall)overall.textContent=clock(overallLeft/1000);
       const warning=overallLeft<=60000?'One minute or less remains in this mock.':overallLeft<=300000?'Five minutes or less remain in this mock.':'';
       const warningNode=doc.getElementById('sm-time-warning');if(warningNode&&warningNode.textContent!==warning)warningNode.textContent=warning;
@@ -305,7 +347,7 @@
       }
     }
     async function next(){
-      if(busy||!a||a.status!=='active'||a.pause)return;busy=true;const ticket=serial,id=a.id,index=a.index;
+      if(busy||!a||a.status!=='active'||a.pause||pauseRequest)return;busy=true;const ticket=serial,id=a.id,index=a.index;
       const button=doc.getElementById('sm-next');if(button){button.disabled=true;button.textContent='Moving on…';}
       try{
         if(recorder?.state==='recording')recorder.stop();if(recordingPromise&&capture?.id===id&&capture.index===index)await recordingPromise;
@@ -356,7 +398,7 @@
       for(const index of indices){const localKey=key(id,index),blob=await pending('get',localKey);if(!valid(ticket)||a?.id!==id)return;if(blob)await upload(blob,id,index);}
     }
     function preparing(){
-      shell('<div class="sm-results"><header class="sm-results-heading"><div><h2>'+esc(a.title)+'</h2><p id="sm-preparing-status" role="status" aria-live="polite">Preparing your results. Please wait.</p></div><button class="portal-button" data-sm="history">'+(a?.practiceSet?'Practice sets':'Saved speaking mocks')+'</button></header><p id="sm-preparing-help">Your answers are saved. Results may take around 5–10 minutes. This page will open your complete report automatically. You can leave and return later.</p><p id="sm-preparing-progress" class="sm-muted"></p><button class="portal-button" id="sm-reconcile-upload" data-sm="reconcile-upload" hidden>Retry saving pending recording</button><p id="sm-notice" role="status"></p></div>');
+      shell('<div class="sm-results"><header class="sm-results-heading"><div><h2>'+esc(a.title)+'</h2><p id="sm-preparing-status" role="status" aria-live="polite">Preparing your results. Please wait.</p></div><button class="portal-button" data-sm="history">'+(a?.practiceSet?'Practice sets':'Saved speaking mocks')+'</button></header>'+(a.continuationPlan?.eligible?'<p><button class="portal-button primary" data-sm="continue" data-id="'+esc(a.id)+'" data-evidence="'+esc(a.continuationPlan.evidenceHash)+'">Continue '+a.continuationPlan.indices.length+' remaining questions</button></p>':'')+'<p id="sm-preparing-help">Your answers are saved. Results may take around 5–10 minutes. This page will open your complete report automatically. You can leave and return later.</p><p id="sm-preparing-progress" class="sm-muted"></p><button class="portal-button" id="sm-reconcile-upload" data-sm="reconcile-upload" hidden>Retry saving pending recording</button><p id="sm-notice" role="status"></p></div>');
       updatePreparing();if(a.resultStatus?.status!=='incomplete')pollResults();
     }
     function updatePreparing(){
@@ -404,7 +446,7 @@
       const report=a.speakingReport,summary=doc.getElementById('sm-results-summary'),status=doc.getElementById('sm-assessment-status'),value=report?.azure,complete=value?.status==='assessed';
       const overallScore=complete?(value.unavailable?'Unavailable':value.overallScore):null;
       const exclusions=value?.excludedQuestions?.length?'<aside class="sm-practice-focus"><h4>Responses requiring attention</h4>'+value.excludedQuestions.map(q=>'<p><strong>Question '+esc(q.number)+' · '+esc(q.title||q.questionId)+'</strong><br>'+esc(q.note)+'</p>').join('')+'</aside>':'';
-      setMarkup(summary,layout.hero({title:a.title,user:owner,at:a.startedAt,count:a.questionCount,overall:overallScore,skills:[{name:'Speaking',value:overallScore}],status:complete?'Completed':'Assessing'})+layout.contributions({section:'speaking',groups:value?.byType})+(value?'<p class="sm-muted">'+esc(Math.max(0,(value.assessedCount||0)-(value.unansweredCount||0)))+' of '+esc(value.questionCount||a.questionCount)+' responses assessed'+(value.unansweredCount?' · '+esc(value.unansweredCount)+' skipped or unattempted responses count as zero.':'.')+'</p>':'')+exclusions+(value?.partialCount||value?.excludedCount?'<p class="sm-muted">Scores use available assessed marks. Unavailable traits and excluded responses do not count in the calculation.</p>':'')+scoreUpdates(a.scoreChanges)+(value?.deadlineUnattemptedCount?'<aside class="sm-practice-focus"><h4>Unattempted before time expired</h4><p>'+esc(value.deadlineUnattemptedCount)+' questions count as zero and remain included in the overall score.</p><p>'+esc(value.deadlinePublicationNote||'')+'</p></aside>':'')+(value?.insufficientSpeechCount?'<p class="sm-muted">'+esc(value.insufficientSpeechCount)+' short response(s) have saved content credit but no delivery credit. Open the answer for details.</p>':''));
+      setMarkup(summary,layout.hero({title:a.title,user:owner,at:a.startedAt,count:a.questionCount,overall:overallScore,skills:[{name:'Speaking',value:overallScore}],status:complete?'Completed':'Assessing'})+layout.contributions({section:'speaking',groups:value?.byType})+(value?'<p class="sm-muted">'+esc(Math.max(0,(value.assessedCount||0)-(value.unansweredCount||0)))+' of '+esc(value.originalQuestionCount||a.questionCount)+' responses assessed'+(value.unansweredCount?' · '+esc(value.unansweredCount)+' skipped or unattempted responses count as zero.':'.')+'</p>':'')+exclusions+scoreUpdates(a.scoreChanges)+(value?.deadlineUnattemptedCount?'<aside class="sm-practice-focus"><h4>Unattempted before time expired</h4><p>'+esc(value.deadlineUnattemptedCount)+' questions count as zero and remain included in the overall score.</p><p>'+esc(value.deadlinePublicationNote||'')+'</p></aside>':'')+(value?.insufficientSpeechCount?'<p class="sm-muted">'+esc(value.insufficientSpeechCount)+' short response(s) have saved content credit but no delivery credit. Open the answer for details.</p>':''));
       const recorded=a.completedCount??answers().filter(r=>r.recording).length,contentCount=report?.azure?.questions.filter(r=>r.content!==null).length??0;
       if(status)status.textContent=a.grading?.status==='complete'?'Assessment finished · '+recorded+' of '+a.questionCount+' responses recorded · '+contentCount+' of '+(report?.azure?.questionCount??a.questionCount)+' content scores available.'+(report?.azure?.excludedCount?' '+report.azure.excludedCount+' question'+(report.azure.excludedCount===1?' is':'s are')+' excluded from the overall score.':'')+(report?.azure?.status!=='assessed'?' Some assessments are pending.':''): 'Assessment in progress. Your recordings are saved; you can leave and return to this report.';
       const rows=doc.getElementById('sm-result-rows');setMarkup(rows,answers().map(r=>'<tr><th scope="row">'+esc(answerLabel(r))+'</th><td>'+(r.exclusion?'Excluded':r.content?.total==null?'—':esc(r.content.total)+'/'+esc(r.content.maximum))+'</td><td>'+(r.exclusion?'—':score(r.providers.azure?.pronunciation)+' / '+score(r.providers.azure?.fluency))+'</td><td><button class="portal-button" data-sm="review" data-index="'+r.index+'">Review</button></td></tr>').join(''));
@@ -503,7 +545,7 @@
       if(data.sm==='resume')return resume(data.id);
       if(data.sm==='pause')return pauseMock();
       if(data.sm==='unpause')return unpause();
-      if(data.sm==='retry-fragment'){const blob=await pending('get',key(a.id,a.index)+':fragment:'+a.pause.id);if(blob===undefined)return message('No partial recording was found on this device. Contact support.');try{await saveFragment(blob,a.id,a.index,a.pause.id);}catch(error){message(error.message);}return;}
+      if(data.sm==='retry-fragment'&&!busy){busy=true;try{await retryFragment({explicit:true});}finally{busy=false;}return;}
       if(data.sm==='continue'){
         if(busy)return;busy=true;button.disabled=true;
         try{

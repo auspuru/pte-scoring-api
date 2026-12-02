@@ -150,6 +150,72 @@ test('PostgreSQL: competing Speaking timeout publications preserve 17 marks and 
  const again=await services[1].repair('alice',a.id,body);assert(again.ready);assert.equal((await restarted.get('alice',a.id)).deadlineZeroPublication.at,3000);
 });
 
+test('PostgreSQL: an older partial Speaking Mock 4 is withheld until its saved failed jobs recover',async t=>{
+ const db=await database(t),create=pool=>require('../writing-lab-store').createStore(pool,'unused',{table:'speaking_mock_attempts'});
+ const pools=[db.first,db.pool()],stores=pools.map(create),{content}=require('./helpers/speaking-reassessment-fixture');
+ const completion=require('../speaking-mock-completion'),report=require('../speaking-mock-report'),mockJobs=require('../speaking-mock-jobs');
+ const {hash}=require('../scoring-jobs'),{pcmWav}=require('../speaking-delivery'),id=randomUUID(),owner='alice';
+ const paper=require('../content/speaking-mocks').papers[3],questions=structuredClone(paper.questions);
+ const profile={owner,mode:'progressive-v1',diBackend:'portal-gpt',completionPolicy:completion.policy(questions)};
+ const missing=[8,11,17],quiet=[22,23,24,25,26,27],calls=[];
+ const pcm=Buffer.alloc(2000);pcm.writeInt16LE(1024);
+ const audible=pcmWav(pcm),silent=pcmWav(Buffer.alloc(2000));
+ const responses=questions.map((q,i)=>{
+  if(q.type==='intro')return {skipped:true};
+  const bytes=quiet.includes(i)?silent:audible;
+  const recording={mime:'audio/wav',hash:hash(bytes),data:bytes.toString('base64')},r={recording};
+  if(quiet.includes(i))r.assessmentOutcome=completion.receipt(q,r,'quiet-audio',2000);
+  else{
+   Object.assign(r,{transcript:'Confirmed synthetic answer.',transcriptionStatus:'assessed',
+    azure:{status:'assessed',recordingHash:recording.hash,pronunciation:{score:4},fluency:{score:3}}});
+   if(missing.includes(i))r.assessmentOutcome=completion.receipt(q,r,'assessment-unavailable',2000);
+   else r.content=content(q);
+  }
+  return r;
+ });
+ let time=2001;
+ const services=stores.map((store,i)=>mockJobs.createMockJobs({pool:pools[i],directory:'unused',store,now:()=>time,gradeResponse:async(q,recording)=>{
+  assert.equal(recording.hash,hash(audible));calls.push(q.id);return {content:content(q)};
+ }}));
+ db.onClose(()=>Promise.all(services.map(service=>service.stop())));
+ const before={id,title:paper.title,paperId:paper.id,status:'submitted',finishedAt:2000,index:questions.length,questionCount:27,
+  questions,responses,assessmentProfile:profile,assessment:{version:mockJobs.VERSION,status:'ready',publishedAt:2000},grading:{status:'complete'}};
+ await stores[0].update(owner,id,()=>before);
+ for(const index of missing){
+  const q=questions[index],r=responses[index];
+  await services[0].jobs.enqueue({id:mockJobs.identity(before,index),owner,groupId:id,inputHash:hash({recording:r.recording.hash,question:q}),
+   data:{index,questionHash:hash(q),recordingHash:r.recording.hash,completionPolicy:profile.completionPolicy,patch:{assessmentOutcome:r.assessmentOutcome},
+    stages:{content:{status:'needs_attention',failure:503,attempts:1}},version:mockJobs.VERSION}});
+  const row=await services[0].jobs.claim();
+  await services[0].jobs.save(row,row.data,{status:'ready'});
+ }
+ assert.equal(await completion.quiet(responses[22].recording),true);
+ assert.equal(await completion.quiet(responses[8].recording),false);
+ const shown=require('../speaking-mock').present(await stores[0].get(owner,id));
+ assert.equal(shown.resultsReady,false);assert.equal(shown.speakingReport,null);assert.equal(shown.responses,undefined);
+ assert.equal((await stores[0].scanForScoring()).length,0);
+ assert.deepEqual((await stores[0].scanForScoring('',20,{includePrematureSpeaking:true})).map(row=>row.data.id),[id]);
+ await Promise.all(services.map(service=>service.recover()));
+ assert.deepEqual(calls,[]);
+ assert.equal((await stores[0].get(owner,id)).assessment.status,'processing');
+ const rows=await services[0].jobs.list(owner,id);
+ assert(rows.every(row=>row.status==='needs_attention'&&row.data.stages.content.failure===503));
+ time+=600001;
+ await Promise.all(services.map(service=>service.recover())); // Reset the previous scan cursor.
+ await Promise.all(services.map(service=>service.recover()));
+ await Promise.all(services.map(service=>service.wait()));
+ const saved=await stores[1].get(owner,id);
+ assert.equal(saved.assessment.status,'ready');
+ assert.deepEqual(calls.sort(),missing.map(index=>questions[index].id).sort());
+ const summary=report.summarize(saved).azure;
+ assert.equal(summary.assessedCount,21);assert.deepEqual(summary.excludedQuestions.map(row=>row.number),quiet);
+ for(const [index,r]of saved.responses.entries()){
+  assert.deepEqual(r.recording,responses[index].recording);
+  assert.deepEqual(r.azure,responses[index].azure);
+  if(!missing.includes(index))assert.deepEqual(r,responses[index]);
+ }
+});
+
 test('PostgreSQL: integrated Listening attempts and recording bytes remain isolated from Full Mocks across pools',async t=>{
  const db=await database(t),lp=require('../listening-mock/papers').registeredPapers()[0],full=createStore({pool:db.first}),listening=createStore({pool:db.pool(),namespace:'listening_mock'});
  await Promise.all([full.initialise(),listening.initialise()]);const id=randomUUID(),segment=randomUUID();

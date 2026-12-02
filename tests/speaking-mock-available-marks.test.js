@@ -42,32 +42,39 @@ test('A published Speaking Mock can correct a later Azure reading from archived 
  assert.deepEqual([after.responses[f.index].azure.pronunciation.score,after.responses[f.index].azure.fluency.score],[1,1]);
  for(const index of [ra,rs])assert.deepEqual([after.responses[index].azure.pronunciation.score,after.responses[index].azure.fluency.score],[4,4]);
 });
-test('New Speaking mocks publish confirmed content while missing Azure traits stay unavailable',async t=>{
+test('Speaking mock publication waits for missing delivery marks after an uncertain request',async t=>{
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{a.responses[f.index].azure={status:'unavailable'};a.assessment.status='processing';a.grading.status='pending';return a;});
  const before=await f.store.get(f.owner,f.id);await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
  const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure,row=r.questions.find(q=>q.index===f.index);
- assert.equal(a.assessment.status,'ready');assert.equal(r.status,'assessed');assert.equal(row.content,6);assert.equal(row.maximum,6);assert.equal(row.pronunciation,null);assert.equal(row.fluency,null);assert.deepEqual(row.unavailableTraits,['pronunciation','fluency']);
+ assert.equal(a.assessment.status,'processing');assert.equal(r.status,'pending');assert.equal(r.overallScore,null);assert.equal(r.excludedCount,0);assert.equal(row.content,6);assert.equal(row.maximum,16);assert.equal(row.pronunciation,null);assert.equal(row.fluency,null);assert.deepEqual(row.missing,['pronunciation','fluency']);
  assert.equal((await f.service.progressive.jobs.list(f.owner,f.id))[0].data.stages.azure.failure,'uncertain_provider_outcome');
- const copy=structuredClone(a),view=present(a,3000,{completeOnly:true});assert.equal(view.resultsReady,true);assert.equal(view.responses[f.index].providers.azure.pronunciation.score,null);assert.deepEqual(a,copy);
+ const copy=structuredClone(a),view=present(a,3000,{completeOnly:true});assert.equal(view.resultsReady,false);assert.equal(view.speakingReport,null);assert.equal(view.responses,undefined);assert.deepEqual(a,copy);
 });
-test('A Speaking partial result retains the independently confirmed Azure companion trait',async t=>{
+test('Pending delivery retains the independently confirmed Azure companion trait',async t=>{
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];r.azure={status:'assessed',recordingHash:r.recording.hash,pronunciation:{score:4},fluency:{status:'unavailable'}};r.assessmentOutcome=completion.receipt(a.questions[f.index],r,'available',1234);return a;});
- const a=await f.store.get(f.owner,f.id),row=report.summarize(a).azure.questions.find(q=>q.index===f.index);assert.equal(row.pronunciation,4);assert.equal(row.fluency,null);assert.equal(row.maximum,11);assert.equal(row.total,10);assert.deepEqual(row.unavailableTraits,['fluency']);
+ const a=await f.store.get(f.owner,f.id),row=report.summarize(a).azure.questions.find(q=>q.index===f.index);assert.equal(row.pronunciation,4);assert.equal(row.fluency,null);assert.equal(row.maximum,16);assert.equal(row.total,null);assert.deepEqual(row.missing,['fluency']);
 });
-for(const kind of ['missing','quiet'])test('Speaking '+kind+' recordings are excluded without invented marks',async t=>{
- let calls=0;const f=await fixture(t,{quietRecording:async()=>true,transcribe:async()=>{calls++;return 'Should not be transcribed';}});
+for(const kind of ['missing','quiet','unreadable'])test('Speaking '+kind+' recordings respect the quiet-only exclusion rule',async t=>{
+ let calls=0;const f=await fixture(t,{quietRecording:async()=>{if(kind==='unreadable')throw Error('Decode failed');return true;},transcribe:async()=>{calls++;return 'Should not be transcribed';}});
  await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];delete r.content;delete r.transcript;delete r.transcriptionStatus;delete r.azure;if(kind==='missing')delete r.recording;a.assessment.status='processing';a.grading.status='pending';return a;});
  await f.service.progressive.ensure(f.owner,await f.store.get(f.owner,f.id));await f.service.waitForJobs();const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure,row=r.questions.find(row=>row.index===f.index);
- assert.equal(r.status,'assessed');assert.equal(r.excludedCount,1);assert.equal(row.total,null);assert.match(row.exclusion.note,kind==='quiet'?/too quiet/:/No recording/);assert.equal(calls,0);assert.equal(present(a).responses[f.index].exclusion.reason,kind==='quiet'?'quiet-audio':'recording-missing');
+ assert.equal(row.total,null);assert.equal(calls,0);
+ if(kind==='quiet'){
+  assert.equal(r.status,'assessed');assert.equal(r.excludedCount,1);assert.match(row.exclusion.note,/too quiet/);
+  assert.equal(present(a).responses[f.index].exclusion.reason,'quiet-audio');
+ }else{
+  assert.equal(r.status,'pending');assert.equal(r.excludedCount,0);assert.equal(row.exclusion,undefined);
+  assert.equal(present(a).resultsReady,false);assert.equal(present(a).responses,undefined);
+ }
 });
 test('An old Speaking attempt retains its pending-delivery behavior',async t=>{
  const f=await fixture(t,{policy:false});await f.store.update(f.owner,f.id,a=>{a.responses[f.index].azure={status:'unavailable'};a.assessment.status='processing';return a;});
  await f.service.progressive.ensure(f.owner,await f.store.get(f.owner,f.id));await f.service.waitForJobs();const a=await f.store.get(f.owner,f.id);
  assert.equal(report.summarize(a).azure.status,'pending');assert.notEqual(a.assessment.status,'ready');
 });
-test('A new completely missing Speaking attempt finishes with an unavailable score, not zero',async t=>{
+test('A Speaking attempt with every recording missing stays pending with 27 unassessed questions',async t=>{
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{a.responses=a.questions.map(()=>({}));a.assessment.status='processing';a.grading.status='pending';return a;});await f.service.progressive.ensure(f.owner,await f.store.get(f.owner,f.id));await f.service.waitForJobs();
- const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure;assert.equal(a.assessment.status,'ready');assert.equal(r.status,'assessed');assert.equal(r.overallScore,null);assert.equal(r.excludedCount,27);assert.equal(r.unavailable,true);
+ const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure;assert.equal(a.assessment.status,'processing');assert.equal(r.status,'pending');assert.equal(r.overallScore,null);assert.equal(r.excludedCount,0);assert.equal(r.missingQuestions.length,27);
 });
 test('All 27 Speaking recordings can be resent and published with student-visible changes',async t=>{
  let calls=0;const f=await fixture(t,{policy:false,deliveryReassessment:{assess:async recording=>{calls++;assert.equal(recording.data,f.recording.data);return raw;},gradeContent:async q=>content(q)}});
@@ -93,20 +100,20 @@ test('A previously excluded Speaking recording is included after its confirmed r
  await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();const a=await f.store.get(f.owner,f.id);
  assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(report.summarize(a).azure.excludedCount,0);assert.deepEqual(a.assessmentExclusions,before.assessmentExclusions);assert.equal(completion.replacement(a,f.index),true);
 });
-test('Unavailable Azure after a new content assessment still publishes the content',async t=>{
+test('A confirmed replacement content proposal stays private while Azure delivery is uncertain',async t=>{
  const f=await fixture(t,{deliveryReassessment:{assess:async()=>{throw Object.assign(Error('timeout'),{uncertain:true});},gradeContent:async q=>content(q)}});
  await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];delete r.content;delete r.azure;r.assessmentOutcome=completion.receipt(a.questions[f.index],r,'assessment-unavailable',1234);return a;});
  const v=await f.service.deliveryReview.inspect(f.owner,f.id),body={operation:'delivery:restore-content',questionIds:[f.questions[f.index].id],evidenceHash:v.evidenceHash,autoPublish:true};await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();
- const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure.questions.find(row=>row.index===f.index);assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(r.content,6);assert.equal(r.pronunciation,null);assert.equal(r.maximum,6);assert.equal(present(a).scoreChanges[0].changes[0].traits[0].trait,'Content');
+ const a=await f.store.get(f.owner,f.id),r=report.summarize(a).azure.questions.find(row=>row.index===f.index);assert.equal(a.deliveryReassessments[body.operation].status,'review');assert.equal(a.deliveryReassessments[body.operation].items[0].proposed.content.total,6);assert.equal(r.total,null);assert.equal(r.pronunciation,null);assert.equal(r.maximum,16);assert.equal(present(a).speakingReport,null);
  assert.equal((await f.service.deliveryReview.inspect(f.owner,f.id)).questions.find(q=>q.index===f.index).blocked,true);
 });
 
-test('An excluded Speaking answer with confirmed content can be published while Azure is unconfigured',async t=>{
+test('An unavailable Azure configuration cannot publish a content-only Speaking report',async t=>{
  let calls=0;const f=await fixture(t,{deliveryReassessment:{providerConfiguration:()=>({ready:false,message:'Azure unavailable.'}),assess:async()=>{calls++;throw Error('No provider call expected');}}});
  await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];delete r.azure;r.assessmentOutcome=completion.receipt(a.questions[f.index],r,'assessment-unavailable',1234);return a;});
  const v=await f.service.deliveryReview.inspect(f.owner,f.id);assert.equal(v.questions.find(q=>q.index===f.index).blocked,false);
  const body={operation:'delivery:unconfigured-speaking',questionIds:[f.questions[f.index].id],evidenceHash:v.evidenceHash,autoPublish:true};await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();
- const a=await f.store.get(f.owner,f.id);assert.equal(calls,0);assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(report.summarize(a).azure.questions.find(q=>q.index===f.index).status,'available-marks');
+ const a=await f.store.get(f.owner,f.id);assert.equal(calls,0);assert.equal(a.deliveryReassessments[body.operation].status,'review');assert.equal(report.summarize(a).azure.questions.find(q=>q.index===f.index).status,'pending');assert.equal(present(a).resultsReady,false);
 });
 test('Changed Speaking evidence prevents publication and tampered audio never reaches Azure',async t=>{
  let calls=0;const f=await fixture(t,{deliveryReassessment:{assess:async()=>{calls++;return raw;}}});
@@ -138,11 +145,11 @@ test('Speaking provider receipts survive controller restart and old job patches 
  const a=await f.store.get(f.owner,f.id);assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(calls,1);assert.equal((await f.service.progressive.hydrate(f.owner,a)).responses[f.index].azure.pronunciation.score,4);
 });
 
-test('A recording saved after missing-audio publication can be explicitly reassessed and included',async t=>{
+test('A late recording is assessed and included before a withheld report becomes ready',async t=>{
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{a.responses[f.index]={skipped:true};a.assessment.status='processing';a.grading.status='pending';return a;});
  await f.service.progressive.ensure(f.owner,await f.store.get(f.owner,f.id));await f.service.waitForJobs();
  await f.store.update(f.owner,f.id,a=>{a.responses[f.index].recording=structuredClone(f.recording);return a;});
- const before=await f.store.get(f.owner,f.id);assert.equal(report.summarize(before).azure.status,'assessed');assert.equal(report.summarize(before).azure.excludedCount,1);
+ const before=await f.store.get(f.owner,f.id);assert.equal(report.summarize(before).azure.status,'pending');assert.equal(report.summarize(before).azure.excludedCount,0);
  const v=await f.service.deliveryReview.inspect(f.owner,f.id),body={operation:'delivery:late-speaking-audio',questionIds:[f.questions[f.index].id],evidenceHash:v.evidenceHash,autoPublish:true};await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();
  const a=await f.store.get(f.owner,f.id);assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(report.summarize(a).azure.excludedCount,0);assert.equal(present(a).scoreChanges[0].changes[0].traits[0].trait,'Content');
 });
@@ -158,12 +165,12 @@ test('Speaking admin routes require authentication and the student only sees the
  assert.equal((await fetch(base+'/api/speaking-mocks/attempts/'+f.id,{headers:{'x-session-token':'other-user'}})).status,401);
 });
 
-test('An earlier pending Speaking recording can publish its existing content when Azure is unavailable',async t=>{
+test('An earlier pending Speaking recording retains its content and remains private when Azure is unavailable',async t=>{
  let contentCalls=0;const f=await fixture(t,{policy:false,deliveryReassessment:{gradeContent:async()=>{contentCalls++;throw Error('Reuse saved content');},assess:async()=>{throw Object.assign(Error('Azure timeout'),{uncertain:true});}}});
  await f.store.update(f.owner,f.id,a=>{delete a.responses[f.index].azure;a.assessment.status='needs-attention';a.grading.status='pending';return a;});
  const before=await f.store.get(f.owner,f.id);assert.equal(report.summarize(before).azure.status,'pending');const v=await f.service.deliveryReview.inspect(f.owner,f.id),body={operation:'delivery:earlier-speaking',questionIds:[f.questions[f.index].id],evidenceHash:v.evidenceHash,autoPublish:true};await assert.rejects(f.service.deliveryReview.send(f.owner,f.id,{...body,autoPublish:false}),/current admin/);assert.deepEqual(await f.store.get(f.owner,f.id),before);await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();
- const after=await f.store.get(f.owner,f.id),op=after.deliveryReassessments[body.operation],row=report.summarize(after).azure.questions.find(q=>q.index===f.index);assert.equal(op.status,'published');assert.equal(row.status,'available-marks');assert.equal(row.content,6);assert.equal(row.pronunciation,null);assert.equal(contentCalls,0);
- assert.deepEqual(op.earlierPublication.responses,before.responses.map(require('../speaking-mock-reassessment').metadata));assert.deepEqual(after.responses[f.index].recording,before.responses[f.index].recording);assert.equal(op.beforeProfiles.speaking.practiceIndex,null);
+ const after=await f.store.get(f.owner,f.id),op=after.deliveryReassessments[body.operation],row=report.summarize(after).azure.questions.find(q=>q.index===f.index);assert.equal(op.status,'review');assert.equal(row.status,'pending');assert.equal(row.content,6);assert.equal(row.pronunciation,null);assert.equal(contentCalls,0);assert.equal(present(after).resultsReady,false);
+ assert.deepEqual(op.earlierPublication.responses,before.responses.map(require('../speaking-mock-reassessment').metadata));assert.deepEqual(after.responses[f.index].recording,before.responses[f.index].recording);assert.equal(op.earlierPublication.profiles.speaking.practiceIndex,null);
 });
 
 test('Earlier Speaking job receipts are reused instead of buying another content assessment',async t=>{

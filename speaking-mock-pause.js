@@ -2,14 +2,21 @@
 const {randomUUID,createHash}=require('node:crypto');
 const VERSION='speaking-mock-pause-v1';
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
-function pause(a,at,{hasPartial=false,audioPositionSeconds}={}){
-  if(a?.pause)return a;
+function pause(a,at,{index,pauseId,expectedDeadline,hasPartial=false,audioPositionSeconds}={}){
+  if(index!==undefined&&index!==a?.index)throw fail('A different question is active. Reopen the mock.');
+  if(pauseId!==undefined&&(typeof pauseId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pauseId)))throw fail('Invalid pause.',400);
+  if(a?.pause){
+    if(pauseId&&a.pause.id!==pauseId)throw fail('This mock is already paused. Reopen the saved pause.');
+    return a;
+  }
+  if(pauseId&&a?.lastResumedPause===pauseId)throw fail('This pause has already been resumed.');
   if(a?.status!=='active'||!Number.isFinite(a.deadline)||at>=a.deadline)throw fail('This mock has already finished.');
+  if(expectedDeadline!==undefined&&expectedDeadline!==a.deadline)throw fail('This mock has already been resumed. Reopen the current question.');
   const remainingMs=a.deadline-at;
   if(!Number.isSafeInteger(remainingMs)||remainingMs<=0)throw fail('This mock has already finished.');
   const audioSeconds=a.questions?.[a.index]?.audioSeconds||0;
   const audioPosition=audioPositionSeconds==null?NaN:Number(audioPositionSeconds);
-  a.pause={version:VERSION,id:randomUUID(),at,remainingMs,index:a.index,
+  a.pause={version:VERSION,id:pauseId||randomUUID(),at,remainingMs,index:a.index,
     ...(Number.isFinite(audioPosition)&&audioPosition>=0&&audioPosition<=audioSeconds+1?{audioPositionSeconds:audioPosition}:{}),
     partialPending:hasPartial===true&&!a.responses?.[a.index]?.recording};
   a.deadline=null;

@@ -4,7 +4,7 @@ const review=require('../mock-result-review'),{hash}=require('../scoring-jobs');
 const report=require('../speaking-mock-report');
 function speaking(){const questions=structuredClone(require('../content/speaking-mocks').papers[0].questions);return{id:randomUUID(),paperId:'speaking-mock-1',title:'Synthetic review',questions,questionCount:27,status:'submitted',index:28,startedAt:1000,finishedAt:2000,deadline:2000,grading:{status:'pending'},responses:questions.map((q,i)=>({recording:{hash:'audio-'+i,mime:'audio/webm',data:'SAVED_AUDIO'},transcript:'Retained exact spoken answer',transcriptionStatus:'assessed',content:{scoringMode:'ai',total:report.contentMaximum(q),maximum:report.contentMaximum(q)},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:5}}}))};}
 const command=(plan,action,operation)=>({mode:'instructor-review',action,operation,evidenceHash:plan.evidenceHash,...(action==='publish'?{note:'Published at instructor request after analysis; unavailable questions are excluded.',confirmPublish:true}:{})});
-test('Deadline gaps can be analysed without fictitious retries, then published only by a separate explicit action',()=>{
+test('Historical Speaking review exclusions keep their receipts, notes and idempotency',()=>{
  const a=speaking();a.index=27;a.submission={version:1,state:'incomplete',reason:'deadline',pending:[],missing:[],unattempted:[27]};a.responses[27]={deadlineUnattempted:true,reason:'deadline-unattempted'};
  let p=review.speakingPlan(a,a,[],3000);const analysed=review.applySpeaking(a,a,[],command(p,'analyse','review:analysis-1'),3000);
  assert(review.held(analysed));assert.deepEqual(analysed.responses,a.responses);assert.equal(analysed.instructorReview.rounds.length,0);
@@ -16,7 +16,7 @@ test('Deadline gaps can be analysed without fictitious retries, then published o
  assert.deepEqual(review.applySpeaking(published,published,[],body,4000),published);
  const changed=structuredClone(published);changed.responses[1].content.total--;assert.equal(review.publicationValid(changed,'speaking'),false);
 });
-test('Speaking makes exactly two missing-stage calls, keeps companion marks, persists its cap and never publishes automatically',async t=>{
+test('An unresolved Speaking review withholds scores after two attempts and rejects publication',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-review-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const store=require('../writing-lab-store').createStore(null,directory,{table:'speaking_mock_attempts'}),a=speaking(),i=27;delete a.responses[i].azure.fluency;await store.update('owner',a.id,()=>a);
  let calls=0;const service=require('../speaking-mock-jobs').createMockJobs({directory,store,now:()=>3000,assessAzure:async()=>{calls++;throw Object.assign(Error('Synthetic temporary failure'),{status:503});}});t.after(()=>service.stop());
@@ -29,11 +29,67 @@ test('Speaking makes exactly two missing-stage calls, keeps companion marks, per
   const copy=await store.get('owner',a.id);assert(review.held(copy));assert.equal(copy.assessment?.status==='ready',false);assert.equal(copy.responses[i].azure.pronunciation.score,4);
   await service.repair('owner',a.id,body);await service.wait();assert.equal(calls,n,'Replaying an operation does not add a provider call.');d=await service.diagnostics('owner',a.id);
  }
- assert.equal(d.review.retries,2);assert.equal(d.review.canRetry,false);assert.equal(d.review.canPublish,true);assert.equal(d.ready,false);
+ assert.equal(d.review.retries,2);assert.equal(d.review.canRetry,false);assert.equal(d.review.canPublish,false);assert.equal(d.ready,false);
+ assert.match(d.review.problem,/every response is assessed or confirmed too quiet/);
  await service.repair('owner',a.id,command(d.review,'analyse','review:third-round'));await service.wait();assert.equal(calls,2);
  d=await service.diagnostics('owner',a.id);const publish=command(d.review,'publish','review:publish-two');
- const after=await service.repair('owner',a.id,publish);assert.equal(after.ready,true);assert.equal(after.assessedCount,26);assert.equal(after.excludedCount,1);assert.equal(calls,2);
- const saved=await store.get('owner',a.id);assert.deepEqual(saved.responses,a.responses);assert.deepEqual(saved.questions,a.questions);
+ await assert.rejects(service.repair('owner',a.id,publish),{status:409});
+ const after=await service.diagnostics('owner',a.id);assert.equal(after.ready,false);assert.equal(after.assessedCount,26);assert.equal(after.excludedCount,0);assert.equal(calls,2);
+ const saved=await store.get('owner',a.id);assert(review.held(saved));assert.deepEqual(saved.responses,a.responses);assert.deepEqual(saved.questions,a.questions);
+ assert.equal(saved.assessmentExclusions,undefined);
+});
+test('A Speaking review publishes only after the missing mark is recovered and the instructor confirms',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-review-ready-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=require('../writing-lab-store').createStore(null,directory,{table:'speaking_mock_attempts'}),a=speaking(),i=27;
+ delete a.responses[i].azure.fluency;
+ await store.update('owner',a.id,()=>a);
+ let calls=0;
+ const service=require('../speaking-mock-jobs').createMockJobs({directory,store,now:()=>3000,assessAzure:async()=>{
+  calls++;return {pronunciation:{score:1},fluency:{score:3}};
+ }});
+ t.after(()=>service.stop());
+ await service.jobs.enqueue({id:'recoverable-review-job',owner:'owner',groupId:a.id,inputHash:hash({recording:a.responses[i].recording.hash,question:a.questions[i]}),
+  data:{index:i,recordingHash:a.responses[i].recording.hash,questionHash:hash(a.questions[i]),patch:{azure:a.responses[i].azure},stages:{azure:{status:'needs_attention',attempts:3,failure:503}}}});
+ await service.wait();
+ const before=await service.diagnostics('owner',a.id);
+ await service.repair('owner',a.id,command(before.review,'analyse','review:recover-round'));
+ await service.wait();
+ const recovered=await service.diagnostics('owner',a.id);
+ assert.equal(calls,1);assert.equal(recovered.assessedCount,27);assert.equal(recovered.review.retries,1);assert.equal(recovered.review.canPublish,true);
+ assert.equal(recovered.ready,false);assert.equal(recovered.review.questions.length,0);
+ const body={...command(recovered.review,'publish','review:publish-recovered'),note:'The missing speaking assessment was recovered and all responses were verified.'};
+ const published=await service.repair('owner',a.id,body);
+ assert.equal(published.ready,true);assert.equal(published.assessedCount,27);assert.equal(published.excludedCount,0);
+ await service.repair('owner',a.id,body);assert.equal(calls,1);
+ const saved=await store.get('owner',a.id);
+ assert.deepEqual(saved.questions,a.questions);assert.deepEqual(saved.responses.slice(0,i),a.responses.slice(0,i));
+ assert.deepEqual(saved.responses[i].recording,a.responses[i].recording);assert.deepEqual(saved.responses[i].content,a.responses[i].content);
+ assert.equal(saved.responses[i].azure.pronunciation.score,4);assert.equal(saved.responses[i].azure.fluency.score,3);
+});
+test('A quiet recording confirmed during Speaking review keeps its quiet exclusion at publication',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-review-quiet-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=require('../writing-lab-store').createStore(null,directory,{table:'speaking_mock_attempts'});
+ const a=speaking(),i=27,q=a.questions[i],recording=a.responses[i].recording;
+ a.responses[i]={recording};
+ a.assessmentProfile={completionPolicy:require('../speaking-mock-completion').policy(a.questions)};
+ await store.update('owner',a.id,()=>a);
+ let checks=0,transcriptions=0;
+ const service=require('../speaking-mock-jobs').createMockJobs({directory,store,now:()=>3000,quietRecording:async()=>{checks++;return true;},
+  transcribe:async()=>{transcriptions++;throw Error('Quiet audio should not be transcribed');}});
+ t.after(()=>service.stop());
+ await service.jobs.enqueue({id:'quiet-review-job',owner:'owner',groupId:a.id,inputHash:hash({recording:recording.hash,question:q}),
+  data:{index:i,recordingHash:recording.hash,questionHash:hash(q),completionPolicy:a.assessmentProfile.completionPolicy,patch:{},
+   stages:{transcription:{status:'needs_attention',attempts:3,failure:503}}}});
+ const row=await service.jobs.claim();await service.jobs.save(row,row.data,{status:'needs_attention'});
+ const before=await service.diagnostics('owner',a.id);assert.equal(before.review.canAnalyse,true);
+ await service.repair('owner',a.id,command(before.review,'analyse','review:quiet-round'));await service.wait();
+ const verified=await service.diagnostics('owner',a.id);assert.equal(verified.ready,false);assert.equal(verified.review.canPublish,true);
+ const body={...command(verified.review,'publish','review:publish-quiet'),note:'All recordings were assessed or verified to be too quiet.'};
+ const published=await service.repair('owner',a.id,body);
+ assert.equal(published.ready,true);assert.equal(published.assessedCount,26);assert.equal(published.excludedCount,1);
+ const saved=await store.get('owner',a.id),answer=report.summarize(saved).azure.questions[i-1];
+ assert.equal(answer.exclusion.reason,'quiet-audio');assert.deepEqual(saved.instructorReview.publication.questionIds,[]);
+ assert.deepEqual(saved.responses[i].recording,recording);assert.equal(checks,1);assert.equal(transcriptions,0);
 });
 test('Speaking rejects active work, stale inputs, premature publication and loss of an entire task',()=>{
  const a=speaking();delete a.responses[27].azure;const row={id:'held',status:'needs_attention',data:{index:27,recordingHash:a.responses[27].recording.hash,questionHash:hash(a.questions[27]),stages:{azure:{status:'needs_attention',failure:503}}}};

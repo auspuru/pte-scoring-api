@@ -7,7 +7,7 @@ const fail=(message,status=409)=>Object.assign(Error(message),{status});
 function inspect(a){
   const s=a?.submission,indices=s?.unattempted;
   if(a?.status!=='submitted'||a.continuation||a.deadlineZeroPublication
-    ||a.grading?.status!=='complete'||a.assessment?.status!=='ready'
+    ||!(a.grading?.status==='incomplete'||a.grading?.status==='complete'&&a.assessment?.status==='ready')
     ||a.lease||Object.keys(a.assessmentExclusions||{}).length
     ||s?.version!==1||s.reason!=='deadline'||s.state!=='incomplete'
     ||!Array.isArray(s.pending)||s.pending.length||!Array.isArray(s.missing)||s.missing.length
@@ -55,6 +55,7 @@ function apply(a,{operation,evidenceHash},at){
   for(const index of plan.indices){delete a.responses[index];if(a.assessment?.omissions)delete a.assessment.omissions[index];}
   a.grading={status:'pending'};
   a.assessment={...a.assessment,status:'pending'};
+  delete a.assessment.recoveryFromPublication;
   delete a.combinedOverall;delete a.overallAzure;
   return a;
 }

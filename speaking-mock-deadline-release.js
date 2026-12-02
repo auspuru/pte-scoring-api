@@ -1,5 +1,5 @@
 'use strict';
-const {hash}=require('./scoring-jobs'),report=require('./speaking-mock-report'),submission=require('./speaking-mock-submission');
+const {hash}=require('./scoring-jobs'),report=require('./speaking-mock-report'),submission=require('./speaking-mock-submission'),completion=require('./speaking-mock-completion');
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 // Merge only missing confirmed stages. Retain every saved recording, answer,
 // successful content result, delivery trait and manual override.
@@ -11,6 +11,7 @@ function candidate(a,hydrated){
   if(!report.validContent(q,r.content)&&report.validContent(q,h.content))r.content=structuredClone(h.content);
   const old=report.deliveryTraits(r,'azure');
   if(old.missing.length&&h.azure){const fresh=structuredClone(h.azure);for(const key of ['pronunciation','fluency'])if(old[key]!==null&&r.azure?.[key])fresh[key]=structuredClone(r.azure[key]);r.azure=fresh;}
+  if(completion.quietOutcome(q,h)&&h.assessmentOutcome.evidenceHash===completion.evidence(q,r))r.assessmentOutcome=structuredClone(h.assessmentOutcome);
  }
  return next;
 }

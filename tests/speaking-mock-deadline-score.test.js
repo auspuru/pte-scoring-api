@@ -13,7 +13,7 @@ test('17 recorded answers plus ten confirmed timeout answers publish with zero c
  assert.equal(policy.inspect(next,next,[],4000).confirmedHash,plan.confirmedHash);assert.deepEqual(policy.apply(next,next,[],body,4000),next);
  const visible=require('../speaking-mock').present(next,4000,{completeOnly:true});assert(visible.resultsReady);assert.equal(visible.responses[18].content.total,0);assert.equal(visible.responses[18].providers.azure.pronunciation.score,0);assert.match(visible.responses[18].unanswered.note,/zero credit/);
 });
-test('one recorded answer and 26 frozen omissions become zero-credit questions under the available-marks policy',()=>{
+test('A historical report with 26 frozen omissions stays held until explicit zero-credit publication',()=>{
  const a=attempt(),completion=require('../speaking-mock-completion');
  a.index=2;
  a.submission.unattempted=Array.from({length:26},(_,i)=>i+2);
@@ -21,13 +21,15 @@ test('one recorded answer and 26 frozen omissions become zero-credit questions u
  a.assessmentProfile.completionPolicy=completion.policy(a.questions);
  a.assessment={status:'ready',version:'progressive-speaking-v1',omissions:completion.omissions(a,2500)};
  const before=report.summarize(a).azure;
- assert.equal(before.assessedCount,1);assert.equal(before.excludedCount,26);
+ assert.equal(before.status,'pending');assert.equal(before.assessedCount,1);assert.equal(before.excludedCount,0);assert.equal(before.overallScore,null);
+ assert.equal(before.missingQuestions.length,26);assert.equal(submission.blocked(a),true);
+ const held=require('../speaking-mock').present(a,3000,{completeOnly:true});assert.equal(held.resultsReady,false);assert.equal(held.speakingReport,null);
  const plan=policy.inspect(a,a,[],3000);
  assert(plan.eligible);assert.equal(plan.zeroCount,26);
  const next=policy.apply(a,a,[],command(plan),3000),after=report.summarize(next).azure;
  assert.equal(after.status,'assessed');assert.equal(after.assessedCount,27);assert.equal(after.excludedCount,0);
  assert.equal(after.deadlineUnattemptedCount,26);assert(after.fullProfile);
- assert(after.overallScore<before.overallScore);
+ assert(Number.isInteger(after.overallScore));
  assert.deepEqual(next.responses,a.responses);
  for(const row of after.questions.filter(q=>q.index>=2))assert.equal(row.total,0);
  const visible=require('../speaking-mock').present(next,3000,{completeOnly:true});

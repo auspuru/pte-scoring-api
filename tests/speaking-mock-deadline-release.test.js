@@ -7,7 +7,7 @@ function fixture(){
  return a;
 }
 function body(a,h=a,rows=[]){const plan=support.inspect(a,h,rows,3000);return {mode:'release-deadline',operation:'staff:deadline-release-1',questionId:plan.questionId,evidenceHash:plan.evidenceHash,note:'This question was not reached before time expired. Excluded at instructor request; original responses retained.',confirmInstructorExclusion:true};}
-test('An explicit final-question release preserves every original response and confirmed result, with a visible exclusion',()=>{
+test('A historical final-question release preserves every original response, confirmed result and visible note',()=>{
  const a=fixture(),before=structuredClone(a),request=body(a),next=support.apply(a,a,[],request,3000);
  assert.deepEqual(a,before);assert.deepEqual(next.questions,a.questions);assert.deepEqual(next.responses,a.responses);
  assert.deepEqual(next.submission.unattempted,a.submission.unattempted);assert.equal(next.submission.state,'incomplete');assert.equal(submission.blocked(next),false);assert.equal(submission.validRelease(next),true);
@@ -28,12 +28,18 @@ test('Stale evidence, missing confirmation and changed release proofs cannot pub
  const a=fixture(),request=body(a);assert.throws(()=>support.apply(a,a,[],{...request,confirmInstructorExclusion:false},3000),{status:400});a.responses[1].recording.hash='changed';assert.throws(()=>support.apply(a,a,[],request,3000),{status:409});
  const original=fixture(),next=support.apply(original,original,[],body(original),3000);for(const change of [n=>n.responses[1].recording.hash='changed',n=>delete n.assessmentExclusions,n=>n.questions.at(-1).id='changed',n=>n.submission.release.exclusionHash='changed']){const invalid=structuredClone(next);change(invalid);assert.equal(submission.blocked(invalid),true);}
 });
-test('The owner-bound admin repair publishes an eligible record without provider calls and rejects another owner',async t=>{
+test('Admin repair rejects a new deadline exclusion and only replays the same verified historical operation',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'deadline-release-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const {createStore}=require('../writing-lab-store'),{createMockJobs,complete}=require('../speaking-mock-jobs'),store=createStore(null,directory,{table:'speaking_mock_attempts'}),a=fixture();await store.update('owner',a.id,()=>a);
  let calls=0;const jobs=createMockJobs({directory,store,now:()=>3000,transcribe:async()=>{calls++;throw Error('No provider');},assessAzure:async()=>{calls++;throw Error('No provider');}});
- const before=await jobs.diagnostics('owner',a.id);assert.equal(before.deadlineRelease.eligible,true);assert.equal(before.accountedFor,26);
+ t.after(()=>jobs.stop());
+ const before=await jobs.diagnostics('owner',a.id);assert.equal(before.deadlineRelease.eligible,false);assert.equal(before.accountedFor,26);
  const request={...body(a),evidenceHash:before.deadlineRelease.evidenceHash};await assert.rejects(jobs.repair('other',a.id,request),{status:404});
- const after=await jobs.repair('owner',a.id,request);assert.equal(after.ready,true);assert.equal(after.accountedFor,27);assert.equal(after.assessedCount,26);assert.equal(after.excludedCount,1);assert.equal(after.inputsHash,before.inputsHash);assert.equal(after.confirmedHash,before.confirmedHash);assert(complete(await store.get('owner',a.id)));assert.equal(calls,0);
- assert.equal((await jobs.repair('owner',a.id,request)).ready,true);assert.equal(calls,0);
+ await assert.rejects(jobs.repair('owner',a.id,request),{status:409});assert.deepEqual(await store.get('owner',a.id),a);
+ const historical=support.apply(a,a,[],request,3000);
+ await store.update('owner',a.id,()=>historical);
+ const after=await jobs.repair('owner',a.id,request);assert.equal(after.ready,true);assert.equal(after.accountedFor,27);assert.equal(after.assessedCount,26);assert.equal(after.excludedCount,1);
+ assert.equal(after.inputsHash,before.inputsHash);assert.equal(after.confirmedHash,before.confirmedHash);assert(complete(await store.get('owner',a.id)));
+ await assert.rejects(jobs.repair('owner',a.id,{...request,operation:'staff:different-release'}),{status:409});assert.deepEqual(await store.get('owner',a.id),historical);
+ assert.equal(calls,0);
 });

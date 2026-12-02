@@ -6,7 +6,7 @@ function attempt(){
  const a={id:crypto.randomUUID(),paperId:'speaking-mock-4',title:'Speaking Mock 4',status:'submitted',index:questions.length,questionCount:27,questions,responses:questions.map(()=>({skipped:true})),assessmentProfile:{completionPolicy:completion.policy(questions)}};
  a.assessment={omissions:completion.omissions(a,1000)};return a;
 }
-test('explicit skips stay zero and remain in every task denominator after available-marks publication',()=>{
+test('explicit skips stay zero and remain in every task denominator',()=>{
  const a=attempt();let kept=0;for(const [i,q]of a.questions.entries())if(q.type!=='intro'&&kept++<6)a.responses[i]={recording:{hash:'saved-'+i},transcript:'Recorded answer.',content:{scoringMode:'ai',total:report.contentMaximum(q),maximum:report.contentMaximum(q)},azure:{status:'assessed',recordingHash:'saved-'+i,pronunciation:{score:5},fluency:{score:5}}};
  // These six recorded RA items have full marks. All other tasks were skipped.
  const before=structuredClone(a);for(const i of Object.keys(a.assessment.omissions))if(a.responses[i].recording)delete a.assessment.omissions[i];
@@ -18,7 +18,8 @@ test('an all-skipped completed mock has zero task credit and the existing minimu
  const a=attempt(),r=report.summarize(a).azure;assert.equal(r.overallScore,10);assert.equal(r.performancePercent,0);assert.equal(r.unansweredCount,27);assert.equal(r.excludedCount,0);assert.equal(r.questionCount,27);
 });
 test('a missing recording and an unsettled upload are not mistaken for deliberate skips',()=>{
- const a=attempt(),i=a.questions.findIndex(q=>q.type==='rs');a.responses[i]={};let r=report.summarize(a).azure;assert.equal(r.questions.find(q=>q.index===i).exclusion.reason,'recording-missing');
+ const a=attempt(),i=a.questions.findIndex(q=>q.type==='rs');a.responses[i]={};let r=report.summarize(a).azure;
+ assert.equal(r.status,'pending');assert.equal(r.excludedCount,0);assert.deepEqual(r.questions.find(q=>q.index===i).missing,['recording']);
  a.responses[i]={skipped:true};a.submission={pending:[i]};r=report.summarize(a).azure;assert.notEqual(r.questions.find(q=>q.index===i).status,'unanswered');
 });
 test('published response details project skip zeros without modifying saved grades or questions',()=>{
