@@ -282,5 +282,20 @@
       "tick": "ab8d377acba7e321a7da4f6651370f09c3649cb8c9dddfd8d77d8c6ffd4efce7",
       "api": "cb17b16a23ae6b28140d251ae4ee6fa6e601c2fbc4b68dca26cc1371ea18c4b0"
     }
+  },
+  "describeImageFeedbackUpdate": {
+    "scope": "Verified image feedback in Practice and mock reports. Native assessment and frozen sources remain pinned.",
+    "files": {
+      "server.js": "7a6230fa4d84096a513495c962428485b1df08eec5e799195a5cc0cfe44ca14a",
+      "full-mock/assessment.js": "d31a5e8db7f184bbc8b28a2f7d32f2ff87f8c639b0003abaa17b714debe1668d",
+      "full-mock/report.js": "f420dd9f13eff878b9ccc29a5f82fc77d4a91dfd228b8d5aecb96e65b2341b3b",
+      "full-mock/api.js": "c4eaab076af71507401559cc136677691cc98fc53b4398fdbbd5a7f4a13e80b2",
+      "speaking-lab.js": "a07e3aff4458ffb93c92b13e1030454e357651a743a9ec085ff6570bdd056b34",
+      "mock-feedback.js": "1083296caf04d6f7e7ab072361d7119f18a11e06dd7666cd56326d0cc45aea8c",
+      "public/full-mock-report.js": "307b47d572b7a2bf26bf20c0cb4a167ea2f5ef641acd2a12de12cb99e5d98b65",
+      "public/speaking-mock-client.js": "1f0e84d74ae64d0de0ffbe297aab2815b2c460878c7021755c12e5106bf506b8",
+      "content/full-mock/scoring-lock.json": "f06bb5aa771d03785547d5798cc118fdb553cd876e36bafa64bba84196f1a27b",
+      "speaking-mock.js": "9675fdef74cb6781d603b9f29d1a166ac5664a244f0195ccc0201519f828edd3"
+    }
   }
 }
