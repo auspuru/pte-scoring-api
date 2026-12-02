@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/writing-lab-portal.css?v=20260924-audio-layout">
 <link rel="stylesheet" href="practice-catalogue.css?v=2">
 <link rel="stylesheet" href="reading-practice.css?v=sha256-31024878a2fc">
-<link rel="stylesheet" href="speaking-practice.css?v=sha256-0fd99635e062">
+<link rel="stylesheet" href="speaking-practice.css?v=sha256-761a2c13680b">
 <style>
         .active-tab {
             font-variation-settings: 'FILL' 1;
@@ -83,7 +83,7 @@
 <script src="/practice-library-actions.js?v=sha256-e30943b920c4" defer></script>
 <script src="portal-exam-mode.js?v=sha256-b3314539f874" defer></script>
 <script src="portal-workspace.js?v=sha256-eea60aa86970" defer></script>
-<script src="/portal-layout.js?v=sha256-ccf2883e3c7c" defer></script>
+<script src="/portal-layout.js?v=sha256-97baecfd4d7d" defer></script>
 <script src="/portal-emoji-actions.js?v=20261031-retire-next-steps" defer></script>
 <script src="/personal-ai-assistant.js?v=9" defer></script>
 <script src="/portal-shell.js?v=20261031-retire-next-steps" defer></script>
@@ -92,8 +92,8 @@
 <link rel="stylesheet" href="/listening-mocks.css?v=sha256-6c58a63408cd">
 <link rel="stylesheet" href="/speaking-mock.css?v=sha256-788e532da937">
 <link rel="stylesheet" href="/full-mock.css?v=sha256-bab0e9f331b4">
-<link rel="stylesheet" href="/listening-studio.css?v=sha256-9a1b0c637937">
-<script src="/listening-studio.js?v=sha256-9b889588e611" defer></script>
+<link rel="stylesheet" href="/listening-studio.css?v=sha256-02a07995e3f6">
+<script src="/listening-studio.js?v=sha256-da5bdb38c8d6" defer></script>
 <script src="/listening-tasks.js?v=sha256-dca21462d7b9" defer></script>
 <script src="/writing-lab-report.js?v=sha256-1aea3df348c2" defer></script>
 <script src="grading-request.js?v=20261006-one-submit1" defer></script>
@@ -105,7 +105,7 @@
 <script src="/essay-guidance-data.js?v=sha256-95750f33bfcc" defer></script>
 <script src="/essay-guidance.js?v=sha256-d5e99fac567d" defer></script>
 <script src="/speaking-sample.js?v=sha256-ddd4daf1a281" defer></script>
-<script src="index.min.js?v=source-sha256-3dea8b6b4939" defer></script>
+<script src="index.min.js?v=source-sha256-a7b57f07ece7" defer></script>
 <script src="/swt-new-question.js?v=sha256-b620ba5e8cbc" defer></script>
 <script src="/practice-writing-workspace.js?v=sha256-56cc1b5ff29f" defer></script>
 
@@ -122,11 +122,11 @@
 <link rel="stylesheet" href="/portal-exam-mode.css?v=sha256-479f18490470">
 <link rel="stylesheet" href="/essay-next-steps.css?v=sha256-30cb7d57b5c0">
 <link rel="stylesheet" href="/exam-results.css?v=20261001-passage-review">
-<link rel="stylesheet" href="/practice-studio.css?v=sha256-56a759333695">
+<link rel="stylesheet" href="/practice-studio.css?v=sha256-424516948e5a">
 <link rel="stylesheet" href="/portal-calm.css?v=sha256-f25548f6bb1f">
 <link rel="stylesheet" href="/sst-feedback.css?v=sha256-bf85d559083a">
 <link rel="stylesheet" href="/mock-report-ui.css?v=sha256-4225e594998e">
-<link rel="stylesheet" href="/portal-layout.css?v=sha256-daa4dc635b20">
+<link rel="stylesheet" href="/portal-layout.css?v=sha256-bba5fbbef121">
 <link rel="stylesheet" href="/practice-writing-workspace.css?v=sha256-6120644e9214">
 </head>
 <body>
@@ -326,7 +326,6 @@
         <div class="dashboard-welcome">
           <div class="welcome-text">
             <h2>What will you practise today?</h2>
-            <p>Choose a skill and take your next step.</p>
           </div>
         </div>
 
@@ -350,43 +349,10 @@
 
         </section>
 
-        <section class="home-skill-section" aria-labelledby="homeSkillTitle">
-          <div class="home-section-heading">
-            <div>
-              <span class="portal-eyebrow">Quick practice</span>
-              <h3 id="homeSkillTitle">Choose a skill</h3>
-              <p>Jump directly into an existing practice task.</p>
-            </div>
-            <button type="button" class="portal-button" onclick="switchSection('practice-hub')">See all tasks</button>
-          </div>
-          <div class="home-skill-grid">
-            <button type="button" class="home-skill-card speaking" onclick="switchSection('speaking-ra')">
-              <span class="home-skill-mark" aria-hidden="true">SP</span>
-              <span><strong>Speaking</strong><small>Start with Read Aloud</small></span>
-              <span class="home-skill-arrow" aria-hidden="true">→</span>
-            </button>
-            <button type="button" class="home-skill-card writing" onclick="switchSection('practice')">
-              <span class="home-skill-mark" aria-hidden="true">WR</span>
-              <span><strong>Writing</strong><small>Open essay practice</small></span>
-              <span class="home-skill-arrow" aria-hidden="true">→</span>
-            </button>
-            <button type="button" class="home-skill-card reading" onclick="switchSection('reading-dropdown')">
-              <span class="home-skill-mark" aria-hidden="true">RD</span>
-              <span><strong>Reading</strong><small>Start Reading Blanks</small></span>
-              <span class="home-skill-arrow" aria-hidden="true">→</span>
-            </button>
-            <button type="button" class="home-skill-card listening" onclick="switchSection('spoken-text')">
-              <span class="home-skill-mark" aria-hidden="true">LS</span>
-              <span><strong>Listening</strong><small>Start Summarise Spoken Text</small></span>
-              <span class="home-skill-arrow" aria-hidden="true">→</span>
-            </button>
-          </div>
-        </section>
-
         <div class="portal-task-grid" aria-label="Choose your study mode">
           <button type="button" class="portal-task portal-task-swt" onclick="switchSection('practice-hub')">
             <span class="portal-task-top"><span class="portal-glyph" data-glyph="menu_book" aria-hidden="true"></span><span>Individual questions</span></span>
-            <strong>Practice</strong><p>Choose a Writing, Reading or Listening question type.</p><span class="portal-task-link">Browse practice <span aria-hidden="true">→</span></span>
+            <strong>Practice</strong><p>Browse individual practice tasks by skill.</p><span class="portal-task-link">Browse practice <span aria-hidden="true">→</span></span>
           </button>
           <button type="button" class="portal-task" onclick="switchSection('mock-tests')">
             <span class="portal-task-top"><span class="portal-glyph" data-glyph="quiz" aria-hidden="true"></span><span>Timed tests</span></span>

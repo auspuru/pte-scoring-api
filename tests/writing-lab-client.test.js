@@ -642,7 +642,7 @@ test('Supported listening practice renders the shared workspace, begins untimed 
  h.hooks.setCatalog({mocks:[],spoken:[],dictation:[],listeningPractice:[{id:source.id,type:source.type,minutes:5}]});
  const a=present({id:'studio-attempt',testId:source.id,title:source.title,kind:'lfi',module:'listening',mode:'practice',index:0,status:'ready',startedAt:100000,deadline:null,questions:[source],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
  open(h,a);const html=h.nodes.get('lab').innerHTML;
- assert.match(html,/Listening practice/);assert.match(html,/data-listening-mode="practice" aria-pressed="true"/);assert.match(html,/Check answer/);assert.match(html,/Next →/);
+ assert.match(html,/Listening practice/);assert.doesNotMatch(html,/data-listening-mode=/);assert.match(html,/Check answer/);assert.match(html,/Next →/);
  const inputs=h.nodes.get('lab').controls.filter(c=>c.dataset.listeningBlank!==undefined);assert.equal(inputs.length,5);assert(inputs.every(i=>i.disabled));
  h.context.reply={...a,status:'active',deadline:null};h.context.replyOnce=true;
  await h.nodes.get('audio-start').onclick();await flush();assert(inputs.every(i=>!i.disabled));
@@ -664,7 +664,7 @@ test('Supported WFD allows pause and replay without creating another attempt or 
 test('Explicit exam-style individual listening has no practice hints or replay control',()=>{
  const h=harness({studioMode:true,portal:true}),q=bank.dictation[0];h.hooks.setCatalog({mocks:[],spoken:[],dictation:[q]});
  const a=present({id:'exam-attempt',testId:q.id,title:q.title,kind:'wfd',module:'listening',mode:'exam',index:0,status:'active',startedAt:100000,deadline:220000,questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
- open(h,a);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/id="audio-replay"|class="studio-help"/);assert.match(h.nodes.get('lab').innerHTML,/data-listening-mode="exam" aria-pressed="true"/);
+ open(h,a);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/id="audio-replay"|class="studio-help"|data-listening-mode=/);assert.match(h.nodes.get('lab').innerHTML,/Timed practice/);
 });
 
 test('Writing overview renders grounded strengths, priorities and all-question coverage with safe HTML',()=>{
@@ -845,6 +845,35 @@ test('Untimed Listening waits for Start and holds the response timer until Skip 
   await h.nodes.get('next').onclick();
   assert.deepEqual(h.requests.filter(r=>r.body.next).map(r=>r.body.text),['Latest unsent response','Latest unsent response']);
   assert.equal(h.hooks.current().status,'submitted');
+});
+
+test('HIW saves genuine word selections during audio without opening submission or starting its response timer',async()=>{
+  const h=harness({studioMode:true,portal:true});
+  const q=require('../content/listening-mocks').mocks[0].questions.find(question=>question.type==='hiw');
+  h.hooks.setCatalog({mocks:[],spoken:[],dictation:[],listeningPractice:[q]});
+  const ready=present({id:'hiw-prompt',testId:q.id,kind:'hiw',module:'listening',mode:'practice',responseClock:true,index:0,status:'ready',startedAt:100000,deadline:null,
+    questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
+  h.context.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);h.requests.push({url,body});
+    if(url.endsWith('/begin'))return {ok:true,json:async()=>({...ready,status:'active',answers:[''],revisions:[0],deadline:220000,serverNow:100000})};
+    const current=h.hooks.current();
+    return {ok:true,json:async()=>({...current,answers:[body.text],revisions:[body.revision],serverNow:100000})};
+  };
+  open(h,ready);
+  const words=h.nodes.get('lab').controls.filter(node=>node.dataset.listeningWord!==undefined);
+  assert(words.every(node=>node.disabled));
+  await h.nodes.get('audio-start').onclick();
+  assert.equal(h.recordings[0].paused,false);assert.equal(h.hooks.current().status,'ready');assert.equal(h.nodes.get('next').disabled,true);
+  assert(words.every(node=>!node.disabled));
+  words[1].events.click();words[4].events.click();assert.equal(h.nodes.get('answer').value,'[1,4]');
+  assert.equal(words[1].getAttribute('aria-pressed'),'true');
+  await h.hooks.saveAnswer(false);
+  assert(h.requests.every(request=>request.url.endsWith('/answer')&&request.body.next===false));
+  assert.equal(h.requests.at(-1).body.text,'[1,4]');
+  assert.equal(h.hooks.current().deadline,null);
+  await h.recordings[0].onended();await flush();
+  assert.equal(h.hooks.current().status,'active');assert.equal(h.hooks.current().answers[0],'[1,4]');
+  assert.equal(h.nodes.get('next').disabled,false);assert.equal(h.requests.filter(r=>r.url.endsWith('/begin')).length,1);
 });
 
 test('Volume remains available on silent questions and applies to current and subsequent mock audio',()=>{

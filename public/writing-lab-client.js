@@ -8,7 +8,7 @@
   const report = window.WritingLabReport;
   const listeningTasks = window.ListeningTasks;
   const studio = window.ListeningStudio;
-  let listeningMode='practice', listeningTimed=false, listeningHistory=[], studioSearch='', studioFilter='all';
+  let listeningTimed=false, listeningHistory=[], studioSearch='', studioFilter='all';
   let historyLoaded=false, historyScope='', historyRead=null, practiceContext=null, focusedQuestion='', emptyFeedback=null;
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const count = text => text.trim().split(/\s+/).filter(Boolean).length;
@@ -24,7 +24,7 @@
   const grading = new Set();
   let overallTimer, overallPollId = null, overallPollCount = 0;
   const overallPending = new Set();
-  let audio = null, audioAttempt = null, audioFinished = false, audioCountdown, audioSaveAt = 0, leadDeadline = 0, leadStorageKey = '';
+  let audio = null, audioAttempt = null, audioFinished = false, audioCountdown, audioSaveAt = 0, leadDeadline = 0, leadStorageKey = '', hiwPromptKey = '';
   const questionKey = () => attempt ? attempt.id + ':' + attempt.index + ':' + attempt.questions[attempt.index].id : '';
   const audioQuestion = q => ['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw'].includes(q.type);
   const practiceTypes=['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw'];
@@ -36,12 +36,10 @@
   };
   const isPractice=value=>practiceTypes.includes(value?.kind);
   const responseClock=()=>isPractice(attempt)&&attempt.responseClock===true;
-  const practiceModeLabel=value=>value.mode==='exam'?'Exam-style · timed':value.timedPractice===true?'Timed practice':'Untimed practice';
-  function practiceSettings(current) {
-    const mode=current?.mode||listeningMode;
-    const timed=current ? current.timedPractice===true : listeningTimed;
-    return {mode,...(mode==='practice'&&timed?{timedPractice:true}:{})};
-  }
+  const readyHiw=()=>attempt?.kind==='hiw'&&responseClock()&&attempt.status==='ready';
+  const editingHiwPrompt=()=>readyHiw()&&hiwPromptKey===questionKey();
+  const practiceModeLabel=value=>value.mode!=='practice'||value.timedPractice===true?'Timed practice':'Untimed practice';
+  const practiceSettings=()=>({mode:'practice',...(listeningTimed?{timedPractice:true}:{})});
   const supportedPractice=()=>attempt?.kind!=='mock'&&attempt?.mode==='practice';
   const beforeDeadline=()=>!attempt?.pause&&(attempt?.deadline==null||attempt.deadline>Date.now()+offset);
   const listeningRoute=type=>studio?.tasks.find(task=>task[0]===type)?.[3];
@@ -50,9 +48,9 @@
     if(route&&window.PracticeLibraryActions)return window.PracticeLibraryActions.listeningBookmarks(route,username);
     try{return JSON.parse(storage.get('ipt-listening-bookmarks:'+username)||'[]');}catch(_){return [];}
   }
-  function studioWrap(content,type,mock=false,library=false,feedback=false){
+  function studioWrap(content,type,mock=false,library=false){
     if(!studio)return content;
-    return studio.wrap(content,{type,mock,library,feedback,mode:attempt?.mode||listeningMode});
+    return studio.wrap(content,{type,mock,library});
   }
   function setRegionLabel(type,feedback=false){
     if(isPractice({kind:type}))shell.setAttribute('aria-label',(report.labels[type]||'Listening')+(feedback?' practice feedback':' practice'));
@@ -72,14 +70,14 @@
     };
   }
   const transcriptSearch=window.PracticeStudio?.createTranscriptSearch(window,token,renderPracticeCards);
-  const visiblePractice=type=>studio?.visibleQuestions({items:questionsFor(type),history:listeningHistory,bookmarks:bookmarks(),search:studioSearch,transcriptMatches:transcriptSearch?.(listeningRoute(type),studioSearch)?.ids,filter:studioFilter,mode:listeningMode})||questionsFor(type).map((q,index)=>({q,index}));
+  const visiblePractice=type=>studio?.visibleQuestions({items:questionsFor(type),history:listeningHistory,bookmarks:bookmarks(),search:studioSearch,transcriptMatches:transcriptSearch?.(listeningRoute(type),studioSearch)?.ids,filter:studioFilter})||questionsFor(type).map((q,index)=>({q,index}));
   function practiceQueue(type,selectedId=attempt?.testId){
     const items=questionsFor(type),ids=practiceContext?.type===type?practiceContext.queue:null;
     return window.PracticeStudio.selectedQueue(items,ids,selectedId);
   }
   function rememberContext(type){
     if(practiceContext?.type!==type)practiceContext={type};
-    Object.assign(practiceContext,{search:studioSearch,filter:studioFilter,page:libraryPage,mode:listeningMode,scrollTop:root.scrollTop||0,libraryScrollTop:document.getElementById('studio-question-list')?.scrollTop??practiceContext.libraryScrollTop??0,queue:window.PracticeStudio.libraryQueue(root,visiblePractice(type).map(({q})=>q.id))});
+    Object.assign(practiceContext,{search:studioSearch,filter:studioFilter,page:libraryPage,scrollTop:root.scrollTop||0,libraryScrollTop:document.getElementById('studio-question-list')?.scrollTop??practiceContext.libraryScrollTop??0,queue:window.PracticeStudio.libraryQueue(root,visiblePractice(type).map(({q})=>q.id))});
     storage.put('ipt-listening-list:'+username+':'+type,JSON.stringify(practiceContext));
   }
   function questionChanged(){
@@ -89,25 +87,16 @@
     const key=attempt.id+':'+attempt.index+':'+attempt.status;
     if(key!==focusedQuestion){focusedQuestion=key;window.PracticeStudio?.focusQuestion(root,'[data-question-heading], .exam-strip, .results-header h2');}
   }
-  async function openPracticeId(testId,button,serial=++navigationSerial,allowCreate=true){
+  async function openPracticeId(testId,button,serial=++navigationSerial,allowCreate=true,legacyMode){
     if(!username){notify('Sign in to your workspace first.');return;}
     try{writeDraft();stopAudio();await saveAnswer(false);await saving;if(saveConflict)return;}catch(e){notify('Your answer has not saved. Retry before changing questions.');return;}
     if(!attempt)rememberContext(view);
     const rows=await api('/attempts');if(serial!==navigationSerial||!workspaceVisible)return;
     listeningHistory=rows;
-    const saved=rows.filter(a=>a.testId===testId&&(a.mode||'exam')===listeningMode).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
+    const saved=studio?(studio.latest(rows,testId,legacyMode)||studio.latest(rows,testId)):rows.filter(a=>a.testId===testId).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
     if(saved)return saved.status==='submitted'?openFeedback(saved.id,testId,button,serial,view):resume(saved.id,button,serial);
     if(!allowCreate){await hub(view);notify('Select Practise to begin this question.');return;}
     return start(testId,button,serial);
-  }
-  async function changeListeningMode(mode,button){
-    if(!['practice','exam'].includes(mode)||attempt?.kind==='mock')return;
-    const current=attempt?.mode||listeningMode;if(current===mode)return;
-    if(attempt&&['active','ready'].includes(attempt.status)&&!await confirmAction('Switch practice mode?','Your current attempt stays saved. The other mode has its own response, clock and playback allowance.','Switch mode'))return;
-    const testId=attempt?.testId;writeDraft();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing mode.');return;}if(saveConflict)return;
-    stopAudio();listeningMode=mode;storage.put('ipt-listening-mode:'+username,mode);
-    if(testId){rememberContext(attempt.kind);return openPracticeId(testId,button);}
-    return hub(view);
   }
   function stopAudio() {
     if(leadDeadline&&leadStorageKey)storage.put(leadStorageKey,String(Math.max(0,Math.ceil((leadDeadline-Date.now())/1000))));
@@ -186,7 +175,6 @@
     }
     attempt=value;emptyFeedback=null;
     if(value?.kind!=='mock') {
-      if(value?.mode)listeningMode=value.mode;
       if(practiceContext?.type!==value.kind){
         practiceContext=null;
         try{const saved=JSON.parse(storage.get('ipt-listening-list:'+username+':'+value.kind)||'null');if(saved?.type===value.kind)practiceContext=saved;}catch{}
@@ -253,12 +241,11 @@
   }
   function renderPracticeCards(){
     const target=document.getElementById('studio-question-list');if(!target)return;
-    const rows=visiblePractice(view),matches=transcriptSearch?.(listeningRoute(view),studioSearch);target.innerHTML=studio?studio.rows({items:questionsFor(view),history:listeningHistory,bookmarks:bookmarks(),activeId:practiceContext?.selectedId,search:studioSearch,transcriptMatches:matches?.ids,passagePreviews:matches?.previews,filter:studioFilter,mode:listeningMode}):'';
+    const rows=visiblePractice(view),matches=transcriptSearch?.(listeningRoute(view),studioSearch);target.innerHTML=studio?studio.rows({items:questionsFor(view),history:listeningHistory,bookmarks:bookmarks(),search:studioSearch,transcriptMatches:matches?.ids,passagePreviews:matches?.previews,filter:studioFilter}):'';
     const count=root.querySelector?.('.practice-library-count');if(count)count.textContent=rows.length+' questions';
   }
   async function hub(tab=view) {
     navigationSerial++;
-    if(tab===practiceContext?.type&&(attempt?.status==='submitted'||emptyFeedback)&&practiceContext.mode)listeningMode=practiceContext.mode;
     if(tab!==view){libraryPage=0;studioSearch='';studioFilter='all';practiceContext=null;
       try{practiceContext=JSON.parse(storage.get('ipt-listening-list:'+username+':'+tab)||'null');}catch{}
       if(practiceContext){studioSearch=practiceContext.search||'';studioFilter=practiceContext.filter==='bookmarked'?'all':practiceContext.filter||'all';libraryPage=practiceContext.page||0;}
@@ -269,7 +256,7 @@
     shell.classList.remove('exam-mode');
     setMockMode(false);
     attempt=null;emptyFeedback=null;view=tab;setRegionLabel(tab==='history'?historyKind:tab);
-    if(practiceTypes.includes(tab))window.PortalQuestionNavigation?.update({library:true,mode:listeningMode,context:practiceContext});
+    if(practiceTypes.includes(tab))window.PortalQuestionNavigation?.update({library:true,context:practiceContext});
     const destination=historyKind==='mock'?'mock-tests':'practice-hub';
     const back='<button class="secondary" data-portal="'+destination+'">← '+(destination==='mock-tests'?'Mock Tests':'Practice')+'</button>';
     const auth=username?'':'<p class="auth-note">Sign in to your existing workspace account to practise.</p>';
@@ -282,13 +269,13 @@
       const dictation=tab==='wfd', questions=questionsFor(tab);
       libraryPage=Math.min(libraryPage,Math.max(0,Math.ceil(questions.length/12)-1));
       content='<div class="section-heading"><div><p class="eyebrow">Listening Practice</p><h2>'+(studio?'Choose a question':(tab==='wfd'?'Write From Dictation':report.labels[tab])||'Listening practice')+'</h2><p class="muted">'+(dictation?'Listen to a sentence and type exactly what you hear.':tab==='sst'?'Listen to a short lecture and write a summary of 50–70 words.':studio?.help[tab]||'Listen and answer the question.')+'</p></div><button class="secondary" data-tab="history">My attempts</button></div>'+auth
-        +'<div class="cards">'+questions.slice(libraryPage*12,libraryPage*12+12).map((q,i)=>'<article class="card">'+(q.prediction?'<p class="eyebrow">Prediction</p>':'')+'<h2>Question '+(libraryPage*12+i+1)+'</h2><div class="card-footer"><span class="meta">'+(studio&&listeningMode==='practice'?'Untimed':q.minutes+' minutes')+'</span><button class="primary" data-start="'+esc(q.id)+'">Practise →</button></div></article>').join('')+'</div><nav class="exam-footer" aria-label="Question pages"><button class="secondary" data-library-page="'+(libraryPage-1)+'" '+(libraryPage===0?'disabled':'')+'>Back</button><span>'+ (libraryPage+1)+' / '+Math.max(1,Math.ceil(questions.length/12))+'</span><button class="secondary" data-library-page="'+(libraryPage+1)+'" '+((libraryPage+1)*12>=questions.length?'disabled':'')+'>Next</button></nav>';
+        +'<div class="cards">'+questions.slice(libraryPage*12,libraryPage*12+12).map((q,i)=>'<article class="card">'+(q.prediction?'<p class="eyebrow">Prediction</p>':'')+'<h2>Question '+(libraryPage*12+i+1)+'</h2><div class="card-footer"><span class="meta">'+q.minutes+' minutes</span><button class="primary" data-start="'+esc(q.id)+'">Practise →</button></div></article>').join('')+'</div><nav class="exam-footer" aria-label="Question pages"><button class="secondary" data-library-page="'+(libraryPage-1)+'" '+(libraryPage===0?'disabled':'')+'>Back</button><span>'+ (libraryPage+1)+' / '+Math.max(1,Math.ceil(questions.length/12))+'</span><button class="secondary" data-library-page="'+(libraryPage+1)+'" '+((libraryPage+1)*12>=questions.length?'disabled':'')+'>Next</button></nav>';
     }
     root.innerHTML=(studio&&practiceTypes.includes(tab)?studioWrap('<div class="studio-library">'+content+(['hcs','hiw'].includes(tab)?'<p class="studio-legacy"><button class="secondary" data-portal="listening-'+tab+'-bank">Question source: Earlier '+tab.toUpperCase()+' bank</button></p>':'')+'</div>',tab,false,true):'<div class="hub"><div class="section-heading">'+back+'</div>'+content+'</div>');
     setListeningStyle(practiceTypes.includes(tab)||(tab==='history'&&practiceTypes.includes(historyKind)));bindStudioLibrary();
     if(practiceTypes.includes(tab)&&studio){
       const library=root.querySelector?.('.studio-library');
-      if(library){library.innerHTML=window.PracticeStudio.questionLibrary({skill:'Listening',task:listeningRoute(tab),title:report.labels[tab],description:'Completion and drafts reflect the selected Practice or Exam-style mode.',total:visiblePractice(tab).length,searchId:'studio-search',searchPlaceholder:tab==='wfd'?'Transcript or #number':'Title, prompt, transcript or #number',search:studioSearch,filterId:'studio-filter',filter:studioFilter,filters:[['all','All questions'],['new','Not attempted'],['draft','In progress'],['done','Completed']],rowsId:'studio-question-list',options:'<div class="studio-modes" role="group" aria-label="Practice mode"><button type="button" data-listening-mode="practice" aria-pressed="'+(listeningMode==='practice')+'">Practice</button><button type="button" data-listening-mode="exam" aria-pressed="'+(listeningMode==='exam')+'">Exam-style</button></div>'+(listeningMode==='practice'?'<label class="practice-library-timer"><input type="checkbox" id="listeningTimed" role="switch" aria-describedby="listening-timed-help" '+(listeningTimed?'checked':'')+'> Timed</label><span id="listening-timed-help" class="sr-only">When on, the question starts automatically. When off, choose Start question. The response is timed in both modes.</span>':''),extras:'<details><summary>Saved responses &amp; practice help</summary><p>'+esc(studio.help[tab])+'</p><button type="button" class="secondary" data-tab="history">Saved responses</button>'+(['hcs','hiw'].includes(tab)?'<button type="button" class="secondary" data-portal="listening-'+tab+'-bank">Earlier question bank</button>':'')+'</details>'});renderPracticeCards();bindStudioLibrary();
+      if(library){library.innerHTML=window.PracticeStudio.questionLibrary({skill:'Listening',task:listeningRoute(tab),title:report.labels[tab],total:visiblePractice(tab).length,searchId:'studio-search',searchPlaceholder:tab==='wfd'?'Transcript or #number':'Title, prompt, transcript or #number',search:studioSearch,filterId:'studio-filter',filter:studioFilter,filters:[['all','All questions'],['new','Not attempted'],['draft','In progress'],['done','Completed']],rowsId:'studio-question-list',options:'<label class="practice-library-timer"><input type="checkbox" id="listeningTimed" role="switch" aria-describedby="listening-timed-help" '+(listeningTimed?'checked':'')+'> Timed</label><span id="listening-timed-help" class="sr-only">When on, the question starts automatically. When off, choose Start question. The response is timed in both modes.</span>',extras:'<details><summary>Saved responses &amp; practice help</summary><p>'+esc(studio.help[tab])+'</p><button type="button" class="secondary" data-tab="history">Saved responses</button>'+(['hcs','hiw'].includes(tab)?'<button type="button" class="secondary" data-portal="listening-'+tab+'-bank">Earlier question bank</button>':'')+'</details>'});renderPracticeCards();bindStudioLibrary();
         const selected=[...(root.querySelectorAll?.('[data-listening-open]')||[])].find(b=>b.dataset.listeningOpen===practiceContext?.selectedId);selected?.focus({preventScroll:true});root.scrollTop=practiceContext?.scrollTop||0;const rows=document.getElementById('studio-question-list');if(rows)rows.scrollTop=practiceContext?.libraryScrollTop||0;
       }
     }
@@ -300,7 +287,7 @@
         const all=await api('/attempts');listeningHistory=all;
         if(!target.isConnected) return;
         const history=all.filter(a=>a.kind===historyKind && (historyKind!=='mock'||(a.module||'writing')===mockModule));
-        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt)+' · '+(a.mode==='practice'?'Supported practice':a.mode==='exam'?'Exam-style':'')+' · '+(a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
+        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt)+' · '+(isPractice(a)?practiceModeLabel(a):a.mode==='exam'?'Exam-style':'')+' · '+(a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
         if(window.MockReportUI&&historyKind==='mock'&&history.length)target.innerHTML='<div class="ipr-history-grid">'+history.map(a=>window.MockReportUI.historyCard({title:a.title,at:a.startedAt,status:a.status==='submitted'?'Completed':'In progress',score:a.score90,detail:a.status==='submitted'?a.questions+' questions':a.completed+'/'+a.questions+' submitted',actions:'<button class="secondary" data-resume="'+esc(a.id)+'">'+(a.status==='submitted'?'Score report':'Continue')+'</button>'+(a.status==='submitted'?'<button class="secondary" data-resume="'+esc(a.id)+'" data-mock-target="lab-'+esc(a.id)+'" data-mock-open="answers">Answers</button>':'')})).join('')+'</div>';
       } catch(e) { if(target.isConnected) target.innerHTML='<p class="error">'+esc(e.message)+'</p><button class="secondary" data-tab="history">Retry</button>'; }
     }
@@ -347,7 +334,7 @@
       if(serial!==navigationSerial || !workspaceVisible) return;
       setAttempt(value);
       const local=draft();
-      if(attempt.status==='active' && local?.index===attempt.index && (attempt.deadline==null||local.at<attempt.deadline||(responseClock()&&local.at===attempt.deadline)) && local.revision>=attempt.revisions[attempt.index]) {
+      if((attempt.status==='active'||readyHiw()) && local?.index===attempt.index && (attempt.deadline==null||local.at<attempt.deadline||(responseClock()&&local.at===attempt.deadline)) && local.revision>=attempt.revisions[attempt.index]) {
         attempt.answers[attempt.index]=local.text; attempt.revisions[attempt.index]=local.revision; attempt.notes=local.notes||'';
       }else if(responseClock()&&attempt.status==='ready'&&local?.index===attempt.index)attempt.notes=local.notes||'';
       historyKind=attempt.kind;
@@ -378,9 +365,9 @@
     clearInterval(timer);clearTimeout(saveTimer);stopAudio();setMockMode(false);shell.classList.remove('exam-mode');
     attempt=null;emptyFeedback={type,testId};view=type;historyKind=type;setRegionLabel(type,true);setListeningStyle(true);
     const q=questionsFor(type).find(row=>row.id===testId), heading=window.PracticeStudio.feedbackHeading({task:report.labels[type],number:bankNumber(type,testId),title:type==='wfd'?'':q.title,status:'No submitted response for this question in the selected mode.'});
-    root.innerHTML=studioWrap(practiceNavigation()+heading,type,false,false,true);
+    root.innerHTML=studioWrap(practiceNavigation()+heading,type);
     window.PracticeStudio.pinNavigation(root,'nav[aria-label="Practice questions"]');
-    window.PortalQuestionNavigation?.update({question:testId,mode:listeningMode,feedback:true,context:practiceContext});
+    window.PortalQuestionNavigation?.update({question:testId,feedback:true,context:practiceContext});
     window.PracticeStudio.focusQuestion(root);
   }
   async function reattempt(testId,button,serial=++navigationSerial) {
@@ -391,7 +378,7 @@
     try {
       writeDraft();stopAudio();await saveAnswer(false);await saving;if(saveConflict||serial!==navigationSerial||!workspaceVisible){button.disabled=false;return;}
       // A new UUID keeps the completed attempt and its feedback in My attempts.
-      const value=await api('/attempts',{id:crypto.randomUUID(),testId,...(studio?{...practiceSettings(attempt),responseClock:true}:{})});
+      const value=await api('/attempts',{id:crypto.randomUUID(),testId,...(studio?{...practiceSettings(),responseClock:true}:{})});
       if(serial!==navigationSerial || !workspaceVisible) return;
       setAttempt(value);
       showAttempt();
@@ -403,7 +390,7 @@
     return index<0?'':'Question '+(index+1)+' of '+(questions?questions.length:attempt.questions.length);
   }
   function showAttempt() {
-    clearInterval(timer); clearTimeout(saveTimer);
+    clearInterval(timer); clearTimeout(saveTimer); hiwPromptKey='';
     if(attempt.status==='submitted') { stopAudio(); storage.remove(draftKey()); renderResults(); return; }
     if(attempt.pause){stopAudio();setMockMode(false);root.innerHTML='<section class="exam"><h2>'+esc(attempt.title)+' · Paused</h2><p>Question '+(attempt.index+1)+' of '+attempt.questions.length+' · '+clock(Math.ceil(attempt.pause.remainingMs/1000))+' remains. Your answer and audio position are saved.</p><p id="notice" role="status"></p><button type="button" class="primary" data-mock-unpause>Continue mock</button></section>';return;}
     shell.classList.add('exam-mode');
@@ -415,7 +402,7 @@
     const label=isPractice(attempt)?[report.labels[q.type],questionTitle(q.type,attempt.testId,q.title)].filter(Boolean).join(' · '):report.labels[q.type];
     const volumeLabel=isPractice(attempt)?report.labels[q.type]+' audio volume':'Mock volume';
     const initialClock=responseClock()&&attempt.status==='ready'?'Starts after audio':practiceModeLabel(attempt)==='Untimed practice'&&!responseClock()?'Untimed':q.minutes+':00';
-    const questionHTML='<section class="exam"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?'Random practice set':attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
+    const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?'Random practice set':attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
       (listening?'<div class="audio-panel"><h2>Audio recording</h2><div class="audio-meta"><span id="audio-status">Preparing audio…</span><span id="audio-time">0:00</span></div><progress id="audio-progress" value="0" max="100" aria-label="Recording progress"></progress><button id="audio-start" class="primary" disabled>'+(attempt.status==='ready'?'Play':'Play')+'</button> '+(canSkipAudio()&&!skippedAudio()?'<button type="button" id="audio-skip">Skip audio</button> ':'')+(supportedPractice()?'<button type="button" id="audio-replay">↻ Replay</button>':'')+'</div><details class="studio-notes"><summary>Notes</summary><label class="answer-label" for="notes">Notes</label><textarea id="notes" '+(attempt.status==='ready'?'disabled':'')+' class="notes-area" spellcheck="false" placeholder="Take notes while you listen…">'+esc(attempt.notes)+'</textarea></details>':'<div class="passage">'+esc(q.text)+'</div>')+
       (studio&&listening&&supportedPractice()?'<details class="studio-help"><summary>How to answer</summary><p>'+esc(studio.help[q.type])+'</p></details>':'')+(objective?listeningTasks.render(q,attempt.answers[attempt.index]):'')+'<label class="answer-label" for="answer" '+(objective?'hidden':'')+'>Your response</label><textarea id="answer" '+(objective?'hidden':'')+' spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" '+(attempt.status==='ready'?'disabled':'')+'>'+esc(attempt.answers[attempt.index])+'</textarea><div class="editor-tools" '+(objective?'hidden':'')+'><div class="clipboard"><button data-edit="cut">Cut</button><button data-edit="copy">Copy</button><button data-edit="paste">Paste</button></div><span>Words: <b id="word-count">'+count(attempt.answers[attempt.index])+'</b></span></div><p id="save-status" class="save-status">'+(attempt.status==='ready'?'Ready to begin':'Your current answer is saved on this device')+'</p></div><footer class="exam-footer">'+(attempt.kind==='mock'?'<button type="button" data-mock-pause>Pause mock</button> ':'')+'<button id="next" class="primary" '+(attempt.status==='ready'?'disabled':'')+'>'+(attempt.kind!=='mock'?'Check answer':attempt.index===attempt.questions.length-1?'Finish test':'Submit & next')+'</button></footer></section>';
     root.innerHTML=studio&&listeningWorkspace?studioWrap((attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory(),q.type,attempt.kind==='mock'):(attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory();
@@ -431,7 +418,7 @@
       }).finally(()=>{bookmark.disabled=false;});
     }
     document.getElementById('answer').addEventListener('input',onInput);
-    if(objective)listeningTasks.bind(root,q,document.getElementById('answer'),onInput,()=>attempt?.status==='active'&&!moving&&!saveConflict&&!document.getElementById('answer').readOnly&&beforeDeadline()&&!window.PortalExamMode?.isLocked?.('writing'));
+    if(objective)listeningTasks.bind(root,q,document.getElementById('answer'),onInput,()=>(attempt?.status==='active'||editingHiwPrompt())&&!moving&&!saveConflict&&!document.getElementById('answer').readOnly&&beforeDeadline()&&!window.PortalExamMode?.isLocked?.('writing'));
     document.getElementById('notes')?.addEventListener('input',onInput);
     document.getElementById('audio-volume').oninput=e=>setVolume(e.target.value);
     document.getElementById('next').onclick=nextQuestion;
@@ -443,8 +430,8 @@
   }
   function onInput() {
     if(!attempt || attempt.pause) return;
-    if(responseClock()&&attempt.status==='ready'){writeDraft();return;}
-    if(attempt.status!=='active')return;
+    if(responseClock()&&attempt.status==='ready'&&!editingHiwPrompt()){writeDraft();return;}
+    if(attempt.status!=='active'&&!editingHiwPrompt())return;
     if(responseClock()&&!beforeDeadline()){
       document.getElementById('answer').value=attempt.answers[attempt.index];tick();return;
     }
@@ -455,7 +442,7 @@
     writeDraft(); clearTimeout(saveTimer); saveTimer=setTimeout(()=>saveAnswer(false),650);
   }
   function saveAnswer(next) {
-    if(!attempt || attempt.status!=='active' || attempt.pause || saveConflict) return Promise.resolve();
+    if(!attempt || (attempt.status!=='active'&&(next||!editingHiwPrompt())) || attempt.pause || saveConflict) return Promise.resolve();
     const id=attempt.id,index=attempt.index,editor=document.getElementById('answer'),saveUser=username,saveToken=token();
     if(!editor) return Promise.resolve();
     const body={index,text:editor.value,revision:++attempt.revisions[index],next,notes:document.getElementById('notes')?.value || '',
@@ -479,7 +466,7 @@
         const button=document.getElementById('next');if(button)button.disabled=true;
         document.getElementById('keep-draft')?.addEventListener('click',()=>{
           attempt.revisions[index]=Math.max(attempt.revisions[index],value.revisions[index]);saveConflict=false;
-          document.getElementById('answer').readOnly=false;listeningTasks?.setEditable?.(root,true);if(button)button.disabled=false;saveAnswer(false);
+          document.getElementById('answer').readOnly=false;listeningTasks?.setEditable?.(root,true);if(button)button.disabled=attempt.status==='ready';saveAnswer(false);
         });
         return;
       }
@@ -602,6 +589,9 @@
       status.textContent='Opening your response…';
       responseStart=api('/attempts/'+id+'/begin',{}).then(value=>{
         if(!current())return;
+        if(readyHiw()&&attempt.revisions[index]>value.revisions[index]) {
+          value.answers[index]=attempt.answers[index];value.revisions[index]=attempt.revisions[index];value.notes=attempt.notes;
+        }
         setAttempt(value);
         if(attempt.status!=='active'){player.pause();showAttempt();return;}
         document.getElementById('answer').disabled=false;document.getElementById('next').disabled=false;
@@ -655,6 +645,10 @@
         if(skipRequested){player.pause();return;}
         if(!current()) { stopStalePlayback(); return; }
         if((attempt.deadline!=null&&attempt.deadline<=Date.now()+offset) || document.hidden) { player.pause(); tick(); return; }
+        if(readyHiw()){
+          hiwPromptKey=key;
+          if(!saveConflict)listeningTasks?.setEditable?.(root,true);
+        }
         const notes=document.getElementById('notes');if(notes)notes.disabled=false;
         if(replay)replay.disabled=false;
         status.textContent=audioFinished?completeText:'Playing…';
@@ -773,10 +767,9 @@
   }
   function practiceHistory() {
     if(!attempt||attempt.kind==='mock'||!practiceTypes.includes(attempt.kind))return '';
-    const mode=attempt.mode||'exam',scope=mode==='practice'?'Practice':'Exam-style';
-    const rows=studio?studio.recordsFor(listeningHistory,attempt.testId,mode):listeningHistory.filter(a=>a.testId===attempt.testId&&(a.mode||'exam')===mode).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
+    const rows=studio?studio.recordsFor(listeningHistory,attempt.testId):listeningHistory.filter(a=>a.testId===attempt.testId).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
     const history=rows.map((a,i)=>({a,number:rows.length-i})).filter(({a})=>a.id!==attempt.id&&(attempt.status!=='submitted'||a.status==='submitted'));
-    return window.PracticeStudio.attemptHistory(history.map(({a,number})=>({id:a.id,label:'Attempt '+number,date:window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt),mode:practiceModeLabel(a),status:a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress',actions:'<button type="button" class="secondary" data-listening-'+(a.status==='submitted'?'feedback':'attempt')+'="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'">'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button>'})),{label:(attempt.status==='submitted'?'Other '+scope+' submissions':scope+' attempt history'),empty:'No other attempts in this mode.'});
+    return window.PracticeStudio.attemptHistory(history.map(({a,number})=>({id:a.id,label:'Attempt '+number,date:window.PracticeStudio.brisbaneDate(a.finishedAt||a.startedAt),mode:practiceModeLabel(a),status:a.status==='submitted'?(a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Feedback pending'):a.total+'/'+a.maximum+' marks'):'In progress',actions:'<button type="button" class="secondary" data-listening-'+(a.status==='submitted'?'feedback':'attempt')+'="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'">'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button>'})),{label:attempt.status==='submitted'?'Other submissions':'Attempt history'});
   }
   async function movePractice(direction,button) {
     if(moving||saveConflict||(!attempt&&!emptyFeedback))return;
@@ -784,15 +777,14 @@
     const questions=practiceQueue(type,testId),index=questions.findIndex(q=>q.id===testId),target=questions[index+direction];
     if(index<0||!target)return;
     if(feedback){
-      const mode=practiceContext?.mode||listeningMode;
-      const saved=(studio?studio.recordsFor(listeningHistory,target.id,mode):listeningHistory.filter(a=>a.testId===target.id&&(a.mode||'exam')===mode)).find(a=>a.status==='submitted');
+      const saved=(studio?studio.recordsFor(listeningHistory,target.id):listeningHistory.filter(a=>a.testId===target.id)).find(a=>a.status==='submitted');
       if(practiceContext)practiceContext.selectedId=target.id;
       if(saved)return openFeedback(saved.id,target.id,button,++navigationSerial,type);
       navigationSerial++;return showEmptyFeedback(type,target.id);
     }
     const serial=++navigationSerial;moving=true;button.disabled=true;clearTimeout(saveTimer);stopAudio();writeDraft();
     try {await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');
-      const history=await api('/attempts'),saved=history.filter(a=>a.testId===target.id&&(!studio||(a.mode||'exam')===listeningMode)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
+      const history=await api('/attempts'),saved=studio?.latest(history,target.id)||history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
       if(serial!==navigationSerial||!workspaceVisible)return;
       clearInterval(timer);if(saved?.status==='submitted')await openFeedback(saved.id,target.id,button,serial,type);else if(saved)await resume(saved.id,button,serial);else await start(target.id,button,serial);
     }catch(e){if(serial===navigationSerial && workspaceVisible)notify(e.message);}finally{moving=false;if(button.isConnected)button.disabled=false;}
@@ -871,7 +863,7 @@
     const retry=!summary.complete&&q.type!=='sst'?'<button class="secondary" id="retry-practice-mark">Retry assessment</button>':'';
     const content='<section class="results">'+heading+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
     setListeningStyle(true);setRegionLabel(attempt.kind,true);
-    root.innerHTML=studioWrap(practiceNavigation()+content+practiceHistory(),q.type,false,false,true);
+    root.innerHTML=studioWrap(practiceNavigation()+content+practiceHistory(),q.type);
     questionChanged();
     document.getElementById('retry-practice-mark')?.addEventListener('click',scoreRemaining);
     if(!summary.complete||result?.sstCoveragePending)watchPracticeAssessment();
@@ -1102,10 +1094,9 @@
     mockModule=request.module || (request.testId?.startsWith('listening-mock-')?'listening':'writing');
     const tab=[...practiceTypes,'mocks','history'].includes(request.tab)?request.tab:'mocks';
     requestedView=tab;
-    if (attempt?.status==='active'){await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing questions.');questionChanged();return;}if(saveConflict)return;}
+    if (attempt?.status==='active'||editingHiwPrompt()){await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing questions.');questionChanged();return;}if(saveConflict)return;}
     if (serial!==navigationSerial || !workspaceVisible) return;
     if((request.attemptId||request.testId)&&practiceTypes.includes(tab))view=tab;
-    if(request.mode)listeningMode=request.mode==='practice'?'practice':'exam';
     if(request.context){practiceContext=request.context;studioSearch=practiceContext.search||'';studioFilter=practiceContext.filter==='bookmarked'?'all':practiceContext.filter||'all';libraryPage=practiceContext.page||0;}
     if(request.practiceSet)return start(null,{disabled:false},serial,request.practiceSet);
     if(request.library)return hub(tab);
@@ -1116,7 +1107,7 @@
     }
     if(request.feedback&&request.testId&&practiceTypes.includes(tab))return showEmptyFeedback(tab,request.testId);
     if (request.testId) {
-      if(request.navigation){view=tab;return openPracticeId(request.testId,{disabled:false},serial,false);}
+      if(request.navigation){view=tab;return openPracticeId(request.testId,{disabled:false},serial,false,request.mode);}
       historyKind=questionsFor(tab).some(q=>q.id===request.testId)?tab:'mock';
       if (attempt?.testId===request.testId && ['active','ready'].includes(attempt.status)) return showAttempt();
       if(request.testId.startsWith('listening-mock-')) {
@@ -1145,7 +1136,6 @@
       try {
         const values=await Promise.all([api('/catalog'),api('/session'),api('/attempts')]);
         catalog=values[0];username=values[1].username;listeningHistory=values[2]||[];
-        listeningMode=storage.get('ipt-listening-mode:'+username)==='exam'?'exam':'practice';
         listeningTimed=storage.get('ipt-listening-timed:'+username)==='true';
         seenQuestionIds=new Set((values[2]||[]).filter(a=>a.status==='submitted').flatMap(a=>a.questionIds||[]));
         if(pendingRequest){const request=pendingRequest;pendingRequest=null;await handleRequest(request);}
@@ -1182,7 +1172,6 @@
     if(b.disabled)return;
     if(b.dataset.mockPause!==undefined)return pauseMock(b);
     if(b.dataset.mockUnpause!==undefined)return unpauseMock(b);
-    if(b.dataset.listeningMode)return changeListeningMode(b.dataset.listeningMode,b);
     if(b.dataset.listeningType){studioSearch='';studioFilter='all';writeDraft();await saveAnswer(false);if(saveConflict)return;stopAudio();return returnToPortal(b.dataset.listeningRoute);}
     if(b.dataset.listeningFeedback){if(attempt?.kind==='mock')return;if(!attempt&&practiceTypes.includes(view)){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}return openFeedback(b.dataset.listeningFeedback,b.dataset.listeningQuestion,b,++navigationSerial,practiceTypes.includes(view)?view:historyKind);}
     if(b.dataset.listeningAttempt){if(attempt?.kind==='mock')return;if(!attempt){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}const serial=++navigationSerial;writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing attempts.');return;}if(saveConflict||serial!==navigationSerial||!workspaceVisible)return;return resume(b.dataset.listeningAttempt,b,serial);}

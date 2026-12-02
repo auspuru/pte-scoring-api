@@ -233,8 +233,8 @@
     }
   },
   "practiceFeedbackUpdates": {
-    "baselineCommit": "db12ccc2c8c26db28c22ee40733609adc22b4ed0",
-    "scope": "Use the deployed revision for intervening policy pins. The practice release changes individual review and response timing, preserves native marking, and pins exact current sources and prior Full Mock compatibility.",
+    "baselineCommit": "a010d5182249178dab553efc93321c0235e941a0",
+    "scope": "Exact deployed practice sources and the follow-up presentation and Listening controls. Native grading and Full Mock compatibility are preserved.",
     "files": {
       "server.js": "813cc3dcf9eabfe94754adccf555e1320d9475f02bf6ba76e0a079f54ba6ef0f",
       "full-mock/assessment.js": "14e77607ccccd6165dcb221e649f918e5f5bf6d1b73cf51d42931c57686a25a4",
@@ -245,11 +245,11 @@
       "speaking-mock-jobs.js": "3e46871463bb0656a0a142431a60ee1f4a97c86b085e7a520ab900d8dd9616d3",
       "speaking-lab.js": "9d2e35943aaf5e02bd5c1a8439e5ab2f5ac0e4a6534646be51aec609364e644e",
       "writing-lab-scoring.js": "b0170b9b5549583c6c6e080dff759715240b746ed5c4abe76d57d911ff735fe2",
-      "writing-lab.js": "113c4e03626bccc595b3a3f3299460f1f30416c986a839a965a3d6f9b8769942",
+      "writing-lab.js": "4bfeac008d54a0d68214aaa7439b74f74a22ec0f9d623665875e4ca14563839b",
       "mock-content-assessment.js": "e7da8c62012ed6e000da655013d039c57762fad6164c84332128427342beb79a",
       "public/full-mock-report.js": "50e1c1cf38d72c5369cbd5bc61fe6f909f4b234904c9d97f01af3ff1172b15c6",
-      "public/writing-lab-client.js": "4ca9cce1e57d1d220782ed23711b618b88ba1c214a50cd17b618723a2b75ec0d",
-      "public/speaking-practice.js": "e4f7c9fb4e86b5750330d1a61488a28b325c3fc12aee48fda4a85d7cc784178f",
+      "public/writing-lab-client.js": "ac2c11305084a30cc0f97e42ea30803c374b526e58b11233de67c74ff505a434",
+      "public/speaking-practice.js": "c1de723961280826d1981fb42ad632fab48fb2dfdd438cd2636d05409d91a893",
       "public/speaking-mock-client.js": "7c3347a90632e52c5aeb91b08fbaaf25b54008550496e43ca3c858303bc002f6",
       "public/reading-practice.js": "9e82ec4f5859fdd5c60905b4ceb9cbc00436abbd0b1836f457dad2a678694590",
       "public/reading-review.js": "2efd6fb28c1d5c048de95ddc684a0dfe3a4729ac942018d40d72ab2863da0778",
@@ -260,7 +260,7 @@
       "full-mock/delivery-reassessment.js": "e6a6301a3c32c70bf51bda3e63e3ebf35e663610d246c96fb7ebb1152d8ab4b3"
     },
     "speakingFunctions": {
-      "feedback": "9bfe7c608167248dc4037fbcd1419b17abfb119bcc9b29989eeb26fbedc70524",
+      "feedback": "03ac77f99463a89699193a861f6423423de6a62f235f8a124e732957dc244d81",
       "requestAssessment": "f335cd535d6177cb3f9eb76370b622ae959b4a3a222ee8f6eddabfd1f59b35cf",
       "mountPlayback": "ac66ee153ba461e2ef30aa7008cce43ab183e6e357bd8ee586ad9ea4dc97df91",
       "pollAssessment": "e5b2aac4702c4e89ef5e7b32cf3347950701c64f53c946938ff6aa66911e92b5"
@@ -275,6 +275,7 @@
       "persist": "5969b89953088367223a51bedbe533570cbfc608748aa2dd385d3846a36a6bba"
     },
     "listeningFunctions": {
+      "saveAnswer": "c20b45b15b2c58f397bd393c3514fe154c420c34c399a9c9c0fdf337060f6d13",
       "nextQuestion": "7838cbe4047c9cee222bd884448afc5c2729a732f6b64931a10cf396d62b17c3",
       "tick": "ab8d377acba7e321a7da4f6651370f09c3649cb8c9dddfd8d77d8c6ffd4efce7",
       "api": "cb17b16a23ae6b28140d251ae4ee6fa6e601c2fbc4b68dca26cc1371ea18c4b0"

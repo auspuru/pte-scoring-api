@@ -11,7 +11,7 @@ test('Listening workspace lists all eight task routes and keeps earlier HCS/HIW 
  assert.equal(studio.tasks.length,8);assert.equal(new Set(studio.tasks.map(t=>t[0])).size,8);
  for(const [type,,,route]of studio.tasks){assert.equal(routes[route].pane,'writingLabScreen');assert.equal(routes[route].labTab,type);}
  assert.equal(routes['listening-hcs-bank'].readingLibrary,'hcs');assert.equal(routes['listening-hiw-bank'].readingLibrary,'hiw');
- const html=studio.wrap('<p>Question</p>',{type:'lfi',items:[]});assert.match(html,/aria-label="Listening tasks"/);assert.match(html,/data-listening-mode="practice" aria-pressed="true"/);
+ const html=studio.wrap('<p>Question</p>',{type:'lfi',items:[]});assert.match(html,/aria-label="Listening tasks"/);assert.doesNotMatch(html,/data-listening-mode=/);
  const mock=studio.wrap('<p>Mock</p>',{type:'sst',mock:true});assert.doesNotMatch(mock,/data-listening-type|data-listening-mode|studio-search/);
 });
 test('Search and status filters preserve question numbers, current state and escaped values',()=>{
@@ -75,36 +75,31 @@ test('Individual listening API supports all six objective types, saves mode/play
  assert.equal((await store.list('tester')).length,8);
 });
 
-test('NAV-07: Listening badges and filters use the selected mode, including legacy timed attempts',()=>{
+test('NAV-07: Listening badges and filters include all saved attempts, including legacy timed attempts',()=>{
  const items=[{id:'8'},{id:'18'},{id:'28'}],history=[
   {id:'exam8',testId:'8',status:'submitted',mode:'exam',startedAt:'2026-10-31T00:00:00Z'},
   {id:'practice18',testId:'18',status:'submitted',mode:'practice',startedAt:20},
   {id:'legacy28',testId:'28',status:'submitted',startedAt:30}];
- assert.deepEqual(studio.visibleQuestions({items,history,mode:'practice',filter:'done'}).map(r=>r.q.id),['18']);
- assert.deepEqual(studio.visibleQuestions({items,history,mode:'exam',filter:'done'}).map(r=>r.q.id),['8','28']);
- assert.deepEqual(studio.visibleQuestions({items,history,mode:'practice',filter:'new'}).map(r=>r.q.id),['8','28']);
+ assert.deepEqual(studio.visibleQuestions({items,history,filter:'done'}).map(r=>r.q.id),['8','18','28']);
+ assert.deepEqual(studio.visibleQuestions({items,history,filter:'new'}).map(r=>r.q.id),[]);
  assert.equal(studio.latest(history,'8','practice'),undefined);
  assert.equal(studio.latest(history,'28','exam').id,'legacy28');
- assert.match(studio.rows({items,history,mode:'practice',search:'28'}),/Question 3/);
+ assert.match(studio.rows({items,history,search:'28'}),/Question 3/);
 });
 
 test('Completed and unfinished Listening responses remain discoverable after a fresh response is created',()=>{
  const items=[{id:'one',title:'Lecture'}],history=[{id:'old',testId:'one',mode:'practice',status:'submitted',startedAt:1},{id:'new',testId:'one',mode:'practice',status:'active',startedAt:2},{id:'exam',testId:'one',mode:'exam',status:'submitted',startedAt:3}];
  assert.equal(studio.visibleQuestions({items,history,filter:'done'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'draft'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'new'}).length,0);
- const practice=studio.rows({items,history,mode:'practice'});
- assert.match(practice,/Completed · 1 Practice submission/);
- assert.match(practice,/data-listening-feedback="old"[^>]*>View feedback</);
+ const practice=studio.rows({items,history});
+ assert.match(practice,/Completed · 2 submissions/);
+ assert.match(practice,/data-listening-feedback="exam"[^>]*>View feedback</);
  assert.match(practice,/data-listening-attempt="new"[^>]*>Resume draft</);
  assert.match(practice,/data-listening-open="one"[^>]*>Reattempt</);
- assert.doesNotMatch(practice,/data-listening-feedback="exam"/);
- const exam=studio.rows({items,history,mode:'exam'});
- assert.match(exam,/Completed · 1 Exam-style submission/);
- assert.match(exam,/data-listening-feedback="exam"[^>]*>View feedback</);
- assert.doesNotMatch(exam,/data-listening-attempt="new"/);
+ assert.deepEqual(studio.recordsFor(history,'one').map(row=>row.id),['exam','new','old']);
 });
 
-test('The shared Listening library supplies its sole heading and mode selector',()=>{
- const shared='<section class="practice-question-library"><h2>Task</h2><button data-listening-mode="practice">Practice</button><button data-listening-mode="exam">Exam-style</button></section>';
- const library=studio.wrap(shared,{type:'sst',library:true});assert.doesNotMatch(library,/studio-heading/);assert.equal((library.match(/data-listening-mode=/g)||[]).length,2);
+test('The shared Listening library supplies its sole heading and timing toggle',()=>{
+ const shared='<section class="practice-question-library"><h2>Task</h2><input type="checkbox" id="listeningTimed" role="switch"></section>';
+ const library=studio.wrap(shared,{type:'sst',library:true});assert.doesNotMatch(library,/studio-heading|data-listening-mode=/);assert.equal((library.match(/role="switch"/g)||[]).length,1);
  assert.match(studio.wrap('<p>Question</p>',{type:'sst'}),/studio-heading/);assert.match(studio.wrap('<p>Mock</p>',{type:'sst',mock:true}),/studio-heading/);
 });

@@ -56,6 +56,25 @@ async function deliveryReport(h,result){
  const a=[...h.attempts.values()][0];Object.assign(a,{status:'submitted',transcript:'A saved response explaining the technical problem and asking for an extension.',recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},result:{total:6,maximum:6,overview:'Content assessed.',strengths:[],improvements:[],scoringMode:'ai',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:'test-delivery',...result}});
  await h.click({speakingAttempt:a.id});return a;
 }
+test('Speaking saved feedback groups Content, Pronunciation and Oral fluency ahead of the response',async()=>{
+ const h=harness();
+ const attempt=await deliveryReport(h,{total:0,maximum:6,pronunciation:{score:3,maximum:5},fluency:{score:2,maximum:4}});
+ const html=h.host.innerHTML,summary=html.match(/<section class="speaking-card speaking-score-summary"[\s\S]*?<\/section>/)?.[0];
+ assert(summary);
+ assert(html.indexOf(summary)<html.indexOf('speaking-recording-card'));
+ assert.match(summary,/speaking-metric content is-ready[^]*?Content[^]*?<strong>0<\/strong><span>\/ 6/);
+ assert.match(summary,/speaking-metric pronunciation is-ready[^]*?Pronunciation[^]*?<strong>3<\/strong><span>\/ 5/);
+ assert.match(summary,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong><span>\/ 4/);
+ assert.equal((html.match(/class="speaking-metrics"/g)||[]).length,1);
+ assert.doesNotMatch(html,/Task mark 0 \/ 6/);
+ attempt.result={...attempt.result,score_provisional:true,pronunciation:{score:null,maximum:5}};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(h.host.innerHTML,/speaking-metric content is-pending[^]*?Content[^]*?Pending<\/span>/);
+ assert.match(h.host.innerHTML,/speaking-metric pronunciation is-pending[^]*?Pronunciation[^]*?Unavailable<\/span>/);
+ assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong>/);
+ h.controller.reset();
+});
+
 test('An audio service failure never blames speech length, even with stale insufficient evidence',async()=>{
  for(const evidence of [undefined,{sufficient:false,spokenWords:2,durationSeconds:1}]){
   const h=harness();const a=await deliveryReport(h,{deliveryStatus:'Azure audio assessment temporarily unavailable',deliveryEvidence:evidence});
@@ -124,7 +143,9 @@ test('Retry audio assessment reuses the saved attempt and recording without new 
  await h.click({speakingAction:'submit'});
  assert.equal(h.attempts.size,1);assert.equal(h.recorders.length,recorders);assert.equal(JSON.stringify(a.recording),originalRecording);assert.equal(a.result.total,6);
  assert.equal(h.requests.filter(r=>r.body).length,writes+1);assert.equal(h.requests.filter(r=>r.url.endsWith('/'+a.id+'/recording')&&r.body).length,0);
- assert.match(h.host.innerHTML,/Audio assessed/);assert.doesNotMatch(h.host.innerHTML,/Audio assessment unavailable|Not enough speech/);h.controller.reset();
+ assert.match(h.host.innerHTML,/speaking-metric pronunciation is-ready[^]*?<strong>4<\/strong>/);
+ assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?<strong>5<\/strong>/);
+ assert.doesNotMatch(h.host.innerHTML,/Audio assessment unavailable|Not enough speech/);h.controller.reset();
 });
 test('Describe Image practice uses a matching clear file and retains the saved original as fallback',async()=>{
  const h=harness({includePredictions:true});await h.controller.open('di');await h.click({speakingQuestion:'di-pred-3000137'});

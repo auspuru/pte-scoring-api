@@ -466,13 +466,14 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
   gap: .5rem;
   margin-bottom: 1.25rem;
   padding: clamp(1rem, 3vw, 1.75rem);
-  border: 1px solid var(--line);
+  border: 1px solid #315950;
   border-radius: 14px;
-  background: var(--bg-card);
-  color: var(--ink);
+  background: linear-gradient(120deg, #193d3a, #2b5751);
+  color: #fff;
 }
-.practice-feedback-heading h2,
-.practice-feedback-heading p { margin: 0; }
-.practice-feedback-date { font-size: .875rem; color: var(--ink-soft); }
+.practice-feedback-heading > :is(h2, p),
+#writingLabScreen .practice-feedback-heading > :is(h2, p) { margin: 0; }
+.practice-feedback-heading h2 { color: inherit; }
+.practice-feedback-date { font-size: .875rem; color: #d7ebe6; }
 .practice-feedback-outcome { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .practice-feedback-outcome:empty { display: none; }

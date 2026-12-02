@@ -164,3 +164,19 @@ body.dark #writingLabScreen .listening-studio{color:#20334e}
   #writingLabScreen .listening-studio .audio-panel :is(.audio-meta,progress,.meta,#audio-start) {grid-column:1;grid-row:auto;min-width:0}
   #writingLabScreen .listening-studio .audio-panel #audio-start {max-width:none;justify-self:start}
 }
+
+/* HIW practice uses the application viewport and keeps the word controls visible with the prompt. */
+@media screen {
+  body:not(.portal-exam-active):has(#writingLabScreen.active .listening-hiw-exam) #portalSidebar {display:none}
+  #writingLabScreen .studio-focused:has(.listening-hiw-exam) {
+    display:flex;flex-direction:column;width:100%;max-width:none;min-height:100dvh;padding:clamp(12px,2vw,24px);
+  }
+  #writingLabScreen .studio-focused:has(.listening-hiw-exam) > :is(.studio-tools,.studio-heading) {display:none}
+  #writingLabScreen .studio-focused:has(.listening-hiw-exam) :is(.studio-layout,.studio-center) {
+    display:flex;flex:1;flex-direction:column;min-width:0;width:100%;
+  }
+  #writingLabScreen .studio-focused .listening-hiw-exam {flex:1}
+  #writingLabScreen .listening-hiw-exam :is(.exam-main-hiw,.listening-transcript) {width:100%;min-width:0;max-width:none}
+  #writingLabScreen .listening-hiw-exam .listening-transcript {font-size:clamp(16px,1.4vw,21px);overflow-wrap:anywhere}
+  #writingLabScreen .listening-hiw-exam .listening-word {min-height:36px;font-size:inherit;padding:4px 7px}
+}

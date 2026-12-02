@@ -169,8 +169,8 @@ test('Portal markup removes redundant navigation and embedded catalogues', () =>
   assert.doesNotMatch(html, /id="(?:testCentrePane|nav-test-centre|nav-writing-mocks|nav-sst|nav-reading|nav-swt|nav-practice)"/);
   assert.match(html, /practice-catalogue\.js/);
   assert.match(html, /portal-home-practice\.css/);
-  assert.match(html, /class="home-skill-grid"/);
-  for (const route of ['speaking-ra','practice','reading-dropdown','spoken-text']) assert.match(html,new RegExp("switchSection\\('"+route+"'\\)"));
+  assert.doesNotMatch(html, /class="home-skill-grid"/);
+  assert.match(html, /class="portal-task portal-task-swt" onclick="switchSection\('practice-hub'\)"/);
   assert.doesNotMatch(html, /<script[^>]+reading-practice\.js/);
   const portalClient = fs.readFileSync(require.resolve('../public/index.js'), 'utf8');
   assert.match(portalClient, /ensureReadingRuntimeLoaded/);
