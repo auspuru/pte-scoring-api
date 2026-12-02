@@ -175,7 +175,8 @@
         "optionalFactIndices": []
       },
       "mappingHash": "89f5095cf74a053a169a3baba8f5ec2d8bffb9790fa5dc65cee2094eadd784ba",
-      "sample": "The given image provides the detailed information about taxation by countries. The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria both show 16.6 percent at the top. Denmark appears lower in the ranking, and a weighted average is also shown. Several other country labels are not readable in the supplied image."
+      "sample": "The given image provides the detailed information about taxation by countries. The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria both show 16.6 percent at the top. Denmark appears lower in the ranking, and a weighted average is also shown. Several other country labels are not readable in the supplied image.",
+      "instruction": "Describe the image in your own words. Identify its topic, main features and important relationships, using accurate details."
     },
     "di-pred-3001369": {
       "academyId": "3001369",

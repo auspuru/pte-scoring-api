@@ -951,8 +951,8 @@ test('Shared practice libraries finish the exact deployed Full Mock snapshot wit
  const marked=structuredClone((await f.state()).assessment.items);await f.engine.request('alice',f.id,{retry:true});await f.engine.drain();assert.equal(calls,65);assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
-const {legacyReportBaseline,practiceQuestionFirstBaseline,practiceFeedbackBaseline}=require('./helpers/sst-coaching-baseline');
-for(const [release,baseline] of [['legacy report fix',legacyReportBaseline],['question-first feedback',practiceQuestionFirstBaseline],['practice feedback',practiceFeedbackBaseline]])test('The '+release+' release retains prior Full Mock snapshots and finished marks',async t=>{
+const {imageFeedbackBaseline,legacyReportBaseline,practiceQuestionFirstBaseline,practiceFeedbackBaseline}=require('./helpers/sst-coaching-baseline');
+for(const [release,baseline] of [['Describe Image feedback',imageFeedbackBaseline],['legacy report fix',legacyReportBaseline],['question-first feedback',practiceQuestionFirstBaseline],['practice feedback',practiceFeedbackBaseline]])test('The '+release+' release retains prior Full Mock snapshots and finished marks',async t=>{
  let calls=0;
  const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
  const original=baseline(f.engine.snapshot);

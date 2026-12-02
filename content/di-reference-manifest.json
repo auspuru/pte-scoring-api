@@ -1559,23 +1559,26 @@
         "category": "bar",
         "facts": [
           "The horizontal bar chart compares payroll and superannuation taxation by country.",
-          "Australia and Austria both show 16.6 percent at the top.",
-          "Denmark appears lower in the ranking, and a weighted average is also shown.",
-          "Several other country labels are not readable in the supplied image."
+          "Australia and Austria have the longest bars shown, each labelled 16.6 percent.",
+          "The weighted-average bar is shorter than the Australia and Austria bars and longer than the Denmark bar.",
+          "Several of the shorter bars have no readable country label."
         ],
         "visual": {
           "kind": "bar",
           "title": "Taxation by Countries",
-          "description": "The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria both show 16.6 percent at the top. Denmark appears lower in the ranking, and a weighted average is also shown. Several other country labels are not readable in the supplied image."
+          "description": "The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria have the longest bars shown, each labelled 16.6 percent. The weighted-average bar is shorter than the Australia and Austria bars and longer than the Denmark bar. Several of the shorter bars have no readable country label."
         },
-        "optionalFactIndices": []
+        "optionalFactIndices": [
+          3
+        ]
       },
-      "mappingHash": "89f5095cf74a053a169a3baba8f5ec2d8bffb9790fa5dc65cee2094eadd784ba",
-      "sample": "The given image provides the detailed information about taxation by countries. The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria both show 16.6 percent at the top. Denmark appears lower in the ranking, and a weighted average is also shown. Several other country labels are not readable in the supplied image.",
+      "mappingHash": "02343b6613fe09f647b706690ba19fd0bed2caf05e9226604528f3e819b20caf",
+      "sample": "The horizontal bar chart compares payroll and superannuation taxation by country. Australia and Austria have the longest bars shown, each labelled 16.6 percent. The weighted-average bar is shorter than the Australia and Austria bars and longer than the Denmark bar.",
       "assessmentAvailability": {
-        "status": "needs-clearer-source",
-        "reason": "Several country labels are unreadable and most bar values are absent.",
-        "sourceSha256": "9c2789e3ba2ceee4fade30e3e3519eaf3a8917f122078a586ce0b87e1fc9f3d9"
+        "status": "limited-to-visible-features",
+        "sourceSha256": "9c2789e3ba2ceee4fade30e3e3519eaf3a8917f122078a586ce0b87e1fc9f3d9",
+        "instruction": "Describe the readable labels and compare the lengths of the bars. Several country names and exact values are missing, so focus on the visible comparison.",
+        "reason": "Only the two 16.6% figures are printed. Several country names are missing or unreadable."
       }
     },
     "di-pred-3001078": {
@@ -5794,20 +5797,23 @@
         "title": "Library Plan",
         "category": "map",
         "facts": [
-          "The library plan shows five numbered rooms or areas, an entrance, a corridor, toilets and an elevator.",
-          "Areas 1, 2 and 3 run across the top, with area 3 the widest of those three.",
-          "Areas 4 and 5 are below the corridor; female and male toilets and the elevator are to the lower right.",
-          "The numbered function key has blank descriptions, so the uses of areas 1–5 are not specified in the source."
+          "The library plan shows five numbered areas on either side of a corridor.",
+          "Areas 1, 2 and 3 are above the corridor. Area 3 is the widest of the three.",
+          "Areas 4 and 5 are below the corridor, and area 4 is wider than area 5.",
+          "The entrance is toward the right, with the toilets and elevator grouped at the lower right.",
+          "The function key leaves the uses of the numbered areas blank."
         ],
         "visual": {
           "kind": "map",
           "title": "Library Plan",
-          "description": "The library plan shows five numbered rooms or areas, an entrance, a corridor, toilets and an elevator. Areas 1, 2 and 3 run across the top, with area 3 the widest of those three. Areas 4 and 5 are below the corridor; female and male toilets and the elevator are to the lower right. The numbered function key has blank descriptions, so the uses of areas 1–5 are not specified in the source."
+          "description": "The library plan shows five numbered areas on either side of a corridor. Areas 1, 2 and 3 are above the corridor. Area 3 is the widest of the three. Areas 4 and 5 are below the corridor, and area 4 is wider than area 5. The entrance is toward the right, with the toilets and elevator grouped at the lower right. The function key leaves the uses of the numbered areas blank."
         },
-        "optionalFactIndices": []
+        "optionalFactIndices": [
+          4
+        ]
       },
-      "mappingHash": "e7062b4300ff9727d45d6dc9885cd417befb4e1748bd87408d57f8f1095ebfd6",
-      "sample": "The given image provides the detailed information about library plan. The library plan shows five numbered rooms or areas, an entrance, a corridor, toilets and an elevator. Areas 1, 2 and 3 run across the top, with area 3 the widest of those three. Areas 4 and 5 are below the corridor; female and male toilets and the elevator are to the lower right.",
+      "mappingHash": "874d3dc6117a28dc8c34f0e50a86bc9ef72f37c0b90bc96eed6ad1bf92178469",
+      "sample": "The library plan shows five numbered areas on either side of a corridor. Areas 1, 2 and 3 are above the corridor. Area 3 is the widest of the three. Areas 4 and 5 are below the corridor, and area 4 is wider than area 5. The entrance is toward the right, with the toilets and elevator grouped at the lower right.",
       "referenceReview": {
         "method": "Imported source-hash-bound effective Academy reference; original source inspected.",
         "sourceRepository": "auspuru/Describe",
@@ -5815,9 +5821,10 @@
         "collectionNumber": 104
       },
       "assessmentAvailability": {
-        "status": "needs-clearer-source",
+        "status": "limited-to-visible-features",
         "sourceSha256": "c0ec8d828879c98ec78da1e499edb8963bc185aba25f8e0d15e28c752662545a",
-        "reason": "The supplied library plan has a blank function key, so numbered room uses cannot be verified."
+        "instruction": "Describe the arrangement of the numbered areas, the entrance and the facilities. The function key is blank, so focus on where things are located.",
+        "reason": "The function key is blank, so the uses of the five numbered areas are unspecified."
       }
     },
     "di-pred-3000233": {
@@ -7172,6 +7179,60 @@
         "imageUrl": "/assets/di-practice-20261129/earth-centred-model.png",
         "sha256": "a5366dfe1afc396ad483e00d4adc17be07c543c2d825efc7be9ebbac0cf2951a",
         "bytes": 1537987
+      }
+    },
+    "di-pred-3001369-labelled": {
+      "source": {
+        "kind": "image-sha256",
+        "sha256": "d59576b14374e46410962e696ac4975b0c06f5761e2b58a342753a5399bc5f7a"
+      },
+      "portalImageUrl": "/assets/di-practice-20261202/origins-of-english.png",
+      "mapping": {
+        "title": "Influenced English",
+        "category": "pie",
+        "facts": [
+          "The pie chart shows the reported origins of English words, expressed as percentages.",
+          "Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent.",
+          "Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent."
+        ],
+        "visual": {
+          "kind": "pie",
+          "title": "Influenced English",
+          "description": "The pie chart shows the reported origins of English words, expressed as percentages. Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent. Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent.",
+          "unit": "percent",
+          "panels": [
+            {
+              "name": "English word origins",
+              "labels": [
+                "Latin",
+                "French",
+                "Germanic Languages",
+                "Greek",
+                "Other Languages / Unknown",
+                "Derived from Proper Names"
+              ],
+              "values": [
+                29,
+                29,
+                26,
+                6,
+                6,
+                4
+              ]
+            }
+          ]
+        },
+        "optionalFactIndices": []
+      },
+      "mappingHash": "c2d4c0d63b3f48a614e6108bcde28c5e9ee6f77d0a20ce77432974c58477054a",
+      "sample": "The pie chart shows the reported origins of English words, expressed as percentages. Latin and French have the joint largest shares at 29 percent each. Germanic languages follow at 26 percent. Greek and other or unknown origins account for 6 percent each. Words derived from proper names make up the smallest share at 4 percent.",
+      "contentOrigin": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Origins_of_English_PieChart.svg",
+        "sourceAsset": "Origins of English PieChart.svg",
+        "sourceAssetSha256": "e0d33f5b4637b0557169d63a3ad01b0e12ff37ccdf1ba5ad84e679884842cd6f",
+        "credit": "Murraytheb (English Wikipedia), via Wikimedia Commons",
+        "license": "Public domain (author dedication)",
+        "sourceVariantOf": "di-pred-3001369"
       }
     }
   }

@@ -6,14 +6,16 @@ const { loadPaper, registeredPapers, digest, assertReleased } = require('./paper
 const { createStore, fail } = require('./store');
 const session = require('./session');
 const reports = require('./report');
+const { createReviewer, limit:limitImageFeedback } = require('../mock-image-feedback');
 
-function installFullMock(app, { pool, directory, verifyToken, getAccount, canPreview = ({ account }) => account.role === 'admin', now = Date.now, paper = loadPaper(), papers = registeredPapers({ activeOnly: true }), sectionTransitions = true, assessment, requireAdmin, deliveryReassessment = {}, variant = 'full', legacyAttempts } = {}) {
+function installFullMock(app, { pool, directory, verifyToken, getAccount, canPreview = ({ account }) => account.role === 'admin', now = Date.now, paper = loadPaper(), papers = registeredPapers({ activeOnly: true }), sectionTransitions = true, assessment, requireAdmin, deliveryReassessment = {}, variant = 'full', legacyAttempts, imageFeedbackModel } = {}) {
   if (!['full','listening'].includes(variant)) throw Error('Unsupported mock engine.');
   const listening = variant === 'listening';
   const selectedPapers = new Map(papers.map(value => [value.id, value]));
   selectedPapers.set(paper.id, paper);
   const store = createStore({ pool, directory,namespace:listening?'listening_mock':'full_mock' }), router = express.Router();
   const assessor = assessment ? require('./assessment').createEngine({ store, now, paper, ...(listening?{papers}:{}), ...assessment }) : null;
+  const reviewImageFeedback = createReviewer(imageFeedbackModel);
   let sweep, deliveryReview;
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(error => res.status(error.status || 503).json({ error: error.status ? error.message : 'This action could not finish. Your saved responses are retained; retry when connected.' }));
   if (requireAdmin && assessor && !listening) {
@@ -117,6 +119,15 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
   router.get('/attempts/:id/report', wrap(async (req, res) => {
     const record = await read(req.fullMock.uid, req.params.id, req.fullMock);
     res.json(reports.buildReport(record.paper, record.state, now()));
+  }));
+  if (!listening) router.post('/attempts/:id/review/:questionId/image-feedback', limitImageFeedback(req=>req.fullMock.uid), wrap(async (req, res) => {
+    const record = await store.get(req.fullMock.uid, req.params.id);
+    if (!record) throw fail('Attempt not found.', 404);
+    if (record.state.preview && !req.fullMock.preview) throw fail('This draft attempt is restricted to authorised preview users.', 403);
+    const {question, transcript} = reports.imageFeedbackInput(record.paper, record.state, req.params.questionId);
+    const coaching = await reviewImageFeedback(req.fullMock.uid, record.state.id, question.id, question, transcript);
+    if (!coaching) throw fail('Image feedback could not be completed. Try again later.', 503);
+    res.json({coaching});
   }));
   router.get('/attempts/:id/review/:questionId/media/:asset', wrap(async (req, res) => {
     const record = await read(req.fullMock.uid, req.params.id, req.fullMock);

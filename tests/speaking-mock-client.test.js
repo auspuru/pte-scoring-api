@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {createController}=require('../public/speaking-mock-client'),{installSpeakingMock}=require('../speaking-mock');
-async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,gradeGate=Promise.resolve(),audioCue=false,autoCheck=true}={}){
+async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,gradeGate=Promise.resolve(),audioCue=false,autoCheck=true,callModel}={}){
   let at=1000000,uid='alice',recorderStarts=0,permissionCalls=0,full=false;const nodes=new Map(),intervals=new Map(),requests=[],audios=[],events={window:new Map(),document:new Map()};let seq=0;
   const listen=(scope,name,fn)=>{const rows=events[scope].get(name)||[];rows.push(fn);events[scope].set(name,rows);};
   class Element{constructor(id){this.id=id;this.hidden=false;this.disabled=false;this.textContent='';this.style={};nodes.set(id,this);}set innerHTML(text){this.html=text;if(this.id==='speakingMockPane'){for(const id of [...nodes.keys()])if(id!==this.id)nodes.delete(id);}for(const m of text.matchAll(/id="([^"]+)"/g))new Element(m[1]);}get innerHTML(){return this.html||'';}replaceChildren(){this.innerHTML='';}}
@@ -9,7 +9,7 @@ async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,
   class Recorder{static isTypeSupported(type){return type==='audio/webm;codecs=opus';}constructor(){this.state='inactive';this.mimeType='audio/webm';}start(){this.state='recording';if(!nodes.has('sm-check-record'))recorderStarts++;}stop(){if(this.state!=='recording')return;this.state='inactive';this.ondataavailable?.({data:new Blob([Buffer.alloc(200,2)],{type:this.mimeType})});this.onstop?.();}}
   class Audio{constructor(url){this.url=url;this.currentTime=0;this.volume=1;audios.push(this);const id=url.split('/').at(-1).split('.mp3')[0];this.duration=url.startsWith('blob:')?3:(require('../approved-audio').entries[id]?.seconds||require('../content/speaking-mocks').papers.flatMap(p=>p.questions).find(q=>q.id===id)?.audioSeconds);}async play(){this.played=true;this.paused=false;this.playedAt=at;this.offset=this.currentTime;}pause(){this.paused=true;}}
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-ui-')),app=require('express')();app.use(require('express').json());
-  const lab=installSpeakingMock(app,{directory,backgroundEnabled,now:()=>at,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
+  const lab=installSpeakingMock(app,{directory,backgroundEnabled,callModel,now:()=>at,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
     gradeResponse:async q=>{await gradeGate;return({transcript:'A clear response.',content:{total:require('../speaking-mock-report').contentMaximum(q),maximum:require('../speaking-mock-report').contentMaximum(q),scoringMode:'ai'},gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:5,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION}}});},
     assessOverall:async()=>({status:'assessed',overallScore:90,summary:'Clear across the mock.',pronunciation:{score:5},fluency:{score:5}})});
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
@@ -350,7 +350,7 @@ test('Incomplete reports hide provider diagnostics and legacy overall scores',as
 async function sampleReport(h,{paperIndex=0,processing=false}={}){
  const id=require('node:crypto').randomUUID(),paper=require('../content/speaking-mocks').papers[paperIndex],questions=structuredClone(paper.questions);
  const responses=questions.map((q,i)=>({recording:{mime:'audio/webm',hash:'saved-'+i,data:Buffer.alloc(200,2).toString('base64')},transcript:q.type==='di'?'My description of '+q.title:'A saved response.',content:{scoringMode:'ai',total:require('../speaking-mock-report').contentMaximum(q),maximum:require('../speaking-mock-report').contentMaximum(q),overview:'Saved content feedback.',strengths:['The main idea is clear.'],improvements:['Include one useful comparison.']},gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:5}}}));
- await h.lab.store.update('alice',id,()=>({id,title:paper.title,paperId:paper.id,status:'submitted',index:28,questions,responses,questionCount:27,completedCount:27,startedAt:1,deadline:2,grading:{status:processing?'processing':'complete'},...(processing?{lease:{owner:'other-worker',expiresAt:h.env.Date.now()+1000000}}:{}),integrity:{events:[]},overall:{overallScore:85,pronunciation:{score:5},fluency:{score:5}}}));
+ await h.lab.store.update('alice',id,()=>({id,title:paper.title,paperId:paper.id,status:'submitted',index:questions.length,questions,responses,questionCount:paper.questionCount,completedCount:paper.questionCount,startedAt:1,deadline:2,grading:{status:processing?'processing':'complete'},...(processing?{lease:{owner:'other-worker',expiresAt:h.env.Date.now()+1000000}}:{}),integrity:{events:[]},overall:{overallScore:85,pronunciation:{score:5},fluency:{score:5}}}));
  await h.controller.open({history:true});await h.click({sm:'resume',id});return {id,questions};
 }
 const escaped=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -458,7 +458,7 @@ test('a completed short response explains withheld delivery estimates while show
  assert.equal(h.requests.filter(r=>r.url.endsWith('/retry')).length,0);
 });
 
-test('Provider comparison shows two explicitly labeled totals using the same content and each provider audio traits',async t=>{
+test('Mixed Speaking reports use confirmed marks and omit the archived combined narrative',async t=>{
  const h=await harness(t),{id}=await sampleReport(h),combined=require('../speaking-mock-combined');
  await h.lab.store.update('alice',id,a=>{
   for(const [i,r] of a.responses.entries()){r.recording={mime:'audio/webm',hash:'saved-'+i,data:Buffer.alloc(200,2).toString('base64')};r.transcript='A saved response.';}
@@ -469,38 +469,50 @@ test('Provider comparison shows two explicitly labeled totals using the same con
   a.providerComparisonRecovery={status:'complete'};return a;
  });
  await h.click({sm:'resume',id});const html=h.nodes.get('sm-results-summary').innerHTML;
- for(const text of ['Overall score','85'])assert(html.includes(text));assert(h.nodes.get('sm-next-steps').innerHTML.includes('Broadly relevant responses.'));assert.doesNotMatch(html,/confirmed question content marks|Task weights/);assert.doesNotMatch(html,/Shared content 4\/6|content ceiling/);
+ for(const text of ['Overall score','85'])assert(html.includes(text));assert.doesNotMatch(h.nodes.get('sm-next-steps').innerHTML,/Broadly relevant responses/);assert.doesNotMatch(html,/confirmed question content marks|Task weights/);assert.doesNotMatch(html,/Shared content 4\/6|content ceiling/);
  assert.equal((html.match(/class="ipr-score-report"/g)||[]).length,1);
+ const saved=await h.lab.store.get('alice',id),kept=saved.questions.flatMap((q,i)=>q.type==='di'?[]:[i]);
+ saved.questions=kept.map(i=>saved.questions[i]);saved.responses=kept.map(i=>saved.responses[i]);
+ saved.index=kept.length;saved.completedCount=saved.questionCount=kept.length-1;
+ saved.combinedOverall.sourceFingerprint=combined.fingerprint(saved);
+ assert.equal(require('../speaking-mock').present(saved).overallFeedback.summary,'Broadly relevant responses.');
 });
 
 test('Every mock exposes each saved Describe Image sample beside its matching image after submission',async t=>{
  const h=await harness(t);
- for(const paperIndex of [0,1,2]){
+ const {example}=require('../speaking-practice-image-feedback');
+ for(const [paperIndex] of require('../content/speaking-mocks').papers.entries()){
   const {id,questions}=await sampleReport(h,{paperIndex}),images=questions.filter(q=>q.type==='di');
   await h.click({sm:'filter',type:'di'});
-  assert.equal((h.nodes.get('sm-question-list').innerHTML.match(/data-sm="review"/g)||[]).length,5);
+  assert.equal((h.nodes.get('sm-question-list').innerHTML.match(/data-sm="review"/g)||[]).length,images.length);
   for(let i=0;i<images.length;i++){
    const details=h.nodes.get('sm-review-details').innerHTML,q=images[i];
-   assert(details.includes(require('../public/speaking-sample').render(q.sample,escaped)));assert(details.includes(escaped(q.imageUrl||'/speaking-image/'+q.id+'.svg')));
+   assert(details.includes(require('../public/speaking-sample').render(example(q),escaped)));assert(details.includes(escaped(q.imageUrl||'/speaking-image/'+q.id+'.svg')));
    assert.match(details,/Sample response/);assert.match(details,/Other accurate descriptions are valid/);
    assert.match(details,/Open full-size image/);assert.match(details,/rel="noopener noreferrer"/);
    if(i<images.length-1)await h.click({sm:'review-step',step:'1'});
   }
-  await h.click({sm:'review-step',step:'-1'});assert(h.nodes.get('sm-review-details').innerHTML.includes(escaped(images[3].title)));
+  await h.click({sm:'review-step',step:'-1'});assert(h.nodes.get('sm-review-details').innerHTML.includes(escaped(images.at(-2).title)));
   await h.click({sm:'filter',type:'ra'});assert.match(h.nodes.get('sm-review-details').innerHTML,/Reference wording/);assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/sm-image-sample/);
   const saved=await h.lab.store.get('alice',id);assert.deepEqual(saved.questions,questions);
  }
  assert.equal(h.permissions(),0);assert.equal(h.requests.filter(r=>r.method==='POST').length,0,'Reviewing examples never starts a recording, reattempt or paid assessment.');
 });
 
-test('New feedback arrives in place without replacing the current audio player or reloading its recording',async t=>{
- const h=await harness(t),{id}=await sampleReport(h,{processing:true});await h.click({sm:'filter',type:'di'});
+test('Grounded image feedback loads on request without replacing the current recording player',async t=>{
+ const transcript='The chart compares average rainfall in inches in four cities.';
+ const h=await harness(t,{callModel:async()=>({strength:{quote:transcript,fact:0},change:null})});
+ const {id}=await sampleReport(h,{processing:true});await h.click({sm:'filter',type:'di'});
  for(let n=0;n<100&&!h.nodes.get('sm-review-audio').innerHTML.includes('<audio');n++)await new Promise(resolve=>setTimeout(resolve,2));
  const audio=h.nodes.get('sm-review-audio'),markup=audio.innerHTML;
  assert.match(markup,/<audio controls/);
  await h.tick(3000);assert.equal(h.nodes.get('sm-review-audio'),audio);assert.equal(audio.innerHTML,markup);
- await h.lab.store.update('alice',id,a=>{a.responses[17].content.overview='The latest content review has arrived.';a.responses[17].transcript='Updated student words.';return a;});
- await h.tick(3000);assert.match(h.nodes.get('sm-review-feedback').innerHTML,/latest content review has arrived/);assert.match(h.nodes.get('sm-review-feedback').innerHTML,/Updated student words/);
+ await h.lab.store.update('alice',id,a=>{a.responses[17].content.overview='Invent details that are beyond the obvious.';a.responses[17].transcript=transcript;return a;});
+ await h.tick(3000);assert.doesNotMatch(h.nodes.get('sm-review-feedback').innerHTML,/beyond the obvious/);
+ await h.click({sm:'image-feedback'});
+ assert.match(h.nodes.get('sm-review-feedback').innerHTML,/<blockquote>“The chart compares average rainfall in inches in four cities\.”<\/blockquote>/);
+ await h.click({sm:'image-feedback'});
+ assert.equal(h.requests.filter(r=>r.url.endsWith('/review/17/image-feedback')).length,1);
  assert.equal(h.nodes.get('sm-review-audio'),audio);assert.equal(audio.innerHTML,markup);
  assert.equal(h.requests.filter(r=>r.url.endsWith('/recordings/17')).length,1);
 });

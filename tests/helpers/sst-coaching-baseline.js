@@ -13,6 +13,7 @@ const quickRecoveryFluencyPins = require('../../content/full-mock/quick-recovery
 const practiceFeedbackPins = require('../../content/full-mock/practice-feedback-compatible-pins.json');
 const practiceQuestionFirstPins = require('../../content/full-mock/practice-question-first-compatible-pins.json');
 const legacyReportPins = require('../../content/full-mock/legacy-report-compatible-pins.json');
+const imageFeedbackPins = require('../../content/full-mock/practice-image-feedback-compatible-pins.json');
 
 const summaryHighlightsPins = require('../../content/full-mock/summary-highlights-compatible-pins.json');
 
@@ -26,7 +27,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const legacyReportBaseline = current => restoreSnapshot(current, legacyReportPins);
+const imageFeedbackBaseline = current => restoreSnapshot(current, imageFeedbackPins);
+const legacyReportBaseline = current => restoreSnapshot(imageFeedbackBaseline(current), legacyReportPins);
 const practiceQuestionFirstBaseline = current => restoreSnapshot(legacyReportBaseline(current), practiceQuestionFirstPins);
 const practiceFeedbackBaseline = current => restoreSnapshot(practiceQuestionFirstBaseline(current), practiceFeedbackPins);
 const summaryHighlightsBaseline = current => restoreSnapshot(practiceFeedbackBaseline(current), summaryHighlightsPins);
@@ -40,4 +42,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

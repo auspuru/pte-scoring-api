@@ -122,6 +122,15 @@
     return '';
   }
 
-  return {render,supports,stressCue};
+  function imageFeedback(value, escape) {
+    const strength = value.strength;
+    return (strength ? '<h5>What worked</h5><blockquote>“' + escape(strength.quote) + '”</blockquote><p>' + escape(strength.why) + '</p>' : '')
+      + value.changes.map(change => '<h5>Try saying</h5><blockquote>“' + escape(change.quote) + '”</blockquote><p>' + escape(change.rewrite) + '</p><p>' + escape(change.why) + '</p>').join('')
+      + '<h5>Try next</h5><p>' + escape(value.nextTry) + '</p>'
+      + (value.tip ? '<p>' + escape(value.tip) + '</p>' : '')
+      + '<details><summary>Your improved response</summary><p>' + escape(value.revisedResponse) + '</p></details>';
+  }
+
+  return {render,supports,stressCue,imageFeedback};
 
 });

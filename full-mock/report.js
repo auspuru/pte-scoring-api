@@ -13,6 +13,7 @@ const { aggregate, inputHash } = require('./aggregation');
 const { questionForPlayer } = require('./paper');
 const { fail, hash } = require('./store');
 const impact = require('../public/mock-impact-feedback');
+const imageFeedback = require('../mock-image-feedback');
 const VERSION = 'full-mock-report-2026-10-29.1';
 const GUIDANCE = {
   ra: ['speaking-ra', 'Read a short passage aloud, then compare the recording with the text for omissions and replacements.'],
@@ -136,17 +137,30 @@ function sstReportFeedback(question, response, saved) {
     nextStep:clean(saved.nextStep, 1000)
   };
 }
+function transcriptFor(job) {
+  const content = job?.stages?.content?.status === 'complete' ? job.stages.content.value : null;
+  if (content?.version === PEARSON_CONTENT_VERSION) return content.transcript;
+  return job?.stages?.transcription?.status === 'complete' ? job.stages.transcription.value : '';
+}
+function hasImageFeedback(question, job, marks) {
+  return marks?.status === 'assessed' && Number.isInteger(marks.scores.content) && job?.stages?.content?.status === 'complete'
+    && imageFeedback.available(question, transcriptFor(job));
+}
 function feedbackFor(q, response, job, marks, trusted, recovering) {
   if (marks.status === 'excluded') return { overview:marks.exclusion.note + ' This question is excluded from the score calculation; the original recording is retained.', criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
   if (marks.status !== 'assessed') return { overview:reasonFor(job, trusted, recovering).action, criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
-  const result = job.result, content = job.stages?.content?.status === 'complete' ? job.stages.content.value : {};
-  const native = result.native || {};
+  const result = job.result, di = q.type === 'di';
+  const savedContent = job.stages?.content?.status === 'complete' ? job.stages.content.value || {} : {};
+  const content = di ? {} : savedContent;
+  const native = di ? {} : result.native || {};
   const gated = result.gated === true;
-  const overview = gated ? clean(result.reason).replace(/[.!?]+$/, '') + '. This answer received zero points.' : clean(content.overview || native.overallVerdict || native.overview);
+  const overview = di ? (gated ? 'This answer received no Content marks.' : imageFeedback.overview)
+    : gated ? clean(result.reason).replace(/[.!?]+$/, '') + '. This answer received zero points.' : clean(content.overview || native.overallVerdict || native.overview);
   const criteria = Object.entries(marks.maxima).map(([key, maximum]) => {
     const delivery = job.stages?.delivery?.traits?.[key];
     const base = { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum };
-    const pearsonSpeaking = content.version === PEARSON_CONTENT_VERSION;
+    const pearsonSpeaking = savedContent.version === PEARSON_CONTENT_VERSION;
+    if (di && key === 'content') return {...base, feedback:gated?'This answer received no Content marks.':imageFeedback.overview, evidence:[], practiceWords:[]};
     if (pearsonSpeaking && key === 'content') {
       const quote = clean(content.quote, 200), nextStep = clean(content.improvements?.[0], 400);
       return {...base, feedback:clean(content.overview, 550), ...(nextStep ? {nextStep} : {}),
@@ -166,7 +180,7 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
       evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
   });
   const improvements = gated ? [GUIDANCE[q.type][1]] : [...texts(native.improvements), ...texts(content.improvements)];
-  if (!improvements.length && result.total < result.maximum) improvements.push(GUIDANCE[q.type][1]);
+  if (!di && !improvements.length && result.total < result.maximum) improvements.push(GUIDANCE[q.type][1]);
   // Only selected student-facing fields leave the server. Provider payloads,
   // dispatch metadata, prompts, credentials and arbitrary nested fields do not.
   return { overview:overview || (result.total === result.maximum ? 'Full native marks awarded.' : 'Compare your response with the reference and the criterion marks below.'),
@@ -209,30 +223,31 @@ function scoreChanges(paper,state) {
 function buildReport(paper, state, at = Date.now()) {
   const result = aggregate(paper, state); // Enforces submission, paper and snapshot integrity.
   const swtSnapshotVersion = state.assessment?.snapshot?.scoringSources?.files?.['swt-scoring-policy.js']?.version;
+  const publicationHeld = require('../mock-result-review').held(state);
   const items = result.items.map((marks, index) => {
     const candidate = paper.questions[index], q = candidate.question, response = state.responses[index + 1], job = state.assessment?.items?.[candidate.id];
     const trusted = !!job && job.inputHash === inputHash(response) && job.snapshotHash === state.assessment?.snapshotHash;
     const task = TASKS.find(value => value.type === q.type), question = questionForPlayer(candidate);
     const reviewed = marks.status === 'assessed' ? swtReportReference(q, job.result, swtSnapshotVersion) : null;
-    const facts = reviewed?.ideas ? q.keyPoints.map((point, index) => reviewed.ideas[index] ?? point) : q.facts || q.keyPoints;
+    const facts = q.type === 'di' ? imageFeedback.evidence(q).facts
+      : reviewed?.ideas ? q.keyPoints.map((point, index) => reviewed.ideas[index] ?? point) : q.facts || q.keyPoints;
     const teachingSample = q.type === 'swt' ? plainSwtSample(q.text) : null;
     // WFD and listening reference transcripts are deliberately submitted-only.
-    const reference = { text:clean(q.text, 20000), sample:clean(reviewed?.sample ?? q.sample, 12000), ...(teachingSample ? {teachingSample} : {}), explanation:clean(q.explanation), facts:texts(facts), acceptedAnswers:texts(q.acceptedAnswers),
+    const reference = { text:clean(q.text, 20000), sample:clean(q.type==='di' ? imageFeedback.example(q) : reviewed?.sample ?? q.sample, 12000), ...(teachingSample ? {teachingSample} : {}), explanation:clean(q.explanation), facts:texts(facts), acceptedAnswers:texts(q.acceptedAnswers),
       ...(q.type === 'sst' ? { highlights:sstHighlights(q) } : {}),
       answers:Array.isArray(q.answers) ? structuredClone(q.answers) : Number.isInteger(q.answer) ? [q.answer] : [],
       turns:Array.isArray(q.turns) ? q.turns.slice(0, 20).map(row => [clean(row[0], 100), clean(row[1], 5000)]) : [] };
     const recordings = response.segments.filter(segment => !segment.cancelled).map((segment, position) => ({ id:segment.id, number:position + 1,
       ready:segment.finished && segment.chunkCount > 0 && Object.keys(segment.chunks).length === segment.chunkCount && Object.values(segment.chunks).every(chunk => chunk.stored),
       reviewRequired:!!segment.lateActivation || response.segments.filter(value => !value.cancelled && value.chunkCount !== 0).length > 1 }));
-    const content = job?.stages?.content?.status === 'complete' ? job.stages.content.value : null;
-    const transcription = !trusted ? '' : content?.version === PEARSON_CONTENT_VERSION ? clean(content.transcript, 20000) :
-      job.stages?.transcription?.status === 'complete' ? clean(job.stages.transcription.value, 20000) : '';
+    const transcription = trusted ? clean(transcriptFor(job), 20000) : '';
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
       assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled'),
       feedback:{
         ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled'),
+        ...(trusted && !publicationHeld && hasImageFeedback(q, job, marks) ? {imageFeedbackAvailable:true} : {}),
         ...(q.type === 'sst' ? { sstCoverage:sstReportFeedback(q, response, marks.status === 'assessed' && trusted ? job.result.native?.sstCoverage ?? job.result.sstCoverage : null) } : {})
       }, practice:{ path:'#/' + GUIDANCE[q.type][0], instruction:GUIDANCE[q.type][1] } };
   });
@@ -243,7 +258,7 @@ function buildReport(paper, state, at = Date.now()) {
   const impactFeedback = impact.build({ groups, profiles:sourceProfiles, items:items.map(item => {
     const responseText = item.transcript || (Array.isArray(item.answer) ? item.answer.join(' ') : '');
     const issue = item.feedback.issues.find(issue => issue.affectsScore && issue.evidence && responseText.includes(issue.evidence));
-    const criterion=item.feedback.gated?null:item.feedback.criteria.filter(row=>Number.isFinite(row.earned)&&row.earned<row.maximum && row.feedback && !/^Review this criterion/.test(row.feedback)).sort((a,b)=>a.earned/a.maximum-b.earned/b.maximum)[0];
+    const criterion=item.feedback.gated?null:item.feedback.criteria.filter(row=>(item.type!=='di'||row.key!=='content')&&Number.isFinite(row.earned)&&row.earned<row.maximum && row.feedback && !/^Review this criterion/.test(row.feedback)).sort((a,b)=>a.earned/a.maximum-b.earned/b.maximum)[0];
     return { type:item.type, number:item.number, status:item.status, total:item.total, maximum:item.maximum,
       advice:issue?.suggestedChange || criterion?.feedback || item.feedback.improvements[0], strength:item.feedback.strengths[0], quote:issue?.evidence };
   }) });
@@ -263,6 +278,16 @@ function reviewItem(paper, state, questionId) {
   if (index < 0) throw fail('Review item not found.', 404);
   return { candidate:paper.questions[index], response:state.responses[index + 1] };
 }
+function imageFeedbackInput(paper, state, questionId) {
+  const {candidate} = reviewItem(paper, state, questionId);
+  const question = candidate.question;
+  if (question.type !== 'di') throw fail('Describe Image response not found.', 404);
+  if (require('../mock-result-review').held(state)) throw fail('Image feedback is available after the mock report is published.', 409);
+  const marks = aggregate(paper, state).items.find(item => item.id === candidate.id);
+  const job = state.assessment?.items?.[candidate.id];
+  if (!hasImageFeedback(question, job, marks)) throw fail('This response does not have a verified transcript and Content mark.', 409);
+  return {question, transcript:transcriptFor(job)};
+}
 async function recordingBytes(uid, id, response, segmentId, getChunk) {
   const segment = response.segments.find(value => value.id === segmentId && !value.cancelled);
   if (!segment) throw fail('Recording not found.', 404);
@@ -279,4 +304,4 @@ async function recordingBytes(uid, id, response, segmentId, getChunk) {
   }
   return { mime:segment.mime, bytes:Buffer.concat(pieces) };
 }
-module.exports = { VERSION, GUIDANCE, summary, buildReport, reviewItem, recordingBytes };
+module.exports = { VERSION, GUIDANCE, summary, buildReport, reviewItem, imageFeedbackInput, recordingBytes };

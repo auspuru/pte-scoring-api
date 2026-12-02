@@ -938,21 +938,20 @@
     "di-pred-3001061": {
       "originalImageUrl": "/assets/di-predictions-20260930/3001061.png",
       "originalSha256": "9c2789e3ba2ceee4fade30e3e3519eaf3a8917f122078a586ce0b87e1fc9f3d9",
-      "displayImageUrl": "/assets/di-display-20261028/3001061-c36d7654beb4.webp",
-      "displaySha256": "c36d7654beb4bcd94fcc3994a7367f8ab75a0685dc35a5a1687bd7e85841a51c",
-      "bytes": 129118,
-      "derivation": "source-resampling",
-      "academyAsset": "assets/clear/upscaled/3001061.webp",
+      "displayImageUrl": "/assets/di-display-20261202/3001061-0ee2534b9d71.jpg",
+      "displaySha256": "0ee2534b9d7167d325b3c408933f4af030c17e4321d0715a9a00501f2dc8f98b",
+      "bytes": 19246,
+      "derivation": "same-image-higher-resolution",
+      "sourceUrl": "https://api.ptenepal.com/api/ptenepal/uploads/public/di-3001061.jpeg",
       "legend": [],
       "originalDimensions": [
         486,
         197
       ],
       "displayDimensions": [
-        1458,
-        591
+        742,
+        268
       ],
-      "roundTripRmse": 0.008749,
       "limitations": [
         "Several country labels and unlabelled bar values are absent or illegible in the original; no names or missing percentages are invented."
       ]
@@ -3807,6 +3806,24 @@
         1037,
         555
       ]
+    },
+    "di-pred-3001369-labelled": {
+      "originalImageUrl": "/assets/di-practice-20261202/origins-of-english.png",
+      "originalSha256": "d59576b14374e46410962e696ac4975b0c06f5761e2b58a342753a5399bc5f7a",
+      "displayImageUrl": "/assets/di-display-20261202/3001369-d59576b14374.png",
+      "displaySha256": "d59576b14374e46410962e696ac4975b0c06f5761e2b58a342753a5399bc5f7a",
+      "mediaType": "image/png",
+      "bytes": 190105,
+      "originalDimensions": [
+        1426,
+        1422
+      ],
+      "displayDimensions": [
+        1426,
+        1422
+      ],
+      "derivation": "original-copy",
+      "legend": []
     }
   }
 }

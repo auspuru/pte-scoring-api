@@ -48,7 +48,13 @@
     if (q.choices) return answer.map(index => (index + 1) + '. ' + (q.choices[index] || '')).join('\n');
     return answer.map((value, index) => (['dropdown','wordbank','lfi'].includes(q.type) ? 'Blank ' + (index + 1) + ': ' : '') + (String(value).trim() || '(blank)')).join('\n');
   }
-  function review(item) {
+  function imageFeedbackPanel(item, saved) {
+    if (!item.feedback.imageFeedbackAvailable) return '';
+    return '<section id="fm-image-feedback"><h4>Personalised image feedback</h4>'
+      + (saved?.coaching ? imageSample.imageFeedback(saved.coaching, esc) : '<button type="button" class="portal-button" data-fm="image-feedback"'
+        + (saved?.pending ? ' disabled' : '') + '>Get image feedback</button><p role="status">' + esc(saved?.pending ? 'Preparing image feedback…' : saved?.error || '') + '</p>') + '</section>';
+  }
+  function review(item, imageFeedback) {
     const q = item.question, ref = item.reference, feedback = item.feedback;
     const audio = q.audio ? '<button type="button" class="portal-button" data-fm="review-media" data-kind="prompt" data-asset="' + esc(q.audio.id) + '">Load question audio</button><div id="fm-review-prompt"></div>' : '';
     const sstReview = item.type === 'sst' && sstFeedback?.render({
@@ -84,7 +90,7 @@
     }
     return header + (sstReview ? '' : traitRow()) + '</header>'
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
-      + recovered
+      + recovered + imageFeedbackPanel(item, imageFeedback)
       + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + (row.earned==null?'Not assessed':row.earned + '/' + row.maximum) + '</td><td>' + criterionFeedback(row, feedback.gated) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
       + (feedback.strengths.length ? '<h5>Strengths</h5>' + list(feedback.strengths) : '') + (feedback.improvements.length ? '<h5>Improvement areas</h5>' + list(feedback.improvements) : '')
       + (feedback.coverage.length ? '<h5>Content feedback</h5>' + feedback.coverage.map(row => '<p><strong>' + esc(row.status) + ':</strong> ' + esc(row.point) + (row.evidence ? ' · “' + esc(row.evidence) + '”' : '') + '<br>' + esc(row.feedback) + '</p>').join('') : '')
@@ -111,5 +117,5 @@
       analysis:'<div id="fm-report-breakdown">'+breakdown(report)+'</div>',
       feedback:'<div id="fm-report-priorities">'+(priorities(report)||'<section class="fm-card"><h2>Your saved feedback</h2><p>Review a question to see your response, feedback and sample answer together.</p><button type="button" class="portal-button" data-mock-tab="answers">Review answers</button></section>')+'</div>'}).replace('class="ipr-heading"','class="ipr-heading fm-report-header"');
   }
-  return { indexLabel, history, overview, priorities, breakdown, review, selector, page };
+  return { indexLabel, history, overview, priorities, breakdown, review, imageFeedbackPanel, selector, page };
 });

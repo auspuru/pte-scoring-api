@@ -6567,6 +6567,7 @@ const previousMockAdapters = require('./full-mock/adapters').createAdapters({ sp
   writingContentModel, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
 const fullMock = require('./full-mock/api').installFullMock(app, {
   requireAdmin,
+  imageFeedbackModel:mockContent.speaking,
   pool: pgPool, directory: path.join(DATA_DIR, 'full-mock'),
   verifyToken: token => verifySessionToken(token) || verifyImpersonationToken(token),
   getAccount: getPracticeAccount,

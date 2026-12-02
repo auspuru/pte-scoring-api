@@ -156,6 +156,7 @@ const quickRecoveryFluencyPins = require('../content/full-mock/quick-recovery-fl
 const practiceFeedbackPins = require('../content/full-mock/practice-feedback-compatible-pins.json');
 const practiceQuestionFirstPins = require('../content/full-mock/practice-question-first-compatible-pins.json');
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
+const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -167,6 +168,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, imageFeedbackPins) ?? current;
   current = previousReviewedSnapshot(current, legacyReportPins) ?? current;
   current = previousReviewedSnapshot(current, practiceQuestionFirstPins) ?? current;
   current = previousReviewedSnapshot(current, practiceFeedbackPins) ?? current;
@@ -205,6 +207,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeImageFeedback = previousReviewedSnapshot(current, imageFeedbackPins);
+  if (beforeImageFeedback) return digest(saved) === digest(beforeImageFeedback) || compatibleTransportUpgrade(saved, beforeImageFeedback);
   const beforeLegacyReport = previousReviewedSnapshot(current, legacyReportPins);
   if (beforeLegacyReport) return digest(saved) === digest(beforeLegacyReport) || compatibleTransportUpgrade(saved, beforeLegacyReport);
   const beforePracticeQuestionFirst = previousReviewedSnapshot(current, practiceQuestionFirstPins);
