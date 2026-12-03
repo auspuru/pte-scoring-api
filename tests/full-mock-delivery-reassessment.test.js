@@ -262,7 +262,8 @@ test('An earlier instructor exclusion is also preserved when a single-recording 
  assert.deepEqual(after.assessment.exclusions,before.assessment.exclusions);assert.deepEqual(after.deliveryReassessments[body.operation].instructorReviewAmendment.beforeConfirmed,before.instructorReview.confirmed);
 });
 
-for(const missing of ['pronunciation','fluency'])test('Contextual reassessment publishes only missing '+missing,async t=>{
+for(const [missing,bothMissing] of [['pronunciation',false],['fluency',false],['fluency',true]])
+test('Contextual reassessment publishes '+missing+(bothMissing?' when only one of two missing marks is verified':''),async t=>{
  const f=await fixture(t,async()=>assert.fail('Azure-only fallback'),{currentPolicy:true});
  const {COMPLETION_POLICY}=require('../full-mock/aggregation');
  const keep=missing==='fluency'?'pronunciation':'fluency';
@@ -270,9 +271,10 @@ for(const missing of ['pronunciation','fluency'])test('Contextual reassessment p
    const job=state.assessment.items[f.q.id],r=job.result;
    state.assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:state.assessment.snapshotHash};
    r.scores[missing]=null;r.total-=5;r.maximum-=5;r.unavailableTraits=[missing];r.partialDelivery=COMPLETION_POLICY;
+   if(bothMissing){r.scores[keep]=null;r.total-=5;r.maximum-=5;r.unavailableTraits=['pronunciation','fluency'];}
    job.stages={transcription:{status:'complete',value:'saved transcript'},
      content:{status:'complete',value:{total:r.scores.content,maximum:r.maxima.content,scoringMode:'ai',contentStatus:'assessed'}},
-     delivery:{status:'partial',uncertain:false,traits:{[keep]:{score:5}}}};
+     delivery:{status:'partial',uncertain:false,traits:bothMissing?{}:{[keep]:{score:5}}}};
    return state;
  });
  const before=(await f.store.get(f.owner,f.id)).state;
@@ -281,18 +283,63 @@ for(const missing of ['pronunciation','fluency'])test('Contextual reassessment p
    assess:async()=>assert.fail('Azure-only fallback'),providerConfiguration:()=>({ready:false}),
    assemble:async()=>({status:'ready',recording:{hash:'saved-recording'}}),
    recoverDelivery:async(_state,q,_response,{previous})=>{
-     calls++;assert.equal(previous.delivery.traits[keep].score,5);
+     calls++;
+     if(bothMissing){
+       return {...adapters.result(q,{content:6,[missing]:3,[keep]:0}),
+         scores:{content:6,[missing]:3,[keep]:null},maximum:11,partialDelivery:COMPLETION_POLICY,unavailableTraits:[keep],
+         stages:{...previous,delivery:{status:'partial',traits:{[missing]:{score:3}}}}};
+     }
+     assert.equal(previous.delivery.traits[keep].score,5);
      const scores={content:2,[missing]:3,[keep]:4};
      return {...adapters.result(q,scores),stages:{delivery:{status:'complete',traits:{[missing]:{score:3},[keep]:{score:4}}}}};
    }});
  const view=await api.inspect(f.owner,f.id);
- assert.deepEqual(view.questions.map(q=>[q.missing,q.blocked]),[[[missing],false]]);
+ assert.deepEqual(view.questions.map(q=>[q.missing,q.blocked]),[[bothMissing?['pronunciation','fluency']:[missing],false]]);
  const body={operation:'contextual:'+missing,questionIds:[f.q.id],evidenceHash:view.evidenceHash,autoPublish:true};
  await api.send(f.owner,f.id,body);await api.drain();await api.send(f.owner,f.id,body);
  const after=(await f.store.get(f.owner,f.id)).state,job=after.assessment.items[f.q.id];
  assert.equal(after.deliveryReassessments[body.operation].status,'published');
- assert.deepEqual(job.result.scores,{content:6,[missing]:3,[keep]:5});
- assert.equal(aggregate(f.paper,after).partialCount,0);
+ assert.deepEqual(job.result.scores,{content:6,[missing]:3,[keep]:bothMissing?null:5});
+ assert.equal(aggregate(f.paper,after).partialCount,bothMissing?1:0);
  for(const [id,original] of Object.entries(before.assessment.items))if(id!==f.q.id)assert.deepEqual(after.assessment.items[id],original);
  assert.equal(calls,1);
+});
+
+test('Reassessment of a retained Read Aloud uses its saved scripted Content and delivery policy',async t=>{
+ const f=await fixture(t,async()=>assert.fail('Unexpected delivery request'),{currentPolicy:true});
+ const {digest}=require('../full-mock/paper');
+ const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
+ const snapshot=structuredClone(assessment.snapshot());
+ const pins=require('../content/full-mock/reassessment-policy-compatible-pins.json');
+ Object.assign(snapshot.scoringSources.files,pins.previousFiles);
+ assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
+ const saved=assessment.stateFor(snapshot);
+ saved.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:saved.snapshotHash};
+ const q=f.paper.questions.find(candidate=>candidate.question.type==='ra').question;
+ const recording={hash:'saved-audio'};
+ const retained={score:4,provider:'openai',version:'saved-review'};
+ const content={total:2,maximum:adapters.maxima(q).content,transcript:'The saved response.'};
+ const previous={
+   transcription:{status:'complete',value:content.transcript},
+   content:{status:'complete',value:content},
+   delivery:{status:'partial',traits:{pronunciation:retained}}
+ };
+ let reviews=0;
+ const adapter=adapters.createAdapters({
+   transcribe:async()=>assert.fail('Use the saved transcription'),
+   gradePearsonContent:async()=>assert.fail('Use the saved scripted Content'),
+   assessLegacyDelivery:async(_recording,options)=>{
+     reviews++;
+     assert.equal(options.reviewShortSpeech,true);
+     assert.equal(options.bandPolicy,snapshot.scoringSources.files['speaking-delivery.js'].version);
+     return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:1},fluency:{score:3}};
+   }
+ });
+ const engine=assessment.createEngine({store:f.store,adapters:adapter});
+ const value=await engine.recoverDelivery({paperHash:digest(f.paper),assessment:saved},q,
+   {sealed:true,segments:[{chunkCount:1}]},{recording,previous});
+ assert.equal(reviews,1);
+ assert.deepEqual(value.scores,{content:2,pronunciation:4,fluency:3});
+ assert.deepEqual(value.stages.delivery.traits.pronunciation,retained);
+ assert.deepEqual(value.stages.content,previous.content);
 });
