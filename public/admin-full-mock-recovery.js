@@ -36,6 +36,14 @@
         (failure?' Saved failure code <code>'+esc(failure)+'</code>.':'')+'</li>';
     }).join('')+'</ul></section>';
   }
+  function independentRecovery(diagnostic){
+    const status=diagnostic.independentRecovery?.status;
+    if(status==='running')return '<p data-independent-recovery>Fresh assessment of the selected saved answers is in progress.</p>';
+    if(status==='published')return '<p data-independent-recovery>The recovered marks and feedback have been published.</p>';
+    if(status==='partial')return '<p data-independent-recovery>The recovered marks have been published. A selected answer is still awaiting a verified assessment.</p>';
+    if(status==='held')return '<p data-independent-recovery>The fresh assessment did not produce verifiable marks.</p>';
+    return '';
+  }
   function inspectionNotice(value){
     if(value.snapshotUnavailable)return 'The saved report can be inspected. Its assessment version could not be verified for recovery.';
     if(!value.ready)return 'Review loaded. No marks or recordings have changed.';
@@ -60,7 +68,7 @@
         +(heldTranscription&&!d.busy?'<h5>Final unavailable transcription</h5><p>Only Question '+esc(heldTranscription.number)+' will be excluded at instructor request. This records an unavailable assessment, without claiming a listening review.</p><label>Transcription exclusion note<textarea data-full-transcription-note rows="3">Excluded at instructor request because automatic transcription could not be completed. The original recording and all other confirmed assessments are retained.</textarea></label><label><input type="checkbox" data-full-transcription-confirm> I confirm the instructor requested exclusion of Question '+esc(heldTranscription.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-transcription>Exclude Question '+esc(heldTranscription.number)+' and release report</button>':'')
         +(held&&!d.busy?'<h5>Final Repeat Sentence delivery assessment</h5><p>Only Question '+esc(held.number)+' will be excluded. Its recording and completed stages stay saved. The other 64 assessments are retained.</p><label>Instructor exclusion note<textarea data-full-delivery-note rows="3">Excluded at instructor request because the delivery assessment could not be completed. The saved response and completed assessment stages are retained.</textarea></label><label><input type="checkbox" data-full-instructor-confirm> I confirm the instructor requested exclusion of Question '+esc(held.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-delivery>Exclude Question '+esc(held.number)+' and release report</button>':'');
     }
-    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+(diagnostic.review?.started?'':saved)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
+    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+(diagnostic.review?.started?'':saved)+independentRecovery(diagnostic)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
     async function inspect(){
       if(busy)return;const id=input.value.trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){notice.textContent='Enter the exact Full Mock attempt ID.';return;}

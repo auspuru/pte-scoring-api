@@ -88,11 +88,19 @@
         "version": null
       },
       "essay-assessment-service.js": {
-        "sha256": "5ac2f999c988ea141f6c5fc912bc991c065107a5cdf4cc45959a64f63c7c2e15",
+        "sha256": "d7f2463ba31b98bf220e20e713fd9b2b6c00a70fe7c388bbd361e86090cf15cf",
         "version": "essay-one-reader-v1"
+      },
+      "essay-call-budget.js": {
+        "sha256": "668098bf5cf7d355d36e107dc59f1d70a8eb861780acb7c7103c247372e25df9",
+        "version": null
       },
       "essay-evidence.js": {
         "sha256": "2e28d4904e75e848590de8f37cf182a8d1740dd51cb5200a7c57f4ee8f1c7dc0",
+        "version": null
+      },
+      "essay-grading.js": {
+        "sha256": "8850f4c75acc4dcaef302f9439cc6cb9370361612ed7e76b7589483d7bf980f0",
         "version": null
       },
       "essay-judge-format.js": {
@@ -112,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "1fb1b588bd265428998cf569a4f609ddde6c5cea223b79c0948c1a1a871dede2",
+        "sha256": "399b848caba86d1457a8d907edc5bdd6b78c2159ab461a188e0ff4f7c0b33f15",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,11 +136,11 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "105e7568bac81c9f6cc86189efd34d2d16ed07c1bbe47e64b3fee0d9d68c1f5c",
+        "sha256": "1f67d57b00859bcc26780a3ed0757caf4961eedf2fff9933d2a4b47c71a648cb",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
-        "sha256": "29a4df859e91da60ce9f70945bc2ac19f9d20a494e325fb0fb0c0b42e4e426ad",
+        "sha256": "45e2cdaa3d55ea5ef54e96a27571033ef3342ca09ba0e63419436be06d987cdd",
         "version": null
       },
       "full-mock/blueprint.js": {
@@ -144,7 +152,11 @@
         "version": null
       },
       "full-mock/exclusions.js": {
-        "sha256": "b8922e0597de771f0547fe627043bf85b742bafbcaf89834f3f6e51b62fcc520",
+        "sha256": "b229a3d69880434d35c6cb082a59167398b980874ec16ed56bc2d1fee26f1290",
+        "version": null
+      },
+      "full-mock/independent-recovery.js": {
+        "sha256": "875b16d4c6f47ecb63919ca38c5132802cc17e7d22b0b3897cc7465fb56e031e",
         "version": null
       },
       "full-mock/paper.js": {
@@ -229,7 +241,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "1ad69ef1001a310aa80fb9c850dd91df7114fe2e836440fc87524a8716165ed8",
+        "sha256": "7d7310d7f823174d3893a668ae8d5353659578bd282c74b68ada3e75f9d09b0a",
         "version": null
       },
       "situation-content-policy-developed.js": {

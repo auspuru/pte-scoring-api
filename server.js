@@ -6580,6 +6580,7 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
   }),
   assessment: {
     adapters:openaiMockAdapters,
+    independentRecovery:process.env.NODE_ENV==='test'?null:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:require('./full-mock/assessment').claudeConfiguration(),
     // Attempts frozen before the model change keep their concrete providers.

@@ -8,7 +8,7 @@ function assessmentIdentity(question,essay,options) {
   return [options.legacyEssayGrammar ? policy.LEGACY_VERSION : policy.VERSION,
     options.feedbackV3 ? feedbackPolicy.VERSION : 'legacy',
     options.singleReview ? SINGLE_REVIEW_VERSION : 'independent-review',
-    question,essay,options.revisionContext || null];
+    question,essay,options.revisionContext || null,options.durableEssay === true,options.independentRecoveryId ?? null];
 }
 
 function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () => {}, legacyEssayGrammar = true } = {}) {

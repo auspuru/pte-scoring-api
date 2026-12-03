@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const independentRecoveryPins = require('../content/full-mock/independent-full-mock-recovery-compatible-pins.json');
 const historicalRecoveryPins = require('../content/full-mock/historical-exclusion-recovery-compatible-pins.json');
 const completeCoveragePins = require('../content/full-mock/complete-mock-recovery-compatible-pins.json');
 const reportRecoveryPins = require('../content/full-mock/report-recovery-compatible-pins.json');
@@ -183,6 +184,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, independentRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, historicalRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, completeCoveragePins) ?? current;
   current = previousReviewedSnapshot(current, reportRecoveryPins) ?? current;
@@ -237,6 +239,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeIndependentRecovery = previousReviewedSnapshot(current, independentRecoveryPins);
+  if (beforeIndependentRecovery) return digest(saved) === digest(beforeIndependentRecovery) || compatibleTransportUpgrade(saved, beforeIndependentRecovery);
   const beforeHistoricalRecovery = previousReviewedSnapshot(current, historicalRecoveryPins);
   if (beforeHistoricalRecovery) return digest(saved) === digest(beforeHistoricalRecovery) || compatibleTransportUpgrade(saved, beforeHistoricalRecovery);
   const beforeCompleteCoverage = previousReviewedSnapshot(current, completeCoveragePins);
@@ -978,7 +982,7 @@ function scheduleRecovery(assessment, at, requireAll=false) {
   recovery.status = 'scheduled'; recovery.nextAt = at + RECOVERY_DELAYS[requireAll?Math.min(recovery.retries,3):recovery.retries];
 }
 function createEngine({ store, adapters = createAdapters(), providerConfiguration = configuration(), previousAdapters, previousProviderConfiguration,
-  legacyAdapters, legacyProviderConfiguration,
+  legacyAdapters, legacyProviderConfiguration, independentRecovery = null,
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
   const currentSnapshot = snapshot(providerConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
   // New attempts use the active paper. In-flight attempts continue against the
@@ -992,6 +996,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       previous,
       legacy: legacyAdapters && legacyProviderConfiguration ? snapshot(legacyProviderConfiguration, undefined, value) : null }];
   }));
+  const independent = require('./independent-recovery').createRunner({store,now,assemble,validate,assess:assessWithSnapshot,
+    config:paper.module==='listening'?null:independentRecovery});
   function validate(state) {
     const saved = state.assessment, trusted = trustedSnapshots.get(state.paperHash);
     if (trusted && saved && digest(saved.snapshot) === saved.snapshotHash && saved.version === VERSION && saved.snapshot.paperHash === state.paperHash) {
@@ -1183,7 +1189,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,
@@ -1281,6 +1287,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           }
         }
       }
+      if(!closing)await independent.wake();
     } finally { recovering = false; }
   }
   function start() { closing = false; if (!sweep) {
@@ -1288,7 +1295,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     console.info('[full-mock-recovery]', JSON.stringify({event:'monitor_ready',maxAutomaticRetries:RECOVERY_DELAYS.length,backoffMs:RECOVERY_DELAYS}));
   } }
   function stop() { closing = true; clearInterval(sweep); sweep = null; return drain(); }
-  async function drain() { await Promise.allSettled([...jobs.values()]); }
+  async function drain() { await Promise.allSettled([...jobs.values()]); await independent.drain(); }
   function snapshotFor(selected) {
     const trusted = trustedSnapshots.get(digest(selected));
     if (!trusted) throw fail('Unknown frozen assessment paper.', 409);
@@ -1303,7 +1310,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       ?? (pin && fluencyHashes.includes(pin.sha256) ? pin.version : undefined);
     const singleEssayReview = state.assessment.snapshot.scoringSources.files['essay-assessment-service.js']?.version === require('../essay-assessment-service').SINGLE_REVIEW_VERSION;
     const savedDelivery = state.assessment.snapshot.scoringSources.files['speaking-delivery.js']?.version;
-    const result = await adapter.assess(question, response, { ...options, fluencyPolicy, singleEssayReview,savedDelivery });
+    const result = await adapter.assess(question, response, { ...options, fluencyPolicy, singleEssayReview,savedDelivery,
+      ...(q.type==='essay'?{durableEssay:true}:{}) });
     if (q.type !== 'rts' || result.status !== 'assessed') return result;
     return { ...result, contentPolicyVersion: question.rtsContentPolicyVersion };
   }
@@ -1314,6 +1322,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const run=1+Math.max(0,...Object.values(previous||{}).map(stage=>Number.isInteger(stage?.attemptedRun)?stage.attemptedRun:0));
     return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,completionPolicy:COMPLETION_POLICY,contentOnly:true});
   }
-  return { snapshot: currentSnapshot, snapshotFor, prepareContent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate };
+  return { snapshot: currentSnapshot, snapshotFor, prepareContent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
 }
 module.exports = { VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };

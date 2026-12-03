@@ -89,7 +89,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy, savedDelivery } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery } = {}) {
     const stages = structuredClone(previous);
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
@@ -97,6 +97,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       // An interrupted process may resume an unfinished request, but never
       // silently repeat a known failed/uncertain provider call in the same run.
       if (stages[name]?.attemptedRun === run) return null;
+      if (name === 'writing' && q.type === 'essay' && durableEssay === true && stages[name]?.uncertain) return null;
       stages[name] = { status: 'running', attemptedRun: run, uncertain: true };
       await checkpoint(stages);
       let value, error;
@@ -244,7 +245,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       else if (q.type === 'essay') {
         if (!essayGrader) throw Error('Essay assessment unavailable');
         const assessed = await essayGrader.grade(q.text, text, '9', { feedbackV3: true, includeSample: false,
-          ...(singleEssayReview ? {singleReview:true} : {totalTimeoutMs:240000}), legacyEssayGrammar });
+          ...(singleEssayReview ? {singleReview:true} : {totalTimeoutMs:240000}), legacyEssayGrammar, durableEssay, independentRecoveryId });
         value = { ...assessed, version: assessed.scoring_version, maxima: maxima(q), total: assessed.scores?.total, maximum: Object.values(maxima(q)).reduce((sum, max) => sum + max, 0) };
       } else value = await writing.grade(q, text, writingContentModel, {sstCoaching,sstVocabularyAccuracy,legacySstForm});
       return normalise(q, value);

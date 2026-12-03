@@ -2,6 +2,8 @@
 
 const SINGLE_REVIEW_VERSION = 'essay-one-reader-v1';
 const SINGLE_REVIEW_TIMEOUT_MS = 50000;
+const DURABLE_ESSAY_TIMEOUT_MS = 240000;
+const DURABLE_ESSAY_REQUEST_TIMEOUT_MS = 120000;
 
 const policy = require('./public/essay-scoring');
 const essayEvidence = require('./essay-evidence');
@@ -580,15 +582,18 @@ ${JSON.stringify({question,essay,previousIssues:priorIssues})}`,{stage:'organisa
 }
 
 async function assessEssay(question, essay, call, { onAttemptError = () => {}, feedbackV3 = false, revisionContext = null,
-  totalTimeoutMs = 120000, maxProviderCalls = 8, legacyEssayGrammar = true, singleReview = false } = {}) {
+  durableEssay = false, totalTimeoutMs = durableEssay === true ? DURABLE_ESSAY_TIMEOUT_MS : 120000,
+  maxProviderCalls = 8, legacyEssayGrammar = true, singleReview = false } = {}) {
   const options = {feedbackV3, revisionContext, legacyEssayGrammar, singleReview};
   question = String(question || '').trim();
   essay = String(essay || '').trim();
   const form = policy.formFor(essay);
   if (!form.score) return { assessment: zeroFormAssessment(essay, legacyEssayGrammar), primaryRaw: null };
+  const timeoutMs = durableEssay === true ? Math.min(totalTimeoutMs, DURABLE_ESSAY_TIMEOUT_MS)
+    : singleReview ? Math.min(totalTimeoutMs, SINGLE_REVIEW_TIMEOUT_MS) : totalTimeoutMs;
   const budget = createEssayCallBudget(call, {
-    timeoutMs:singleReview ? Math.min(totalTimeoutMs,SINGLE_REVIEW_TIMEOUT_MS) : totalTimeoutMs,
-    maxCalls:singleReview ? Math.min(maxProviderCalls,2) : maxProviderCalls
+    timeoutMs, maxCalls:singleReview ? Math.min(maxProviderCalls,2) : maxProviderCalls,
+    ...(durableEssay === true ? { requestTimeoutMs:DURABLE_ESSAY_REQUEST_TIMEOUT_MS, holdUncertain:true } : {})
   });
   const providerCall = budget.call;
   const requirements = feedbackV3 ? feedbackPolicy.requirements(question) : undefined;

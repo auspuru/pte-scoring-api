@@ -293,6 +293,7 @@ function createSupport({ store, validate, now = Date.now }) {
       accountedFor:result.accountedCount, total:paper.questions.length,
       review,snapshotUnavailable,
       recovery:structuredClone(state.assessment.recovery || {}), excludedRecovery:recoveryProjection(state.assessment),
+      independentRecovery:require('./independent-recovery').projection(state),
       busy:state.assessment.status === 'processing' || state.assessment.lease?.expiresAt > now(),
       questions:paper.questions.map((candidate, index) => {
         const job = state.assessment.items[candidate.id], response = state.responses[index + 1], row = result.items[index];

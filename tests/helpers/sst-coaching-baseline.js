@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const historicalRecoveryBaseline = current => restoreSnapshot(current,require('../../content/full-mock/historical-exclusion-recovery-compatible-pins.json'));
+const independentRecoveryBaseline = current => restoreSnapshot(current,require('../../content/full-mock/independent-full-mock-recovery-compatible-pins.json'));
+const historicalRecoveryBaseline = current => restoreSnapshot(independentRecoveryBaseline(current),require('../../content/full-mock/historical-exclusion-recovery-compatible-pins.json'));
 const completeCoverageBaseline = current => restoreSnapshot(historicalRecoveryBaseline(current),require('../../content/full-mock/complete-mock-recovery-compatible-pins.json'));
 const reportRecoveryBaseline = current => restoreSnapshot(completeCoverageBaseline(current),require('../../content/full-mock/report-recovery-compatible-pins.json'));
 const deliveryActivationBaseline = current => restoreSnapshot(reportRecoveryBaseline(current),require('../../content/full-mock/delivery-v2-activation-compatible-pins.json'));
@@ -61,4 +62,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

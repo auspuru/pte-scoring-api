@@ -464,5 +464,22 @@
       "public/admin.html": "50a81c66e56162dc7e998a4f37bbffb93edfa8791b42ffcf09a4efb4112e1bdc",
       "public/admin-full-mock-recovery.js": "229e2402e23be95e15a7eb61bc0d5fb40c3f2c3bc49d2fb5fcd68174df37a1ea"
     }
+  },
+  "independentFullMockRecovery": {
+    "scope": "Authorise a single independent recovery of verified saved inputs and allow full background Essay transport time.",
+    "files": {
+      "essay-assessment-service.js": "d7f2463ba31b98bf220e20e713fd9b2b6c00a70fe7c388bbd361e86090cf15cf",
+      "essay-call-budget.js": "668098bf5cf7d355d36e107dc59f1d70a8eb861780acb7c7103c247372e25df9",
+      "essay-grading.js": "8850f4c75acc4dcaef302f9439cc6cb9370361612ed7e76b7589483d7bf980f0",
+      "full-mock/adapters.js": "399b848caba86d1457a8d907edc5bdd6b78c2159ab461a188e0ff4f7c0b33f15",
+      "full-mock/assessment.js": "1f67d57b00859bcc26780a3ed0757caf4961eedf2fff9933d2a4b47c71a648cb",
+      "full-mock/audit.js": "45e2cdaa3d55ea5ef54e96a27571033ef3342ca09ba0e63419436be06d987cdd",
+      "full-mock/exclusions.js": "b229a3d69880434d35c6cb082a59167398b980874ec16ed56bc2d1fee26f1290",
+      "full-mock/independent-recovery.js": "875b16d4c6f47ecb63919ca38c5132802cc17e7d22b0b3897cc7465fb56e031e",
+      "server.js": "7d7310d7f823174d3893a668ae8d5353659578bd282c74b68ada3e75f9d09b0a",
+      "content/full-mock/scoring-lock.json": "bc47a705ff8010585f6cf167b7c8ee501516cce9e68d96440360df3c32664af1",
+      "public/admin.html": "fd1c59e66b094c712a28b2c8789dc57fd19b762e900d08009c6661e6421e01a3",
+      "public/admin-full-mock-recovery.js": "41b287a05aa08c01faf65377298b8aacc966eac7e7146886547038f7d250f09b"
+    }
   }
 }

@@ -49,6 +49,10 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project('singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly', 'singleEssayReview = false, contentOnly');
+ project("      if (name === 'writing' && q.type === 'essay' && durableEssay === true && stages[name]?.uncertain) return null;\n");
+ project('legacyEssayGrammar, durableEssay, independentRecoveryId });', 'legacyEssayGrammar });');
+ assert.equal(sha(source),require('../content/full-mock/independent-full-mock-recovery-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project(`      try {
         value = await call();
         if (!verify(value)) {
