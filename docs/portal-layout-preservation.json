@@ -586,9 +586,11 @@
       "speaking-fluency.js": "b3f1d817731b7c94bb9dde3dd22f13cbca6e4331080248adf44f404fc9e27f04",
       "speaking-pearson-content.js": "fd1e5b1e1f7fe12ed2dd13a52b8d238b8e5ff90393f1ad9f7a0d10e9c12d95d6",
       "public/speaking-sample.js": "156fbea6d19aa41f4fd245d5f0001c110403ab796d7f3d5b8ac0dc130c9b64b5",
-      "speaking-mock.js": "4b189de22bf3f9169e7726b9e2bd6ab17f5af02e2bd2b1981c008002ac40268d",
-      "public/admin.html": "b1cea9bc98fcc6d9ef6f7da5d2b72e3b3db0ae9d787e4f0a1b7f6f21daa042a3",
-      "public/admin-mock-recovery.js": "1df426453224836a9219ff228725b417ec382157da302d5666f25db080507514"
+      "speaking-mock.js": "1a65c8a0034234312ba45a3db9f6f36bcf0de5ece42e2b9cc9b152226f6b7ac8",
+      "public/admin.html": "97cba1c06a49effc1b93b04fecfa45b7bd04e70cc0a2feccb9510ff5d4a7eb49",
+      "public/admin-mock-recovery.js": "7070d011a703373172bedbb7f7badb5292d3dbe4366ed3ecc045d39e19ab147d",
+      "public/admin-azure-reassessment.js": "2c0875fa4db852a7a490a8ad854960ec9b2640df9d12fb265704d5ce1cec411f",
+      "speaking-mock-reassessment.js": "5229e1ddf060c0983e6080a7c42975b11b61782fe10374c6a3d223111273eac5"
     }
   }
 }

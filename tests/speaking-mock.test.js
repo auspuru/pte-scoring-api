@@ -305,7 +305,7 @@ test('Admin recording playback serves only verified audio from the selected subm
  assert.equal((await get(route+'/2')).status,404);
  assert.equal((await get(route+'/3')).status,409);
  const list=await (await get(route)).json();
- assert.deepEqual(list,{owner:'alice',attemptId:id,recordings:[{index:1,number:1,type:'ra'},{index:3,number:3,type:'di'}],usesPearsonReview:false});
+ assert.deepEqual(list,{owner:'alice',attemptId:id,recordings:[{index:1,number:1,type:'ra'},{index:3,number:3,type:'di'}]});
  const response=await get(route+'/1');
  assert.equal(response.headers.get('cache-control'),'no-store');
  assert.equal(response.headers.get('content-type'),'audio/webm');

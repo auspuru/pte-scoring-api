@@ -47,7 +47,7 @@ test('Speaking Mock recording controls load the exact saved question for playbac
  const ui=mount(host,{username:'student name',
   request:async path=>{
    requests.push(path);
-   return path.endsWith('/recordings')?{owner:'student name',attemptId:id,usesPearsonReview:true,recordings:[{index:19,number:19,type:'di'}]}:diagnostic();
+   return path.endsWith('/recordings')?{owner:'student name',attemptId:id,recordings:[{index:19,number:19,type:'di'}]}:diagnostic();
   },
   requestAudio:async path=>{requests.push(path);return new Blob(['test'],{type:'audio/webm'});}
  });
@@ -58,7 +58,7 @@ test('Speaking Mock recording controls load the exact saved question for playbac
  await details.onclick({target:host.querySelector('[data-mock-recordings]')});
  assert.match(host.querySelector('option').textContent,/Question 19 · DI/);
  assert.equal(host.querySelectorAll('[data-mock-job]').length,1);
- assert.equal(host.querySelector('[data-delivery-load]'),null);
+ assert.ok(host.querySelector('[data-delivery-load]'));
  host.querySelector('option').selected=true;
  await details.onclick({target:host.querySelector('[data-mock-audio]')});
  assert.deepEqual(requests,[base+'/scoring',base+'/recordings',base+'/recordings/19']);

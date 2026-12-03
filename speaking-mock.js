@@ -140,9 +140,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
         number++;
         return attempt.responses[index]?.recording?.hash?[{index,number,type:question.type}]:[];
       });
-      const policy=attempt.assessmentProfile?.fluencyPolicy;
-      res.json({owner:req.params.username,attemptId:attempt.id,recordings,
-        usesPearsonReview:policy===fluency.QUICK_RECOVERY_VERSION||!!fluency.contentVersionFor(policy)});
+      res.json({owner:req.params.username,attemptId:attempt.id,recordings});
     }));
     admin.get('/:username/:id/recordings/:index',wrap(async(req,res)=>{
       const {username,id}=req.params,index=Number(req.params.index);

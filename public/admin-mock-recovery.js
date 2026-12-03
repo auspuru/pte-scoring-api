@@ -29,8 +29,7 @@
       if(!recordings)return '<h5>Saved recordings</h5><button type="button" class="btn-sm" data-mock-recordings>Load recordings</button>';
       return '<h5>Saved recordings</h5>'+(recordings.recordings.length
         ?'<label>Recording<select data-mock-audio-index>'+recordings.recordings.map(row=>'<option value="'+esc(row.index)+'">Question '+esc(row.number)+' · '+esc(String(row.type).toUpperCase())+'</option>').join('')+'</select></label><button type="button" class="btn-sm" data-mock-audio>Load audio</button><div data-mock-audio-player></div>'
-        :'<p>No saved response recordings.</p>')+
-        (recordings.usesPearsonReview?'<p>For this mock, use the retry buttons above to reassess eligible missing stages under its saved Pearson policy.</p>':'');
+        :'<p>No saved response recordings.</p>');
     }
     const disabledByLock=new Set();
     function lock(value){
@@ -50,7 +49,7 @@
       if(d.deadlineScore?.eligible){const p=d.deadlineScore;details.innerHTML+='<section data-deadline-score><h5>Publish timed-out attempt</h5><p>'+esc(p.assessedCount)+' assessed answers retained. Questions '+p.questions.map(q=>esc(q.number)).join(', ')+' were not reached before time expired and will count as zero. All 27 questions stay in the overall score.</p><label>Report note<textarea data-mock-zero-note rows="3">Questions not reached before the overall timer expired count as unattempted answers with zero credit. Original recordings and confirmed assessments are retained.</textarea></label><label><input type="checkbox" data-mock-zero-confirm> I confirm that the listed timed-out, unattempted questions count as zero.</label><button type="button" class="btn-sm" data-mock-zero-publish>Count unattempted questions as zero and publish</button></section>';}
       else if(resultReview)details.innerHTML+=resultReview.render(d);
       details.innerHTML+=recordingPanel();
-      if(azureReview&&!recordings?.usesPearsonReview)details.innerHTML+=azureReview.render(d,delivery);
+      if(azureReview)details.innerHTML+=azureReview.render(d,delivery);
     }
     async function inspect(){
       if(busy)return;const id=input.value.trim();
