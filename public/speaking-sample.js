@@ -143,7 +143,19 @@
       : '<strong>'+time+'</strong>';
   }
 
-  const boundPlayers=new WeakSet(), activeClips=new WeakMap();
+  const boundPlayers=new WeakSet(), activeClips=new WeakMap(), replayRequests=new WeakMap();
+  function waitForMedia(audio,eventName) {
+    return new Promise((resolve,reject)=>{
+      let timer;
+      const done=error=>{
+        clearTimeout(timer);audio.removeEventListener(eventName,ready);audio.removeEventListener('error',failed);
+        error?reject(error):resolve();
+      };
+      const ready=()=>done(),failed=()=>done(Error('Recording could not be loaded'));
+      audio.addEventListener(eventName,ready);audio.addEventListener('error',failed);
+      timer=setTimeout(()=>done(Error('Recording seek timed out')),8000);
+    });
+  }
   function bindReplay(root,{resolveAudio}={}) {
     if (!root?.addEventListener || boundPlayers.has(root)) return;
     boundPlayers.add(root);
@@ -153,22 +165,40 @@
       event.preventDefault();
       const playerId=link.dataset.speakingReplay,start=Number(link.dataset.start),end=Number(link.dataset.end);
       if (!safePlayerId(playerId)||!validRange(start,end)) return;
-      const container=root.querySelector('#'+playerId);
+      const container=root.querySelector('#'+playerId),ticket={};
+      replayRequests.set(root,ticket);
+      let audio,finish;
+      const current=()=>replayRequests.get(root)===ticket&&link.isConnected&&audio?.isConnected&&root.contains(audio)&&root.querySelector('#'+playerId)?.contains(audio);
       try {
-        const audio=resolveAudio?await resolveAudio(playerId):container?.querySelector('audio');
-        if (!link.isConnected || !audio?.isConnected) {container?.scrollIntoView?.({block:'nearest'});return;}
-        if (Number.isFinite(audio.duration)&&start>=audio.duration) return;
+        audio=container?.querySelector('audio');
+        if (!audio&&resolveAudio) audio=await resolveAudio(playerId);
+        if (!current()) return;
         activeClips.get(audio)?.();
-        const finish=()=>{
-          audio.removeEventListener('pause',finish);audio.removeEventListener('timeupdate',stopAtEnd);activeClips.delete(audio);
+        if(audio.paused===false)audio.pause();
+        if(typeof audio.readyState==='number'&&audio.readyState<1)await waitForMedia(audio,'loadedmetadata');
+        if(!current())return;
+        if(Number.isFinite(audio.duration)&&start>=audio.duration)return;
+        // Very short word timings can omit audible consonants. Add a small
+        // amount of context, without moving the displayed evidence timestamp.
+        const short=end-start<.35;
+        const clipStart=short?Math.max(0,start-.2):start;
+        const clipEnd=Math.min(short?end+.25:end,Number.isFinite(audio.duration)?audio.duration:Infinity);
+        audio.currentTime=clipStart;
+        if(audio.seeking)await waitForMedia(audio,'seeked');
+        if(!current())return;
+        finish=()=>{
+          audio.removeEventListener('pause',finish);audio.removeEventListener('timeupdate',stopAtEnd);
+          if(activeClips.get(audio)===finish)activeClips.delete(audio);
         };
-        const stopAtEnd=()=>{if(audio.currentTime>=end){finish();audio.pause();}};
-        audio.currentTime=start;
+        const stopAtEnd=()=>{if(audio.currentTime>=clipEnd){finish();audio.pause();}};
         audio.addEventListener('pause',finish);
         audio.addEventListener('timeupdate',stopAtEnd);
         activeClips.set(audio,finish);
         await audio.play();
-      } catch {container?.scrollIntoView?.({block:'nearest'});}
+      } catch {
+        if(finish&&activeClips.get(audio)===finish)finish();
+        if(replayRequests.get(root)===ticket&&link.isConnected)root.querySelector('#'+playerId)?.scrollIntoView?.({block:'nearest'});
+      }
     });
   }
 
