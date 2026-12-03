@@ -14,12 +14,12 @@
     ].filter(Boolean);
     return measurements.length?'<br><small>'+esc(measurements.join(' · '))+'</small>':'';
   }
-  function acousticObservationCoaching(evidence){
+  function acousticObservationCoaching(evidence,playerId){
     if(!Array.isArray(evidence))return '';
     const notes=evidence.filter(item=>item?.kind==='acoustic-observation'&&Number.isFinite(item.start)&&item.start>=0&&
       Number.isFinite(item.end)&&item.end>item.start&&typeof item.observation==='string'&&item.observation.trim());
     return notes.length?'<section class="speaking-delivery-coaching"><h4>Recording observations</h4><p>Listen back to these moments when you practise.</p>'+
-      notes.map(({start,end,observation,praat})=>'<p><strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong> '+
+      notes.map(({start,end,observation,praat})=>'<p>'+(imageSample?.replayLink(playerId,start,end)||'<strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong>')+' '+
         esc(observation.trim())+acousticMeasurements(praat,end-start)+'</p>').join('')+'</section>':'';
   }
   const contentNeedsReview=r=>!!r&&(r.scoringMode==='local'||r.score_provisional===true||r.needs_semantic_review===true||r.contentStatus==='unavailable'||r.total==null);
@@ -43,7 +43,7 @@
   function createController(env,{getUserId=()=>env.currentUserId||''}={}) {
     const doc=env.document,now=()=>env.Date?env.Date.now():Date.now(),pendingUploads=new Map(),startCue=cues.create(env),imageViewer=images.create(env);
     let host,catalog,owner='',activeType='',attempt=null,serial=0,visible=false,busy=false,saveQueue=Promise.resolve();
-    let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',uploadBlob=null,notice='';
+    let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackRequest,uploadBlob=null,notice='';
     let practiceMode='timed',promptRequest,promptSource='',promptAttemptId='',promptSkipped=false,reviewQuestionId='';
     const modeOf=a=>a?.practiceMode==='untimed'?'untimed':'timed';
     const timedListeningTask=()=>modeOf(attempt)==='timed'&&['rl','sgd'].includes(attempt?.question.type);
@@ -143,6 +143,7 @@
       const locked=!!(busy||navigationPending||uploadBlob||phase==='saving'||phase==='recording');
       imageViewer.close();host.innerHTML='<div class="speaking-workspace practice-studio" '+(attempt||reviewQuestionId?'data-practice-question':'')+(repeatReview?' data-repeat-review':'')+'>'+studio.navigation('speaking','speaking-'+activeType,{disabled:locked})+'<div class="practice-studio-content"><p id="speaking-notice" role="status" aria-live="polite">'+esc(notice)+'</p>'+(!attempt&&!reviewQuestionId?'<section class="practice-studio-library">'+content+'</section>':content)+'</div><dialog id="speaking-image-dialog" class="speaking-image-viewer" aria-label="Full-size question image"></dialog></div>';
       images.bindFallback(host);
+      imageSample?.bindReplay(host,{resolveAudio:async playerId=>{if(!playbackUrl)await loadPlayback();return doc.getElementById(playerId)?.querySelector('audio');}});
       host.onclick=click;host.oninput=e=>{if(e.target.id==='speaking-search'){filters().search=e.target.value;filters().page=0;renderLibraryList();}else cacheDraft();};host.onchange=change;
     }
     async function open(type, questionId, request={}) {
@@ -282,10 +283,19 @@
       refreshControls();
     }
     async function loadPlayback() {
-      if(!attempt?.recording||playbackUrl)return;const id=attempt.id,user=owner;
-      const r=await env.fetch('/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':token()},cache:'no-store'});
-      if(!r.ok){message('Your recording could not load. Reopen the attempt to retry.');return;}
-      const blob=await r.blob();if(attempt?.id!==id||identity()!==user)return;playbackUrl=env.URL.createObjectURL(blob);mountPlayback();
+      if(!attempt?.recording||playbackUrl)return;
+      const id=attempt.id,user=owner,session=token();
+      if(playbackRequest?.id===id&&playbackRequest.user===user&&playbackRequest.session===session)return playbackRequest.work;
+      const request={id,user,session};
+      playbackRequest=request;
+      const current=()=>playbackRequest===request&&attempt?.id===id&&identity()===user&&token()===session;
+      request.work=(async()=>{
+        const r=await env.fetch('/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':session},cache:'no-store'});
+        if(!r.ok){if(current())message('Your recording could not load. Reopen the attempt to retry.');return;}
+        const blob=await r.blob();
+        if(current()&&!playbackUrl){playbackUrl=env.URL.createObjectURL(blob);mountPlayback();}
+      })().finally(()=>{if(playbackRequest===request)playbackRequest=null;});
+      return request.work;
     }
     function mountPlayback() {
       const node=doc.getElementById('speaking-playback');if(!node)return;
@@ -558,18 +568,8 @@
       const pronunciationReady=hasScore(pronunciationCurrent),fluencyReady=hasScore(fluencyCurrent);
       const deliveryReady=pronunciationReady&&fluencyReady;
       const patternSummary=trait=>trait?.pattern&&trait.reason?'<p><strong>Overall delivery:</strong> '+esc(trait.reason)+'</p>':'';
-      const simpleDelivery=(label,trait)=>{
-        const why=trait.reason||trait.descriptor;
-        const deductions=trait.score<(trait.maximum??5);
-        const evidence=trait.evidence?.find(item=>item?.kind===(deductions?'score-impact':'strength'));
-        const quote=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
-        const practice=trait.coaching||trait.nextStep;
-        const observationOnly=deductions&&!evidence&&trait.evidence?.some(item=>item?.kind==='acoustic-observation');
-        const heading=observationOnly?(why?'<h5>About this mark</h5>':''):'<h5>'+(deductions?'Where you lost marks':'What worked')+'</h5>';
-        return '<section><h4>'+esc(label)+'</h4>'+heading+(why?'<p>'+esc(why)+'</p>':'')+quote
-          +(deductions?imageSample?.stressCue(trait.evidence,esc)||'':'')
-          +(practice?'<h5>'+(deductions?'What to practise next':'Optional practice')+'</h5><p>'+esc(practice)+'</p>':'')+'</section>';
-      };
+      const playerId=attempt?.recording?'speaking-playback':undefined;
+      const simpleDelivery=(label,trait)=>'<section>'+(imageSample?.deliveryFeedback(label,trait,{playerId})||'<h4>'+esc(label)+'</h4><p>'+esc(trait.coaching||trait.reason||trait.descriptor)+'</p>')+'</section>';
       const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
         ? fluencyCurrent.evidence.filter(item=>item&&item.kind!=='acoustic-observation'&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
           's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join('')
@@ -623,7 +623,7 @@
         +(r.quickRecovery&&r.quote?'<p>You said “'+esc(r.quote)+'”.</p>':'')
         +imageCoaching
         +deliveryStatus
-        +(r.contentGate?'':acousticObservationCoaching(fluencyCurrent?.evidence))
+        +(r.contentGate?'':acousticObservationCoaching(fluencyCurrent?.evidence,playerId))
         +(hasImageCoaching?'':'<div class="speaking-feedback-grid">'
           +(r.strengths?.length?'<section><h4>Content strengths</h4>'+list(r.strengths)+'</section>':'')
           +(r.improvements?.length?'<section><h4>'+(r.quickRecovery?'What to practise next for Content':'Highest-value content improvement')+'</h4>'+list(r.quickRecovery?r.improvements.slice(0,1):r.improvements)+'</section>':'')

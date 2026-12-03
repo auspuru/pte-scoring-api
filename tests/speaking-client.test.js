@@ -121,7 +121,7 @@ test('New practice feedback explains the published Fluency mark and keeps full-m
  await h.click({speakingAttempt:a.id});
  assert.match(h.host.innerHTML,/Where you lost marks/);
  assert.match(h.host.innerHTML,/you stop halfway through asking for a refund/i);
- assert.match(h.host.innerHTML,/At 2\.1 seconds/);
+ assert.match(h.host.innerHTML,/data-speaking-replay="speaking-playback" data-start="2\.1"/);
  assert.match(h.host.innerHTML,/I need a refund/);
  assert.match(h.host.innerHTML,/What to practise next/);
  assert.match(h.host.innerHTML,/Take a breath, then say the whole request together/);
@@ -133,6 +133,30 @@ test('New practice feedback explains the published Fluency mark and keeps full-m
  assert.match(h.host.innerHTML,/Optional practice/);
  assert.doesNotMatch(h.host.innerHTML,/Where you lost marks|Low-volume interval|PRIVATE_COUNTER/i);
  h.controller.reset();
+});
+test('Replay links play only the selected part of the same recording',async()=>{
+ const {parseHTML}=require('linkedom'),{bindReplay,replayLink}=require('../public/speaking-sample');
+ const {window,document}=parseHTML('<body><section id="feedback"><div id="player"><audio></audio></div>'+
+   replayLink('player',2.1,3.7)+'</section></body>');
+ const root=document.getElementById('feedback'),audio=root.querySelector('audio'),link=root.querySelector('a');
+ let plays=0,pauses=0;
+ audio.play=async()=>{plays++;};
+ audio.pause=()=>{pauses++;};
+ audio.duration=7;
+ bindReplay(root);
+ const click=new window.Event('click',{bubbles:true,cancelable:true});
+ link.dispatchEvent(click);
+ assert.equal(click.defaultPrevented,true);
+ assert.equal(audio.currentTime,2.1);
+ assert.equal(plays,1);
+ audio.currentTime=3.5;
+ audio.dispatchEvent(new window.Event('timeupdate'));
+ assert.equal(pauses,0);
+ audio.currentTime=3.7;
+ audio.dispatchEvent(new window.Event('timeupdate'));
+ audio.dispatchEvent(new window.Event('timeupdate'));
+ assert.equal(pauses,1);
+ assert.doesNotMatch(replayLink('javascript:bad',2,3),/<a/);
 });
 test('Azure practice shows bounded acoustic observations separately from score feedback',async()=>{
  const h=harness(),a=await deliveryReport(h,{});
@@ -152,9 +176,9 @@ test('Azure practice shows bounded acoustic observations separately from score f
  ]);
  await h.click({speakingAttempt:a.id});
  const coaching=h.host.innerHTML.match(/<section[^>]*><h4>Recording observations<\/h4>[^]*?<\/section>/)?.[0];
- assert.match(coaching,/2\.10–3\.70s<\/strong> A quieter &lt;interval&gt; between ideas\./);
+ assert.match(coaching,/2\.10–3\.70s<\/a> A quieter &lt;interval&gt; between ideas\./);
  assert.match(coaching,/Low-volume interval 0\.42 s · Intensity -2\.5 dB relative to the recording/);
- assert.match(coaching,/4\.00–5\.00s<\/strong> The pace picks up here\.<\/p>/);
+ assert.match(coaching,/4\.00–5\.00s<\/a> The pace picks up here\.<\/p>/);
  assert.doesNotMatch(coaching,/lost marks|deduction|Pitch variation/i);
  assert.doesNotMatch(h.host.innerHTML,/<h4>Oral fluency<\/h4><h5>Where you lost marks/);
  assert.doesNotMatch(h.host.innerHTML,/PRIVATE_|INVALID_/);

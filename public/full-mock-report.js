@@ -9,7 +9,17 @@
   const duration = value => { const minutes = Math.floor(value / 60), seconds = Math.round(value % 60); return minutes + 'm ' + seconds + 's'; };
   const list = values => values?.length ? '<ul>' + values.map(value => '<li>' + esc(value) + '</li>').join('') + '</ul>' : '';
   const feedbackText = value => String(value ?? '').replace(/\bnative marks\b/gi, 'marks');
-  function criterionFeedback(row, gated) {
+  function criterionFeedback(row, gated, playerId) {
+    if (!gated && row.delivery && imageSample?.deliveryFeedback) {
+      const evidence = playerId ? row.delivery.evidence : row.delivery.evidence.map(({start, end, ...note}) => note);
+      const observations = evidence.filter(note => note.kind === 'acoustic-observation');
+      return imageSample.deliveryFeedback(row.label, {...row.delivery, evidence}, {playerId})
+        + (observations.length ? '<details><summary>Recording observations</summary>' + observations.map(note =>
+          '<p>' + imageSample.replayLink(playerId, note.start, note.end) + ' ' + esc(note.observation) +
+          '</p>' + (note.praat?.pauseSeconds > 0 ? '<p>Longest quiet interval ' + note.praat.pauseSeconds.toFixed(2) + 's</p>' : '')
+          + (note.praat?.pitchSpanSemitones > 0 ? '<p>Pitch span ' + note.praat.pitchSpanSemitones.toFixed(1) + ' semitones</p>' : '')
+        ).join('') + '</details>' : '');
+    }
     const why = feedbackText(row.feedback);
     if (!row.nextStep) return esc(gated ? 'Review the task requirements.' : why) + list(row.evidence)
       + (row.practiceWords.length ? '<p>Words to practise: ' + esc(row.practiceWords.join(', ')) + '.</p>' : '');
@@ -56,6 +66,9 @@
   }
   function review(item, imageFeedback) {
     const q = item.question, ref = item.reference, feedback = item.feedback;
+    const playerId = item.replaySegment && item.recordings.length === 1 &&
+      item.recordings[0].ready && !item.recordings[0].reviewRequired && item.recordings[0].id === item.replaySegment
+      ? 'fm-review-recording-' + item.replaySegment : undefined;
     const audio = q.audio ? '<button type="button" class="portal-button" data-fm="review-media" data-kind="prompt" data-asset="' + esc(q.audio.id) + '">Load question audio</button><div id="fm-review-prompt"></div>' : '';
     const sstReview = item.type === 'sst' && sstFeedback?.render({
       ...feedback.sstCoverage,
@@ -91,7 +104,7 @@
     return header + (sstReview ? '' : traitRow()) + '</header>'
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
       + recovered + imageFeedbackPanel(item, imageFeedback)
-      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + (row.earned==null?'Not assessed':row.earned + '/' + row.maximum) + '</td><td>' + criterionFeedback(row, feedback.gated) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
+      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + (row.earned==null?'Not assessed':row.earned + '/' + row.maximum) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
       + (feedback.strengths.length ? '<h5>Strengths</h5>' + list(feedback.strengths) : '') + (feedback.improvements.length ? '<h5>Improvement areas</h5>' + list(feedback.improvements) : '')
       + (feedback.coverage.length ? '<h5>Content feedback</h5>' + feedback.coverage.map(row => '<p><strong>' + esc(row.status) + ':</strong> ' + esc(row.point) + (row.evidence ? ' · “' + esc(row.evidence) + '”' : '') + '<br>' + esc(row.feedback) + '</p>').join('') : '')
       + (feedback.corrections.length ? '<h5>Corrections</h5>' + list(feedback.corrections.map(row => '“' + row.phrase + '” → “' + row.correction + '”. ' + row.explanation)) : '')

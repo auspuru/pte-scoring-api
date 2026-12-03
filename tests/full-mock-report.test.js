@@ -125,11 +125,51 @@ test('Full Mock v4 feedback links the final Fluency mark, replay phrase and next
   assert.equal(fluency.evidence.length,1);
   const html=renderer.review(item);
   assert.match(html,/Where you lost marks/);
-  assert.match(html,/2\.10–3\.40s/);
+  assert.deepEqual([fluency.delivery.evidence[0].start, fluency.delivery.evidence[0].end], [2.1, 3.4]);
   assert.match(html,/I need a refund/);
   assert.match(html,/What to practise next/);
   assert.doesNotMatch(html,/Longest quiet interval|PRIVATE_REVIEWER|Wrong range/);
   assert.equal(containsKey(item,'azureBand'),false);
+});
+
+test('Full Mock delivery feedback enables private clip links only for a verified continuous recording', () => {
+  const state = complete();
+  const segment = {id:randomUUID(), mime:'audio/webm', finished:true, chunkCount:1, chunks:{0:{stored:true}}};
+  const candidate = paper.questions[0], response = state.responses[1], job = state.assessment.items[candidate.id];
+  job.stages.delivery = {status:'complete', traits:{pronunciation:{score:5, evidence:[
+    {kind:'strength', phrase:'<clear word>', start:1.1, end:1.7, observation:'This word came through clearly.', provider:'PRIVATE'},
+    {kind:'practice-cue', phrase:'a second word', start:3, end:3.8, observation:'Repeat the word in your phrase.'},
+    {kind:'practice-cue', phrase:'Outside recording window', start:120, end:128}
+  ]}}};
+  const project = segments => {
+    response.segments = segments;
+    job.inputHash = inputHash(response);
+    const item = reports.buildReport(paper, state).items[0];
+    return {item, document:parseHTML(renderer.review(item)).document};
+  };
+  const ready = project([segment]);
+  const links = [...ready.document.querySelectorAll('a[data-speaking-replay]')];
+  assert.deepEqual(links.map(link => [link.getAttribute('href'), link.dataset.start, link.dataset.end]),
+    [['#fm-review-recording-' + segment.id, '1.1', '1.7'], ['#fm-review-recording-' + segment.id, '3', '3.8']]);
+  assert.equal(ready.document.querySelector('mark').textContent, '<clear word>');
+  assert.match(ready.document.textContent ?? ready.document.toString(), /Optional practice/);
+  assert.doesNotMatch(JSON.stringify(ready.item), /PRIVATE|Outside recording window/);
+  assert.equal(ready.document.querySelector('audio'), null);
+  for (const segments of [[segment, {...segment, id:randomUUID()}], [{...segment, lateActivation:true}], [{...segment, finished:false}]]) {
+    const fallback = project(segments);
+    assert.equal(fallback.document.querySelector('a[data-speaking-replay]'), null);
+    assert.doesNotMatch(fallback.document.toString(), /1\.10–1\.70s/);
+    assert.equal(fallback.document.querySelectorAll('[data-kind="recording"]').length, segments.length);
+    assert.equal(fallback.document.querySelector('mark').textContent, '<clear word>');
+  }
+  const asq = paper.questions.findIndex(row => row.question.type === 'asq');
+  state.responses[asq + 1].segments = [segment];
+  state.assessment.items[paper.questions[asq].id].inputHash = inputHash(state.responses[asq + 1]);
+  const asqItem = reports.buildReport(paper, state).items[asq];
+  assert.deepEqual(asqItem.feedback.criteria.map(row => row.key), ['content']);
+  const asqReview = parseHTML(renderer.review(asqItem)).document;
+  assert(asqReview.querySelector('[data-kind="recording"]'));
+  assert.equal(asqReview.querySelector('a[data-speaking-replay]'), null);
 });
 test('SST review shows transcript ideas and only coverage tied to the verified saved answer', () => {
   const { sstIdeas } = require('../sst-idea-guide');
@@ -282,6 +322,40 @@ test('History opens a complete report without microphone/audio hardware; task na
   const request = f.requests.find(row => row.route.includes('/review/')); assert.equal(request.init.headers['x-session-token'], 'alice'); assert(!request.route.includes('alice'));
   await f.click('[data-fm="review-next"]'); assert.equal(f.document.querySelector('#fm-review-prompt audio'), null); assert.equal(f.revoked.length, 1);
   f.client.reset(); assert.equal(f.document.getElementById('fullMockPane').textContent, ''); assert.equal(f.calls(), 0);
+});
+test('Full Mock clip replay lazily resolves the selected private player and shares its recording download', async t => {
+  const f = await clientFixture(t), first = paper.questions[0], segmentId = randomUUID(), bytes = Buffer.from('recording');
+  const metadata = await f.service.store.putChunk('alice', f.id, segmentId, 0, 'audio/wav', bytes);
+  await f.service.store.update('alice', f.id, state => {
+    const response = state.responses[1], job = state.assessment.items[first.id];
+    response.segments = [{id:segmentId, mime:'audio/wav', finished:true, chunkCount:1, chunks:{0:{...metadata, stored:true}}}];
+    job.inputHash = inputHash(response);
+    job.stages.delivery = {status:'complete', traits:{fluency:{score:5, evidence:[
+      {kind:'strength', phrase:'These words connect', start:1, end:1.7, observation:'This phrase flowed.'}
+    ]}}};
+    return state;
+  });
+  let resolveAudio;
+  f.env.SpeakingSample = {bindReplay(root, options) {
+    assert.equal(root.id, 'fm-review-detail');
+    resolveAudio = options.resolveAudio;
+  }};
+  await f.client.open({attemptId:f.id});
+  await f.until(() => resolveAudio);
+  const link = f.document.querySelector('a[data-speaking-replay]');
+  const recordingRequests = () => f.requests.filter(row => row.route.includes('/recordings/'));
+  assert.equal(recordingRequests().length, 0);
+  assert.equal(await resolveAudio('fm-review-recording-another'), undefined);
+  const [audio, same] = await Promise.all([resolveAudio(link.dataset.speakingReplay), resolveAudio(link.dataset.speakingReplay)]);
+  assert.equal(audio, f.document.getElementById(link.dataset.speakingReplay).querySelector('audio'));
+  assert.equal(same, audio);
+  assert.equal(await resolveAudio(link.dataset.speakingReplay), audio);
+  assert.equal(recordingRequests().length, 1);
+  assert.equal(recordingRequests()[0].init.headers['x-session-token'], 'alice');
+  assert.equal(recordingRequests()[0].init.cache, 'no-store');
+  await f.click('[data-fm="review-next"]');
+  assert.equal(await resolveAudio(link.dataset.speakingReplay), undefined);
+  assert.equal(f.revoked.length, 1);
 });
 test('A pending report recovers offline, explicitly retries incomplete work, and polls to a complete report', async t => {
   const f = await clientFixture(t), essay = paper.questions.find(row => row.question.type === 'essay');

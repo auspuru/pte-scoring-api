@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const speakingReplayPins = require('../content/full-mock/speaking-replay-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
@@ -171,6 +172,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, speakingReplayPins) ?? current;
   current = previousReviewedSnapshot(current, singleReviewAzurePins) ?? current;
   current = previousReviewedSnapshot(current, practiceNextPins) ?? current;
   current = previousReviewedSnapshot(current, speakingMockRepeatPins) ?? current;
@@ -213,6 +215,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeSpeakingReplay = previousReviewedSnapshot(current, speakingReplayPins);
+  if (beforeSpeakingReplay) return digest(saved) === digest(beforeSpeakingReplay) || compatibleTransportUpgrade(saved, beforeSpeakingReplay);
   const beforeSingleReviewAzure = previousReviewedSnapshot(current, singleReviewAzurePins);
   if (beforeSingleReviewAzure) return digest(saved) === digest(beforeSingleReviewAzure) || compatibleTransportUpgrade(saved, beforeSingleReviewAzure);
   // Standalone Reading navigation shares a pinned source file with the native scorer.

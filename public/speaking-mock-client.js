@@ -10,12 +10,12 @@
     ].filter(Boolean);
     return measurements.length?'<br><small>'+esc(measurements.join(' · '))+'</small>':'';
   }
-  function acousticObservationCoaching(evidence){
+  function acousticObservationCoaching(evidence,playerId){
     if(!Array.isArray(evidence))return '';
     const notes=evidence.filter(item=>item?.kind==='acoustic-observation'&&Number.isFinite(item.start)&&item.start>=0&&
       Number.isFinite(item.end)&&item.end>item.start&&typeof item.observation==='string'&&item.observation.trim());
     return notes.length?'<section class="sm-practice-focus"><h4>Recording observations</h4><p>Listen back to these moments when you practise.</p>'+
-      notes.map(({start,end,observation,praat})=>'<p><strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong> '+
+      notes.map(({start,end,observation,praat})=>'<p>'+(imageSample?.replayLink(playerId,start,end)||'<strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong>')+' '+
         esc(observation.trim())+acousticMeasurements(praat,end-start)+'</p>').join('')+'</section>':'';
   }
   const clock=value=>{const s=Math.max(0,Math.ceil(value));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
@@ -23,7 +23,7 @@
   function scoreUpdates(updates=[]){return updates.map(update=>'<section class="sm-practice-focus"><h3>Scores updated</h3><p>Updated '+esc(new Date(update.publishedAt).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',dateStyle:'medium',timeStyle:'short'}))+'. This report includes the changes below.</p>'+update.changes.map(row=>'<p><strong>Q'+esc(row.number)+' · '+esc(row.label)+'</strong><br>'+row.traits.map(trait=>esc(trait.trait)+': '+(trait.before==null?'Not assessed':esc(trait.before)+'/'+esc(trait.maximum))+' → '+esc(trait.after)+'/'+esc(trait.maximum)).join(' · ')+'</p>').join('')+'</section>').join('');}
   function createController(env,{getUserId=()=>env.currentUserId||''}={}){
     const doc=env.document,OWNER='speaking-mock',memory=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
-    let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,silence=0,heard=false,reportVisible=false,reportRefresh=null;
+    let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reviewPlayback=null,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,silence=0,heard=false,reportVisible=false,reportRefresh=null;
     let pauseRequest=null,playerVersion=0;
     const imageFeedback=new Map();
     let volume=1;try{const saved=env.localStorage?.getItem('ipt-exam-volume');if(saved!=null&&Number.isFinite(Number(saved)))volume=Math.max(0,Math.min(1,Number(saved)));}catch{}
@@ -69,7 +69,10 @@
     function release(){stopCheck();flow=null;imageViewer.close();stopTimer();stopPrompt();startCue.close();rsCue=null;if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());stream=null;analyser=null;context?.close?.().catch(()=>{});context=null;}
     function leave(){reportVisible=false;pauseRequest=null;imageFeedback.clear();stopPolling();release();serial++;}
     function reset(){leave();a=null;owner='';selected=null;reportFilter='all';reportSection='overview';reportProvider='azure';responsePane='feedback';reviewSignature='';for(const url of urls.values())env.URL.revokeObjectURL(url);urls.clear();host?.replaceChildren();}
-    function shell(html){reportVisible=false;imageViewer.close();host.innerHTML=html;images.bindFallback(host);host.onclick=click;host.onchange=e=>{if(e.target.id==='sm-check-heard'&&check){check.confirmed=!!e.target.checked;checkControls();}else reportChange(e);};host.onkeydown=reportKeydown;host.oninput=e=>{if(e.target.id==='sm-volume'){volume=Math.max(0,Math.min(1,Number(e.target.value)));if(prompt)prompt.volume=volume;if(check?.audio)check.audio.volume=volume;try{env.localStorage?.setItem('ipt-exam-volume',String(volume));}catch{}}};}
+    function shell(html){reportVisible=false;imageViewer.close();host.innerHTML=html;images.bindFallback(host);imageSample?.bindReplay(host,{resolveAudio:async playerId=>{
+      await reviewPlayback;
+      return doc.getElementById(playerId)?.querySelector('audio');
+    }});host.onclick=click;host.onchange=e=>{if(e.target.id==='sm-check-heard'&&check){check.confirmed=!!e.target.checked;checkControls();}else reportChange(e);};host.onkeydown=reportKeydown;host.oninput=e=>{if(e.target.id==='sm-volume'){volume=Math.max(0,Math.min(1,Number(e.target.value)));if(prompt)prompt.volume=volume;if(check?.audio)check.audio.volume=volume;try{env.localStorage?.setItem('ipt-exam-volume',String(volume));}catch{}}};}
     function protectedMode(){env.PortalExamMode?.set(OWNER,a?.status==='active'&&!a.pause,host,{onEvent:event=>{if(a)api('/attempts/'+a.id+'/integrity',{events:[event]}).catch(()=>{});},onLock:()=>{stopPrompt();startCue.cancel();rsCue=null;played='';if(recorder?.state==='recording')recorder.stop();},onResume:()=>{if(a&&!pauseRequest)refresh().catch(e=>message(e.message));}});}
     async function open(options={}){
       if(check)release();
@@ -507,14 +510,8 @@
       const simpleDelivery=(response.quickRecovery&&showDeliveryCoaching?['pronunciation','fluency'].map(key=>{
         const trait=providers.azure?.[key],label=key==='fluency'?'Oral fluency':'Pronunciation';
         if(!Number.isInteger(trait?.score))return '<section class="sm-practice-focus"><h4>'+label+'</h4><p>This mark is unavailable for this recording.</p></section>';
-        const lost=trait.score<(trait.maximum??5),step=trait.coaching||trait.nextStep;
-        const evidence=trait.evidence?.find(item=>item?.kind===(lost?'score-impact':'strength'));
-        const replay=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
-        const why=trait.reason||trait.descriptor;
-        const observationOnly=lost&&!evidence&&trait.evidence?.some(item=>item?.kind==='acoustic-observation');
-        const heading=observationOnly?(why?'<h5>About this mark</h5>':''):'<h5>'+(lost?'Where you lost marks':'What worked')+'</h5>';
-        return '<section class="sm-practice-focus"><h4>'+label+'</h4>'+heading+(why?'<p>'+esc(why)+'</p>':'')+replay+(lost?imageSample?.stressCue(trait.evidence,esc)||'':'')+(step?'<h5>'+(lost?'What to practise next':'Optional practice')+'</h5><p>'+esc(step)+'</p>':'')+'</section>';
-      }).join(''):'')+(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence):'');
+        return '<section class="sm-practice-focus">'+(imageSample?.deliveryFeedback(label,trait,{playerId:response.recording?'sm-review-audio':undefined})||'<h4>'+esc(label)+'</h4><p>'+esc(trait.coaching||trait.reason||trait.descriptor)+'</p>')+'</section>';
+      }).join(''):'')+(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence,response.recording?'sm-review-audio':undefined):'');
       const simpleContent=q.type!=='di'&&response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
         ? '<section class="sm-practice-focus"><h4>Where you lost Content marks</h4><p>'+esc(content.overview||content.improvements?.[0]||'Compare your answer with the question.')+'</p>'
           +(content.quote?'<p>You said “'+esc(content.quote)+'”.</p>':'')+'</section>':'';
@@ -545,7 +542,7 @@
       node.innerHTML='<section class="sm-question-review"><header class="sm-review-heading"><div><p class="sm-eyebrow">'+esc(answerLabel(response))+' · Question '+esc(answers().findIndex(r=>r.index===index)+1)+' of '+esc(a.questionCount)+'</p><h3 id="sm-review-heading" tabindex="-1">'+esc(q.title||labels[q.type])+'</h3></div><nav class="sm-review-pagination" aria-label="Review another question"><button class="portal-button" data-sm="review-step" data-step="-1"'+(position<=0?' disabled':'')+'>Previous</button><button class="portal-button" data-sm="review-step" data-step="1"'+(position>=visible.length-1?' disabled':'')+'>Next</button></nav></header><div class="sm-response-layout">'+stimulus+'<section class="sm-response-detail"><section class="sm-student-audio"><h4>Your recording</h4><div id="sm-review-audio">'+(response.recording?'<p class="sm-muted">Loading your recording…</p>':'<p class="sm-muted">No recording was saved for this question.</p>')+'</div></section><div id="sm-review-feedback">'+reviewFeedback(response)+'</div></section></div></section>';
       reviewSignature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane]);updateQuestionNavigation();updateReportState();
       if(focus){node.scrollIntoView?.({behavior:env.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});doc.getElementById('sm-review-heading')?.focus?.({preventScroll:true});}
-      if(response.recording){try{
+      reviewPlayback=response.recording?(async()=>{try{
         const audioKey=key(id,index);let url=urls.get(audioKey);if(!url){const reply=await env.fetch('/api/speaking-mocks/attempts/'+id+'/recordings/'+index,{headers:{'x-session-token':token()},cache:'no-store'});if(!reply.ok)throw Error('Recording could not load.');const blob=await reply.blob();if(!valid(ticket)||a?.id!==id||selected!==index||audioTicket!==reviewAudioTicket)return;url=env.URL.createObjectURL(blob);urls.set(audioKey,url);}
         if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot){
           slot.innerHTML='<audio controls preload="metadata" src="'+esc(url)+'" aria-label="Your recorded response"></audio>';
@@ -560,7 +557,8 @@
             slot.appendChild(download);
           }
         }}
-      }catch(error){if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot)slot.innerHTML='<p class="sm-muted">Your recording could not load. Select this question again to retry.</p>';}}}
+      }catch(error){if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot)slot.innerHTML='<p class="sm-muted">Your recording could not load. Select this question again to retry.</p>';}}})():null;
+      await reviewPlayback;
     }
     async function refreshPublishedReport({manual=false}={}){
       if(!reportVisible||!refreshableReport()||!valid(serial)||busy||pollBusy||doc.hidden&&!manual)return;
