@@ -60,10 +60,12 @@ test('Question selection preserves native graders, models, weights and timing; f
   const savedReceiptRevisions = savedReceiptPins.currentFiles;
   const savedReceiptAdditions = Object.keys(savedReceiptPins.previousFiles).filter(file=>savedReceiptPins.previousFiles[file]===null);
   assert.equal(savedReceiptPins.previousDigest, 'd5f1479586cc1b6deaa3e99169a45474b2111bb2b496e829b9554d0f7687fe76');
+  const deliveryTraitRevisions = require('../content/full-mock/delivery-trait-recovery-compatible-pins.json').currentFiles;
+  const contextualReassessmentRevisions = require('../content/full-mock/contextual-reassessment-compatible-pins.json').currentFiles;
   const reportRecoveryRevisions = require('../content/full-mock/report-recovery-compatible-pins.json').currentFiles;
   const deliveryActivationRevisions = require('../content/full-mock/delivery-v2-activation-compatible-pins.json').currentFiles;
   const speakingVersionRevisions = require('../content/full-mock/speaking-version-compatible-pins.json').currentFiles;
-  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions,...savedReceiptRevisions})) {
+  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions,...savedReceiptRevisions,...deliveryTraitRevisions,...contextualReassessmentRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }
