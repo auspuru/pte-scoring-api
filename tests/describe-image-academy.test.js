@@ -167,7 +167,7 @@ test('DI-06: Legacy standalone DI and mocks retain the Academy contract; current
     audioReviews++;
     assert.equal(savedQuestion.id,question.id);
     assert.equal(savedRecording.hash,recordingHash);
-    assert.equal(options.singleReview,true);
+    assert.equal(options.singleReview,pearson.SINGLE_REVIEW_VERSION);
     return {version:pearson.SINGLE_REVIEW_VERSION,recordingHash,total:0,maximum:6,transcript,contentReview:{marks:[0]},scoringMode:'ai'};
    }});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));

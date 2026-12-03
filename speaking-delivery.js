@@ -11,7 +11,9 @@ const STRICT_VERSION = 'azure-delivery-2026-12-02.1';
 const NATURAL_PAUSES_VERSION = 'azure-delivery-contextual-fluency-v1';
 const CONTEXTUAL_DELIVERY_VERSION = 'azure-delivery-contextual-traits-v1';
 const EVIDENCE_DELIVERY_VERSION = 'azure-praat-contextual-delivery-v1';
-const contextualPronunciation = policy => [CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION].includes(policy);
+const EVIDENCE_DELIVERY_V2 = 'azure-praat-contextual-delivery-v2';
+const evidenceDelivery = policy => [EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2].includes(policy);
+const contextualPronunciation = policy => policy===CONTEXTUAL_DELIVERY_VERSION||evidenceDelivery(policy);
 const contextualBands = policy => policy===NATURAL_PAUSES_VERSION||contextualPronunciation(policy);
 const strictBands = policy => policy === STRICT_VERSION || contextualBands(policy);
 const FREE_RESPONSE_VERSION = 'azure-delivery-2026-11-06.1';
@@ -57,7 +59,7 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
   if(raw==null||raw==='')return null;
   const value=Number(raw);
   if(!Number.isFinite(value)) return null;
-  if(![EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
+  if(![EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
   // New attempts use the trait-specific bands for all six speaking tasks.
   // Frozen older attempts and whole-audio diagnostics retain their policy.
   const calibrated=policy===VERSION||strictBands(policy)?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
@@ -379,7 +381,7 @@ async function assessRecording(recording,{
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
   const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
-  const combineEvidence=bandPolicy===EVIDENCE_DELIVERY_VERSION;
+  const combineEvidence=evidenceDelivery(bandPolicy);
   const acoustic = acousticEvidence||combineEvidence ? Promise.resolve().then(()=>
     require('./speaking-praat').replayEvidence(fullWav,wavSeconds(fullWav),{maxPauses:combineEvidence?4:2})).catch(()=>[]) : [];
   const scriptedReference=['ra','rs'].includes(question?.type)?String(question?.text||'').trim():'';
@@ -452,7 +454,7 @@ async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses
   const reviewPronunciation=contextualPronunciation(policy)&&(!missingOnly||!Number.isInteger(result.pronunciation?.score));
   const reviewFluency=!missingOnly||!Number.isInteger(result.fluency?.score);
   const review=await Promise.resolve().then(()=>reviewNaturalPauses(wav,wavSeconds(wav),question,{
-    includePronunciation:reviewPronunciation,reviewEvidence:result.reviewEvidence
+    includePronunciation:reviewPronunciation,includeFluency:reviewFluency,reviewEvidence:result.reviewEvidence,deliveryVersion:policy
   })).catch(()=>null);
   const failures=new Set(result.deliveryFailureTraits||[]);
   for(const name of [ ...(reviewPronunciation?['pronunciation']:[]), ...(reviewFluency?['fluency']:[])]){
@@ -489,4 +491,4 @@ async function retryContextualFluency(recording,cached,{question,reviewNaturalPa
   return confirmContextualDelivery(fullWav,structuredClone(cached),question,reviewNaturalPauses,{missingOnly:true});
 }
 
-module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

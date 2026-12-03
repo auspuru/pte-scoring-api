@@ -53,7 +53,7 @@ async function reviewPearsonContent(question,recording,grade=pearson.grade,{vali
     body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
     return request(url,{...options,body:JSON.stringify(body)});
   };
-  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview:true}:{}),...(validationRetry?{request:retryRequest}:{})};
+  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview}:{}),...(validationRetry?{request:retryRequest}:{})};
   const content=await grade(review.question,recording,options);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
@@ -112,7 +112,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       try{if(await quietRecording(recording))return unavailableAudio('quiet-audio');await ctx.save(data=>{data.audioChecked=true;});}
       catch{return unavailableAudio('recording-unavailable');}
     }
-    const singleReview=d.fluencyPolicy===fluency.AZURE_CONTENT_VERSION;
+    const singleReview=fluency.contentVersionFor(d.fluencyPolicy);
     if(singleReview||d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
       const validationRetry=ctx.data.stages.content?.validationRetry===true;
       if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview}),{

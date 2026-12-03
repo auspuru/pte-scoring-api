@@ -25,7 +25,7 @@ function validContent(q,result){
   return maximum!==null&&confirmed(result)&&!unavailable(result)&&result.maximum===maximum&&Number.isInteger(result.total)&&bounded(result.total,maximum);
 }
 function validResponseContent(q,response,policy){
-  const singleReview=policy===fluency.AZURE_CONTENT_VERSION;
+  const singleReview=fluency.contentVersionFor(policy);
   return validContent(q,response?.content)&&(!singleReview&&policy!==fluency.QUICK_RECOVERY_VERSION||
     pearson.confirmed(response.content,response.recording,{singleReview})&&typeof response.content.transcript==='string'&&
     (response.transcript===undefined||response.transcript===response.content.transcript));
@@ -52,7 +52,7 @@ function exclusionFor(a,q,index){
 }
 function deliveryTraits(response,provider,policy){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
-  const azureOnly=policy===fluency.AZURE_CONTENT_VERSION;
+  const azureOnly=!!fluency.contentVersionFor(policy);
   const effective=strict?original:manual.effective(response,provider),values={},missing=[],manualTraits=[];
   for(const name of ['pronunciation','fluency']){
     const trait=effective?.[name],override=trait?.manualOverride===true,score=number(trait?.score);
@@ -163,7 +163,7 @@ function summarize(a,{includeArchived=false,provisional=false}={}){
     provider:azure.provider,requiredProviders:['azure'],...(includeArchived?{openai:providerReport(a,'gpt')}:{}),azure};
 }
 function provisionalWait(a){
-  return a.assessmentProfile?.fluencyPolicy===fluency.AZURE_CONTENT_VERSION&&
+  return fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&
     !require('./mock-result-review').held(a) ? FAST_PROVISIONAL_AFTER_MS : PROVISIONAL_AFTER_MS;
 }
 function dueForProvisional(a,now){

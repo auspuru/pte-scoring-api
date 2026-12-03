@@ -67,20 +67,25 @@ test('New mock DI jobs use the selected GPT reviewer with the Academy rubric and
  await jobs.ensure('student',saved);await jobs.wait();assert.equal(contentCalls,1);assert.equal(azureCalls,1);
 });
 const recording=()=>({hash:crypto.randomBytes(32).toString('hex'),data:Buffer.alloc(200,7).toString('base64'),mime:'audio/webm'});
-test('Single-review Speaking Mock publishes recording-bound Azure pronunciation and fluency',async t=>{
+const {AZURE_CONTENT_VERSION,AZURE_CONTENT_V2,AZURE_CONTENT_V3}=require('../speaking-fluency');
+const {SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3}=require('../speaking-pearson-content');
+const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
+ [AZURE_CONTENT_VERSION,SINGLE_REVIEW_VERSION,EVIDENCE_DELIVERY_VERSION],
+ [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V2],
+ [AZURE_CONTENT_V3,SINGLE_REVIEW_V3,EVIDENCE_DELIVERY_V2]
+]) test(`Speaking Mock publishes and reopens recording-bound scores for ${contentVersion}`,async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-single-review-'));
  const store=createStore(null,directory,{table:'speaking_mock_attempts'}),a=fixture(),index=a.questions.findIndex(q=>q.type==='rs');
- const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
- const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
- a.assessmentProfile.fluencyPolicy=AZURE_CONTENT_VERSION;
+ Object.assign(a.assessmentProfile,{fluencyPolicy,deliveryBandPolicy});
  a.responses[index]={recording:recording()};
  let contentCalls=0,azureCalls=0;
  const jobs=createMockJobs({directory,store,transcribe:()=>assert.fail('Already transcribed by content reviewer'),
   reviewFluency:()=>assert.fail('Azure supplies fluency'),
-  gradePearsonContent:async(q,audio,options)=>{contentCalls++;assert.equal(options.singleReview,true);
-   return {version:SINGLE_REVIEW_VERSION,recordingHash:audio.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]},scoringMode:'ai'};
+  gradePearsonContent:async(q,audio,options)=>{contentCalls++;assert.equal(options.singleReview,contentVersion);
+   return {version:contentVersion,recordingHash:audio.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]},scoringMode:'ai'};
   },
-  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);
+  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);assert.equal(options.bandPolicy,deliveryBandPolicy);
    return {...delivery(),deliveryProvider:'azure-speech-pronunciation'};
   }});
  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
@@ -89,6 +94,9 @@ test('Single-review Speaking Mock publishes recording-bound Azure pronunciation 
  const saved=await store.get('student',a.id);
  const row=report.questionResult(saved,a.questions[index],saved.responses[index],index,'azure');
  assert.equal(row.status,'scored');assert.deepEqual([row.content,row.pronunciation,row.fluency],[3,5,4]);
+ await jobs.ensure('student',saved);await jobs.wait();
+ const reopened=await store.get('student',a.id);
+ assert.deepEqual(reopened.responses[index],saved.responses[index]);
  assert.equal(contentCalls,1);assert.equal(azureCalls,1);
 });
 test('RTS jobs preserve an unversioned pending attempt and grade new attempts under their saved rubric',async t=>{

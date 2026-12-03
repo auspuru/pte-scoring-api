@@ -438,6 +438,7 @@ test('contextual delivery reviews both traits independently and checks a propose
   const recovered=await delivery.retryContextualFluency({...recording,hash:'same'},cached,{question,
     reviewNaturalPauses:async(_audio,_duration,_question,opts)=>{
       assert.equal(opts.includePronunciation,true);
+      assert.equal(opts.deliveryVersion,delivery.CONTEXTUAL_DELIVERY_VERSION);
       return {...fluency,pronunciation};
     }});
   assert.equal(recovered.pronunciation.score,5);
@@ -455,7 +456,7 @@ test('Azure and Praat observations reach the whole-audio reviewer for every band
   });
   const issue=(start,end)=>({kind:'score-impact',phrase:'verified phrase',start,end,
     observation:'A recurring audible difficulty in this stretch.',impact:'The listener has trouble following or understanding this phrase.'});
-  const run=async (band,flowImpact)=>{
+  const run=async (band,flowImpact,bandPolicy=delivery.EVIDENCE_DELIVERY_VERSION)=>{
     const evidence=band===5?[]:[issue(2.7,4.3),issue(11,13)];
     const fluency={score:band,flowImpact,reason:'The band reflects the flow of the whole recording.',coaching:'Group each phrase.',
       sustainedDisruption:false,evidence:evidence.map(item=>({...item,event:'disruption',quickRecovery:false}))};
@@ -463,7 +464,7 @@ test('Azure and Praat observations reach the whole-audio reviewer for every band
       overallImpact:band===5?'none':band===1?'severe':band===2?'substantial':'noticeable',
       reason:'The band reflects intelligibility.',nextStep:'Practise this phrase at your normal pace.',
       evidence:band===5?[{kind:'strength',phrase:'complete',start:2,end:2.4,observation:'Clear sounds.',impact:''}]:evidence};
-    return delivery.assessRecording(audio,{question,transcript:question.text,bandPolicy:delivery.EVIDENCE_DELIVERY_VERSION,
+    return delivery.assessRecording(audio,{question,transcript:question.text,bandPolicy,
       apiKey:'fixture',endpoint:'https://example.invalid',request:async()=>({ok:true,json:async()=>({
         Duration:150000000,NBest:[{AccuracyScore:98,FluencyScore:98,ProsodyScore:88,Words:[
           {Word:'complete',Offset:20000000,Duration:4000000,AccuracyScore:65,ErrorType:'Mispronunciation'}
@@ -471,6 +472,7 @@ test('Azure and Praat observations reach the whole-audio reviewer for every band
       })}),
       reviewNaturalPauses:(wav,seconds,item,opts)=>scorer.reviewNaturalPauses(wav,seconds,item,{
         ...opts,apiKey:'fixture',measure:async()=>({pauses:[]}),request:async(_url,options)=>{
+          assert.equal(opts.deliveryVersion,bandPolicy);
           const body=JSON.parse(options.body);
           const input=JSON.parse(body.messages[1].content[0].text);
           assert.equal(body.messages[1].content[1].input_audio.data,audio.data);
@@ -492,7 +494,91 @@ test('Azure and Praat observations reach the whole-audio reviewer for every band
     assert.equal(result.fluency.azureBand,5);
     assert.ok(result.fluency.evidence.some(item=>item.kind==='acoustic-observation'));
   }
+  const v2=await run(4,'limited',delivery.EVIDENCE_DELIVERY_V2);
+  assert.equal(v2.fluency.version,delivery.EVIDENCE_DELIVERY_V2);
+  assert.equal(v2.pronunciation.version,delivery.EVIDENCE_DELIVERY_V2);
   const inconsistent=await run(1,'limited');
   assert.equal(inconsistent.fluency.score,null);
   assert.equal(inconsistent.pronunciation.score,1);
+});
+
+test('delivery v2 repairs invalid Pronunciation once while keeping the verified Fluency mark', async t => {
+  const {EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+  const warn=t.mock.method(console,'warn',()=>{});
+  const heard={kind:'strength',phrase:'opening hours',start:1,end:2,observation:'The stress is clear.',impact:''};
+  const pronunciation={status:'scored',score:5,pattern:'clear',overallImpact:'none',
+    reason:'The words are clear.',nextStep:'Keep the stress on opening.',evidence:[heard]};
+  const fluency={score:5,reason:'The phrasing is connected.',coaching:'Keep this grouping.',sustainedDisruption:false,evidence:[]};
+  const requests=[];
+  const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
+    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
+    request:async(_url,options)=>{
+      const body=JSON.parse(options.body);
+      requests.push(body.tool_choice.function.name);
+      const prompt=body.messages[0].content;
+      assert.match(prompt,/Accept intelligible regional and national accents/);
+      assert.match(prompt,/noise, clipping or insufficient speech/);
+      assert.match(prompt,/Use strength for a success and refinement for optional polish/);
+      assert.doesNotMatch(prompt,/judge Oral Fluency alone|grammar or pronunciation/);
+      const value=requests.length===1 ? {fluency,pronunciation:{...pronunciation,evidence:[]}} : pronunciation;
+      return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+    }
+  });
+  assert.deepEqual(requests,['record_contextual_delivery','record_contextual_pronunciation']);
+  assert.equal(result.score,5);
+  assert.equal(result.pronunciation.score,5);
+  assert.equal(warn.mock.callCount(),1);
+  assert.match(warn.mock.calls[0].arguments[1],/score-evidence/);
+  assert.doesNotMatch(warn.mock.calls[0].arguments[1],/opening hours/);
+});
+
+test('delivery v2 requires a blind, evidence-valid third judgment to change an initial Fluency 4', async () => {
+  const {EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+  const first={score:4,reason:'Some interruptions break the phrasing.',coaching:'Keep each phrase together.',sustainedDisruption:false,
+    evidence:[1,4].map(start=>({kind:'score-impact',event:'disruption',quickRecovery:false,phrase:'opening hours',start,end:start+1,
+      observation:'The speaker stops before finishing the phrase.',impact:'The listener waits for the rest of the phrase.'}))};
+  const lower={...first,score:3,reason:'Repeated interruptions make it hard to follow.'};
+  const higher={...first,score:5,reason:'Phrasing stays connected.',evidence:[]};
+  for(const [challenge,third,expected] of [[lower,lower,3],[higher,higher,5],[lower,higher,4],[higher,null,4]]) {
+    const observed=[];
+    const replies=[first,challenge,third];
+    const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
+      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,measure:async()=>({pauses:[]}),
+      request:async(_url,options)=>{
+        const body=JSON.parse(options.body);
+        observed.push(body.messages);
+        const value=replies.shift();
+        return value===null ? {ok:false,status:503} : {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+      }
+    });
+    assert.equal(result.score,expected);
+    assert.equal(result.secondReview.corroboratingScore,third?.score??null);
+    assert.equal(observed.length,3);
+    assert.match(observed[2][0].content,/Give an independent Fluency judgment/);
+    assert.doesNotMatch(JSON.stringify(observed[2]),/Some interruptions break|Repeated interruptions make|Phrasing stays connected|acousticReviewIntervals/);
+  }
+});
+
+test('delivery v2 logs a rejected Pronunciation repair and keeps a valid unassessed receipt without retry', async t => {
+  const {EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+  const warn=t.mock.method(console,'warn',()=>{});
+  const fluency={score:5,reason:'The phrases flow.',coaching:'Keep this phrasing.',sustainedDisruption:false,evidence:[]};
+  const unassessed={status:'unassessed',score:null,pattern:'unassessable',overallImpact:'unassessable',
+    reason:'Noise obscures the words.',nextStep:'Check microphone placement.',evidence:[]};
+  const invalid={...unassessed,status:'scored',score:4};
+  for (const [candidate,expectedCalls,expectedLogs] of [[invalid,2,2],[unassessed,1,0]]) {
+    const logs=warn.mock.callCount();
+    let calls=0;
+    const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
+      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>null,
+      request:async()=>{
+        const value=++calls===1 ? {fluency,pronunciation:candidate} : invalid;
+        return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+      }
+    });
+    assert.equal(result.score,5);
+    assert.equal(calls,expectedCalls);
+    assert.equal(warn.mock.callCount()-logs,expectedLogs);
+    assert.equal(result.pronunciation?.status,candidate.status==='unassessed'?'unassessed':undefined);
+  }
 });
