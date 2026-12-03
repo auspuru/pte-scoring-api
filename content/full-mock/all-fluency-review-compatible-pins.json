@@ -1,0 +1,22 @@
+{
+  "previousDigest": "8bd2a92804eef8b412addbc3d1887e420ea9f352a2728b80f53ffd8a27422934",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "fd527400ab0a5551d84c4a894d16fabc77fa0b15847dc2ec95bceb6f093d0439",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "4b0c3e2066ee1fd63616d463acb670947e5df18d7131007d600d3eee846e5a80",
+      "version": "azure-delivery-contextual-fluency-v1"
+    },
+    "speaking-fluency.js": {
+      "sha256": "e9a7cd81d21d0266e680c2078f760b0cc2e4225aed4692439a2e0be95c5e1a8a",
+      "version": "contextual-fluency-v4"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "829a83b7c6e046666af7576a80f596e8336e197af7e2ea78951df1d5e617b950",
+    "speaking-delivery.js": "a32b6ec9628d1edd76ff1c84e060add372a80e4e23fe7415e019e3e3821e8fbf",
+    "speaking-fluency.js": "744a57fbb37618cffff6a3e9c5c115d78a8631ca82afa306c162366abab33eb4"
+  }
+}

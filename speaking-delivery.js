@@ -421,7 +421,7 @@ async function assessRecording(recording,{
       result.deliveryEvidence.fluencyCoverageHold=true;
     }
   }
-  return contextual&&result.deliveryEvidence.sufficient&&result.fluency.score!==5
+  return contextual&&result.deliveryEvidence.sufficient
     ? confirmContextualFluency(fullWav,result,question,reviewNaturalPauses) : result;
 }
 
@@ -438,6 +438,7 @@ async function confirmContextualFluency(wav,result,question,reviewNaturalPauses)
   Object.assign(trait,{score:review.score,azureBand,status:'scored',provider:'openai',
     fluencyPolicy:NATURAL_PAUSES_VERSION,version:NATURAL_PAUSES_VERSION,fluencyModel:review.model,
     descriptor:descriptor('fluency',review.score),reason:review.reason,coaching:review.coaching,
+    ...(review.secondReview?{secondReview:review.secondReview}:{}),
     evidence:[...review.evidence,...(trait.evidence||[]).filter(item=>item.kind==='acoustic-observation')]});
   delete result.deliveryEvidence.fluencyCoverageHold;
   result.deliveryFailureTraits=(result.deliveryFailureTraits||[]).filter(name=>name!=='fluency');

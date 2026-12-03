@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c8e508b5d1f4bca9e8db464ac97fbf016515cb7e",
+  "baseCommit": "72786540d31fb8857bde5e2d43b9769377cb0ed1",
   "checkedAt": "2026-12-03",
-  "scope": "Keep confirmed contextual fluency marks when optional replay metadata is invalid and review unsupported output once.",
+  "scope": "Review all assessable fluency bands in context and use measured intervals to verify a proposed top band when needed.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "fd527400ab0a5551d84c4a894d16fabc77fa0b15847dc2ec95bceb6f093d0439",
+        "sha256": "829a83b7c6e046666af7576a80f596e8336e197af7e2ea78951df1d5e617b950",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -241,11 +241,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "4b0c3e2066ee1fd63616d463acb670947e5df18d7131007d600d3eee846e5a80",
+        "sha256": "a32b6ec9628d1edd76ff1c84e060add372a80e4e23fe7415e019e3e3821e8fbf",
         "version": "azure-delivery-contextual-fluency-v1"
       },
       "speaking-fluency.js": {
-        "sha256": "e9a7cd81d21d0266e680c2078f760b0cc2e4225aed4692439a2e0be95c5e1a8a",
+        "sha256": "744a57fbb37618cffff6a3e9c5c115d78a8631ca82afa306c162366abab33eb4",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
