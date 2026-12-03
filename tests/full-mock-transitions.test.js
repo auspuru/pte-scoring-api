@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {loadPaper}=require('../full-mock/paper'),session=require('../full-mock/session');
-for(const id of ['full-mock-1','full-mock-2','full-mock-3'])test(id+': section introductions persist without consuming clocks; each new section starts once',()=>{
+const {loadPaper,registeredPapers}=require('../full-mock/paper'),session=require('../full-mock/session');
+for(const {id} of registeredPapers({activeOnly:true}))test(id+': section introductions persist without consuming clocks; each new section starts once',()=>{
  const paper=loadPaper(id),state=session.create(randomUUID(),paper,1000,{preview:true,sectionTransitions:true});
  const start=(at)=>{const token=state.transition.id;session.beginSection(state,paper,token,at);const before=structuredClone(state.current);session.beginSection(state,paper,token,at+5000);assert.deepEqual(state.current,before);return token;};
  const until=type=>{while(session.item(paper,state.index).question.type!==type){assert(!state.transition);session.next(state,paper,{itemToken:state.current.token,skip:true},100000);}};
@@ -26,7 +26,7 @@ test('Legacy saved attempts keep their existing clocks and early finish can clos
  const fresh=session.create(randomUUID(),paper,1000,{preview:true,sectionTransitions:true});session.end(fresh,paper,2000);assert.equal(fresh.status,'submitted');assert.equal(fresh.responses.length,66);
 });
 
-for(const id of ['full-mock-1','full-mock-2','full-mock-3'])test(id+': preparation and playback countdowns precede every applicable response',()=>{
+for(const {id} of registeredPapers({activeOnly:true}))test(id+': preparation and playback countdowns precede every applicable response',()=>{
  const paper=loadPaper(id),state=session.create(randomUUID(),paper,1000,{preview:true});
  const expected={ra:35,rs:0,di:25,rl:10,asq:0,sgd:10,rts:10};
  while(state.status==='active'){
