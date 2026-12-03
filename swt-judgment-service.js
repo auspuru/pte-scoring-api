@@ -116,16 +116,16 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
   onAttemptError = () => {}, totalTimeoutMs = 90000, maxEntries = 200, ttlMs = 20 * 60 * 1000 }) {
   const cache = new Map();
   const pending = new Map();
-  const keyFor = (summary, passage, ideas) => createHash('sha256')
-    .update(JSON.stringify([policyVersion, summary.trim(), passage.trim(), ideas])).digest('hex');
-  async function judge(summary, passage, ideas, timeoutMs = 30000) {
-    const key = keyFor(summary, passage, ideas);
+  const keyFor = (summary, passage, ideas, durable) => createHash('sha256')
+    .update(JSON.stringify([policyVersion, summary.trim(), passage.trim(), ideas, durable])).digest('hex');
+  async function judge(summary, passage, ideas, timeoutMs = 30000, { totalMs = totalTimeoutMs, durable = false } = {}) {
+    const key = keyFor(summary, passage, ideas, durable);
     const saved = cache.get(key);
     if (saved && saved.expires > Date.now()) return structuredClone(saved.value);
     cache.delete(key);
     if (!pending.has(key)) {
       const task = (async () => {
-        const deadline = Date.now() + totalTimeoutMs;
+        const deadline = Date.now() + totalMs;
         const editProposals = [];
         let attempts = 0, unavailable = false;
         async function read(prompt, stage, {semanticReassessment=false} = {}) {
@@ -161,6 +161,14 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
             // and authentication errors cannot recover by repeating the call.
             if ([400, 401, 403].includes(error.status)) unavailable = true;
             onAttemptError({ stage, attempt: attempts, code: error.code || error.name || 'unknown', status: error.status });
+            // Optional edit coaching can fail after the score is already verified.
+            if (durable && stage !== 'repair-review') {
+              const failure = require('./mock-recovery-policy').failure(error);
+              const interrupted = failure.uncertain || ['UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT',
+                'UND_ERR_BODY_TIMEOUT','UND_ERR_ABORTED','ECONNRESET','ETIMEDOUT','ABORT_ERR','SWT_TIMEOUT'].includes(error.cause?.code || error.code);
+              if (interrupted) error.uncertain = true;
+              if (interrupted || failure.blocked || error.status || error.code === 'MOCK_CONTENT_UNAVAILABLE') throw error;
+            }
             return null;
           } finally { clearTimeout(timer); }
         }

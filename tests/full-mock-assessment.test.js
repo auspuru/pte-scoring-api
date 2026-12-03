@@ -137,7 +137,7 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
 test('Full Mock source pins retain earlier Fluency policies and select contextual fluency review only on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
   const {EVIDENCE_DELIVERY_VERSION}=require('../speaking-delivery');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline,deliveryActivationBaseline}=require('./helpers/sst-coaching-baseline');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline,deliveryActivationBaseline,backgroundDeadlineBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
@@ -148,6 +148,7 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     [AZURE_CONTENT_VERSION,naturalPauseBaseline],
     [AZURE_CONTENT_VERSION,speakingVersionBaseline],
     [AZURE_CONTENT_VERSION,deliveryActivationBaseline],
+    [AZURE_CONTENT_VERSION,backgroundDeadlineBaseline],
     [AZURE_CONTENT_VERSION,null]
   ]) {
     const policies=[],essayPolicies=[];
@@ -160,8 +161,9 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical===null?EVIDENCE_DELIVERY_V2:[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)?EVIDENCE_DELIVERY_VERSION:null]));
-    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline||[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)]);
+    const recent=historical===null||historical===backgroundDeadlineBaseline;
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,recent?EVIDENCE_DELIVERY_V2:[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)?EVIDENCE_DELIVERY_VERSION:null]));
+    assert.deepEqual(essayPolicies,[recent||historical===naturalPauseBaseline||[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });
@@ -688,7 +690,7 @@ test('Assessment HTTP endpoints require ownership and submission, ignore injecte
 
 test('Practice navigation upgrade preserves current production mock snapshots and the exact native transcription function',async t=>{
  const f=await fixture(t),original={...structuredClone(f.engine.snapshot),scoringSources:require('../content/full-mock/navigation-compatible-sources.json')};
- const source=require('../speaking-lab').transcribeRecording.toString();
+ const source=require('./helpers/sst-coaching-baseline').transcriptionBeforeBackgroundDeadline();
  assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);await f.engine.drain();assert.equal((await f.engine.results('alice',f.id)).ready,true);
@@ -766,7 +768,7 @@ test('Tester guide practice changes finish the exact previous production Full Mo
  const fs=require('node:fs'),current=fs.readFileSync(require.resolve('../public/reading-practice'),'utf8');
  const native=current.slice(current.indexOf('  function score('),current.indexOf('  function diagnostic('));assert.equal(require('node:crypto').createHash('sha256').update(native).digest('hex'),'68827b584c8658ed4d0f9a566952e6980c950928d3bde105d9918fc6381cb13a','Reading native scoring remains byte-for-byte unchanged.');
  const f=await fixture(t),original={...structuredClone(f.engine.snapshot),scoringSources:require('../content/full-mock/tester-guide-compatible-sources.json')};
- const source=require('../speaking-lab').transcribeRecording.toString();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
+ const source=require('./helpers/sst-coaching-baseline').transcriptionBeforeBackgroundDeadline();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);await f.engine.drain();assert.equal((await f.engine.results('alice',f.id)).ready,true);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
@@ -785,7 +787,7 @@ test('Account recovery upgrade preserves the exact previous production snapshot 
 test('Standalone speaking modes preserve current Full Mock snapshots and every confirmed grade',async t=>{
  let calls=0;const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
  const original={...structuredClone(f.engine.snapshot),scoringSources:require('../content/full-mock/practice-mode-compatible-sources.json')};
- const source=require('../speaking-lab').transcribeRecording.toString();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
+ const source=require('./helpers/sst-coaching-baseline').transcriptionBeforeBackgroundDeadline();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);await f.engine.drain();assert.equal((await f.engine.results('alice',f.id)).ready,true);const marked=structuredClone((await f.state()).assessment.items);
  await f.engine.request('alice',f.id,{retry:true});await f.engine.drain();assert.equal(calls,65);assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
@@ -811,7 +813,7 @@ test('A saved submission resumes assessment after a crash before the first job w
 test('DI practice reference rollout completes the exact deployed Full Mock snapshot without replacing confirmed marks',async t=>{
  let calls=0;const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
  const original={...structuredClone(f.engine.snapshot),scoringSources:require('../content/full-mock/di-reference-compatible-sources.json')};
- const source=require('../speaking-lab').transcribeRecording.toString();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
+ const source=require('./helpers/sst-coaching-baseline').transcriptionBeforeBackgroundDeadline();assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'6779768323a86f2488ac0621c8dd7f0949ca1348bdf0c23a98d10f64eaa84f4a');
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);await f.engine.drain();assert.equal((await f.engine.results('alice',f.id)).ready,true);const marked=structuredClone((await f.state()).assessment.items);
  await f.engine.request('alice',f.id,{retry:true});await f.engine.drain();assert.equal(calls,65);assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);

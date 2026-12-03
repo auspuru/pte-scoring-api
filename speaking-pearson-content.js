@@ -94,7 +94,7 @@ function sourceFor(q) {
     visual:q.visual, facts:q.facts, narration:q.narration, discussion};
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview,version,semantic,repair}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview,version,semantic,repair,timeoutMs=60000}) {
   const name = 'record_pearson_speaking_review';
   const content = object(semantic ? semanticFields(semantic) : fields);
   const properties = singleReview ? {content} : {content,pronunciation:pronunciation.schema};
@@ -117,7 +117,7 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,score
     : singleReview ? '\nReturn only the content object.' : '\n'+pronunciation.instructions+'\nReturn two objects in the tool arguments: content and pronunciation.';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    signal:AbortSignal.timeout(60000),
+    signal:AbortSignal.timeout(timeoutMs),
     body:JSON.stringify({model,modalities:['text'],temperature:0,store:false,max_completion_tokens:4200,
       tools:[{type:'function',function:{name,parameters:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
@@ -218,7 +218,7 @@ async function reviewSemantic(review,options,distinguishValidation) {
   return unverifiedReview(distinguishValidation);
 }
 
-async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false}={}) {
+async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false,timeoutMs}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
@@ -226,7 +226,7 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
   const version = singleReviewVersion(singleReview);
   if (singleReview && !version) return null;
   scoreRepeatTranscript = (scoreRepeatTranscript || version) && question.type === 'rs';
-  const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript};
+  const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript,...(timeoutMs?{timeoutMs}:{})};
   if (version) {
     const semantic = version===SINGLE_REVIEW_V3 && (spokenSummary.applies(question) ? spokenSummary : situationContent.forQuestion(question));
     if (semantic===spokenSummary && !question.facts?.length) return null;

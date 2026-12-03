@@ -164,8 +164,8 @@ function localGrade(q,text,{reason='AI assessment unavailable',sstVocabularyAccu
     feedback:Object.fromEntries(Object.keys(maxima).map(k=>[k,k==='content'?'Provisional keyword-coverage estimate; meaning and relationships have not been verified.':k==='form'?lang.form.count+' words. Form requirements satisfied.':'Local rule-based estimate; AI feedback can refine this when available.'])),
     strengths:['Your response received a provisional local practice estimate.'],improvements:['Use Retry assessment when available for richer semantic and language feedback.'],errors:[]};
 }
-async function gradeUnifiedEssay(q, text, call) {
-  const { assessment } = await assessEssay(q.text, text, call, { legacyEssayGrammar: false });
+async function gradeUnifiedEssay(q, text, call, {durableEssay=false} = {}) {
+  const { assessment } = await assessEssay(q.text, text, call, { legacyEssayGrammar: false, durableEssay });
   return {
     ...assessment,
     version: essayPolicy.VERSION,
@@ -182,7 +182,7 @@ function swtQuestionSourceIdentity(q) {
   return sourceIdentity(q.text, { key: q.keyPoints ?? null, sample: q.sample ?? null });
 }
 
-async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {}) {
+async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion,durableSwt=false} = {}) {
   const form = formFor('swt', text);
   const policy = legacy ? legacyPolicy : policyVersion === previousPolicy.POLICY_VERSION ? previousPolicy
     : policyVersion === formPreviousPolicy.POLICY_VERSION ? formPreviousPolicy : {
@@ -194,11 +194,11 @@ async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {
     ...identity,...(legacy?{}:{itemScore90:10})};
   let raw, assessment;
   try {
-    raw = await judge(q,text,{legacy,policyVersion:version});
-    if (!raw) throw Error('The shared SWT assessment is unavailable.');
+    raw = await judge(q,text,{legacy,policyVersion:version,...(durableSwt?{durableSwt:true}:{})});
+    if (!raw) throw Object.assign(Error('The shared SWT assessment is unavailable.'),{code:'validation'});
     assessment = policy.applyScoringPolicy(raw,text,q.text);
-    if (assessment.needs_semantic_review || !raw.consistency_reviewed) throw Error('The shared SWT review is incomplete.');
-  } catch (error) { return localGrade(q,text,{reason:error.message}); }
+    if (assessment.needs_semantic_review || !raw.consistency_reviewed) throw Object.assign(Error('The shared SWT review is incomplete.'),{code:'validation'});
+  } catch (error) { if(durableSwt)throw error;return localGrade(q,text,{reason:error.message}); }
   if (assessment.form_failure) {
     const { reason, evidence } = assessment.form_failure;
     return { ...zeroResult('swt', text, [reason]), version, ...identity, itemScore90: 10,
@@ -229,10 +229,10 @@ async function gradeUnifiedSwt(q, text, judge, {legacy=false, policyVersion} = {
     }))};
 }
 
-async function grade(q, text, call, { propagateProviderErrors = false, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false } = {}) {
+async function grade(q, text, call, { propagateProviderErrors = false, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, durableEssay=false,durableSst=false } = {}) {
   const objective = require('./listening-scoring').grade(q,text);
   if(objective)return objective;
-  if (q.type === 'essay') return gradeUnifiedEssay(q, text, call);
+  if (q.type === 'essay') return gradeUnifiedEssay(q, text, call, {durableEssay});
   if (q.type === 'wfd') return gradeDictation(q, text);
   const form = formFor(q.type, text);
   const ideas = q.type === 'sst' && sstCoaching ? sstIdeas(q) : null;
@@ -251,8 +251,8 @@ async function grade(q, text, call, { propagateProviderErrors = false, sstCoachi
   for (let i = 0; i < 2; i++) {
     const prompt = buildPrompt(q, text, {sstVocabularyAccuracy,legacySstForm}) + coveragePrompt(ideas) + (i ? '\nVALIDATION RETRY: '+error.message+'. Return all required fields with valid exact response quotations. For SWT, one complete sentence within 5–75 words earns FULL Form 1/1; never require multiple sentences.' : '');
     let raw;
-    try { raw = await call(prompt); }
-    catch (e) { if (propagateProviderErrors) throw e; error = e; continue; }
+    try { raw = q.type==='sst'&&durableSst ? await call(prompt,{timeoutMs:require('./mock-recovery-policy').BACKGROUND_REQUEST_MS}) : await call(prompt); }
+    catch (e) { if (propagateProviderErrors||durableSst) throw e; error = e; continue; }
     try {
       const result = normalize(q, text, raw, {sstVocabularyAccuracy,legacySstForm});
       const sstCoverage = reviewCoverage(ideas, text, raw?.sstCoverage);

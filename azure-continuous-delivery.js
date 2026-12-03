@@ -81,12 +81,12 @@ function assessWav(wav, {
   });
 }
 
-async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav } = {}) {
+async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs } = {}) {
   const chunks = await prepare(recording);
   const wav = delivery.pcmWav(Buffer.concat(chunks.map(delivery.pcmData)));
   const seconds = delivery.wavSeconds(wav);
   if (!seconds) throw Error('A nonempty saved recording is required.');
-  const segments = await assess(wav, { seconds });
+  const segments = await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}) });
   const assessed = delivery.aggregate(segments);
   return {
     version: VERSION, seconds, segments: segments.length,

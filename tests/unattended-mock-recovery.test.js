@@ -7,9 +7,11 @@ test('Durable assessment leases prevent duplicates across workers and hold uncer
  const {store}=await setup(t),a=saved();await store.update('alice',a.id,()=>a);let at=1000;
  const one=createRecovery({store,now:()=>at,isConfirmed:(a,i)=>!!a.results[i]}),two=createRecovery({store,now:()=>at,isConfirmed:(a,i)=>!!a.results[i]});
  const [first,second]=await Promise.all([one.claim('alice',a.id,0),two.claim('alice',a.id,0)]);assert.equal([first,second].filter(Boolean).length,1);
+ const expiresAt=(await store.get('alice',a.id)).assessmentRecovery[0].expiresAt;
+ assert.equal(expiresAt,at+660000);
  at+=180001;assert.equal(await two.claim('alice',a.id,0),undefined);
  assert.equal((await store.get('alice',a.id)).assessmentRecovery[0].status,'calling');
- at+=120000;assert.equal(await two.claim('alice',a.id,0),undefined);
+ at=expiresAt;assert.equal(await two.claim('alice',a.id,0),undefined);
  const held=await store.get('alice',a.id);assert.equal(held.assessmentRecovery[0].status,'held');assert.equal(held.assessmentRecovery[0].uncertain,true);
  assert.deepEqual(held.answers,a.answers);assert.deepEqual(held.results,[null]);
 });
@@ -49,6 +51,28 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project('fluencyPolicy, savedDelivery, backgroundAssessment=false','fluencyPolicy, savedDelivery');
+ project("    const budget = backgroundAssessment ? {timeoutMs:require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};\n");
+ project('await transcribe(recording,...(backgroundAssessment?[budget]:[]))','await transcribe(recording)');
+ project(`      const repairImage = q.type === 'di' && stages.content?.status === 'failed';
+      const contentModel = (repairImage||backgroundAssessment) && typeof speakingContentModel === 'function'
+        ? (prompt, context) => speakingContentModel(prompt, { ...context, ...budget,...(repairImage?{recoveryReview:true}:{}) }) : speakingContentModel;
+      const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview,distinguishValidation:true,...budget})
+        : strict ? gradePearsonContent(q, recording,...(backgroundAssessment?[budget]:[])) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);`,
+ `      const contentModel = q.type === 'di' && stages.content?.status === 'failed' && typeof speakingContentModel === 'function'
+        ? (prompt, context) => speakingContentModel(prompt, { ...context, recoveryReview: true }) : speakingContentModel;
+      const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview,distinguishValidation:true})
+        : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);`);
+ project('review:reviewFluency,policyVersion:fluencyPolicy,...budget}),','review:reviewFluency,policyVersion:fluencyPolicy}),');
+ project('contentIndependent:true, acousticEvidence:true,...budget,','contentIndependent:true, acousticEvidence:true,');
+ project('contentIndependent: true, bandPolicy:deliveryPolicy,...budget','contentIndependent: true, bandPolicy:deliveryPolicy');
+ project('await assessDelivery(recording,...(backgroundAssessment?[budget]:[]))','await assessDelivery(recording)');
+ project('review:reviewFluency,policyVersion:fluencyPolicy,...budget});','review:reviewFluency,policyVersion:fluencyPolicy});');
+ project('{sstVocabularyAccuracy,durableSst:backgroundAssessment}','{sstVocabularyAccuracy}');
+ project('policyVersion:swtPolicyVersion,durableSwt:backgroundAssessment','policyVersion:swtPolicyVersion');
+ project('...(singleEssayReview ? {singleReview:true} : durableEssay ? {} : {totalTimeoutMs:240000})','...(singleEssayReview ? {singleReview:true} : {totalTimeoutMs:240000})');
+ project('sstVocabularyAccuracy,legacySstForm,durableSst:backgroundAssessment','sstVocabularyAccuracy,legacySstForm');
+ assert.equal(sha(source),require('../content/full-mock/background-scoring-deadline-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project('singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly', 'singleEssayReview = false, contentOnly');
  project("      if (name === 'writing' && q.type === 'essay' && durableEssay === true && stages[name]?.uncertain) return null;\n");
  project('legacyEssayGrammar, durableEssay, independentRecoveryId });', 'legacyEssayGrammar });');
@@ -352,6 +376,18 @@ function quietRecording(recording) {
  assert.equal(sha(read('speaking-scoring.js')),scoringLock.files['speaking-scoring.js'].sha256);
  assert.equal(sha(read('situation-content-policy.js')),baseline.files['situation-content-policy.js'].sha256);
  source=read('writing-lab-scoring.js');
+ project('gradeUnifiedEssay(q, text, call, {durableEssay=false} = {})','gradeUnifiedEssay(q, text, call)');
+ project('legacyEssayGrammar: false, durableEssay','legacyEssayGrammar: false');
+ project('{legacy=false, policyVersion,durableSwt=false}','{legacy=false, policyVersion}');
+ project('policyVersion:version,...(durableSwt?{durableSwt:true}:{})','policyVersion:version');
+ project("Object.assign(Error('The shared SWT assessment is unavailable.'),{code:'validation'})","Error('The shared SWT assessment is unavailable.')");
+ project("Object.assign(Error('The shared SWT review is incomplete.'),{code:'validation'})","Error('The shared SWT review is incomplete.')");
+ project('if(durableSwt)throw error;return localGrade','return localGrade');
+ project('legacySstForm = false, durableEssay=false,durableSst=false','legacySstForm = false');
+ project('gradeUnifiedEssay(q, text, call, {durableEssay})','gradeUnifiedEssay(q, text, call)');
+ project("q.type==='sst'&&durableSst ? await call(prompt,{timeoutMs:require('./mock-recovery-policy').BACKGROUND_REQUEST_MS}) : await call(prompt)", 'await call(prompt)');
+ project('propagateProviderErrors||durableSst','propagateProviderErrors');
+ assert.equal(sha(source),require('../content/full-mock/background-scoring-deadline-compatible-pins.json').previousFiles['writing-lab-scoring.js'].sha256);
  project("const VERSION = 'exam-practice-2026-12-01.1';\n", "const VERSION = 'exam-practice-2026-10-09.1';\n");
  project("  applyScoringPolicy, previousPolicy, formPreviousPolicy, legacyPolicy, itemScore90, sourceIdentity } = require('./swt-scoring-policy');\n", "  applyScoringPolicy, previousPolicy, legacyPolicy, itemScore90, sourceIdentity } = require('./swt-scoring-policy');\n");
  project("function buildPrompt(q, text, {sstVocabularyAccuracy=true, legacySstForm=false} = {}) {\n", "function buildPrompt(q, text, {sstVocabularyAccuracy=true} = {}) {\n");

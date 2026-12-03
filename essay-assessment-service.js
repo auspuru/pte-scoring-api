@@ -2,8 +2,8 @@
 
 const SINGLE_REVIEW_VERSION = 'essay-one-reader-v1';
 const SINGLE_REVIEW_TIMEOUT_MS = 50000;
-const DURABLE_ESSAY_TIMEOUT_MS = 240000;
-const DURABLE_ESSAY_REQUEST_TIMEOUT_MS = 120000;
+const DURABLE_ESSAY_TIMEOUT_MS = 600000;
+const DURABLE_ESSAY_REQUEST_TIMEOUT_MS = require('./mock-recovery-policy').BACKGROUND_REQUEST_MS;
 
 const policy = require('./public/essay-scoring');
 const essayEvidence = require('./essay-evidence');

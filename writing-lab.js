@@ -236,9 +236,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
               if(!receipt){const saved=await store.get(uid,a.id);if(saved?.results[index]&&!retryableResult(saved.results[index],saved.questions[index],saved))return resolve(saved.results[index]);throw Object.assign(Error('Assessment will continue automatically.'),{status:503,retryable:false});}
             }
             const question = current.questions[index];
-            const graders = persistent(current) && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
+            const durable = persistent(current);
+            const graders = durable && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
             if (question.type === 'essay' && graders.essayGrader) {
-              const unified = await graders.essayGrader.grade(question.text, current.answers[index], '9', {feedbackV3:require('./essay-feedback-rollout').enabledFor(uid),includeSample:false,singleReview:true});
+              const unified = await graders.essayGrader.grade(question.text, current.answers[index], '9', {feedbackV3:require('./essay-feedback-rollout').enabledFor(uid),includeSample:false,singleReview:true,durableEssay:durable});
               if(!Number.isInteger(unified?.scores?.total)||unified.scores.total<0||unified.scores.total>ESSAY_MAXIMUM)
                 throw Object.assign(Error('Essay assessment returned no verified score.'),{code:'validation'});
               result = {
@@ -252,22 +253,18 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
                 reasons: unified.scoreGate?.reason ? [unified.scoreGate.reason] : []
               };
             } else if (question.type === 'swt' && graders.swtGrader) {
-              let providerFailure;
-              result = await scoring.gradeUnifiedSwt(question,current.answers[index],async (...args)=>{
-                try{return await graders.swtGrader(...args);}
-                catch(error){providerFailure=error;throw error;}
-              });
-              if(persistent(current)&&providerFailure&&retryableResult(result,question,current))throw providerFailure;
+              result = await scoring.gradeUnifiedSwt(question,current.answers[index],graders.swtGrader,{durableSwt:durable});
             } else if (current.kind === 'sst') {
               assessmentStarted = performance.now();
-              result = await scoring.grade(question,current.answers[index],prompt=>callModel(prompt,{sstPractice:true}),
-                {propagateProviderErrors:true});
+              result = await scoring.grade(question,current.answers[index],(prompt,options)=>callModel(prompt,{...options,sstPractice:true}),
+                {propagateProviderErrors:true,durableSst:true});
               if (current.results[index]?.sstCoveragePending) {
                 const { sstCoveragePending, ...confirmed } = current.results[index];
                 result = { ...confirmed, ...(result.sstCoverage ? {sstCoverage:result.sstCoverage} : {}) };
               }
             } else {
-              result = await scoring.grade(question, current.answers[index], question.type==='sst' ? callModel : graders.callModel,{propagateProviderErrors:persistent(current)});
+              result = await scoring.grade(question,current.answers[index],question.type==='sst'?callModel:graders.callModel,
+                {propagateProviderErrors:durable,durableSst:durable,durableEssay:durable});
             }
           }
           if (a.kind === 'sst' && pendingSstPractice(a,result))

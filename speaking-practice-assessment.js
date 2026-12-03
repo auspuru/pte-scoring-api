@@ -11,7 +11,7 @@ function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDe
     if (existing) return existing;
     const pending = store.update(uid, id, a => {
       if (!a) throw missing();
-      a.assessment = { status: 'pending', startedAt: now() };
+      a.assessment = { status: 'pending', startedAt: now(),...(options.background?{background:true}:{}) };
       return a;
     });
     const job = { pending, work: null };
@@ -46,7 +46,7 @@ function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDe
     if (running) return running.pending;
     return store.update(uid, id, a => {
       if (!a) throw missing();
-      if (a.assessment?.status === 'pending' && now() - a.assessment.startedAt > 10 * 60 * 1000) a.assessment = { ...a.assessment, status:'error',
+      if (a.assessment?.status === 'pending' && now() - a.assessment.startedAt > (a.assessment.background?30:10) * 60 * 1000) a.assessment = { ...a.assessment, status:'error',
         error:'Assessment was interrupted. Your response is saved; retry assessment.' };
       return a;
     });

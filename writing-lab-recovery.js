@@ -1,10 +1,12 @@
 'use strict';
-const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELAYS,retryState}=require('./mock-recovery-policy');
+const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELAYS,MAX_BACKGROUND_RECOVERY_ROUNDS,retryState}=require('./mock-recovery-policy');
 const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a.completed[i]});
 const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
+const leaseMs = (a,index) => ({essay:660000,swt:960000,sst:600000}[a.questions[index]?.type] ?? 180000);
 function assessmentRetry(a,error,attempts,at){
   const state=retryState(error,attempts,at);
   if(!persistent(a)||state.blocked||state.status!=='exhausted')return state;
+  if(attempts>=MAX_BACKGROUND_RECOVERY_ROUNDS)return {...state,status:'held'};
   return {...state,status:'retry_wait',nextAt:at+DELAYS.at(-1)};
 }
 const unavailable=()=>Object.assign(Error('This saved response is awaiting background assessment.'),{status:503,retryable:false});
@@ -23,9 +25,12 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
         }
         if(prior.status==='held'||prior.nextAt>now()||
           prior.status==='exhausted'&&(!persistent(a)||prior.blocked))return a;
+        if(persistent(a)&&prior.attempts>=MAX_BACKGROUND_RECOVERY_ROUNDS){
+          a.assessmentRecovery[index]={...prior,status:'held'};return a;
+        }
       }
       receipt={lease,fingerprint,attempts:prior?.fingerprint===fingerprint?(prior.attempts||0)+1:1};
-      a.assessmentRecovery[index]={...receipt,status:'calling',startedAt:now(),expiresAt:now()+(a.kind==='mock'&&a.questions[index]?.type==='essay'?300000:a.kind==='sst'?240000:180000)};return a;
+      a.assessmentRecovery[index]={...receipt,status:'calling',startedAt:now(),expiresAt:now()+leaseMs(a,index)};return a;
     });
     return receipt;
   }
@@ -41,7 +46,9 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
   async function fail(uid,id,index,receipt,error){
     if(!receipt)return;
     // An essay budget can expire after a paid request has been dispatched.
-    const failure=error?.code==='ESSAY_ASSESSMENT_TIMEOUT'?{code:error.code,uncertain:true}:error;
+    const interrupted=['UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_ABORTED',
+      'ECONNRESET','ETIMEDOUT','ABORT_ERR','ESSAY_ASSESSMENT_TIMEOUT','SWT_TIMEOUT'].includes(error?.cause?.code || error?.code);
+    const failure=interrupted ? {code:error.code || error.cause?.code,uncertain:true} : error;
     await store.update(uid,id,a=>{
       if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&input(a,index)===receipt.fingerprint&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...assessmentRetry(a,failure,receipt.attempts,now())};
       return a;

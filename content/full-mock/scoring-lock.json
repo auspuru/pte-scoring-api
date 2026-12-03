@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "80fc3296cf1f77accd00745d3e737a36ce5127ce",
+  "baseCommit": "c91c900f87de3df0e5ab8d0cb7ac2438f0cac3f7",
   "checkedAt": "2026-12-03",
-  "scope": "Review Azure and Praat observations with the original recording for all pronunciation and fluency bands.",
+  "scope": "Extend background assessment deadlines, bound retries and show scoped, read-only provider receipts to staff.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "63533d41e2a176c765ff82e4b9c301fe6e9ad4d431d699afa3917cdc7701aa65",
+        "sha256": "79f256cf5c477b91281cec45ea3efc4a4e24a942dd36456bfd3f604435df6ede",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -88,7 +88,7 @@
         "version": null
       },
       "essay-assessment-service.js": {
-        "sha256": "d7f2463ba31b98bf220e20e713fd9b2b6c00a70fe7c388bbd361e86090cf15cf",
+        "sha256": "16f5800b1b1d6c784440b4bb12c05189ac60ddc40019e1813b516994f915d68e",
         "version": "essay-one-reader-v1"
       },
       "essay-call-budget.js": {
@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "399b848caba86d1457a8d907edc5bdd6b78c2159ab461a188e0ff4f7c0b33f15",
+        "sha256": "ae2932c4f16aa10245e15171327dc06f4e5c4ea2a0ac1aa696f165175aaa402d",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,11 +136,11 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "1f67d57b00859bcc26780a3ed0757caf4961eedf2fff9933d2a4b47c71a648cb",
+        "sha256": "703e62fd88c655b18477f09e44b4e5686e7adc1ba478d39d88f9c4119342446e",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
-        "sha256": "45e2cdaa3d55ea5ef54e96a27571033ef3342ca09ba0e63419436be06d987cdd",
+        "sha256": "d1583425a27a3c16679299c510d81d213002fbe1e33e7ed4aa281d8c74d3cc16",
         "version": null
       },
       "full-mock/blueprint.js": {
@@ -156,7 +156,7 @@
         "version": null
       },
       "full-mock/independent-recovery.js": {
-        "sha256": "875b16d4c6f47ecb63919ca38c5132802cc17e7d22b0b3897cc7465fb56e031e",
+        "sha256": "4f2f8725ceb4b6ef95652842e3ca17aed4f80155b66fbe4319d84c9cf1567a0a",
         "version": null
       },
       "full-mock/paper.js": {
@@ -205,11 +205,15 @@
         "version": null
       },
       "mock-content-assessment.js": {
-        "sha256": "e7da8c62012ed6e000da655013d039c57762fad6164c84332128427342beb79a",
+        "sha256": "3a324c5ad75120c734910318798f338c0fb9eaff08f71025caba307a0adc732a",
         "version": null
       },
       "mock-content-provider.js": {
         "sha256": "f1b7c49428cfbb61c93e5dbb0331ab9db8362503f4d3c925555395b59a71c9b2",
+        "version": null
+      },
+      "mock-recovery-policy.js": {
+        "sha256": "81238681fb903055155b239fc15dd8399a2edd3376fa525c1f6973937dd193e7",
         "version": null
       },
       "mock-result-review.js": {
@@ -241,7 +245,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "7d7310d7f823174d3893a668ae8d5353659578bd282c74b68ada3e75f9d09b0a",
+        "sha256": "1cc8da982ccda06003bd4d2e19a6523365b2713986bb64e84f053bc157e0a549",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -253,11 +257,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "4444bf506936fa759a65fc239ecfbd5bd17c6e6d774fb9ebdefe01d42915296c",
+        "sha256": "2a60ca1ef36ad20594b848f8acc66116ed6f9702ad8a16ab03b9c482c834911a",
         "version": "azure-praat-contextual-delivery-v2"
       },
       "speaking-fluency.js": {
-        "sha256": "8414b1622eef94d89a7c23881f9f07365eb64acafd3c93c105de7d279a1437a0",
+        "sha256": "d174a910c4baa3e0f31b84c450e4acdaf0f709ff6fef922a50375ba4fbb404b6",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -265,11 +269,11 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "65c24ed6b66ae5b9180da59a084c376e19ce1c5c93cbb72a0d697f1d03f7af89",
+        "sha256": "32a6553ce7b6763f72dc092941594b5e3cb1ababb66816ee3b9c7905b157f3c2",
         "version": null
       },
       "speaking-pearson-content.js": {
-        "sha256": "8b1a4f1eacbbec4f467af9583ef04ff986843450a6da519490d770fe758cdc82",
+        "sha256": "72edce819e098fe992379eeb2fce2d09afec3b4db944233b6b154fb4c140bcb6",
         "version": "speaking-pearson-content-single-v1"
       },
       "speaking-pearson-pronunciation.js": {
@@ -317,7 +321,7 @@
         "version": null
       },
       "swt-judgment-service.js": {
-        "sha256": "5ef626a3e7e242af50b061d0a88a47e7dfb15c06e9965da82934a31730581b5b",
+        "sha256": "6ea387c21f5e6a884b8eaa32856aa4ee048f02368eb215c3e3f7990f1b668610",
         "version": null
       },
       "swt-legacy-policy.js": {
@@ -337,7 +341,7 @@
         "version": "20.3.19"
       },
       "writing-lab-scoring.js": {
-        "sha256": "b0170b9b5549583c6c6e080dff759715240b746ed5c4abe76d57d911ff735fe2",
+        "sha256": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
         "version": "exam-practice-2026-12-01.1"
       }
     }

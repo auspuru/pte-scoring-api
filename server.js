@@ -4453,10 +4453,12 @@ function formatKeyElementsHint(keyElements) {
   return parts.join('\n');
 }
 
-async function judgeContentWithClaude(studentText, passageText, keyElements, timeoutMs = 30000, {legacy=false} = {}) {
+async function judgeContentWithClaude(studentText, passageText, keyElements, timeoutMs = 30000, {legacy=false,durableSwt=false} = {}) {
   if (!anthropic) return null;
   const kpHint = formatKeyElementsHint(keyElements);
-  return (legacy ? legacySwtJudgmentService : previousSwtJudgmentService).judge(studentText, passageText, kpHint, timeoutMs);
+  const service=legacy?legacySwtJudgmentService:previousSwtJudgmentService;
+  return durableSwt ? service.judge(studentText,passageText,kpHint,require('./mock-recovery-policy').BACKGROUND_REQUEST_MS,{totalMs:900000,durable:true})
+    : service.judge(studentText,passageText,kpHint,timeoutMs);
 }
 
 async function callSwtJudge(prompt, timeoutMs, { signal, semanticReassessment = false, legacy = false, stage } = {}) {
@@ -6514,7 +6516,7 @@ async function speakingContentModel(prompt,context) {
   if (!anthropic) throw new Error('Speaking content assessment is not configured.');
   const format=require('./speaking-judge-format');
   const model=context?.recoveryReview||context?.wholeMockEntries||context?.validationDiagnostic?'claude-sonnet-4-6':CLAUDE_MODEL;
-  const response=await anthropic.messages.create(format.request(prompt,model,context),{timeout:context?.wholeMockEntries?120000:60000,maxRetries:0});
+  const response=await anthropic.messages.create(format.request(prompt,model,context),{timeout:context?.timeoutMs||(context?.wholeMockEntries?120000:60000),maxRetries:0});
   return format.response(response,context);
 }
 const mockContent = require('./mock-content-assessment').createMockContentAssessment({
@@ -6540,10 +6542,10 @@ const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
   backgroundEnabled:process.env.SPEAKING_PROGRESSIVE_SCORING!=='false'
 });
 const speakingAlertTransport=require('./speaking-alert-mailer').createAlertMailer({nodemailer});
-async function writingContentModel(prompt, { sstPractice = false } = {}) {
+async function writingContentModel(prompt, { sstPractice = false, timeoutMs, signal } = {}) {
   if (!anthropic) throw Object.assign(new Error('Writing assessment is not configured.'), { code: 'invalid_api_key' });
   const response = await anthropic.messages.create({ model: CLAUDE_MODEL, temperature: 0,
-    max_tokens: 3000, messages: [{ role: 'user', content: prompt }] }, { timeout: sstPractice ? 90000 : 60000, maxRetries: 0 });
+    max_tokens: 3000, messages: [{ role: 'user', content: prompt }] }, { timeout: timeoutMs||(sstPractice?90000:60000), maxRetries:0, ...(signal?{signal}:{}) });
   if (response.stop_reason === 'max_tokens') {
     if (sstPractice) return null;
     throw new Error('Incomplete writing assessment.');
@@ -6555,9 +6557,9 @@ async function writingContentModel(prompt, { sstPractice = false } = {}) {
     throw error;
   }
 }
-async function scoreSpokenSummary(prompt, {sstPractice = false} = {}) {
+async function scoreSpokenSummary(prompt, {sstPractice = false, timeoutMs, signal} = {}) {
   try {
-    const result = await mockContent.writing(prompt);
+    const result = await mockContent.writing(prompt,{timeoutMs,signal});
     return {...result,scoringProvider:mockContent.configuration.provider,scoringModel:mockContent.configuration.model};
   } catch (error) {
     if (error.code === 'MOCK_CONTENT_UNAVAILABLE') error.code = 'invalid_api_key';
@@ -6592,6 +6594,10 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
     providerConfiguration: require('./full-mock/assessment').configuration()
   }
 });
+const observeFullMockRecovery=process.env.NODE_ENV==='test'?null:require('./full-mock/recovery-observation').createRecoveryObservation({
+  store:fullMock.store,approval:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,access:process.env.IPT_FULL_MOCK_RECOVERY_OBSERVATION
+});
+if(observeFullMockRecovery)app.get('/api/full-mock-recovery/status',observeFullMockRecovery);
 const listeningPapers=require('./listening-mock/papers').registeredPapers();
 const listeningMock=require('./full-mock/api').installFullMock(app,{
   variant:'listening',pool:pgPool,directory:path.join(DATA_DIR,'listening-mock'),paper:listeningPapers[0],papers:listeningPapers,

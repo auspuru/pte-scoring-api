@@ -46,18 +46,18 @@ function contentRejection(value,question){
     ...(safe(value?.scoringMode)?{mode:value.scoringMode}:{}),
     ...(question?{questionId:safe(question.id)||'unavailable',questionType:safe(question.type)||'unavailable',questionHash:hash(question),sourceFacts:Array.isArray(question.facts)?question.facts.length:0}:{})};
 }
-async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch,singleReview=false}={}){
+async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch,singleReview=false,timeoutMs}={}){
   const review=require('./speaking-mock-reference-repair').prepare(question);
   const retryRequest=(url,options)=>{
     const body=JSON.parse(options.body);
     body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
     return request(url,{...options,body:JSON.stringify(body)});
   };
-  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview}:{}),...(validationRetry?{request:retryRequest}:{})};
+  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview}:{}),...(validationRetry?{request:retryRequest}:{}),...(timeoutMs?{timeoutMs}:{})};
   const content=await grade(review.question,recording,options);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
-async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.now}={}){
+async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.now,timeoutMs}={}){
   const {recording,content}=response;
   let failure;
   const review=reviewFluency||((audio,options)=>fluency.assessRecording(audio,{...options,request:async(url,init)=>{
@@ -71,7 +71,7 @@ async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.n
   const result=await fluency.apply(recording,{fluency:{}},{
     question,transcript:content.transcript,policyVersion:fluency.QUICK_RECOVERY_VERSION,
     review:async(...args)=>{try{return await review(...args);}catch(error){failure=error;throw error;}},
-    previous:response.azure
+    previous:response.azure,...(timeoutMs?{timeoutMs}:{})
   });
   if(failure)throw failure;
   return {...result,status:'assessed',recordingHash:recording.hash,assessedAt:now(),
@@ -80,6 +80,7 @@ async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.n
 }
 function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording=completion.quiet,academyClient=academy.createAcademyClient(),includeLegacy=true,now=Date.now}={}){
   const retryPolicy=require('./mock-recovery-policy');
+  const timeoutMs=retryPolicy.BACKGROUND_REQUEST_MS;
   const stage=(ctx,name,call,options)=>runStage(ctx,name,async()=>{
     try{return await call();}
     catch(error){
@@ -127,7 +128,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       const objective=requireAll&&singleReview&&['ra','rs'].includes(q.type);
       if(objective&&!contentValid(response())){
         if(hash(Buffer.from(recording.data||'','base64'))!==recording.hash)return {status:'needs_attention'};
-        if(response().transcriptionStatus!=='assessed')await stage(ctx,'transcription',()=>transcribe(recording),{
+        if(response().transcriptionStatus!=='assessed')await stage(ctx,'transcription',()=>transcribe(recording,{timeoutMs}),{
           now,valid:value=>typeof value==='string'&&value.length<=6000,accept:(data,value)=>{
             if(typeof value==='string'&&value.length<=6000){
               data.patch.transcript=scoring.tokens(value).length?value.trim():'';
@@ -144,7 +145,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
         if(!contentValid(response()))return {status:'needs_attention'};
       }
       const validationRetry=ctx.data.stages.content?.validationRetry===true;
-      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview}),{
+      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview,timeoutMs}),{
         now,valid:value=>contentValid({content:value,recording}),accept:(data,value)=>{
           if(contentValid({content:value,recording})){
             Object.assign(data.patch,{content:value,transcript:value.transcript,transcriptionStatus:'assessed'});
@@ -158,7 +159,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
           const coverageBlocks=()=>!delivery.contextualBands(saved.profile?.deliveryBandPolicy)&&
             response().azure?.deliveryEvidence?.fluencyCoverageHold===true;
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
-            question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
+            question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs,
             bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
@@ -172,7 +173,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
         }
         if(traits.fluency===null){
           // Keep this stage key so instructor retry can find the existing delivery receipt.
-          await stage(ctx,'azure',()=>reviewPearsonDelivery(q,response(),{reviewFluency,now}),{
+          await stage(ctx,'azure',()=>reviewPearsonDelivery(q,response(),{reviewFluency,now,timeoutMs}),{
             now,accept:(data,value)=>Object.assign(data.patch,retainMarks(q,response(),{azure:value},d.fluencyPolicy)),
             valid:()=>deliveryTraits(response(),'azure').fluency!==null
           });
@@ -183,7 +184,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       }
       return disposition(ctx.data,ready(),now);
     }
-    if(!response().transcript&&response().transcriptionStatus!=='assessed')await stage(ctx,'transcription',()=>transcribe(recording),{now,valid:v=>typeof v==='string',accept:(data,v)=>{if(typeof v==='string'){data.patch.transcript=v;data.patch.transcriptionStatus='assessed';}}});
+    if(!response().transcript&&response().transcriptionStatus!=='assessed')await stage(ctx,'transcription',()=>transcribe(recording,{timeoutMs}),{now,valid:v=>typeof v==='string',accept:(data,v)=>{if(typeof v==='string'){data.patch.transcript=v;data.patch.transcriptionStatus='assessed';}}});
     if(response().transcriptionStatus!=='assessed'&&!response().transcript)return disposition(ctx.data,false,now);
     if(available&&!response().transcript?.trim()&&!contentValid(response()))return unavailableAudio('unintelligible-audio');
     const text=response().transcript||'',tasks=[];
@@ -202,15 +203,24 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     }else{
       if(!report.validContent(q,response().content))tasks.push(stage(ctx,'content',async()=>{
         const review=require('./speaking-mock-reference-repair').prepare(contentQuestion);
-        const value=await scoring.grade(review.question,text,callModel,{academyDescribeImage:true});
+        let uncertain;
+        // The legacy grader can repair validation failures, but an unconfirmed
+        // paid request must be held by the durable stage before it is repeated.
+        const model=typeof callModel==='function'?async(prompt,context)=>{
+          if(uncertain)throw uncertain;
+          try{return await callModel(prompt,{...context,timeoutMs});}
+          catch(error){if(retryPolicy.failure(error||{}).uncertain)uncertain=error;throw error;}
+        }:callModel;
+        const value=await scoring.grade(review.question,text,model,{academyDescribeImage:true});
+        if(uncertain)throw uncertain;
         return review.reference?{...value,reviewReference:review.reference}:value;
       },{now,valid:v=>report.validContent(q,v),accept:(data,v)=>{if(report.validContent(q,v)){data.patch.content=v;delete data.contentRejection;}else data.contentRejection=contentRejection(v);}}));
     }
     if(!contentGated()&&deliveryTraits(response(),'azure').missing.length)tasks.push(stage(ctx,'azure',async()=>{
-      const baseline=await assessAzure(recording,{question:q,transcript:text,transcribe,contentIndependent:true,
+      const baseline=await assessAzure(recording,{question:q,transcript:text,transcribe,contentIndependent:true,timeoutMs,
         bandPolicy:d.deliveryPolicy||delivery.PREVIOUS_VERSION,chunkCache:ctx.data.azureChunks||{},checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})});
       return fluency.supportedVersion(d.fluencyPolicy)
-        ?fluency.apply(recording,baseline,{question:q,transcript:text,policyVersion:d.fluencyPolicy,review:reviewFluency,previous:response().azure}):baseline;
+        ?fluency.apply(recording,baseline,{question:q,transcript:text,policyVersion:d.fluencyPolicy,review:reviewFluency,previous:response().azure,timeoutMs}):baseline;
     },{now,accept:(data,v)=>{
       if(v)Object.assign(data.patch,retainMarks(q,response(),{azure:{...v,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
     },valid:()=>!deliveryTraits(response(),'azure').missing.length}));

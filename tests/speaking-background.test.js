@@ -24,8 +24,9 @@ test('Only pinned Speaking mock jobs use contextual Fluency and preserve the Azu
  const transcript='The image shows a comparison of two cases.';
  let calls=0;
  const jobs=createMockJobs({directory,store,transcribe:()=>assert.fail('Reuse saved transcript'),callModel:()=>assert.fail('Reuse saved content'),
-  assessAzure:async()=>baseline,reviewFluency:async(recording,{question,transcript:text})=>{
+  assessAzure:async()=>baseline,reviewFluency:async(recording,{question,transcript:text,timeoutMs})=>{
    calls++;assert(recording.hash);assert.equal(question.type,'di');assert.equal(text,transcript);
+   assert.equal(timeoutMs,240000);
    return {score:5,reason:'Clear phrasing.',coaching:'Keep giving each main idea its own phrase.',evidence:[],durationSeconds:8,model:'test'};
   }});
  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
@@ -56,7 +57,7 @@ test('New mock DI jobs use the selected GPT reviewer with the Academy rubric and
  let contentCalls=0,azureCalls=0;
  const jobs=createMockJobs({directory,store,transcribe:()=>{throw Error('Reuse saved transcript');},
   academyClient:{submit:()=>{throw Error('New GPT jobs must not call the legacy remote model');}},
-  callModel:async(prompt,context)=>{contentCalls++;assert.equal(context.contentPolicy,require('../describe-image-academy').VERSION);
+  callModel:async(prompt,context)=>{contentCalls++;assert.equal(context.contentPolicy,require('../describe-image-academy').VERSION);assert.equal(context.timeoutMs,240000);
    return {judgment:{score:6,relevance:'image-specific',accuracy:'accurate',scoreImpact:null,
     requiredEvidence:{quote:'trips rising from 200 to 450',factIndices:[0],kind:'relationship'},inaccuracy:null,otherEvidence:[]},
     reason:'The main trend and exception are connected.',nextStep:'Keep the connected comparison.'};},
@@ -82,10 +83,10 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
  let contentCalls=0,azureCalls=0;
  const jobs=createMockJobs({directory,store,transcribe:()=>assert.fail('Already transcribed by content reviewer'),
   reviewFluency:()=>assert.fail('Azure supplies fluency'),
-  gradePearsonContent:async(q,audio,options)=>{contentCalls++;assert.equal(options.singleReview,contentVersion);
+  gradePearsonContent:async(q,audio,options)=>{contentCalls++;assert.equal(options.singleReview,contentVersion);assert.equal(options.timeoutMs,240000);
    return {version:contentVersion,recordingHash:audio.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]},scoringMode:'ai'};
   },
-  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);assert.equal(options.bandPolicy,deliveryBandPolicy);
+  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);assert.equal(options.bandPolicy,deliveryBandPolicy);assert.equal(options.timeoutMs,240000);
    return {...delivery(),deliveryProvider:'azure-speech-pronunciation'};
   }});
  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
@@ -98,6 +99,27 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
  const reopened=await store.get('student',a.id);
  assert.deepEqual(reopened.responses[index],saved.responses[index]);
  assert.equal(contentCalls,1);assert.equal(azureCalls,1);
+});
+test('A durable Speaking mock gives native requests more time and holds an uncertain legacy Content request',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-uncertain-content-'));
+ const store=createStore(null,directory,{table:'speaking_mock_attempts'}),a=fixture(),i=a.questions.findIndex(q=>q.type==='rts');
+ const audio=recording(),transcript='I need a little more time to finish the assignment.';
+ a.responses[i]={recording:audio,azure:delivery()};
+ let calls=0;
+ const jobs=createMockJobs({directory,store,transcribe:async(saved,{timeoutMs})=>{
+  assert.deepEqual(saved,audio);assert.equal(timeoutMs,240000);return transcript;
+ },callModel:async(_prompt,{timeoutMs})=>{
+  calls++;assert.equal(timeoutMs,240000);throw new DOMException('Test deadline expired','TimeoutError');
+ }});
+ t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
+ await store.update('student',a.id,()=>a);
+ await jobs.ensure('student',a);await jobs.wait();
+ const [row]=await jobs.jobs.list('student',a.id);
+ assert.equal(row.status,'needs_attention');
+ assert.equal(row.data.stages.content.failure,'uncertain_provider_outcome');
+ assert.equal(row.data.stages.transcription.value,transcript);
+ assert.deepEqual(row.data.patch.azure,a.responses[i].azure);
+ assert.equal(calls,1);
 });
 test('RTS jobs preserve an unversioned pending attempt and grade new attempts under their saved rubric',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-rts-content-'));

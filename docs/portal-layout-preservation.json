@@ -481,5 +481,35 @@
       "public/admin.html": "fd1c59e66b094c712a28b2c8789dc57fd19b762e900d08009c6661e6421e01a3",
       "public/admin-full-mock-recovery.js": "41b287a05aa08c01faf65377298b8aacc966eac7e7146886547038f7d250f09b"
     }
+  },
+  "backgroundScoringDeadline": {
+    "scope": "Extend background assessment deadlines, bound retries and show scoped, read-only provider receipts to staff.",
+    "files": {
+      "azure-continuous-delivery.js": "79f256cf5c477b91281cec45ea3efc4a4e24a942dd36456bfd3f604435df6ede",
+      "content/full-mock/background-scoring-deadline-compatible-pins.json": "2442b923f6f93c90e868c9415669d7c0ab0b11eeb2a26fc96e0e87314d7b666a",
+      "content/full-mock/scoring-lock.json": "1cfd019821a7ce4271330c2d15cd230d93a167b91a384eeafe4e461cdf5ac456",
+      "essay-assessment-service.js": "16f5800b1b1d6c784440b4bb12c05189ac60ddc40019e1813b516994f915d68e",
+      "full-mock/adapters.js": "ae2932c4f16aa10245e15171327dc06f4e5c4ea2a0ac1aa696f165175aaa402d",
+      "full-mock/assessment.js": "703e62fd88c655b18477f09e44b4e5686e7adc1ba478d39d88f9c4119342446e",
+      "full-mock/audit.js": "d1583425a27a3c16679299c510d81d213002fbe1e33e7ed4aa281d8c74d3cc16",
+      "full-mock/independent-recovery.js": "4f2f8725ceb4b6ef95652842e3ca17aed4f80155b66fbe4319d84c9cf1567a0a",
+      "full-mock/recovery-observation.js": "52c7812d86b9ade551ba380808b6d32fc33470c1e434392ccf87f725bfbac5b8",
+      "mock-content-assessment.js": "3a324c5ad75120c734910318798f338c0fb9eaff08f71025caba307a0adc732a",
+      "mock-recovery-policy.js": "81238681fb903055155b239fc15dd8399a2edd3376fa525c1f6973937dd193e7",
+      "public/admin-full-mock-recovery.js": "f94996baec4733ee1e6cc92a511e68106ea6f3e3f16406f1f6748e7ff7e3115c",
+      "public/admin.html": "7f28073e6dd49f9aab6dd04be568405fa796ae62fbf3bef4f1e3e7c7f1c29c3a",
+      "scripts/verify-release.js": "6c75f1a845d37b1a6964a37b1ec3ae1af6e2089709a1e8fd8e7408a289177004",
+      "server.js": "1cc8da982ccda06003bd4d2e19a6523365b2713986bb64e84f053bc157e0a549",
+      "speaking-delivery.js": "2a60ca1ef36ad20594b848f8acc66116ed6f9702ad8a16ab03b9c482c834911a",
+      "speaking-fluency.js": "d174a910c4baa3e0f31b84c450e4acdaf0f709ff6fef922a50375ba4fbb404b6",
+      "speaking-lab.js": "32a6553ce7b6763f72dc092941594b5e3cb1ababb66816ee3b9c7905b157f3c2",
+      "speaking-mock-jobs.js": "0f5669f6a10bd66290fef88787b32bd9ecb592d5cfa0947d3a77a7f5a63980c9",
+      "speaking-pearson-content.js": "72edce819e098fe992379eeb2fce2d09afec3b4db944233b6b154fb4c140bcb6",
+      "speaking-practice-assessment.js": "a9e1b0e043a2a764d352f5af8cb8a305ac8207a2dae8f5bcbf2e41d0e3c816cc",
+      "swt-judgment-service.js": "6ea387c21f5e6a884b8eaa32856aa4ee048f02368eb215c3e3f7990f1b668610",
+      "writing-lab-recovery.js": "f0cf350fc28d3b8da040d93b6963f015de8cecf787a5f4b55d87c291e4dfc6c7",
+      "writing-lab-scoring.js": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
+      "writing-lab.js": "d8336ea4f8db7f20aee3cf5855b72c69991ffb79e686a377651f01f0e775c538"
+    }
   }
 }

@@ -329,7 +329,7 @@ async function splitToWav(recording,{directory,ffmpeg='ffmpeg'}={}) {
   }
 }
 
-async function azureAssess(wav,reference,{apiKey=process.env.AZURE_SPEECH_KEY,endpoint=endpointFromEnv(),locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',scripted=false,unscripted=false,request=fetch}={}) {
+async function azureAssess(wav,reference,{apiKey=process.env.AZURE_SPEECH_KEY,endpoint=endpointFromEnv(),locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',scripted=false,unscripted=false,request=fetch,timeoutMs=45000}={}) {
   if(!apiKey||!endpoint)throw Error('Azure Speech pronunciation assessment is not configured.');
   const config={
     ReferenceText:String(reference||'').trim(),
@@ -350,7 +350,7 @@ async function azureAssess(wav,reference,{apiKey=process.env.AZURE_SPEECH_KEY,en
       'Accept':'application/json'
     },
     body:wav,
-    signal:AbortSignal.timeout(45000)
+    signal:AbortSignal.timeout(timeoutMs)
   });}catch{throw Object.assign(Error('Azure audio request could not be confirmed.'),{uncertain:true});}
   if(!response.ok){
     console.warn('[speaking-delivery-provider]',JSON.stringify({status:response.status}));
@@ -373,17 +373,18 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,timeoutMs,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
+  const reviewDelivery=timeoutMs?(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{...options,timeoutMs}):reviewNaturalPauses;
   const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
   if(contextual&&recording.hash&&previousReview?.recordingHash===recording.hash&&
       previousReview.deliveryVersion===bandPolicy&&previousReview.deliveryEvidence?.sufficient===true){
-    return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewNaturalPauses,{missingOnly:true});
+    return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewDelivery,{missingOnly:true});
   }
   const combineEvidence=evidenceDelivery(bandPolicy);
   const acoustic = acousticEvidence||combineEvidence ? Promise.resolve().then(()=>
@@ -397,7 +398,7 @@ async function assessRecording(recording,{
     if(chunks.length===1&&scriptedReference){reference=scriptedReference;scripted=true;}
     else if(chunks.length===1&&confirmed)reference=confirmed;
     else if(!reference&&typeof transcribe==='function'){
-      try{reference=String(await transcribe({mime:WAV_MIME,data:wav.toString('base64')})).trim();}catch{}
+      try{reference=String(await transcribe({mime:WAV_MIME,data:wav.toString('base64')},...(timeoutMs?[{timeoutMs}]:[]))).trim();}catch{}
     }
     if(!reference&&confirmedWords.length){
       // Partition by chunk index for complete-mock review. A cached Azure
@@ -413,7 +414,7 @@ async function assessRecording(recording,{
     }
     if(!reference)continue;
     await checkpointChunk(chunkHash,{transcript:reference});
-    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request});
+    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request,timeoutMs});
     await checkpointChunk(chunkHash,{transcript:reference,result:assessed});
     assessed.weight=seconds;
     assessed.offset=offset;
@@ -461,7 +462,7 @@ async function assessRecording(recording,{
     result.fluency.evidence=observations;
   }
   if (!contextual || (!result.deliveryEvidence.sufficient && !shortSpeechReview)) return result;
-  const reviewed=await confirmContextualDelivery(fullWav,result,question,reviewNaturalPauses);
+  const reviewed=await confirmContextualDelivery(fullWav,result,question,reviewDelivery);
   if(shortSpeechReview)reviewed.deliveryEvidence.sufficient=['pronunciation','fluency'].some(trait=>Number.isInteger(reviewed[trait]?.score));
   return reviewed;
 }
@@ -498,14 +499,15 @@ async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses
   return result;
 }
 
-async function retryContextualFluency(recording,cached,{question,reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses}={}) {
+async function retryContextualFluency(recording,cached,{question,reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses,timeoutMs}={}) {
   if(!recording?.hash||recording.hash!==cached?.recordingHash||cached.deliveryEvidence?.sufficient!==true||
       !CALIBRATED_TASKS.has(question?.type))return cached;
   if(Number.isInteger(cached.fluency?.score)&&(!contextualPronunciation(cached.deliveryVersion)||
       Number.isInteger(cached.pronunciation?.score)))return cached;
   const chunks=await splitToWav(recording);
   const fullWav=pcmWav(Buffer.concat(chunks.map(pcmData)));
-  return confirmContextualDelivery(fullWav,structuredClone(cached),question,reviewNaturalPauses,{missingOnly:true});
+  const review=timeoutMs?(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{...options,timeoutMs}):reviewNaturalPauses;
+  return confirmContextualDelivery(fullWav,structuredClone(cached),question,review,{missingOnly:true});
 }
 
 module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

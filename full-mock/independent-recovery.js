@@ -7,7 +7,9 @@ const { validExclusion, evidenceHash } = require('./exclusions');
 const { maxima, VERSION: adapterVersion } = require('./adapters');
 
 const VERSION = 'full-mock-independent-recovery-v1';
-const MAX_LEASE_MS = 10 * 60 * 1000;
+const HISTORICAL_SETTLE_MS = 10 * 60 * 1000;
+const LEASE_MS = 15 * 60 * 1000;
+const HEARTBEAT_MS = 20 * 1000;
 const FINAL = new Set(['published','partial','held']);
 const ACTIVE_DELIVERY = new Set(['queued','running','paused']);
 const unavailable = {
@@ -16,6 +18,19 @@ const unavailable = {
 };
 const timeoutCodes = new Set(['provider','ESSAY_ASSESSMENT_TIMEOUT','ESSAY_CANCELLED','TimeoutError','AbortError','23','20',
   'ETIMEDOUT','ECONNRESET','ABORT_ERR','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_ABORTED']);
+const stageOrder = [['writing','writing'], ['delivery','delivery'], ['contextualFluency','delivery'], ['content','content'], ['transcription','transcription']];
+const interruptedStages = new Set(['failed','partial','running']);
+const itemStatuses = new Set(['queued','assessing','approval-expired','recording-unavailable','assessment-unavailable','outcome-unconfirmed','verified','published']);
+const returnedFailures = new Set(['400','401','403','404','408','409','413','422','429','500','502','503','504',
+  'AZURE_RECOGNITION','ESSAY_PROVIDER_HTTP','ESSAY_TRUNCATED','ESSAY_OUTPUT_FORMAT','MOCK_CONTENT_HTTP','MOCK_CONTENT_TRUNCATED',
+  'MOCK_CONTENT_OUTPUT','MOCK_CONTENT_REFUSAL','invalid_response','unverified_review','unintelligible_audio',
+  'assessment_fields','assessment_evidence','scoring_evidence','feedback_contract','relevance_score','relevance_candidate',
+  'relevance_quote','scoring_quote','coverage_quote','phrase_quote','feedback_quote','revision_quote']);
+const localFailures = new Set(['ESSAY_PROVIDER_CONFIG','ESSAY_PROVIDER_UNAVAILABLE','ESSAY_PROVIDER_SCHEMA','MOCK_CONTENT_UNAVAILABLE','MOCK_CONTENT_SCHEMA','quiet_audio']);
+const safeFailures = new Set([...timeoutCodes,...returnedFailures,...localFailures,'ESSAY_CALL_BUDGET','provider_http','validation',
+  'billing_hard_limit_reached','insufficient_quota','invalid_api_key']);
+const safeCode = value => typeof value==='string'||typeof value==='number'
+  ? (safeFailures.has(String(value))?String(value):null) : null;
 
 function approvedPlan(config) {
   if (!config) return null;
@@ -54,7 +69,7 @@ function beforeTargets(record, state, plan, at) {
         exclusion.reason !== 'assessment-unavailable' || job.status !== 'failed' ||
         (job.result?.reason || job.reason) !== rule.reason || stage?.status !== 'failed' ||
         job.inputHash !== inputHash(response) || exclusion.inputHash !== job.inputHash || job.snapshotHash !== assessment.snapshotHash ||
-        at - Math.max(job.assessedAt || 0,exclusion.at) < MAX_LEASE_MS ||
+        at - Math.max(job.assessedAt || 0,exclusion.at) < HISTORICAL_SETTLE_MS ||
         Object.entries(job.stages).some(([name,receipt])=>name!==rule.stage&&(!receipt || receipt.status==='running' || receipt.uncertain || receipt.recoveryBlocked))) return null;
     if (type === 'sgd' && (stage.failureCode !== 'provider' || stage.uncertain || stage.recoveryBlocked || job.uncertain || job.recoveryBlocked)) return null;
     if (type === 'essay' && (!(stage.uncertain || job.uncertain) || !timeoutCodes.has(String(stage.failureCode ?? 'provider')) ||
@@ -64,10 +79,55 @@ function beforeTargets(record, state, plan, at) {
   return new Set(targets.map(([,target])=>target.type)).size===2 ? Object.fromEntries(targets) : null;
 }
 
+function lastInterruptedStage(stages) {
+  for (const [key,stage] of stageOrder) {
+    const receipt = stages?.[key];
+    if (interruptedStages.has(receipt?.status)) return {stage,receipt};
+  }
+  return null;
+}
+
+function diagnosis(item) {
+  const interrupted = lastInterruptedStage(item.stages);
+  const thrown = item.failureDiagnostic;
+  const stage = interrupted?.stage || stageOrder.find(([key])=>key===thrown?.stage)?.[1] || null;
+  const stageStatus = interrupted?.receipt.status || null;
+  const failure = safeCode(thrown?.failure) || safeCode(interrupted?.receipt.failureCode);
+  const elapsedWithoutReceipt = failure && failure!=='provider' && timeoutCodes.has(failure);
+  const confirmedDelivery = stage==='delivery' && Object.values(interrupted?.receipt.traits||{}).some(trait=>Number.isInteger(trait?.score));
+  const explicitResponse = returnedFailures.has(failure) || confirmedDelivery;
+  const stoppedBeforeAssessment = !interrupted && !thrown && ['queued','approval-expired','recording-unavailable'].includes(item.status);
+  const providerReached = explicitResponse ? true : stoppedBeforeAssessment || localFailures.has(failure) ? false : null;
+  const certainty = elapsedWithoutReceipt || failure==='provider' || thrown?.uncertain ||
+      (!thrown && (interrupted?.receipt.uncertain || stageStatus==='running')) ||
+      item.status==='outcome-unconfirmed' && providerReached===null
+    ? 'unconfirmed' : providerReached!==null || failure==='validation' ? 'confirmed' : 'unknown';
+  return {stage,stageStatus,failure,certainty,providerReached};
+}
+
+function exceptionDiagnostic(error,item) {
+  const {code,uncertain} = require('../mock-recovery-policy').failure(error??{});
+  const nested = safeCode(error?.cause?.code), typed = safeCode(code);
+  const failure = nested&&nested!=='provider'&&timeoutCodes.has(nested)?nested:
+    (typed==='provider'?safeCode(error?.name)||typed:typed||safeCode(error?.name));
+  const stage = lastInterruptedStage(item.stages)?.stage || stageOrder.find(([name])=>name===error?.stage)?.[1] || null;
+  return {stage,failure,uncertain:uncertain||!!failure&&failure!=='provider'&&timeoutCodes.has(failure)};
+}
+
 function projection(state) {
   const operation = state.assessment?.independentRecovery;
   if (operation?.version !== VERSION) return null;
-  return {status:operation.status,items:Object.fromEntries(Object.entries(operation.items).map(([id,item])=>[id,{status:item.status}]))};
+  const status = FINAL.has(operation.status)||operation.status==='running'?operation.status:'unknown';
+  return {status,items:Object.fromEntries(Object.entries(operation.items||{}).flatMap(([id,item])=>{
+    if (!/^full-mock-\d+\/[a-z0-9-]{1,60}$/.test(id)||!item||!Object.hasOwn(unavailable,item.type)) return [];
+    const number = Number.isInteger(item.index)&&item.index>=0&&item.index<100 ? item.index+1 : null;
+    const receipts=stageOrder.flatMap(([key,stage])=>{
+      const receipt=item.stages?.[key];
+      if(!receipt||!['running','failed','partial','complete'].includes(receipt.status))return [];
+      return [{stage,status:receipt.status,failure:safeCode(receipt.failureCode),uncertain:receipt.uncertain===true}];
+    });
+    return [[id,{id,number,type:item.type,status:itemStatuses.has(item.status)?item.status:'unknown',...diagnosis(item),receipts}]];
+  }))};
 }
 
 function createRunner({store,now,assemble,validate,assess,config}) {
@@ -103,7 +163,7 @@ function createRunner({store,now,assemble,validate,assess,config}) {
         operation = assessment.independentRecovery = {version:VERSION,operation:plan.operation,status:'running',
           evidenceHash:evidenceHash(state),confirmedHash:confirmedHash(state),snapshotHash:assessment.snapshotHash,items,startedAt:at};
       }
-      operation.lease = {id:lease,expiresAt:at+MAX_LEASE_MS};
+      operation.lease = {id:lease,expiresAt:at+LEASE_MS};
       assessment.lease = {...operation.lease};
       claimed = true;
       return state;
@@ -121,72 +181,88 @@ function createRunner({store,now,assemble,validate,assess,config}) {
         validate(state);
         update(saved,state);
         if (!finish) {
-          saved.lease.expiresAt = now()+MAX_LEASE_MS;
+          saved.lease.expiresAt = now()+LEASE_MS;
           state.assessment.lease.expiresAt = saved.lease.expiresAt;
         }
         return state;
       });
     }
-    for (const [id,item] of Object.entries(operation.items)) {
-      if (item.status !== 'queued') continue;
-      if (now() >= plan.expiresAt) { await save(saved=>{saved.items[id].status='approval-expired';}); continue; }
-      await save(saved=>{saved.items[id].status='assessing';});
-      const {question} = record.paper.questions[item.index], response = fresh.responses[item.index+1];
-      let recording;
-      if (item.type === 'sgd') {
-        const audio = await assemble(plan.owner,plan.attempt,question,response,{getChunk:store.getChunk}).catch(()=>null);
-        if (audio?.status !== 'ready') { await save(saved=>{saved.items[id].status='recording-unavailable';}); continue; }
-        recording = audio.recording;
-      }
-      if (now() >= plan.expiresAt) { await save(saved=>{saved.items[id].status='approval-expired';}); continue; }
-      const prior = Object.fromEntries(Object.entries(item.priorJob.stages).filter(([,stage])=>stage.status==='complete'));
-      let value;
-      try {
-        value = await assess(adapter,fresh,question,response,{
-          recording,previous:prior,run:fresh.assessment.run+1,requireCompleteResult:true,
-          independentRecoveryId:digest([plan.owner,plan.attempt,plan.operation,id]),
-          describeImagePolicy:fresh.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
-          deliveryPolicy:fresh.assessment.snapshot.configuration.delivery.version,
-          checkpoint:stages=>save(saved=>{saved.items[id].stages=stages;})
-        });
-      } catch {
-        await save(saved=>{saved.items[id].status='outcome-unconfirmed';});
-        continue;
-      }
-      const expected = fresh.assessment.snapshot.nativeMaxima?.[id] || maxima(question);
-      await save(saved=>{
-        const target = saved.items[id];
-        if (value?.status !== 'assessed' || value.version !== adapterVersion || !nativeValid(value,expected)) {
-          target.status = 'assessment-unavailable';
-          return;
+    let renewal;
+    const heartbeat = setInterval(()=>{
+      if(!renewal)renewal=save(()=>{}).catch(()=>{}).finally(()=>{renewal=null;});
+    },HEARTBEAT_MS);
+    heartbeat.unref?.();
+    try {
+      for (const [id,item] of Object.entries(operation.items)) {
+        if (item.status !== 'queued') continue;
+        if (now() >= plan.expiresAt) { await save(saved=>{saved.items[id].status='approval-expired';}); continue; }
+        await save(saved=>{saved.items[id].status='assessing';});
+        const {question} = record.paper.questions[item.index], response = fresh.responses[item.index+1];
+        let recording;
+        if (item.type === 'sgd') {
+          const audio = await assemble(plan.owner,plan.attempt,question,response,{getChunk:store.getChunk}).catch(()=>null);
+          if (audio?.status !== 'ready') { await save(saved=>{saved.items[id].status='recording-unavailable';}); continue; }
+          recording = audio.recording;
         }
-        const {stages = prior,...result} = value;
-        target.replacement = {status:'assessed',inputHash:item.inputHash,snapshotHash:saved.snapshotHash,result,stages,assessedAt:now()};
-        target.status = 'verified';
-      });
-    }
-    await save((saved,state)=>{
-      const recoveryItems = Object.entries(saved.items), verified = recoveryItems.filter(([,item])=>item.status==='verified');
-      if (confirmedHash(state) !== saved.confirmedHash) throw Error('The previously verified marks have changed.');
-      const before = aggregate(record.paper,state);
-      for (const [id,item] of verified) {
-        state.assessment.items[id] = item.replacement;
-        delete state.assessment.exclusions[id];
-        item.status = 'published';
-        delete item.stages;
-        delete item.replacement;
+        if (now() >= plan.expiresAt) { await save(saved=>{saved.items[id].status='approval-expired';}); continue; }
+        const prior = Object.fromEntries(Object.entries(item.priorJob.stages).filter(([,stage])=>stage.status==='complete'));
+        let value;
+        try {
+          value = await assess(adapter,fresh,question,response,{
+            recording,previous:prior,run:fresh.assessment.run+1,requireCompleteResult:true,
+            independentRecoveryId:digest([plan.owner,plan.attempt,plan.operation,id]),
+            describeImagePolicy:fresh.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
+            deliveryPolicy:fresh.assessment.snapshot.configuration.delivery.version,
+            checkpoint:stages=>save(saved=>{saved.items[id].stages=stages;})
+          });
+        } catch (error) {
+          await save(saved=>{
+            const target=saved.items[id];
+            target.failureDiagnostic=exceptionDiagnostic(error,target);
+            target.status='outcome-unconfirmed';
+          });
+          continue;
+        }
+        const expected = fresh.assessment.snapshot.nativeMaxima?.[id] || maxima(question);
+        await save(saved=>{
+          const target = saved.items[id];
+          if (value?.status !== 'assessed' || value.version !== adapterVersion || !nativeValid(value,expected)) {
+            if (value?.stages && typeof value.stages==='object' && !Array.isArray(value.stages))
+              target.stages={...target.stages,...structuredClone(value.stages)};
+            target.status = 'assessment-unavailable';
+            return;
+          }
+          const {stages = prior,...result} = value;
+          target.replacement = {status:'assessed',inputHash:item.inputHash,snapshotHash:saved.snapshotHash,result,stages,assessedAt:now()};
+          target.status = 'verified';
+        });
       }
-      const after = aggregate(record.paper,state);
-      if (!after.ready || after.assessedCount !== before.assessedCount+verified.length ||
-          after.excludedCount !== before.excludedCount-verified.length ||
-          verified.some(([id])=>!after.items.some(row=>row.id===id&&row.status==='assessed')))
-        throw Error('The recovered report did not pass verification.');
-      saved.status = verified.length===recoveryItems.length ? 'published' : verified.length ? 'partial' : 'held';
-      saved.finishedAt = now();
-      delete saved.lease;
-      delete state.assessment.lease;
-    },{finish:true});
-    settled = true;
+      await save((saved,state)=>{
+        const recoveryItems = Object.entries(saved.items), verified = recoveryItems.filter(([,item])=>item.status==='verified');
+        if (confirmedHash(state) !== saved.confirmedHash) throw Error('The previously verified marks have changed.');
+        const before = aggregate(record.paper,state);
+        for (const [id,item] of verified) {
+          state.assessment.items[id] = item.replacement;
+          delete state.assessment.exclusions[id];
+          item.status = 'published';
+          delete item.stages;
+          delete item.replacement;
+        }
+        const after = aggregate(record.paper,state);
+        if (!after.ready || after.assessedCount !== before.assessedCount+verified.length ||
+            after.excludedCount !== before.excludedCount-verified.length ||
+            verified.some(([id])=>!after.items.some(row=>row.id===id&&row.status==='assessed')))
+          throw Error('The recovered report did not pass verification.');
+        saved.status = verified.length===recoveryItems.length ? 'published' : verified.length ? 'partial' : 'held';
+        saved.finishedAt = now();
+        delete saved.lease;
+        delete state.assessment.lease;
+      },{finish:true});
+      settled = true;
+    } finally {
+      clearInterval(heartbeat);
+      await renewal;
+    }
   }
   function wake() {
     if (!plan || settled || running) return;

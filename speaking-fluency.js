@@ -158,7 +158,7 @@ function logPronunciationRejection(error,task,stage) {
   }));
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion,recheck=false,includePronunciation=false,reviewEvidence,deliveryVersion,pronunciationOnly=false,independent=false}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion,recheck=false,includePronunciation=false,reviewEvidence,deliveryVersion,pronunciationOnly=false,independent=false,timeoutMs=pauses?20000:45000}) {
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
   const naturalPauses = policyVersion === azure.NATURAL_PAUSES_VERSION;
   const structuredEvents = quickRecovery || naturalPauses;
@@ -199,7 +199,7 @@ For fluency use flowImpact connected for 5, limited for 4, noticeable for 3, fre
   if (independent) prompt+='\nGive an independent Fluency judgment from the whole recording and cite the evidence required for that band.';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    signal:AbortSignal.timeout(pauses ? 20000 : 45000),
+    signal:AbortSignal.timeout(timeoutMs),
     body:JSON.stringify({model,modalities:['text'],temperature:0,max_completion_tokens:includePronunciation?4000:naturalPauses?2400:1200,store:false,
       tools:[{type:'function',function:{name,parameters}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
@@ -280,10 +280,10 @@ function confirmsBreaks(review,pauses,quickRecovery) {
   return matched.size >= (review.score <= 3 ? 2 : 1);
 }
 
-async function assessRecording(recording, {question,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,convert=audio.toWav,policyVersion=VERSION,measure=praat.measure} = {}) {
+async function assessRecording(recording, {question,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,convert=audio.toWav,policyVersion=VERSION,measure=praat.measure,timeoutMs} = {}) {
   if (!apiKey || !audio.applies(question) || !supportedVersion(policyVersion)) return null;
   const {wav,seconds} = await convert(recording);
-  const input = {wav,seconds,question,apiKey,model,request,policyVersion};
+  const input = {wav,seconds,question,apiKey,model,request,policyVersion,timeoutMs};
   let result = await reviewAudio(input);
   if (!result) return null;
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
@@ -313,7 +313,7 @@ async function assessRecording(recording, {question,apiKey=process.env.OPENAI_AP
   return {...result,model,durationSeconds:seconds,...(measurements ? {measurements} : {}),...(secondReview ? {secondReview} : {})};
 }
 
-async function apply(recording, result, {question,transcript,previous,policyVersion=VERSION,review=assessRecording} = {}) {
+async function apply(recording, result, {question,transcript,previous,policyVersion=VERSION,review=assessRecording,timeoutMs} = {}) {
   if (!supportedVersion(policyVersion) || !audio.applies(question)) return result;
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
   const baseline = result?.fluency;
@@ -335,7 +335,7 @@ async function apply(recording, result, {question,transcript,previous,policyVers
       prosody:baseline?.prosody,azureBand}};
   }
   try {
-    const candidate = await review(recording,{question,transcript,policyVersion});
+    const candidate = await review(recording,{question,transcript,policyVersion,...(timeoutMs?{timeoutMs}:{})});
     const verify = quickRecovery ? pearsonAssessment : assessmentFrom;
     const verified = candidate && verify(candidate,candidate.durationSeconds);
     if (!verified) return unavailable();
@@ -348,11 +348,11 @@ async function apply(recording, result, {question,transcript,previous,policyVers
 }
 
 async function reviewNaturalPauses(wav, seconds, question, {
-  apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch, measure=praat.measure, includePronunciation=false, includeFluency=true, reviewEvidence, deliveryVersion
+  apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch, measure=praat.measure, includePronunciation=false, includeFluency=true, reviewEvidence, deliveryVersion, timeoutMs
 } = {}) {
   if (!apiKey || !audio.applies(question)) return null;
   const deliveryV2=deliveryVersion===azure.EVIDENCE_DELIVERY_V2;
-  const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION,includePronunciation,reviewEvidence,deliveryVersion};
+  const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION,includePronunciation,reviewEvidence,deliveryVersion,timeoutMs};
   const pronunciationReview=()=>reviewAudio({...input,pronunciationOnly:true});
 
   try {

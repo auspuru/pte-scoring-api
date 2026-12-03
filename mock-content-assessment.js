@@ -1,5 +1,6 @@
 'use strict';
 const provider = require('./mock-content-provider');
+const { BACKGROUND_REQUEST_MS } = require('./mock-recovery-policy');
 
 function createMockContentAssessment(options={}) {
   const transport = provider.createProvider(options);
@@ -40,17 +41,22 @@ function createMockContentAssessment(options={}) {
     essay,
     async speaking(prompt,context={}) {
       const raw = await transport.call(speakingFormat.request(prompt,provider.MODEL,context),
-        { timeoutMs:context.wholeMockEntries ? 120000 : 90000, task:context.question?.type || 'speaking-overall' });
+        { timeoutMs:context.timeoutMs || (context.wholeMockEntries?120000:90000), task:context.question?.type || 'speaking-overall' });
       return speakingFormat.response(raw,context);
     },
-    swt(question,text,{legacy=false,policyVersion}={}) {
+    async swt(question,text,{legacy=false,policyVersion,durableSwt=false}={}) {
       const service = legacy ? legacySwtService
         : policyVersion === swtPolicy.previousPolicy.POLICY_VERSION ? previousSwtService
         : policyVersion === swtPolicy.formPreviousPolicy.POLICY_VERSION ? formPreviousSwtService : swtService;
-      return service.judge(text,question.text,'',60000);
+      if (!durableSwt) return service.judge(text,question.text,'',60000);
+      try { return await service.judge(text,question.text,'',BACKGROUND_REQUEST_MS,{totalMs:900000,durable:true}); }
+      catch (error) {
+        if (error.code === 'MOCK_CONTENT_UNAVAILABLE') error.code = 'invalid_api_key';
+        throw error;
+      }
     },
-    async writing(prompt) {
-      const raw = await transport.call({ max_tokens:3000, messages:[{role:'user',content:prompt}] },{task:'sst'});
+    async writing(prompt,{timeoutMs,signal}={}) {
+      const raw = await transport.call({ max_tokens:3000, messages:[{role:'user',content:prompt}] },{task:'sst',timeoutMs,signal});
       return JSON.parse(raw.content[0].text);
     },
     async overall(attempt) {

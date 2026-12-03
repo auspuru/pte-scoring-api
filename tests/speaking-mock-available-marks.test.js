@@ -147,7 +147,7 @@ test('New Speaking results retry unreadable audio and never turn a preparation f
 for(const type of ['ra','rs'])test('New Speaking '+type+' content uses blind transcription and exact scoring without a semantic review',async t=>{
  let calls=0,heard;
  const f=await fixture(t,{transcribe:async(...args)=>{
-  assert.equal(args.length,1);assert.deepEqual(args[0],f.recording);calls++;return heard;
+  assert.deepEqual(args,[f.recording,{timeoutMs:240000}]);calls++;return heard;
  },gradePearsonContent:async()=>assert.fail('Exact wording does not need a semantic review'),
   assessAzure:async(_audio,{transcript})=>{
    assert.equal(transcript,heard);

@@ -36,13 +36,41 @@
         (failure?' Saved failure code <code>'+esc(failure)+'</code>.':'')+'</li>';
     }).join('')+'</ul></section>';
   }
+  const independentMessages={
+    running:'Fresh assessment of the selected saved answers is in progress.',
+    published:'The recovered marks and feedback have been published.',
+    partial:'Recovered marks have been published for some selected answers.',
+    held:'The fresh assessment did not produce verifiable marks.'
+  };
+  const independentItemMessages={
+    queued:'Waiting for assessment',assessing:'Assessing',published:'Marks and feedback published',verified:'Marks verified',
+    'approval-expired':'Approval expired before assessment started',
+    'recording-unavailable':'Recording could not be prepared',
+    'assessment-unavailable':'Assessment did not produce verified marks',
+    'outcome-unconfirmed':'Assessment outcome unconfirmed'
+  };
+  const stageStatuses={failed:'failed',partial:'incomplete',running:'started'};
+  const itemTypeLabels={sgd:'Summarise Group Discussion',essay:'Write Essay'};
+  const certaintyLabels={confirmed:'Outcome confirmed',unconfirmed:'Outcome unconfirmed',unknown:'Outcome certainty unavailable'};
   function independentRecovery(diagnostic){
-    const status=diagnostic.independentRecovery?.status;
-    if(status==='running')return '<p data-independent-recovery>Fresh assessment of the selected saved answers is in progress.</p>';
-    if(status==='published')return '<p data-independent-recovery>The recovered marks and feedback have been published.</p>';
-    if(status==='partial')return '<p data-independent-recovery>The recovered marks have been published. A selected answer is still awaiting a verified assessment.</p>';
-    if(status==='held')return '<p data-independent-recovery>The fresh assessment did not produce verifiable marks.</p>';
-    return '';
+    const recovery=diagnostic.independentRecovery;
+    if(!recovery)return '';
+    const message=Object.hasOwn(independentMessages,recovery.status)?independentMessages[recovery.status]:'Fresh assessment status is unavailable.';
+    const items=Object.values(recovery.items||{});
+    const rows=items.map(row=>{
+      const label=Number.isInteger(row.number)?'Q'+row.number:row.id||'Selected question';
+      const type=Object.hasOwn(itemTypeLabels,row.type)?' · '+itemTypeLabels[row.type]:'';
+      const status=Object.hasOwn(independentItemMessages,row.status)?independentItemMessages[row.status]:'Assessment status unavailable';
+      const stage=Object.hasOwn(stageLabels,row.stage)?stageLabels[row.stage]:'';
+      const stageStatus=Object.hasOwn(stageStatuses,row.stageStatus)?stageStatuses[row.stageStatus]:'';
+      const stageLabel=stage?stage+(stageStatus?' '+stageStatus:''):'Assessment stage unavailable';
+      const certainty=Object.hasOwn(certaintyLabels,row.certainty)?certaintyLabels[row.certainty]:certaintyLabels.unknown;
+      const contact=row.providerReached===true?'Provider contact confirmed for this stage':row.providerReached===false?'Provider was not reached':'Provider contact unavailable';
+      const pending=['queued','assessing','verified','published'].includes(row.status);
+      return '<li><strong>'+esc(label)+type+'</strong> · '+status+(pending&&!stage?'':
+        ' · '+stageLabel+' · '+certainty+' · '+contact+(row.failure?' · Failure code <code>'+esc(row.failure)+'</code>':''))+'</li>';
+    }).join('');
+    return '<section data-independent-recovery><h5>Fresh assessment</h5><p>'+message+'</p>'+(rows?'<ul>'+rows+'</ul>':'')+'</section>';
   }
   function inspectionNotice(value){
     if(value.snapshotUnavailable)return 'The saved report can be inspected. Its assessment version could not be verified for recovery.';

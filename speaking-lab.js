@@ -11,6 +11,7 @@ const rtsContent=require('./situation-content-policy-developed');
 const diReferences=require('./di-practice-references');
 const {createPromptNarrator}=require('./speaking-practice-prompts');
 const approvedAudio=require('./approved-audio');
+const {BACKGROUND_REQUEST_MS}=require('./mock-recovery-policy');
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const contentVersionFor=a=>contextualFluency.contentVersionFor(a.fluencyPolicy);
 const usesRecordingContent=a=>contentVersionFor(a)||a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION;
@@ -106,7 +107,7 @@ function azureResult(a,q){
   if(!native&&a.recording)out.deliveryStatus=/gpt|openai/i.test([source.deliveryProvider,source.deliveryVersion,source.deliveryStatus].filter(Boolean).join(' '))?'Azure speech assessment is needed for this saved recording.':source.deliveryStatus||'Azure speech assessment is needed for this saved recording.';
   return out;
 }
-async function transcribeRecording(recording,{apiKey=process.env.OPENAI_API_KEY,fetch:request=fetch}={}) {
+async function transcribeRecording(recording,{apiKey=process.env.OPENAI_API_KEY,fetch:request=fetch,timeoutMs=60000}={}) {
   if(!apiKey)throw fail('Automatic transcription is not configured. Enter the exact words you said; content feedback still works.',503);
   const suffix={'audio/webm':'webm','audio/mp4':'mp4','audio/wav':'wav','audio/mpeg':'mp3'}[recording.mime];
   if(!suffix)throw fail('Use a WebM, MP4, WAV or MP3 recording for automatic transcription.');
@@ -114,7 +115,7 @@ async function transcribeRecording(recording,{apiKey=process.env.OPENAI_API_KEY,
   form.append('file',new Blob([Buffer.from(recording.data,'base64')],{type:recording.mime}),'response.'+suffix);
   form.append('language','en');
   // Never supply the reference answer: it could bias the transcript toward words not spoken.
-  let response;try{response=await request('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+apiKey},body:form,signal:AbortSignal.timeout(60000)});}catch{throw Object.assign(fail('Automatic transcription could not be confirmed.',503),{uncertain:true});}
+  let response;try{response=await request('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+apiKey},body:form,signal:AbortSignal.timeout(timeoutMs)});}catch{throw Object.assign(fail('Automatic transcription could not be confirmed.',503),{uncertain:true});}
   if(!response.ok){
     const body=await response.json().catch(()=>({}));
     // Log only provider status/codes, never keys, audio, transcripts or raw error messages.
@@ -190,7 +191,8 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const {text,revision}=req.body||{};if(typeof text!=='string'||text.length>6000||!Number.isInteger(revision))throw fail('Enter a transcript of at most 6,000 characters.');
     const a=await store.update(req.speakingUser,req.params.id,a=>{if(!a)throw fail('Attempt not found.',404);if(a.status==='submitted'||a.assessment?.status==='pending')throw fail('This response is already submitted or being assessed.',409);if(revision!==a.revision)throw fail('A newer transcript is saved. Reopen this attempt before editing.',409);a.transcript=text;a.revision++;return a;});res.json(present(a));
   }));
-  async function assessAttempt(uid,id,{refreshDescribeFeedback=false}={}) {
+  async function assessAttempt(uid,id,{refreshDescribeFeedback=false,background=false}={}) {
+    const budget=background?{timeoutMs:BACKGROUND_REQUEST_MS}:{};
     let describeReview,contentReview,deliveryReview,fluencyReview;
     async function imageCoaching(question,result,transcript){
       if(result.coaching?.version===practiceImageFeedback.VERSION)return {};
@@ -209,7 +211,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       return a;
     });
     let a=await store.update(uid,id,async a=>{if(!a)throw fail('Attempt not found.',404);if(usesRecordingContent(a)&&!a.recording)throw fail('Record your answer before requesting a Speaking score.');if(!usesRecordingContent(a)&&!a.transcript?.trim()){
-      if(a.recording&&!a.transcription){a.transcription=await transcribe(a.recording);a.transcript=a.transcription;a.revision++;}
+      if(a.recording&&!a.transcription){a.transcription=await transcribe(a.recording,...(background?[budget]:[]));a.transcript=a.transcription;a.revision++;}
       if(!a.transcript?.trim())throw fail('No spoken words were recognised. Review your recording and enter what you said, or record a new attempt.');
     }a.status='submitted';return a;});
     a=await store.update(uid,id,async a=>{
@@ -223,7 +225,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           console.warn('[speaking-practice-review]',JSON.stringify({task:q.type,stage,code:reason.code,uncertain:reason.uncertain}));
           return null;
         };
-        const singleReviewOptions={singleReview};
+        const singleReviewOptions={singleReview,...budget};
         const previous=confirmedRecordingContent(a)?a.result:null;
         const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(unavailable('content')));
         const cached=savedAzureDelivery(a);
@@ -246,9 +248,9 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
             delivery.contextualPronunciation(azure.deliveryVersion)&&(missingFluency||missingPronunciation)||
             missingFluency&&!missingPronunciation&&(delivery.contextualBands(a.deliveryBandPolicy)||azure.deliveryEvidence.fluencyCoverageHold));
           if(retryContext){
-            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q})).catch(unavailable('delivery-review')))||azure;
+            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q,...budget})).catch(unavailable('delivery-review')))||azure;
           }else if(needsDelivery&&deliveryAssessmentAvailable){
-            const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION};
+            const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION,...budget};
             // Azure can use the confirmed transcript for its reference, including on long recordings.
             const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(unavailable('azure')));
             if(assessed?.deliveryProvider==='azure-speech-pronunciation'){
@@ -276,7 +278,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
         const previous=pearsonContent.confirmed(a.result,a.recording)?a.result:null;
         let result=previous;
         if(!result||result.total>0&&!result.pronunciation){
-          const reviewed=await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording)).catch(()=>null));
+          const reviewed=await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,...(background?[budget]:[]))).catch(()=>null));
           if(pearsonContent.confirmed(reviewed,a.recording)){
             result=previous?{...previous,pronunciation:reviewed.pronunciation,
               contentReview:{...previous.contentReview,pronunciationMarks:reviewed.contentReview.pronunciationMarks}}:reviewed;
@@ -298,7 +300,8 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
         return a;
       }
       if(!a.result || a.result.scoringMode==='local' || (q.type==='di'&&a.result.contentPolicyVersion===describeAcademy.VERSION&&describeAcademy.needsReview(a.result))) {
-        const previous=a.result,next=await (contentReview ||= gradePracticeContent(q,a.transcript,callModel));
+        const timedReviewer=background&&callModel?(prompt,context)=>callModel(prompt,{...context,...budget}):callModel;
+        const previous=a.result,next=await (contentReview ||= gradePracticeContent(q,a.transcript,timedReviewer));
         if(!previous || next.scoringMode!=='local'||next.version!==previous.version) {
           // Content retries must retain the independent assessment of the same audio.
           const savedDelivery={};
@@ -310,7 +313,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       if(a.result&&a.recording&&deliveryAssessmentAvailable&&(a.result.pronunciation==null||a.result.deliveryVersion!==versionFor(q))) {
         try {
           const cached=a.result.deliveryComparisons?.azure;
-          const options={question:q,transcript:a.transcript,transcribe,contentIndependent:true};
+          const options={question:q,transcript:a.transcript,transcribe,contentIndependent:true,...budget};
           const assessed=cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
             ? cached : await (deliveryReview ||= assessDelivery(a.recording,options));
           if(assessed){
@@ -347,7 +350,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   }
   practiceAssessments=require('./speaking-practice-assessment').createPracticeAssessment({store,assess:assessAttempt,needsRetry:needsPracticeRetry});
   router.post('/attempts/:id/submit',limiter,wrap(async(req,res)=>{
-    const job=practiceAssessments.request(req.speakingUser,req.params.id,{refreshDescribeFeedback:req.body?.refreshDescribeFeedback===true});
+    const job=practiceAssessments.request(req.speakingUser,req.params.id,{refreshDescribeFeedback:req.body?.refreshDescribeFeedback===true,background:req.body?.background===true});
     if(req.body?.background===true){res.status(202).json(present(await job.pending));return;}
     res.json(present(await job.work));
   }));
