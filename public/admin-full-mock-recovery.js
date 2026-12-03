@@ -52,6 +52,7 @@
   };
   const stageStatuses={failed:'failed',partial:'incomplete',running:'started'};
   const itemTypeLabels={sgd:'Summarise Group Discussion',essay:'Write Essay'};
+  const deliveryLabels={pronunciation:'Pronunciation',fluency:'Oral fluency'};
   const certaintyLabels={confirmed:'Outcome confirmed',unconfirmed:'Outcome unconfirmed',unknown:'Outcome certainty unavailable'};
   function independentRecovery(diagnostic){
     const recovery=diagnostic.independentRecovery;
@@ -68,15 +69,18 @@
       const certainty=Object.hasOwn(certaintyLabels,row.certainty)?certaintyLabels[row.certainty]:certaintyLabels.unknown;
       const contact=row.providerReached===true?'Provider contact confirmed for this stage':row.providerReached===false?'Provider was not reached':'Provider contact unavailable';
       const pending=['queued','assessing','verified','published'].includes(row.status);
+      const unavailable=(row.unavailableTraits||[]).filter(trait=>Object.hasOwn(deliveryLabels,trait)).map(trait=>deliveryLabels[trait]);
       return '<li><strong>'+esc(label)+type+'</strong> · '+status+(pending&&!stage?'':
         ' · '+stageLabel+' · '+certainty+' · '+contact+(row.failure?' · Failure code <code>'+esc(row.failure)+'</code>':'')+
-        (row.providerCode?' · Provider code <code>'+esc(row.providerCode)+'</code>':''))+'</li>';
+        (row.providerCode?' · Provider code <code>'+esc(row.providerCode)+'</code>':''))+
+        (unavailable.length?' · No verified mark for '+unavailable.join(' and '):'')+'</li>';
     }).join('');
     return '<section data-independent-recovery><h5>Fresh assessment</h5><p>'+message+'</p>'+(rows?'<ul>'+rows+'</ul>':'')+'</section>';
   }
   function inspectionNotice(value){
     if(value.snapshotUnavailable)return 'The saved report can be inspected. Its assessment version could not be verified for recovery.';
     if(!value.ready)return 'Review loaded. No marks or recordings have changed.';
+    if(!value.excludedCount&&value.partialCount)return 'The report is published with unavailable marks on '+value.partialCount+' '+(value.partialCount===1?'question.':'questions.');
     if(!value.excludedCount)return 'The complete report is ready.';
     const noun=value.excludedCount===1?'question':'questions';
     return 'The report is published with '+value.excludedCount+' excluded '+noun+'.';

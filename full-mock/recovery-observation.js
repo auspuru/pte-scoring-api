@@ -22,11 +22,13 @@ function createRecoveryObservation({store,approval,access,now=Date.now}) {
       const operation=record?.state.assessment?.independentRecovery;
       if (!record || record.paper.id!==target.paper || record.paper.version!==target.paperVersion ||
           !operation || operation.operation!==target.operation && operation.operation!==target.continuationOf) return res.sendStatus(404);
-      const {ready,assessedCount,excludedCount}=aggregate(record.paper,record.state);
+      const {ready,assessedCount,excludedCount,partialCount,items}=aggregate(record.paper,record.state);
       const assessment=record.state.assessment;
       const earlierMarks=Object.fromEntries(Object.entries(assessment.items||{}).filter(([id,job])=>job.status==='assessed'&&!Object.hasOwn(operation.items,id)));
       const previousMarksPreserved=typeof operation.confirmedHash==='string' && digest(earlierMarks)===operation.confirmedHash;
-      return res.json({ready,assessedCount,excludedCount,previousMarksPreserved,
+      const unavailableTraits=items.flatMap((item,index)=>target.questions?.includes(item.id)&&item.unavailableTraits?.length
+        ? [{number:index+1,traits:item.unavailableTraits}] : []);
+      return res.json({ready,assessedCount,excludedCount,partialCount,unavailableTraits,previousMarksPreserved,
         observing:operation.operation===target.operation?'current':'prior',recovery:projection(record.state)});
     } catch { return res.status(503).json({status:'inspection-unavailable'}); }
   };

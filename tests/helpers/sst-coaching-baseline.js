@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const confirmedRateLimitBaseline = current => restoreSnapshot(current,require('../../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json'));
+const savedFullMockReceiptBaseline = current => restoreSnapshot(current,require('../../content/full-mock/saved-full-mock-receipt-compatible-pins.json'));
+const confirmedRateLimitBaseline = current => restoreSnapshot(savedFullMockReceiptBaseline(current),require('../../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json'));
 const backgroundDeadlineBaseline = current => restoreSnapshot(confirmedRateLimitBaseline(current),require('../../content/full-mock/background-scoring-deadline-compatible-pins.json'));
 const independentRecoveryBaseline = current => restoreSnapshot(backgroundDeadlineBaseline(current),require('../../content/full-mock/independent-full-mock-recovery-compatible-pins.json'));
 const historicalRecoveryBaseline = current => restoreSnapshot(independentRecoveryBaseline(current),require('../../content/full-mock/historical-exclusion-recovery-compatible-pins.json'));
@@ -72,4 +73,4 @@ function transcriptionBeforeBackgroundDeadline() {
     .replace('signal:AbortSignal.timeout(timeoutMs)','signal:AbortSignal.timeout(60000)');
 }
 
-module.exports = { confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

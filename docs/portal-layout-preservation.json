@@ -530,5 +530,18 @@
       "scoring-jobs.js": "979763313fe80b21946a769fc843567f307f820654b29c6cc2d4ef2a11a58208",
       "speaking-pearson-content.js": "9833029fcd06b913bb0f12ae881a103e2078d9a3134165118b76343bc6a38514"
     }
+  },
+  "savedFullMockReceipt": {
+    "scope": "Publish verified marks from a saved recovery receipt and disclose any unavailable traits.",
+    "files": {
+      "content/full-mock/saved-full-mock-receipt-compatible-pins.json": "d8d9ea7eee45e2ead4826df5d907b33f9158267f221e411593aebe07a6c81624",
+      "content/full-mock/scoring-lock.json": "5ff35bea7e92e8031f51116a0e48f5abd5cf5c0c7f76fadc89ba0fc316bac979",
+      "full-mock/assessment.js": "494f0746280da4568539a9867c15dd0f6adea25c41b23199b68bf9cf3eb65a70",
+      "full-mock/exclusions.js": "ae888dbad6994576a1f6f48ecc2a5fbec7a35d31b8e96525f7aac8e5fd7424f1",
+      "full-mock/independent-recovery.js": "041c8323ae6f53608f2ef90e77eb0aefeea321c648b41aa83e6badc36feae861",
+      "full-mock/recovery-observation.js": "08dfbbe9bd10b466d52396120f031ee4279491bd43fb51fb710b7e022c6d7899",
+      "public/admin-full-mock-recovery.js": "6318e29e01ce397873e657a1d56a5f6e032b9160728a02702d570424195a830e",
+      "public/admin.html": "72444d3234001c5591084c06a1c6d9beb4e5e8f658c37fd0cbc8473409da6564"
+    }
   }
 }

@@ -2,7 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { digest } = require('./paper');
-const { aggregate, inputHash, nativeValid } = require('./aggregation');
+const { aggregate, availableMarks, COMPLETION_POLICY, inputHash, nativeValid, partialValid } = require('./aggregation');
 const { validExclusion, evidenceHash } = require('./exclusions');
 const { maxima, VERSION: adapterVersion } = require('./adapters');
 
@@ -35,6 +35,8 @@ const billingCodes = new Set(['insufficient_quota','billing_hard_limit_reached']
 const providerCodes = new Set([...billingCodes,'rate_limit_exceeded','invalid_api_key','model_not_found']);
 const safeProviderCode = value => providerCodes.has(value)?value:null;
 const operationId = value => typeof value==='string'&&/^[a-z0-9-]{12,100}$/.test(value);
+const deliveryKeys = ['pronunciation','fluency'];
+const deliveryNames = {pronunciation:'Pronunciation',fluency:'Oral Fluency'};
 
 function approvedPlan(config) {
   if (!config) return null;
@@ -44,6 +46,8 @@ function approvedPlan(config) {
       !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(plan.attempt) ||
       !operationId(plan.operation) || !/^full-mock-\d+$/.test(plan.paper) ||
       (plan.continuationOf!==undefined&&(!operationId(plan.continuationOf)||plan.continuationOf===plan.operation)) ||
+      (plan.reconcileVerifiedPartial!==undefined&&typeof plan.reconcileVerifiedPartial!=='boolean') ||
+      (plan.reconcileVerifiedPartial===true&&!plan.continuationOf) ||
       !Number.isSafeInteger(plan.paperVersion) || plan.paperVersion < 1 || !Number.isSafeInteger(plan.expiresAt) ||
       !Array.isArray(plan.questions) || plan.questions.length !== 2 || new Set(plan.questions).size !== 2 ||
       !plan.questions.every(id => typeof id === 'string' && id.startsWith(prefix) && /^[a-z0-9-]{1,60}$/.test(id.slice(prefix.length))))
@@ -156,6 +160,75 @@ function exceptionDiagnostic(error,item) {
   return {stage,failure,providerCode:safeProviderCode(error?.providerCode),uncertain:uncertain||!!failure&&failure!=='provider'&&timeoutCodes.has(failure)};
 }
 
+function beforeReconciliation(paper,state,plan,at) {
+  const assessment=state.assessment, operation=assessment?.independentRecovery;
+  if (paper.id!==plan.paper||paper.version!==plan.paperVersion||state.id!==plan.attempt||state.status!=='submitted'||
+      assessment?.status!=='complete'||state.instructorReview||!availableMarks(state)||digest(paper)!==state.paperHash||
+      assessment.lease?.expiresAt>at||operation?.lease?.expiresAt>at||
+      Object.values(state.deliveryReassessments||{}).some(entry=>ACTIVE_DELIVERY.has(entry.status))) return null;
+  if (operation?.version!==VERSION||operation.status!=='partial'||operation.operation!==plan.operation||
+      operation.continuationOf!==plan.continuationOf||operation.snapshotHash!==assessment.snapshotHash||
+      !Number.isFinite(operation.finishedAt)||operation.finishedAt>at||!sameQuestions(operation,plan.questions,{sameOrder:true})) return null;
+  const historic=assessment.independentRecoveryHistory?.[plan.continuationOf];
+  if (historic?.version!==VERSION||historic.operation!==plan.continuationOf||historic.status!=='held'||
+      historic.snapshotHash!==operation.snapshotHash||historic.evidenceHash!==operation.evidenceHash||
+      historic.confirmedHash!==operation.confirmedHash||!sameQuestions(historic,plan.questions)) return null;
+
+  const targets = plan.questions.map(id=>{
+    const index=paper.questions.findIndex(row=>row.id===id), candidate=paper.questions[index];
+    const item=operation.items[id], response=state.responses[index+1];
+    if (!candidate||candidate.question.type!==item.type||index!==item.index||!response?.sealed||
+        item.inputHash!==inputHash(response)||item.priorJob?.inputHash!==item.inputHash||
+        item.priorJob.snapshotHash!==operation.snapshotHash||item.priorExclusion?.inputHash!==item.inputHash||
+        item.priorExclusion.snapshotHash!==operation.snapshotHash||!historic.items[id].priorJob||!historic.items[id].priorExclusion||
+        digest(item.priorJob)!==digest(historic.items[id].priorJob)||
+        digest(item.priorExclusion)!==digest(historic.items[id].priorExclusion)) return null;
+    return {id,item,candidate,response};
+  });
+  if (targets.some(target=>!target)) return null;
+  const sgd=targets.find(target=>target.item.type==='sgd'), essay=targets.find(target=>target.item.type==='essay');
+  if (sgd?.item.status!=='assessment-unavailable'||essay?.item.status!=='published'||
+      !assessment.items[sgd.id]||!assessment.exclusions?.[sgd.id]||Object.hasOwn(assessment.exclusions,essay.id)||
+      digest(assessment.items[sgd.id])!==digest(sgd.item.priorJob)||
+      digest(assessment.exclusions[sgd.id])!==digest(sgd.item.priorExclusion)||
+      !validExclusion(state,sgd.candidate,sgd.response,assessment.items[sgd.id])) return null;
+  const essayJob=assessment.items[essay.id], snapshot=assessment.snapshot;
+  const version=snapshot.scoringSources?.files?.['full-mock/adapters.js']?.version;
+  if (version!==adapterVersion||essayJob?.inputHash!==essay.item.inputHash||essayJob.snapshotHash!==operation.snapshotHash||
+      essayJob.status!=='assessed'||essayJob.result?.version!==version||
+      !nativeValid(essayJob.result,snapshot.nativeMaxima?.[essay.id]||maxima(essay.candidate.question))) return null;
+
+  // Reconstruct the pre-continuation evidence with only the verified Essay restored
+  // to its archived state. The current Essay result remains intact when publishing SGD.
+  const original={...state,assessment:{...assessment,items:{...assessment.items,[essay.id]:essay.item.priorJob},
+    exclusions:{...assessment.exclusions,[essay.id]:essay.item.priorExclusion}}};
+  if (operation.evidenceHash!==evidenceHash(original)||operation.confirmedHash!==confirmedHash(original)) return null;
+  const report=aggregate(paper,state);
+  if (!report.ready||report.assessedCount!==64||report.excludedCount!==1||
+      !report.items.some(row=>row.id===sgd.id&&row.status==='excluded')) return null;
+  return {sgd,version,report,operationHash:digest(operation),currentEvidence:evidenceHash(state)};
+}
+
+function savedPartialResult(assessment,{sgd,version},recording) {
+  const pearson=require('../speaking-pearson-content');
+  const contentVersion=assessment.snapshot.scoringSources.files['speaking-pearson-content.js']?.version;
+  const expected=assessment.snapshot.nativeMaxima?.[sgd.id]||maxima(sgd.candidate.question);
+  const stages=sgd.item.stages, delivery=stages?.delivery, content=stages?.content?.value;
+  if (typeof contentVersion!=='string'||pearson.singleReviewVersion(contentVersion)!==contentVersion||
+      !/^[a-f0-9]{64}$/.test(recording?.hash)||!pearson.confirmed(content,recording,{singleReview:contentVersion})||
+      delivery?.status!=='partial'||delivery.uncertain!==false||delivery.failureCode||delivery.recoveryBlocked||
+      delivery.audioQuality==='insufficient-speech'||
+      !delivery.traits||Object.keys(delivery.traits).length!==1||
+      Object.entries(stages).some(([key,stage])=>key!=='delivery'&&(stage?.status!=='complete'||stage.uncertain||stage.recoveryBlocked))) return null;
+  const [trait]=Object.keys(delivery.traits), score=delivery.traits[trait]?.score;
+  if (!deliveryKeys.includes(trait)||!Number.isFinite(score)||score<0||score>expected[trait]) return null;
+  const unavailableTraits=deliveryKeys.filter(key=>key!==trait);
+  const scores={content:content.total,pronunciation:null,fluency:null,[trait]:score};
+  const result={status:'assessed',version,scores,maxima:expected,total:content.total+score,maximum:expected.content+expected[trait],
+    unavailableTraits,partialDelivery:COMPLETION_POLICY,nativeVersion:content.version,recordingHash:recording.hash};
+  return partialValid(result,expected,stages,'sgd')?result:null;
+}
+
 function projection(state) {
   const operation = state.assessment?.independentRecovery;
   if (operation?.version !== VERSION) return null;
@@ -170,7 +243,10 @@ function projection(state) {
       return [{stage,status:receipt.status,failure:safeCode(receipt.failureCode),uncertain:receipt.uncertain===true,
         ...(providerCode?{providerCode}:{})}];
     });
-    return [[id,{id,number,type:item.type,status:itemStatuses.has(item.status)?item.status:'unknown',...diagnosis(item),receipts}]];
+    const savedTraits=item.reconciliation?.unavailableTraits;
+    const unavailableTraits=Array.isArray(savedTraits)?deliveryKeys.filter(key=>savedTraits.includes(key)):[];
+    return [[id,{id,number,type:item.type,status:itemStatuses.has(item.status)?item.status:'unknown',...diagnosis(item),receipts,
+      ...(unavailableTraits.length?{unavailableTraits,unavailableNames:unavailableTraits.map(key=>deliveryNames[key])}:{})}]];
   }))};
 }
 
@@ -179,9 +255,62 @@ function createRunner({store,now,assemble,validate,assess,config}) {
   try { plan = approvedPlan(config); }
   catch { console.warn('[full-mock-independent-recovery]',JSON.stringify({code:'invalid-approval'})); }
   let running, settled = false;
+  async function reconcile(record) {
+    const at=now(), diagnostic=code=>console.warn('[full-mock-independent-recovery]',JSON.stringify({code}));
+    if (at>=plan.expiresAt) return diagnostic('receipt-approval-expired');
+    const {paper,state}=record, operation=state.assessment?.independentRecovery;
+    if (operation?.operation===plan.operation&&operation.status==='published') return;
+    const before=beforeReconciliation(paper,state,plan,at);
+    if (!before) return diagnostic('receipt-evidence-mismatch');
+    try { validate(state); } catch { return diagnostic('receipt-snapshot-unavailable'); }
+    const {sgd}=before, {id}=sgd;
+    let audio;
+    try { audio=await assemble(plan.owner,plan.attempt,sgd.candidate.question,sgd.response,{getChunk:store.getChunk}); }
+    catch { return diagnostic('receipt-recording-unavailable'); }
+    if (audio?.status!=='ready') return diagnostic('receipt-recording-unavailable');
+    const result=savedPartialResult(state.assessment,before,audio.recording);
+    if (!result) return diagnostic('receipt-partial-unverified');
+    let code;
+    await store.update(plan.owner,plan.attempt,current=>{
+      const updatedAt=now(), currentOperation=current.assessment?.independentRecovery;
+      code=null;
+      if (currentOperation?.operation===plan.operation&&currentOperation.status==='published') return current;
+      if (updatedAt>=plan.expiresAt) { code='receipt-approval-expired';return current; }
+      const match=beforeReconciliation(paper,current,plan,updatedAt);
+      if (!match||match.operationHash!==before.operationHash||match.currentEvidence!==before.currentEvidence) {
+        code='receipt-evidence-changed';return current;
+      }
+      try { validate(current); } catch { code='receipt-snapshot-unavailable';return current; }
+      const updated=structuredClone(current), assessment=updated.assessment, saved=assessment.independentRecovery;
+      const item=saved.items[id];
+      assessment.items[id]={status:'assessed', inputHash:item.inputHash, snapshotHash:saved.snapshotHash, result,
+        stages:item.stages, assessedAt:updatedAt};
+      delete assessment.exclusions[id];
+      item.status='published';
+      item.reconciliation={method:'saved-receipts',at:updatedAt,resultHash:digest(result),
+        unavailableTraits:result.unavailableTraits};
+      saved.status='published';
+      saved.reconciledAt=updatedAt;
+
+      const after=aggregate(paper,updated);
+      if (!after.ready||after.assessedCount!==65||after.excludedCount!==0||
+          after.partialCount!==match.report.partialCount+1||
+          !after.items.some(row=>row.id===id&&row.status==='assessed'&&row.unavailableTraits?.length===1)||
+          digest(after.items.filter(row=>row.id!==id))!==digest(match.report.items.filter(row=>row.id!==id))) {
+        code='receipt-report-unverified';return current;
+      }
+      return updated;
+    });
+    if (code) diagnostic(code);
+  }
   async function process() {
     const at = now(), record = await store.get(plan.owner,plan.attempt);
     if (!record) return;
+    if (plan.reconcileVerifiedPartial===true) {
+      await reconcile(record);
+      settled=true;
+      return;
+    }
     const lease = randomUUID();
     let claimed = false;
     const fresh = await store.update(plan.owner,plan.attempt,state=>{

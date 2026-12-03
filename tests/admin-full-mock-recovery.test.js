@@ -18,6 +18,15 @@ test('A published report with exclusions shows read-only recovery reasons per qu
  assert.equal(host.querySelector('[data-full-retry-unavailable]'),null);
  assert.deepEqual(requests,[{path:'/api/admin/full-mocks/student/'+id+'/scoring',body:undefined}]);
 });
+test('A recovered question with an unverified delivery trait stays visibly partial',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host');
+ const value={...diagnostic(),ready:true,assessedCount:65,excludedCount:0,accountedFor:65,partialCount:1,questions:[],
+   independentRecovery:{status:'published',items:{sgd:{number:30,type:'sgd',status:'published',unavailableTraits:['fluency']}}}};
+ const ui=mount(host,{username:'student',request:async()=>value});
+ host.querySelector('[data-full-attempt]').value=id;await ui.inspect();
+ assert.match(host.querySelector('[data-full-notice]').textContent,/published with unavailable marks on 1 question/);
+ assert.match(host.querySelector('[data-independent-recovery]').textContent,/Q30.*No verified mark for Oral fluency/);
+});
 test('Published unavailable provider failures require credit confirmation and reuse a lost retry operation',async()=>{
  const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host'),requests=[];
  const value={...diagnostic(),ready:true,assessedCount:64,excludedCount:1,accountedFor:65,recovery:{status:'complete'},

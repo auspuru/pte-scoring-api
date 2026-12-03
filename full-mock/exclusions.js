@@ -289,7 +289,7 @@ function createSupport({ store, validate, now = Date.now }) {
     return { owner, attemptId:state.id, title:state.title, submittedAt:state.submittedAt, paperHash:state.paperHash,
       snapshotHash:state.assessment.snapshotHash, evidenceHash:evidenceHash(state), ready:result.ready,
       responsesHash:digest(state.responses.map(inputHash)), confirmedHash:digest(Object.fromEntries(Object.entries(state.assessment.items).filter(([, job]) => job.status === 'assessed'))),
-      status:state.assessment.status, assessedCount:result.assessedCount, excludedCount:result.excludedCount,
+      status:state.assessment.status, assessedCount:result.assessedCount, excludedCount:result.excludedCount,partialCount:result.partialCount,
       accountedFor:result.accountedCount, total:paper.questions.length,
       review,snapshotUnavailable,
       recovery:structuredClone(state.assessment.recovery || {}), excludedRecovery:recoveryProjection(state.assessment),

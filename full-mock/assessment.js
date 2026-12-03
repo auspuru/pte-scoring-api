@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const savedFullMockReceiptPins = require('../content/full-mock/saved-full-mock-receipt-compatible-pins.json');
 const confirmedRateLimitPins = require('../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json');
 const deadlinePins = require('../content/full-mock/background-scoring-deadline-compatible-pins.json');
 const independentRecoveryPins = require('../content/full-mock/independent-full-mock-recovery-compatible-pins.json');
@@ -186,6 +187,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, savedFullMockReceiptPins) ?? current;
   current = previousReviewedSnapshot(current, confirmedRateLimitPins) ?? current;
   current = previousReviewedSnapshot(current, deadlinePins) ?? current;
   current = previousReviewedSnapshot(current, independentRecoveryPins) ?? current;
@@ -243,6 +245,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeSavedFullMockReceipt = previousReviewedSnapshot(current, savedFullMockReceiptPins);
+  if (beforeSavedFullMockReceipt) return digest(saved) === digest(beforeSavedFullMockReceipt) || compatibleTransportUpgrade(saved, beforeSavedFullMockReceipt);
   const beforeConfirmedRateLimit = previousReviewedSnapshot(current, confirmedRateLimitPins);
   if (beforeConfirmedRateLimit) return digest(saved) === digest(beforeConfirmedRateLimit) || compatibleTransportUpgrade(saved, beforeConfirmedRateLimit);
   const beforeDeadline = previousReviewedSnapshot(current, deadlinePins);

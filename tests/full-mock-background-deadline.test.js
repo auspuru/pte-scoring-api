@@ -9,12 +9,13 @@ const { createEngine,stateFor }=require('../full-mock/assessment');
 const { COMPLETION_POLICY }=require('../full-mock/aggregation');
 const { createAdapters,result,maxima }=require('../full-mock/adapters');
 const session=require('../full-mock/session');
-const { confirmedRateLimitBaseline }=require('./helpers/sst-coaching-baseline');
+const { confirmedRateLimitBaseline,savedFullMockReceiptBaseline }=require('./helpers/sst-coaching-baseline');
 
-for (const [name,fail,historical] of [
-  ['Slow native review results reach the verified Full Mock report',false,false],
-  ['A real provider error is retained as a failed stage',true,false],
-  ['The retained Full Mock snapshot from the prior release finishes through both native reviewers',false,true]
+for (const [name,fail,priorSnapshot] of [
+  ['Slow native review results reach the verified Full Mock report',false],
+  ['A real provider error is retained as a failed stage',true],
+  ['The retained Full Mock snapshot from before confirmed rate-limit recovery finishes through both native reviewers',false,confirmedRateLimitBaseline],
+  ['The retained Full Mock snapshot from before saved-receipt publication finishes through both native reviewers',false,savedFullMockReceiptBaseline]
 ]) test(name,async t=>{
   const paper=loadPaper('full-mock-4'),directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-mock-background-deadline-'));
   const store=createStore({directory}),owner='student',id=randomUUID();
@@ -49,7 +50,7 @@ for (const [name,fail,historical] of [
     state.responses[30].segments=[{id:randomUUID(),mime:'audio/wav',finished:true,chunkCount:1,chunks:{0:{stored:true}}}];
     state.responses[35].answer=[paper.questions[34].question.sample];
     const current=engine.snapshotFor(paper);
-    const assessment=state.assessment=stateFor(historical?confirmedRateLimitBaseline(current):current);
+    const assessment=state.assessment=stateFor(priorSnapshot?priorSnapshot(current):current);
     assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:assessment.snapshotHash};
     return state;
   });
