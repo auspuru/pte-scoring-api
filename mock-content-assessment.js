@@ -4,11 +4,12 @@ const { BACKGROUND_REQUEST_MS } = require('./mock-recovery-policy');
 
 function createMockContentAssessment(options={}) {
   const transport = provider.createProvider(options);
+  const contentModel = transport.configuration.model;
   const speakingFormat = require('./speaking-judge-format');
   const swtFormat = require('./swt-judge-format');
   const swtPolicy = require('./swt-scoring-policy');
   const createSwtService = (policy, legacy) => require('./swt-judgment-service').createJudgmentService({
-    policyVersion:policy.POLICY_VERSION+':'+provider.MODEL,
+    policyVersion:policy.POLICY_VERSION+':'+contentModel,
     buildPrompt:policy.buildJudgingPrompt,
     protocolVersion:policy.POLICY_VERSION,
     applyPolicy:policy.applyScoringPolicy,
@@ -16,7 +17,7 @@ function createMockContentAssessment(options={}) {
     totalTimeoutMs:180000,
     call:async (prompt,timeoutMs,{signal,semanticReassessment,stage}={}) => {
       const repairReview = stage === 'repair-review';
-      const response = await transport.call(swtFormat.request(prompt,provider.MODEL,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy}),
+      const response = await transport.call(swtFormat.request(prompt,contentModel,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy}),
         {timeoutMs,signal,task:'swt'});
       return {...swtFormat.response(response,{repairReview}),source:'openai'};
     },
@@ -40,7 +41,7 @@ function createMockContentAssessment(options={}) {
     configuration:transport.configuration,
     essay,
     async speaking(prompt,context={}) {
-      const raw = await transport.call(speakingFormat.request(prompt,provider.MODEL,context),
+      const raw = await transport.call(speakingFormat.request(prompt,contentModel,context),
         { timeoutMs:context.timeoutMs || (context.wholeMockEntries?120000:90000), task:context.question?.type || 'speaking-overall' });
       return speakingFormat.response(raw,context);
     },
@@ -61,7 +62,7 @@ function createMockContentAssessment(options={}) {
     },
     async overall(attempt) {
       const format = require('./writing-mock-overall');
-      return format.response(await transport.call(format.request(attempt,provider.MODEL),{timeoutMs:120000,task:'writing-overall'}));
+      return format.response(await transport.call(format.request(attempt,contentModel),{timeoutMs:120000,task:'writing-overall'}));
     }
   };
 }
