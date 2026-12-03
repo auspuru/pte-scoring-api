@@ -74,7 +74,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       const r=a.responses[i]||{};
       const result=speakingReport.questionResult(a,q,r,i,'azure');
       const exclusion=result.excluded?result.exclusion:null;
-      const quickRecovery=[fluency.QUICK_RECOVERY_VERSION,fluency.AZURE_CONTENT_VERSION].includes(a.assessmentProfile?.fluencyPolicy);
+      const quickRecovery=(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION||fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy));
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
       let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
@@ -164,7 +164,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       if(gradeResponse){if(r.content&&r.content.scoringMode!=='local'&&(!azureAvailable||r.azure?.status==='assessed'))return;await patch(await gradeResponse(contentQuestion,r.recording,r));return;}
       const policy=a.assessmentProfile?.fluencyPolicy;
       const deliveryTraits=(response,provider)=>speakingReport.deliveryTraits(response,provider,policy);
-      const singleReview=policy===fluency.AZURE_CONTENT_VERSION;
+      const singleReview=fluency.contentVersionFor(policy);
       if(singleReview||policy===fluency.QUICK_RECOVERY_VERSION){
         const confirmed=response=>speakingReport.validResponseContent(q,response,policy);
         if(!confirmed(r)){

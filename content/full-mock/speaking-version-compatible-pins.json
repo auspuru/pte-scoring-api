@@ -1,0 +1,37 @@
+{
+  "previousDigest": "04883d3d0e707d0238c5e6b32f3b5f8ea9e456daa7495b15ffae4f37951f13ce",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "fca60e6674ecd1ea8d8510a2c779d5e19c982f16c4d677bbe0fa2cbf2d8b4c83",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "c13fc2a27b52c8a5c8c0456a34ca72f2859ad8f78f7d04d95ec14466d2e452f8",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "60a22885daecca3c615bf207391c7ae3994a289813703d3bf089f70c76069672",
+      "version": "azure-praat-contextual-delivery-v1"
+    },
+    "speaking-fluency.js": {
+      "sha256": "3763ba89aa41bdb1ead4c1322ffac74761c74508c8f8db78181b20e14d0a0a3b",
+      "version": "contextual-fluency-v4"
+    },
+    "speaking-lab.js": {
+      "sha256": "424ef38f200660f64577a470441d4718161fb7765dece071dbeeb50c842a7ed9",
+      "version": null
+    },
+    "speaking-pearson-content.js": {
+      "sha256": "670958a6ba374a6941ed6becaa8c3cfb381075e34151a1278a6862b467898bb4",
+      "version": "speaking-pearson-content-single-v1"
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "9b7fd84470a894c11d14c5a8e7d7075486e78884c17873f63253104db2ed312b",
+    "full-mock/assessment.js": "b332235444286c4a88c1735fd2265a68365633063e0a5ea97c0cab8abbdf4c45",
+    "speaking-delivery.js": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
+    "speaking-fluency.js": "8414b1622eef94d89a7c23881f9f07365eb64acafd3c93c105de7d279a1437a0",
+    "speaking-lab.js": "f7ac48c3e831b64cca68d5ac07a5e01725ad2bc6fff3620cd7cbd93dcf2193bb",
+    "speaking-pearson-content.js": "9c7c0f09d4dc493fee6f28957a7d47a7a60d2904ddf4bc3fe6b8e0317e33925e"
+  }
+}

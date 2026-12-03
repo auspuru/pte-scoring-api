@@ -12,12 +12,9 @@ const diReferences=require('./di-practice-references');
 const {createPromptNarrator}=require('./speaking-practice-prompts');
 const approvedAudio=require('./approved-audio');
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
-const singleReviewOptions=Object.freeze({singleReview:true});
-const usesAzureContent=a=>a.fluencyPolicy===contextualFluency.AZURE_CONTENT_VERSION;
-const usesRecordingContent=a=>usesAzureContent(a)||a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION;
-const confirmedRecordingContent=a=>usesAzureContent(a)
-  ? pearsonContent.confirmed(a.result,a.recording,singleReviewOptions)
-  : pearsonContent.confirmed(a.result,a.recording);
+const contentVersionFor=a=>contextualFluency.contentVersionFor(a.fluencyPolicy);
+const usesRecordingContent=a=>contentVersionFor(a)||a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION;
+const confirmedRecordingContent=a=>pearsonContent.confirmed(a.result,a.recording,{singleReview:contentVersionFor(a)});
 function savedAzureDelivery(a){
   const cached=a.result?.deliveryComparisons?.azure;
   return a.recording?.hash&&cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
@@ -79,7 +76,7 @@ function azureResult(a,q){
     const confirmed=confirmedRecordingContent(a);
     const contentGate=confirmed&&a.result.total===0;
     const image=confirmed&&q.type==='di';
-    const azure=usesAzureContent(a)?savedAzureDelivery(a):null;
+    const azure=contentVersionFor(a)?savedAzureDelivery(a):null;
     const {deliveryTrait}=require('./speaking-feedback-view');
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
       scoringMode:confirmed?'ai':'unavailable',contentStatus:confirmed?'assessed':'unavailable',
@@ -88,7 +85,7 @@ function azureResult(a,q){
       ...(image ? imageFeedback
         : {overview:source.overview,strengths:source.strengths||[],improvements:source.improvements||[],
           quote:confirmed?source.quote:null,changes:confirmed?source.changes:undefined}),
-      ...(confirmed&&!contentGate?(usesAzureContent(a)?{
+      ...(confirmed&&!contentGate?(contentVersionFor(a)?{
         deliveryVersion:azure?.deliveryVersion||delivery.VERSION,deliveryProvider:'azure-speech-pronunciation',
         deliveryStatus:azure?.deliveryStatus||'Azure audio assessment unavailable',
         deliveryEvidence:azure?.deliveryEvidence??null,deliveryFailureTraits:azure?.deliveryFailureTraits??null,
@@ -143,7 +140,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   const versionFor=()=>delivery.VERSION;
   const snapshot=(assessed,hash)=>({...assessed,status:'assessed',assessedAt:new Date().toISOString(),recordingHash:hash});
   function queueAzure(uid,a) {
-    if(usesAzureContent(a)||!a.recording||!azureComparisonAvailable||a.result?.deliveryComparisons?.azure?.status!=='pending')return;
+    if(contentVersionFor(a)||!a.recording||!azureComparisonAvailable||a.result?.deliveryComparisons?.azure?.status!=='pending')return;
     const key=uid+':'+a.id;if(azureJobs.has(key))return;
     const hash=a.recording.hash,q=attemptQuestion(a);
     const job=(async()=>{
@@ -217,12 +214,14 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     }a.status='submitted';return a;});
     a=await store.update(uid,id,async a=>{
       const q=attemptQuestion(a);
-      if(usesAzureContent(a)){
+      const singleReview=contentVersionFor(a);
+      if(singleReview){
+        const singleReviewOptions={singleReview};
         const previous=confirmedRecordingContent(a)?a.result:null;
         const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(()=>null));
         const cached=savedAzureDelivery(a);
         if(!pearsonContent.confirmed(reviewed,a.recording,singleReviewOptions)){
-          a.result={version:pearsonContent.SINGLE_REVIEW_VERSION,total:null,scoringMode:'unavailable',
+          a.result={version:singleReview,total:null,scoringMode:'unavailable',
             maximum:require('./speaking-mock-report').contentMaximum(q),contentStatus:'unavailable',
             assessment:'Speaking review unavailable',overview:'We could not confirm a mark for this recording. You can retry the review.',improvements:[],strengths:[],
             ...(cached?{deliveryComparisons:{azure:cached}}:{})};

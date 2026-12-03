@@ -1,12 +1,18 @@
 'use strict';
 
 const {createHash} = require('node:crypto');
-const {align, exact, repeatAlignment, tokens} = require('./speaking-scoring');
+const {align, exact, normalize, repeatAlignment, tokens} = require('./speaking-scoring');
 const {toWav} = require('./gpt-speaking-delivery');
 const pronunciation = require('./speaking-pearson-pronunciation');
+const spokenSummary = require('./spoken-summary-policy');
+const situationContent = require('./situation-content-policy-developed');
 
 const VERSION = 'speaking-pearson-content-v1';
 const SINGLE_REVIEW_VERSION = 'speaking-pearson-content-single-v1';
+const SINGLE_REVIEW_V2 = 'speaking-pearson-content-single-v2';
+const SINGLE_REVIEW_V3 = 'speaking-pearson-content-single-v3';
+const singleReviewVersion = value => value === true ? SINGLE_REVIEW_VERSION
+  : [SINGLE_REVIEW_VERSION, SINGLE_REVIEW_V2, SINGLE_REVIEW_V3].includes(value) ? value : undefined;
 const MODEL = 'gpt-audio-1.5';
 const RUBRICS = {
   ra: 'Transcribe the actual words in sequence. In Read Aloud, replacements, omissions and insertions each count as one error. Do not infer words from the passage.',
@@ -51,6 +57,32 @@ const fields = {
   quote:{type:'string',maxLength:200}
 };
 
+const object = properties => ({type:'object',additionalProperties:false,required:Object.keys(properties),properties});
+const string = {type:'string'};
+const boolean = {type:'boolean'};
+const choice = (...values) => ({type:'string',enum:values});
+
+function semanticFields(semantic) {
+  const evidence = {type:'string',maxLength:500};
+  const shared = {total:fields.total,transcript:fields.transcript,overview:fields.overview,
+    strengths:{type:'array',maxItems:2,items:string},improvements:{type:'array',maxItems:2,items:string}};
+  if (semantic === situationContent) return {...shared,communicationAssessment:object({
+    level:choice(...new Set(situationContent.levels)),form:choice('minimal','substantive'),
+    ...Object.fromEntries(situationContent.fields.map(field => [field,evidence])),reason:string
+  })};
+  if (semantic !== spokenSummary) return {...shared,communicationAssessment:object({
+    level:choice('effective','mostly_effective','partial','limited','none'),materialProblem:boolean,evidence,reason:string
+  })};
+  return {...shared,coverage:{type:'array',items:object({
+    point:{type:'integer',minimum:0},status:choice('covered','partial','missing','inaccurate'),
+    evidence,feedback:string,errorImpact:choice('none','minor','material')
+  })},summaryAssessment:object({
+    responseForm:choice('template_only','keywords','fragments','connected'),mainMessageAccurate:boolean,
+    relationshipsClear:boolean,sufficientSubstance:boolean,mostlyAccurate:boolean,materialMeaningChange:boolean,
+    speakerAttributionClear:boolean,evidence,reason:string
+  })};
+}
+
 const hasRubric = type => Object.hasOwn(RUBRICS,type);
 function contentMaximum(q) {
   return q.type === 'ra' ? tokens(q.text).length : q.type === 'rs' ? 3 : 6;
@@ -62,31 +94,41 @@ function sourceFor(q) {
     visual:q.visual, facts:q.facts, narration:q.narration, discussion};
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview,version,semantic,repair}) {
   const name = 'record_pearson_speaking_review';
-  const content = {type:'object',additionalProperties:false,required:Object.keys(fields),properties:fields};
+  const content = object(semantic ? semanticFields(semantic) : fields);
   const properties = singleReview ? {content} : {content,pronunciation:pronunciation.schema};
-  const rubric = scoreRepeatTranscript
+  const rubric = semantic ? semantic.prompt(question) : scoreRepeatTranscript
     ? 'Transcribe the actual words in order, including words that differ from the prompt. The server calculates Repeat Sentence Content from the transcript.'
     : RUBRICS[question.type];
-  const followUp = scoreRepeatTranscript && pass > 1
+  const followUp = repair
+    ? '\nThe preceding response failed validation. Reassess the recording under the task policy and return every required field. Check that each quotation occurs in the verbatim transcript and the score agrees with the evidence. '+(semantic.retry || 'Include each fact once in order. Recheck each meaning flag and the impact of inaccurate facts before choosing the band.')
+    : scoreRepeatTranscript && pass > 1
     ? '\nListen independently from beginning to end and verify the exact words spoken.'
     : pass === 2 ? '\nMake an independent judgment. Check the source details, then listen through to the last word and check the exact band boundary.'
       : pass === 3 ? '\nVerify the exact band by listening from beginning to end and checking each relevant criterion.' : '';
+  const source = scoreRepeatTranscript && [SINGLE_REVIEW_V2,SINGLE_REVIEW_V3].includes(version)
+    ? {task:question.type} : semantic && question.type==='rts'
+    ? {task:question.type,instruction:question.instruction,prompt:question.text} : sourceFor(question);
+  const baseInstructions = semantic ? instructions.replace("this task's published band descriptors", "the institute's task policy below") : instructions;
+  const output = semantic
+    ? '\nUse the supplied tool and return a content object with a verbatim transcript and all required assessment fields. Quote only the transcript as student evidence. Use total null if the recording is technically unassessable. If the recording is assessable and you hear no intelligible words, use an empty transcript and total 0.'+
+      (semantic===spokenSummary ? ' For each source fact, use its zero-based index and return one coverage item in order. Use an empty quotation for missing facts. For coverage items that are not inaccurate set errorImpact to none.' : '')
+    : singleReview ? '\nReturn only the content object.' : '\n'+pronunciation.instructions+'\nReturn two objects in the tool arguments: content and pronunciation.';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     signal:AbortSignal.timeout(60000),
     body:JSON.stringify({model,modalities:['text'],temperature:0,store:false,max_completion_tokens:4200,
       tools:[{type:'function',function:{name,parameters:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
-      messages:[{role:'system',content:(singleReview ? instructions
+      messages:[{role:'system',content:(singleReview ? baseInstructions
         .replace('Produce separate judgments for Content and Pronunciation.', 'Assess Content only.')
         .replace('Score Pronunciation separately, including when Content is low. ', '') : instructions)+'\n'+rubric+
-        (singleReview ? '\nReturn only the content object.' : '\n'+pronunciation.instructions+'\nReturn two objects in the tool arguments: content and pronunciation.')+
-        ' The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.'+
+        output+
+        (semantic ? '' : ' The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.')+
         (scoreRepeatTranscript ? '\nFor a usable Repeat Sentence recording put 0 in content.total. The server calculates the mark from the verbatim transcript. Return null when the audio cannot be assessed.' : '')+
         followUp},
-        {role:'user',content:[{type:'text',text:JSON.stringify({...sourceFor(question),durationSeconds:seconds})},
+        {role:'user',content:[{type:'text',text:JSON.stringify({...source,durationSeconds:seconds})},
           {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}]}]})
   });
   if(!response.ok)throw Object.assign(Error('The speaking review service could not confirm the result.'),{status:response.status});
@@ -138,19 +180,58 @@ function agreement(reviews,key) {
   return candidates.find((value,index) => candidates.slice(index+1).some(other=>other[property] === value[property])) || null;
 }
 
+function verifySemantic(question,raw,semantic) {
+  if (typeof raw?.transcript !== 'string' || raw.transcript.length > 6000 || !plain(raw.overview,550)) return null;
+  const transcript = raw.transcript.trim();
+  if (!transcript && raw.total===0) return {
+    total:0,maximum:6,transcript,quote:'',contentPolicyVersion:semantic.VERSION,
+    assessment:semantic===spokenSummary?'Connected-meaning content practice estimate':'Functional communication content practice estimate',
+    overview:'No intelligible words were heard in your recording.',strengths:[],improvements:['Record a response and try again.']
+  };
+  if (!transcript) return null;
+  try {
+    const {total,maximum,overview,strengths,improvements,summaryAssessment,communicationAssessment,coverage,
+      assessment,contentPolicyVersion,modelSuggestedTotal,contentPolicyNote} = normalize(question,transcript,raw);
+    const quote = summaryAssessment?.evidence || communicationAssessment?.deductionEvidence ||
+      communicationAssessment?.goalEvidence || communicationAssessment?.evidence || '';
+    return {total,maximum,transcript,quote,overview,strengths,improvements,assessment,contentPolicyVersion,
+      ...(summaryAssessment ? {summaryAssessment,coverage} : {communicationAssessment}),
+      ...(modelSuggestedTotal===undefined ? {} : {modelSuggestedTotal,contentPolicyNote})};
+  } catch {
+    return null;
+  }
+}
+
+async function reviewSemantic(review,options) {
+  const {question,semantic} = options;
+  for (const repair of [false,true]) {
+    const raw = await review({...options,repair});
+    if (raw?.total===null) return null;
+    const content = verifySemantic(question,raw,semantic);
+    if (content) return {...content,validationRepair:repair};
+  }
+  return null;
+}
+
 async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  scoreRepeatTranscript = (scoreRepeatTranscript || singleReview) && question.type === 'rs';
+  const version = singleReviewVersion(singleReview);
+  if (singleReview && !version) return null;
+  scoreRepeatTranscript = (scoreRepeatTranscript || version) && question.type === 'rs';
   const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript};
-  if (singleReview) {
-    const {content} = verify(question,await review({...options,pass:1,singleReview:true}),seconds,scoreRepeatTranscript);
+  if (version) {
+    const semantic = version===SINGLE_REVIEW_V3 && (spokenSummary.applies(question) ? spokenSummary : situationContent.forQuestion(question));
+    if (semantic===spokenSummary && !question.facts?.length) return null;
+    const input = {...options,pass:1,singleReview:true,version};
+    const content = semantic ? await reviewSemantic(review,{...input,semantic})
+      : verify(question,await review(input),seconds,scoreRepeatTranscript).content;
     if (!content) return null;
-    return {...content,version:SINGLE_REVIEW_VERSION,assessment:'Pearson Content practice estimate',status:'assessed',
+    return {...content,version,assessment:content.assessment||'Pearson Content practice estimate',status:'assessed',
       scoringMode:'ai',score_provisional:false,contentStatus:'assessed',recordingHash:recording.hash,
-      strengths:content.total===content.maximum?[content.overview]:[],contentReview:{model,marks:[content.total]}};
+      strengths:content.strengths??(content.total===content.maximum?[content.overview]:[]),contentReview:{model,marks:[content.total]}};
   }
   const passes = await Promise.allSettled([1,2].map(pass=>review({...options,pass})));
   const rejected = passes.find(value=>value.status==='rejected');
@@ -171,11 +252,12 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
 }
 
 function confirmed(result,recording,{singleReview=false}={}) {
-  if (singleReview) return result?.version===SINGLE_REVIEW_VERSION && !!result.recordingHash &&
+  const version = singleReviewVersion(singleReview);
+  if (singleReview) return !!version && result?.version===version && !!result.recordingHash &&
     result.recordingHash===recording?.hash && Number.isInteger(result.total) &&
     result.contentReview?.marks?.length===1 && result.contentReview.marks[0]===result.total;
   return result?.version === VERSION && result.recordingHash === recording?.hash && !!result.recordingHash &&
     result.contentReview?.marks?.filter(mark=>mark === result.total).length >= 2;
 }
 
-module.exports = {VERSION,SINGLE_REVIEW_VERSION,hasRubric,grade,confirmed};
+module.exports = {VERSION,SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3,singleReviewVersion,hasRubric,grade,confirmed};

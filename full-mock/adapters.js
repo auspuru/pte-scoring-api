@@ -112,7 +112,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       if (!segments.length && ['skipped','finished-early'].includes(response.reason) && completionPolicy !== require('./aggregation').COMPLETION_POLICY) return { ...zero(q, 'Explicitly unanswered'), stages };
       if (!recording) return { status: 'pending', version: VERSION, reason: 'recording-not-ready', stages };
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
-      const singleReview = q.type !== 'asq' && fluencyPolicy === contextualFluency.AZURE_CONTENT_VERSION;
+      const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);
       if ((strict || singleReview) && contentOnly) return failed('content-unavailable');
       if(completionPolicy===require('./aggregation').COMPLETION_POLICY&&stages.transcription?.status!=='complete'&&quietRecording(recording)){
         stages.transcription={status:'failed',attemptedRun:run,uncertain:false,failureCode:'quiet_audio'};
@@ -132,11 +132,11 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       }
       const contentModel = q.type === 'di' && stages.content?.status === 'failed' && typeof speakingContentModel === 'function'
         ? (prompt, context) => speakingContentModel(prompt, { ...context, recoveryReview: true }) : speakingContentModel;
-      const content = await stage('content', () => singleReview ? gradePearsonContent(q, recording, {singleReview:true})
+      const content = await stage('content', () => singleReview ? gradePearsonContent(q, recording, {singleReview})
         : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
         && value.maximum === maxima(q).content && !value.score_provisional && !value.needs_semantic_review
         && (strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview}) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
-      if (!content) return failed('content-unavailable');
+      if (!content || singleReview && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
       if (content.total === 0) return { ...zero(q, 'Native Content gate'), stages };
       if (contentOnly) {
         const limits=maxima(q);

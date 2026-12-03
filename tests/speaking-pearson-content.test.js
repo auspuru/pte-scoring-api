@@ -116,3 +116,109 @@ test('Speaking Mock Repeat Sentence retains the unusable audio and agreement gat
   const missingReference = await reviewPearsonContent({type:'rs'},recording,grade(async()=>heard(0,question.text)));
   assert.equal(missingReference,null);
 });
+
+test('v2 Repeat Sentence transcribes without the title or reference and respects the saved version', async () => {
+  const question = {type:'rs',title:'Library opening hours',text:'The library closes at six every Friday.'};
+  const transcript = 'The library closes every Friday.';
+  const results = [];
+  for (const version of [policy.SINGLE_REVIEW_VERSION,policy.SINGLE_REVIEW_V2,policy.SINGLE_REVIEW_V3]) {
+    const result = await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:version,request:async(_,init)=>{
+      const payload = JSON.parse(init.body);
+      const source = JSON.parse(payload.messages[1].content[0].text);
+      assert.deepEqual(source,version!==policy.SINGLE_REVIEW_VERSION
+        ? {task:'rs',durationSeconds:10}
+        : {task:'rs',title:question.title,prompt:question.text,durationSeconds:10});
+      if (version!==policy.SINGLE_REVIEW_VERSION) {
+        assert.equal(JSON.stringify(payload.messages).includes(question.text),false);
+        assert.equal(JSON.stringify(payload.messages).includes(question.title),false);
+      }
+      const content = {total:0,transcript,overview:'You reproduced part of the sentence.',improvement:'Practise the full sentence.',quote:''};
+      return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({content})}}]})};
+    }});
+    assert.equal(result.version,version);
+    assert.equal(result.total,2);
+    assert.equal(policy.confirmed(result,recording,{singleReview:version}),true);
+    results.push(result);
+  }
+  assert.equal(policy.confirmed(results[0],recording,{singleReview:policy.SINGLE_REVIEW_V2}),false);
+  assert.equal(policy.confirmed(results[1],recording,{singleReview:policy.SINGLE_REVIEW_VERSION}),false);
+});
+
+function modelResponse(content) {
+  return {ok:true,json:async()=>({choices:[{message:{tool_calls:[{function:{
+    name:'record_pearson_speaking_review',arguments:JSON.stringify({content})
+  }}]}}]})};
+}
+
+test('v3 applies the connected-meaning calibration in one audio review for both summary tasks',async()=>{
+  const semantic=require('../spoken-summary-policy');
+  for (const type of ['rl','sgd']) {
+    const question={type,text:'The first speaker recommends evening buses for shift workers. The second supports the plan if it costs under four dollars.',
+      facts:['Evening buses will serve shift workers.','The plan needs to cost under four dollars.']};
+    const transcript='The first speaker wanted evening buses for shift workers, and the second agreed if it cost around five dollars.';
+    const content={total:5,transcript,overview:'You connected the positions and their main reason.',strengths:['You made the condition clear.'],improvements:[],
+      coverage:[{point:0,status:'covered',evidence:'evening buses for shift workers',feedback:'You stated who would benefit.',errorImpact:'none'},
+        {point:1,status:'inaccurate',evidence:'around five dollars',feedback:'The secondary figure was a little high.',errorImpact:'minor'}],
+      summaryAssessment:{responseForm:'connected',mainMessageAccurate:true,relationshipsClear:true,sufficientSubstance:true,
+        mostlyAccurate:true,materialMeaningChange:false,speakerAttributionClear:true,evidence:transcript,reason:'The main proposals and relationship are clear.'}};
+    let calls=0;
+    const result=await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:policy.SINGLE_REVIEW_V3,request:async(_,init)=>{
+      calls++;
+      const body=JSON.parse(init.body);
+      assert.match(body.messages[0].content,/CONNECTED-MEANING CONTENT POLICY/);
+      assert.ok(body.tools[0].function.parameters.properties.content.properties.summaryAssessment);
+      assert.match(JSON.parse(body.messages[1].content[0].text).prompt,/recommends evening buses/);
+      return modelResponse(content);
+    }});
+    assert.equal(calls,1);
+    assert.equal(result.total,6);
+    assert.equal(result.contentPolicyVersion,semantic.VERSION);
+    assert.equal(result.coverage[1].errorImpact,'minor');
+    assert.equal(result.modelSuggestedTotal,5);
+    assert.deepEqual(result.contentReview.marks,[6]);
+    assert.equal(policy.confirmed(result,recording,{singleReview:policy.SINGLE_REVIEW_V3}),true);
+  }
+});
+
+test('v3 repairs unsupported RTS evidence once and applies the saved developed-policy band',async()=>{
+  const situation=require('../situation-content-policy-developed');
+  const question={type:'rts',text:'Your advisor offers Tuesday or Thursday. Tell them which day works.',
+    facts:['A teaching sample proposes Thursday.'],rtsContentPolicyVersion:situation.VERSION};
+  const content={total:4,transcript:'Thursday, please.',overview:'You gave your preferred day.',strengths:['The choice was clear.'],
+    improvements:['Ask the advisor to book the Thursday slot.'],communicationAssessment:{level:'partial',form:'minimal',goalEvidence:'Thursday',
+      contextEvidence:'',developmentEvidence:'',ownWordingEvidence:'',deductionEvidence:'Thursday, please.',reason:'The choice was clear, with room to confirm the arrangement.'}};
+  let calls=0;
+  const result=await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:policy.SINGLE_REVIEW_V3,request:async(_,init)=>{
+    const body=JSON.parse(init.body);
+    const prompt=body.messages[0].content;
+    assert.match(prompt,/IPT RESPOND TO A SITUATION CONTENT POLICY/);
+    assert.doesNotMatch(prompt,/persuasive/);
+    assert.equal(JSON.parse(body.messages[1].content[0].text).facts,undefined);
+    assert.equal(body.tools[0].function.parameters.properties.content.properties.coverage,undefined);
+    if (++calls===1) return modelResponse({...content,communicationAssessment:{...content.communicationAssessment,deductionEvidence:'Invented phrase'}});
+    assert.match(prompt,/preceding response failed validation/);
+    return modelResponse(content);
+  }});
+  assert.equal(calls,2);
+  assert.equal(result.total,4);
+  assert.equal(result.contentPolicyVersion,situation.VERSION);
+  assert.equal(result.communicationAssessment.deductionEvidence,'Thursday, please.');
+  assert.equal(result.validationRepair,true);
+  assert.deepEqual(result.contentReview.marks,[4]);
+});
+
+test('v3 uses one repair at most and exits immediately for unusable audio or provider errors',async()=>{
+  const question={type:'rl',text:'The lecture is about evening buses.',facts:['Evening buses serve shift workers.']};
+  for (const [raw,expectedCalls] of [[{total:5,transcript:'Buses for shift workers.'},2],[{total:null,transcript:''},1]]) {
+    let calls=0;
+    const result=await policy.grade(question,recording,{convert,singleReview:policy.SINGLE_REVIEW_V3,review:async()=>{calls++;return raw;}});
+    assert.equal(result,null);
+    assert.equal(calls,expectedCalls);
+  }
+  let calls=0;
+  await assert.rejects(policy.grade(question,recording,{convert,singleReview:policy.SINGLE_REVIEW_V3,review:async()=>{
+    calls++;
+    throw new Error('temporary failure');
+  }}),/temporary failure/);
+  assert.equal(calls,1);
+});

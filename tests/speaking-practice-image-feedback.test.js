@@ -36,7 +36,7 @@ test('Practice DI uses visible image evidence on scoring and feedback-only refre
     gradePearsonContent:async (q,audio,options)=>{
       audioReviews++;
       assert.equal(q.id,labId);
-      assert.equal(options.singleReview,true);
+      assert.equal(options.singleReview,pearson.SINGLE_REVIEW_VERSION);
       const {pronunciation:ignoredPronunciation,fluency:ignoredFluency,...content}=savedResult(labWords,4,'The description needs detail beyond the obvious.');
       return {...content,version:pearson.SINGLE_REVIEW_VERSION,recordingHash:audio.hash,contentReview:{marks:[4]}};
     },

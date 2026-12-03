@@ -15,9 +15,14 @@ const media = require('../full-mock/recording');
 const { installFullMock } = require('../full-mock/api');
 const paper = loadPaper();
 const accessBase = require('../content/full-mock/access-compatible-sources.json');
-test('New Full Mock Speaking retries Azure without repeating confirmed GPT content',async()=>{
-  const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
-  const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+const {AZURE_CONTENT_VERSION,AZURE_CONTENT_V2,AZURE_CONTENT_V3}=require('../speaking-fluency');
+const {SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3}=require('../speaking-pearson-content');
+const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+for (const [fluencyPolicy,contentVersion,savedDelivery] of [
+  [AZURE_CONTENT_VERSION,SINGLE_REVIEW_VERSION,EVIDENCE_DELIVERY_VERSION],
+  [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V2],
+ [AZURE_CONTENT_V3,SINGLE_REVIEW_V3,EVIDENCE_DELIVERY_V2]
+]) test(`Full Mock retries ${savedDelivery} without repeating confirmed ${contentVersion}`,async()=>{
   const recording={mime:'audio/wav',data:'saved-recording',hash:'fixture-audio'};
   const response={sealed:true,segments:[{chunkCount:1}]},question={type:'rs',text:'spoken answer'};
   let contentCalls=0,azureCalls=0;
@@ -25,20 +30,24 @@ test('New Full Mock Speaking retries Azure without repeating confirmed GPT conte
     transcribe:()=>assert.fail('Content reviewer supplies the transcript'),
     reviewFluency:()=>assert.fail('Azure supplies fluency'),
     gradePearsonContent:async(q,a,options)=>{
-      assert.equal(options.singleReview,true);contentCalls++;
-      return {version:SINGLE_REVIEW_VERSION,recordingHash:a.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]}};
+      assert.equal(options.singleReview,contentVersion);contentCalls++;
+      return {version:contentVersion,recordingHash:a.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]}};
     },
     assessLegacyDelivery:async(a,options)=>{
-      assert.equal(a,recording);assert.equal(options.transcript,question.text);
+      assert.equal(a,recording);assert.equal(options.transcript,question.text);assert.equal(options.bandPolicy,savedDelivery);
       if(++azureCalls===1)return null;
       return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
     }
   });
-  const options={recording,fluencyPolicy:AZURE_CONTENT_VERSION};
+  const options={recording,fluencyPolicy,savedDelivery};
   const pending=await service.assess(question,response,options);
   assert.equal(pending.reason,'delivery-unavailable');
   const ready=await service.assess(question,response,{...options,previous:pending.stages,run:2});
   assert.deepEqual(ready.scores,{content:3,pronunciation:4,fluency:3});
+  const mismatched=structuredClone(pending.stages);
+  mismatched.content.value.version=contentVersion===SINGLE_REVIEW_VERSION?SINGLE_REVIEW_V2:SINGLE_REVIEW_VERSION;
+  const rejected=await service.assess(question,response,{...options,previous:mismatched,run:2});
+  assert.equal(rejected.reason,'content-unavailable');
   assert.equal(contentCalls,1);assert.equal(azureCalls,2);
 });
 test('New Full Mock delivery scores one complete recording and retains Azure raw marks',async()=>{
@@ -128,7 +137,7 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
 test('Full Mock source pins retain earlier Fluency policies and select contextual fluency review only on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
   const {EVIDENCE_DELIVERY_VERSION}=require('../speaking-delivery');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline}=require('./helpers/sst-coaching-baseline');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
@@ -137,6 +146,7 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     [VERSION,summaryHighlightsBaseline],
     [VERSION,singleReviewAzureBaseline],
     [AZURE_CONTENT_VERSION,naturalPauseBaseline],
+    [AZURE_CONTENT_VERSION,speakingVersionBaseline],
     [AZURE_CONTENT_VERSION,null]
   ]) {
     const policies=[],essayPolicies=[];
@@ -149,8 +159,8 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical?null:EVIDENCE_DELIVERY_VERSION]));
-    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline]);
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical&&historical!==speakingVersionBaseline?null:EVIDENCE_DELIVERY_VERSION]));
+    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline||historical===speakingVersionBaseline]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });

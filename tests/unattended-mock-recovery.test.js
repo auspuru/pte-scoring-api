@@ -49,6 +49,13 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const speakingVersionPins=require('../content/full-mock/speaking-version-compatible-pins.json');
+ project("const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);",
+   "const singleReview = q.type !== 'asq' && fluencyPolicy === contextualFluency.AZURE_CONTENT_VERSION;");
+ project('gradePearsonContent(q, recording, {singleReview})','gradePearsonContent(q, recording, {singleReview:true})');
+ project("if (!content || singleReview && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');",
+   "if (!content) return failed('content-unavailable');");
+ assert.equal(sha(source),speakingVersionPins.previousFiles['full-mock/adapters.js'].sha256);
  const evidenceReviewPins=require('../content/full-mock/combined-delivery-compatible-pins.json');
  project("require('../speaking-delivery').contextualPronunciation(trait.version)",
    "trait.version === require('../speaking-delivery').CONTEXTUAL_DELIVERY_VERSION");
