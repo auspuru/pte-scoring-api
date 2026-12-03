@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const practiceClipReplayBaseline = current => restoreSnapshot(current,require('../../content/full-mock/practice-clip-replay-compatible-pins.json'));
+const freshSpeakingReassessmentBaseline = current => restoreSnapshot(current,require('../../content/full-mock/fresh-speaking-reassessment-compatible-pins.json'));
+const practiceClipReplayBaseline = current => restoreSnapshot(freshSpeakingReassessmentBaseline(current),require('../../content/full-mock/practice-clip-replay-compatible-pins.json'));
 const reassessmentPolicyBaseline = current => restoreSnapshot(practiceClipReplayBaseline(current),require('../../content/full-mock/reassessment-policy-compatible-pins.json'));
 const pearsonPronunciationGuideBaseline = current => restoreSnapshot(reassessmentPolicyBaseline(current),require('../../content/full-mock/pearson-pronunciation-guide-compatible-pins.json'));
 const rtsPracticeBandBaseline = current => restoreSnapshot(pearsonPronunciationGuideBaseline(current),require('../../content/full-mock/rts-practice-bands-compatible-pins.json'));
