@@ -6,9 +6,10 @@ const {openAiLimitDetails}=require('./mock-recovery-policy');
 const MODEL = 'gpt-6.1-sol';
 const REASONING_EFFORT = 'medium';
 const LUNA_MODEL = 'gpt-6-luna';
+const LUNA_REASONING_EFFORT = 'high';
 const configuration = (model=MODEL) => ({ provider:'openai', model });
 function validateModel(model, reasoningEffort) {
-  if (![MODEL,LUNA_MODEL].includes(model) || !['low','medium','high','xhigh','max'].includes(reasoningEffort)) throw invalid('MOCK_CONTENT_CONFIG');
+  if (![MODEL,LUNA_MODEL].includes(model) || !['low','medium','high','xhigh','max'].includes(reasoningEffort) || (model===LUNA_MODEL && reasoningEffort!==LUNA_REASONING_EFFORT)) throw invalid('MOCK_CONTENT_CONFIG');
 }
 const invalid = code => Object.assign(Error('Mock content assessment could not finish.'), { code });
 
@@ -29,7 +30,7 @@ function wireSchema(schema) {
   return visit(schema);
 }
 
-function request(original, {plainText = false, model=MODEL, reasoningEffort=REASONING_EFFORT} = {}) {
+function request(original, {plainText = false, model=MODEL, reasoningEffort=model===LUNA_MODEL?LUNA_REASONING_EFFORT:REASONING_EFFORT} = {}) {
   validateModel(model, reasoningEffort);
   const tools = original.tools || [];
   if (tools.length > 1 || tools.some(tool => !tool.name || !tool.input_schema)) throw invalid('MOCK_CONTENT_SCHEMA');
@@ -67,7 +68,7 @@ function response(value, original, {plainText = false, model=MODEL} = {}) {
   return { model, stop_reason:'end_turn', content:[{ type:'text', text }] };
 }
 
-function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, onAssessment=()=>{}, model=MODEL, reasoningEffort=REASONING_EFFORT }={}) {
+function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, onAssessment=()=>{}, model=MODEL, reasoningEffort=model===LUNA_MODEL?LUNA_REASONING_EFFORT:REASONING_EFFORT }={}) {
   validateModel(model,reasoningEffort);
   async function call(original, { timeoutMs=90000, signal, task='content', plainText=false }={}) {
     if (!apiKey) throw invalid('MOCK_CONTENT_UNAVAILABLE');
@@ -94,4 +95,4 @@ function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, o
   }
   return { call, configuration:configuration(model) };
 }
-module.exports = { MODEL, LUNA_MODEL, REASONING_EFFORT, configuration, wireSchema, request, response, createProvider };
+module.exports = { MODEL, LUNA_MODEL, REASONING_EFFORT, LUNA_REASONING_EFFORT, configuration, wireSchema, request, response, createProvider };
