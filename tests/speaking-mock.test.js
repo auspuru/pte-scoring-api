@@ -283,3 +283,31 @@ test('the default whole-audio recovery uses Azure and preserves archived GPT mar
  const id=crypto.randomUUID(),archived={status:'assessed',overallScore:90};await lab.store.update('mahabir1',id,()=>({id,status:'submitted',questionCount:1,index:1,startedAt:1,questions:[{type:'di'}],responses:[{recording:{mime:'audio/webm',hash:'saved',data:'private'},content:{total:6,maximum:6,scoringMode:'ai'}}],overall:archived,grading:{status:'complete'}}));
  const request={username:'mahabir1',attemptId:id,operation:'azure-default-test'},result=await lab.recoverOverall(request);assert.equal(result.status,'complete');assert.equal(result.pronunciation,88);assert.equal(calls,1);assert.deepEqual((await lab.store.get('mahabir1',id)).overall,archived);await lab.recoverOverall(request);assert.equal(calls,1);
 });
+
+test('Admin recording playback serves only verified audio from the selected submitted attempt',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-admin-audio-')),app=express();
+ const {store}=installSpeakingMock(app,{directory,requireAdmin:(req,res,next)=>req.headers['x-test-admin']==='yes'?next():res.sendStatus(403)});
+ const id=crypto.randomUUID(),active=crypto.randomUUID(),bytes=Buffer.from('synthetic audio');
+ const recording={mime:'audio/webm',data:bytes.toString('base64'),hash:crypto.createHash('sha256').update(bytes).digest('hex')};
+ const attempt={id,status:'submitted',questions:[{type:'intro'},{type:'ra'},{type:'rs'},{type:'di'}],
+  responses:[{recording},{recording},null,{recording:{...recording,data:'AAAA'}}]};
+ await store.update('alice',id,()=>attempt);
+ await store.update('alice',active,()=>({...attempt,id:active,status:'active'}));
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port+'/api/admin/speaking-mocks';
+ const get=path=>fetch(base+path,{headers:{'x-test-admin':'yes'}});
+ const route='/alice/'+id+'/recordings';
+ assert.equal((await fetch(base+route+'/1')).status,403);
+ assert.equal((await get('/bob/'+id+'/recordings/1')).status,404);
+ assert.equal((await get('/alice/'+active+'/recordings/1')).status,404);
+ assert.equal((await get(route+'/0')).status,404);
+ assert.equal((await get(route+'/2')).status,404);
+ assert.equal((await get(route+'/3')).status,409);
+ const list=await (await get(route)).json();
+ assert.deepEqual(list,{owner:'alice',attemptId:id,recordings:[{index:1,number:1,type:'ra'},{index:3,number:3,type:'di'}],usesPearsonReview:false});
+ const response=await get(route+'/1');
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.equal(response.headers.get('content-type'),'audio/webm');
+ assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+});

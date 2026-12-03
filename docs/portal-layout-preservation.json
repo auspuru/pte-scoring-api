@@ -574,5 +574,21 @@
       "full-mock/assessment.js": "0799e700b0462fc8fc675f876b857e759147636bc4ef70b2c619062266a2a6d0",
       "full-mock/delivery-reassessment.js": "d6b3ec88acacbd643ff678c3128f87b2049c7b67c0553ee34018bd2e5eed611e"
     }
+  },
+  "speakingMockAdminRecordings": {
+    "files": {
+      "full-mock/assessment.js": "bcf13427eb1af75280f64221eedffab6ab3098c21c750f1024ea01f9924a9032",
+      "full-mock/rubrics.js": "cf4971afd98e2e824dfd9d453602e0694ad73614867984f933ec2c8687c7c825",
+      "speaking-lab.js": "89741b2c1ca9a321d5220da2fe0639d797b0f2f42010bd924b31d23f3b8dc606",
+      "content/full-mock/scoring-lock.json": "2655e6399b7e8ccdb748678f494c7dc38470e222f1a04f6995182ef13591d68c",
+      "speaking-delivery.js": "e356605ff78e11df750eb7a246758ccd60e6a5c18225360a3516e1bde4106793",
+      "full-mock/delivery-reassessment.js": "cbbe6b1a235718f33b266f311ed44d222aec41c85a71e442d060551c6c075759",
+      "speaking-fluency.js": "b3f1d817731b7c94bb9dde3dd22f13cbca6e4331080248adf44f404fc9e27f04",
+      "speaking-pearson-content.js": "fd1e5b1e1f7fe12ed2dd13a52b8d238b8e5ff90393f1ad9f7a0d10e9c12d95d6",
+      "public/speaking-sample.js": "156fbea6d19aa41f4fd245d5f0001c110403ab796d7f3d5b8ac0dc130c9b64b5",
+      "speaking-mock.js": "4b189de22bf3f9169e7726b9e2bd6ab17f5af02e2bd2b1981c008002ac40268d",
+      "public/admin.html": "b1cea9bc98fcc6d9ef6f7da5d2b72e3b3db0ae9d787e4f0a1b7f6f21daa042a3",
+      "public/admin-mock-recovery.js": "1df426453224836a9219ff228725b417ec382157da302d5666f25db080507514"
+    }
   }
 }
