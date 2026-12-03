@@ -180,6 +180,7 @@ const fluencyValidationPins = require('../content/full-mock/fluency-validation-c
 const fluencyRecoveryPins = require('../content/full-mock/fluency-recovery-compatible-pins.json');
 const naturalPausePins = require('../content/full-mock/natural-pause-compatible-pins.json');
 const speakingReplayPins = require('../content/full-mock/speaking-replay-compatible-pins.json');
+const practiceClipReplayPins = require('../content/full-mock/practice-clip-replay-compatible-pins.json');
 const reassessmentPolicyPins = require('../content/full-mock/reassessment-policy-compatible-pins.json');
 const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
@@ -195,6 +196,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, practiceClipReplayPins) ?? current;
   current = previousReviewedSnapshot(current, reassessmentPolicyPins) ?? current;
   current = previousReviewedSnapshot(current, pearsonPronunciationGuidePins) ?? current;
   current = previousReviewedSnapshot(current, rtsPracticeBandPins) ?? current;
@@ -262,6 +264,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforePracticeClipReplay = previousReviewedSnapshot(current, practiceClipReplayPins);
+  if (beforePracticeClipReplay) return digest(saved) === digest(beforePracticeClipReplay) || compatibleTransportUpgrade(saved, beforePracticeClipReplay);
   const beforeReassessmentPolicy = previousReviewedSnapshot(current, reassessmentPolicyPins);
   if (beforeReassessmentPolicy) return digest(saved) === digest(beforeReassessmentPolicy) || compatibleTransportUpgrade(saved, beforeReassessmentPolicy);
   // Older papers retain their saved delivery version under the shared scorer.

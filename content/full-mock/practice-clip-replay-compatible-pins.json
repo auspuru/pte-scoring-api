@@ -1,0 +1,17 @@
+{
+  "previousDigest": "6872ebc6143b59bb9337b720ca6d5f38a22a073c38cce34934c32a12900dbb13",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "ef4c414bff8347d29b195e274929292c8e2c6a072f45c6e400262de38097859f",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-lab.js": {
+      "sha256": "3feae61843a995d7d279bd5cafc0092c8e96ca01168bf31e22b0852a782f96e6",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "bcf13427eb1af75280f64221eedffab6ab3098c21c750f1024ea01f9924a9032",
+    "speaking-lab.js": "89741b2c1ca9a321d5220da2fe0639d797b0f2f42010bd924b31d23f3b8dc606"
+  }
+}
