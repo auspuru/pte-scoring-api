@@ -175,7 +175,7 @@
   function deliveryFeedback(label,trait,{playerId}={}) {
     const evidence=Array.isArray(trait?.evidence)?trait.evidence:[];
     const strength=evidence.find(row=>row?.kind==='strength');
-    const issue=evidence.find(row=>row?.kind==='score-impact');
+    const issues=evidence.filter(row=>row?.kind==='score-impact');
     const cue=evidence.find(row=>row?.kind==='practice-cue');
     const show=row=>'<p>'+replayLink(playerId,row.start,row.end)+(row.phrase?' <mark>'+escapeHtml(row.phrase)+'</mark>':'')+
       (row.observation||row.impact?' '+escapeHtml([row.observation,row.impact].filter(Boolean).join(' ')):'')+'</p>';
@@ -183,8 +183,8 @@
     const step=trait?.coaching||trait?.nextStep;
     const low=Number.isFinite(trait?.score)&&trait.score<(trait.maximum??5);
     return '<h4>'+escapeHtml(label)+'</h4>'
-      +(strength?'<h5>What worked</h5>'+show(strength)+(trait.reason&&!issue?'<p>'+escapeHtml(trait.reason)+'</p>':''):'')
-      +(issue?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+show(issue)+stressCue(evidence,escapeHtml)
+      +(strength?'<h5>What worked</h5>'+show(strength)+(trait.reason&&!issues.length?'<p>'+escapeHtml(trait.reason)+'</p>':''):'')
+      +(issues.length?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+issues.map(show).join('')+stressCue(evidence,escapeHtml)
         :!strength&&mark?'<h5>About this mark</h5><p>'+escapeHtml(mark)+'</p>':'')
       +(cue||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
         +(cue?show(cue):'<p>'+escapeHtml(step)+'</p>'):'');

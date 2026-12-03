@@ -372,5 +372,21 @@
     "files": {
       "public/full-mock-report.js": "b56b9ba3c5b90b2f5baf3039dbc736616fe10c5cafc23db36b57f5a5d799380f"
     }
+  },
+  "combinedDeliveryFeedback": {
+    "scope": "Record the combined delivery evidence review and render all verified score-impact replay items.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "1d2febac450f6371885750d414f3d77afa9d4209c95f18ea15001748fc437998",
+      "full-mock/adapters.js": "fca60e6674ecd1ea8d8510a2c779d5e19c982f16c4d677bbe0fa2cbf2d8b4c83",
+      "full-mock/assessment.js": "c13fc2a27b52c8a5c8c0456a34ca72f2859ad8f78f7d04d95ec14466d2e452f8",
+      "full-mock/rubrics.js": "bbe518e626567910f896a7a6de6856d218ac9c108530b70c99c8e3e9cc1af094",
+      "public/speaking-sample.js": "6b8505fe8debb941f9f8a7afaa1738feeefe17521f9f406b73f89d82a4790a61",
+      "speaking-delivery.js": "60a22885daecca3c615bf207391c7ae3994a289813703d3bf089f70c76069672",
+      "speaking-fluency.js": "3763ba89aa41bdb1ead4c1322ffac74761c74508c8f8db78181b20e14d0a0a3b",
+      "speaking-lab.js": "424ef38f200660f64577a470441d4718161fb7765dece071dbeeb50c842a7ed9",
+      "speaking-mock.js": "36ab5f82d2e9afb4b743aa6d3f5b37775749fdda248f100f225b714bdbddfe75",
+      "speaking-praat.js": "eea3234484785bfc61a887ab39fcd69266af8d40344d2dd16335f5223ae41608",
+      "speaking-mock-jobs.js": "061053656f9429eaf86dc65e3cca5b3de75a3b35ab67e445caf5d2e7f79a0b30"
+    }
   }
 }

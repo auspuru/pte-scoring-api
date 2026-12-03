@@ -43,7 +43,7 @@ function addMeasurements(evidence, measurements) {
   });
 }
 
-async function replayEvidence(wav,seconds,{measureAudio=measure}={}){
+async function replayEvidence(wav,seconds,{measureAudio=measure,maxPauses=2}={}){
   if(!Number.isFinite(seconds)||seconds<=0||seconds>130)return [];
   const whole={kind:'acoustic-observation',start:0,end:seconds,
     observation:'Replay your response and listen for where your voice rises and falls.'};
@@ -53,7 +53,7 @@ async function replayEvidence(wav,seconds,{measureAudio=measure}={}){
     const gaps=Array.isArray(measured?.pauses)?measured.pauses:[];
     const pauses=gaps.filter(gap=>Number.isFinite(gap?.start)&&Number.isFinite(gap?.end)&&
       gap.start>0&&gap.end<=seconds&&gap.end-gap.start>=.749)
-      .sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,2).sort((a,b)=>a.start-b.start).map(({start,end})=>({
+      .sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,maxPauses).sort((a,b)=>a.start-b.start).map(({start,end})=>({
       kind:'acoustic-observation',start,end,
       observation:'Replay this quiet interval and listen for whether it separates ideas or breaks up a phrase.',
       praat:{pauseSeconds:Math.round((end-start)*100)/100}

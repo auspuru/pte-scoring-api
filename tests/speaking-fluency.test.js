@@ -443,3 +443,56 @@ test('contextual delivery reviews both traits independently and checks a propose
   assert.equal(recovered.pronunciation.score,5);
   assert.deepEqual(recovered.fluency,out.fluency);
 });
+
+test('Azure and Praat observations reach the whole-audio reviewer for every band and do not override heard evidence', async t => {
+  const delivery=require('../speaking-delivery');
+  const audio={mime:'audio/wav',data:delivery.pcmWav(Buffer.alloc(32000*20)).toString('base64')};
+  const question={type:'ra',text:'This complete sentence has enough words for a verified audio assessment of both separately scored speaking delivery traits.'};
+  const praat=[{kind:'acoustic-observation',start:3,end:4,praat:{pauseSeconds:1}},
+    {kind:'acoustic-observation',start:0,end:20,praat:{pitchSpanSemitones:3.1}}];
+  t.mock.method(require('../speaking-praat'),'replayEvidence',async(_wav,secs,options)=>{
+    assert.equal(secs,20);assert.equal(options.maxPauses,4);return praat;
+  });
+  const issue=(start,end)=>({kind:'score-impact',phrase:'verified phrase',start,end,
+    observation:'A recurring audible difficulty in this stretch.',impact:'The listener has trouble following or understanding this phrase.'});
+  const run=async (band,flowImpact)=>{
+    const evidence=band===5?[]:[issue(2.7,4.3),issue(11,13)];
+    const fluency={score:band,flowImpact,reason:'The band reflects the flow of the whole recording.',coaching:'Group each phrase.',
+      sustainedDisruption:false,evidence:evidence.map(item=>({...item,event:'disruption',quickRecovery:false}))};
+    const pronunciation={score:band,status:'scored',pattern:band===5?'clear':'recurring_difficulty',
+      overallImpact:band===5?'none':band===1?'severe':band===2?'substantial':'noticeable',
+      reason:'The band reflects intelligibility.',nextStep:'Practise this phrase at your normal pace.',
+      evidence:band===5?[{kind:'strength',phrase:'complete',start:2,end:2.4,observation:'Clear sounds.',impact:''}]:evidence};
+    return delivery.assessRecording(audio,{question,transcript:question.text,bandPolicy:delivery.EVIDENCE_DELIVERY_VERSION,
+      apiKey:'fixture',endpoint:'https://example.invalid',request:async()=>({ok:true,json:async()=>({
+        Duration:150000000,NBest:[{AccuracyScore:98,FluencyScore:98,ProsodyScore:88,Words:[
+          {Word:'complete',Offset:20000000,Duration:4000000,AccuracyScore:65,ErrorType:'Mispronunciation'}
+        ]}]
+      })}),
+      reviewNaturalPauses:(wav,seconds,item,opts)=>scorer.reviewNaturalPauses(wav,seconds,item,{
+        ...opts,apiKey:'fixture',measure:async()=>({pauses:[]}),request:async(_url,options)=>{
+          const body=JSON.parse(options.body);
+          const input=JSON.parse(body.messages[1].content[0].text);
+          assert.equal(body.messages[1].content[1].input_audio.data,audio.data);
+          assert.equal(input.reviewEvidence.azure.recognizedFraction,.75);
+          assert.deepEqual(input.reviewEvidence.azure.words,[{word:'complete',start:2,end:2.4,accuracy:65,errorType:'Mispronunciation'}]);
+          assert.equal(input.reviewEvidence.praat[0].pauseSeconds,1);
+          assert.equal(input.reviewEvidence.praat[1].pitchSpanSemitones,3.1);
+          assert.match(body.messages[0].content,/Before scoring either trait, examine the available Azure word timings/);
+          const value=body.tool_choice.function.name==='record_contextual_delivery'?{fluency,pronunciation}:fluency;
+          return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+        }})
+    });
+  };
+  for(const [index,impact] of ['pervasive','frequent','noticeable','limited','connected'].entries()){
+    const band=index+1;
+    const result=await run(band,impact);
+    assert.equal(result.fluency.score,band);
+    assert.equal(result.pronunciation.score,band);
+    assert.equal(result.fluency.azureBand,5);
+    assert.ok(result.fluency.evidence.some(item=>item.kind==='acoustic-observation'));
+  }
+  const inconsistent=await run(1,'limited');
+  assert.equal(inconsistent.fluency.score,null);
+  assert.equal(inconsistent.pronunciation.score,1);
+});

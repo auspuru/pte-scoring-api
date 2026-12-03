@@ -113,7 +113,8 @@ test('New practice feedback explains the published Fluency mark and keeps full-m
  const reason='You stop halfway through asking for a refund.';
  const coaching='Take a breath, then say the whole request together.';
  const a=await deliveryReport(h,{pronunciation:{score:5,maximum:5},fluency:{score:4,maximum:5,
-   fluencyPolicy:QUICK_RECOVERY_VERSION,reason,coaching,evidence:[lost],azureBand:2}});
+   fluencyPolicy:QUICK_RECOVERY_VERSION,reason,coaching,evidence:[lost,
+     {...lost,phrase:'please replace it',start:4.2,end:5.1,impact:'A second stop separates the request from its object.'}],azureBand:2}});
  a.fluencyPolicy=QUICK_RECOVERY_VERSION;
  a.recording.hash='synthetic-checked-audio';
  Object.assign(a.result,{version:require('../speaking-pearson-content').VERSION,recordingHash:a.recording.hash,
@@ -123,6 +124,7 @@ test('New practice feedback explains the published Fluency mark and keeps full-m
  assert.match(h.host.innerHTML,/you stop halfway through asking for a refund/i);
  assert.match(h.host.innerHTML,/data-speaking-replay="speaking-playback" data-start="2\.1"/);
  assert.match(h.host.innerHTML,/I need a refund/);
+ assert.match(h.host.innerHTML,/please replace it/);
  assert.match(h.host.innerHTML,/What to practise next/);
  assert.match(h.host.innerHTML,/Take a breath, then say the whole request together/);
  assert.doesNotMatch(h.host.innerHTML,/Low-volume interval|PRIVATE_COUNTER|Azure|Praat|Optional practice/i);
