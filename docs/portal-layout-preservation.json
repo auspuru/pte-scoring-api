@@ -623,10 +623,10 @@
     }
   },
   "speakingRecoveryStartup": {
-    "scope": "Keep startup, saved Speaking Mock reads, and new recording saves available during background work.",
+    "scope": "Keep startup and saved Speaking Mock reads available during recovery.",
     "files": {
       "speaking-mock-jobs.js": "41e78d0fe148f1a4604f999ba7c3887b6704fa916d98b257396f3709a764a13c",
-      "writing-lab-store.js": "bfb59f053d1ea479d63be9d49000f8465938e1e4e648a5f939a7b42c2810c9ce"
+      "writing-lab-store.js": "6f33b20aae356a180ce6a87a33e5e40f93671109a4283a95cb24298f36592beb"
     }
   },
   "fullMockSavedAssessmentCompatibility": {
@@ -639,6 +639,25 @@
       "content/full-mock/luna-snapshot-activation-compatible-pins.json": "ccfe1366733bafa82ce83d57ff1ecb7d6e5f7f9fe9f3800b92a9a444df006bcf",
       "content/full-mock/release-verification-compatible-pins.json": "3b6ed2cfc1eddb73f18aa6e5170520f47a5026fc541ccfc2ba9673b6a1a0f73e",
       "content/full-mock/scoring-lock.json": "2449b9b234262cde3fc8b7af6b9652d3aaa7b91bc851cbf918fcee3f21f2204a"
+    }
+  },
+  "speakingCurrentScoring": {
+    "scope": "Show each saved Speaking Mock question and reuse current scoring for a reviewed replacement report.",
+    "files": {
+      "speaking-mock.js": "3b92a5b0d5708213ba5a2c29f21496da3a5dc9d3a8521176ca76901aac819932",
+      "speaking-mock-completion.js": "0e7fd16296065b47f01cf023d6637a5780fcb889d16cc70da07da0391726daed",
+      "speaking-mock-jobs.js": "5a0e15364e565a16afd5ce42095009a29078a5b734ef4bbeb617373458bb5408",
+      "speaking-mock-reassessment.js": "1b7e5fad675bb6f58b76355eadb3bc9912aeeefde0613f75b99b16474efc3a30",
+      "writing-lab-store.js": "91aaa6df250c5c9aab8df1dcbfd9168029a8957366be6a18d2fd80249181464b",
+      "public/admin-azure-reassessment.js": "319abb8ec0bebdea256e7fc05e6016db0e07f6e5f7486765373e8b619594d770",
+      "public/admin-mock-recovery.js": "89c517bad971d636d8b062cd8adef47ecd5678373c3b9c4dd548178f9438d21f",
+      "public/admin.html": "2bd73711b9d8f1758441cf0c50c2c11cd8dc6811abcdc0e77b1094f346637630"
+    }
+  },
+  "speakingRecordingSave": {
+    "scope": "Return PostgreSQL connections to the pool before waiting for assessment providers.",
+    "files": {
+      "writing-lab-store.js": "f3870acceb3a11de99d1d9d231872de847f87a0213f287ed63e1a553de77ad27"
     }
   }
 }
