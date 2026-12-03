@@ -127,33 +127,32 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved mock is safe; please retry.'}));
   if(requireAdmin){const admin=express.Router();admin.use(requireAdmin,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
     admin.get('/:username/attempts',wrap(async(req,res)=>{if(!await getAccount(req.params.username))throw fail('Account not found.',404);res.json({owner:req.params.username,attempts:(await store.list(req.params.username,{omitMockAudio:true})).filter(a=>a.status==='submitted').map(a=>({id:a.id,paperId:a.paperId,submittedAt:a.finishedAt||a.startedAt}))});}));
-    async function submittedAttempt({username,id}){
+    function recordingAttemptId(id){
       if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw fail('Mock attempt not found.',404);
-      const attempt=await store.get(username,id,{omitMockAudio:true});
-      if(attempt?.status!=='submitted')throw fail('Submitted Speaking mock not found.',404);
-      return attempt;
+      return id.toLowerCase();
     }
     admin.get('/:username/:id/recordings',wrap(async(req,res)=>{
-      const attempt=await submittedAttempt(req.params);
+      const {username}=req.params,id=recordingAttemptId(req.params.id);
+      const attempt=await store.submittedRecordings(username,id);
+      if(!attempt)throw fail('Submitted Speaking mock not found.',404);
       let number=0;
-      const recordings=attempt.questions.flatMap((question,index)=>{
-        if(question.type==='intro')return [];
+      const recordings=(attempt.hashes||[]).flatMap((hash,index)=>{
+        const question=attempt.questions?.[index];
+        if(question?.type==='intro')return [];
         number++;
-        return attempt.responses[index]?.recording?.hash?[{index,number,type:question.type}]:[];
+        return /^[a-f0-9]{64}$/.test(hash||'')?[{index,number,type:question?.type||'speaking'}]:[];
       });
-      res.json({owner:req.params.username,attemptId:attempt.id,recordings});
+      res.json({owner:username,attemptId:id,recordings});
     }));
     admin.get('/:username/:id/recordings/:index',wrap(async(req,res)=>{
-      const {username,id}=req.params,index=Number(req.params.index);
-      const attempt=await submittedAttempt(req.params);
-      const expected=attempt.responses[index]?.recording;
-      if(!/^\d{1,2}$/.test(req.params.index)||!expected?.hash||!attempt.questions[index]||attempt.questions[index].type==='intro')
-        throw fail('Recording not found.',404);
-      const saved=await store.getResponse(username,id,index),recording=saved?.response?.recording;
-      if(recording?.hash!==expected.hash||!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime))
+      const {username}=req.params,id=recordingAttemptId(req.params.id),index=Number(req.params.index);
+      if(!/^\d{1,2}$/.test(req.params.index))throw fail('Recording not found.',404);
+      const saved=await store.getResponse(username,id,index,{submittedOnly:true}),recording=saved?.response?.recording;
+      if(!recording?.hash||saved.question?.type==='intro')throw fail('Recording not found.',404);
+      if(typeof recording.data!=='string'||!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime))
         throw fail('Recording could not be verified.',409);
-      const bytes=Buffer.from(recording.data||'','base64');
-      if(!bytes.length||bytes.length>12*1024*1024||crypto.createHash('sha256').update(bytes).digest('hex')!==expected.hash)
+      const bytes=Buffer.from(recording.data,'base64');
+      if(!bytes.length||bytes.length>12*1024*1024||crypto.createHash('sha256').update(bytes).digest('hex')!==recording.hash)
         throw fail('Recording could not be verified.',409);
       res.type(recording.mime).set('X-Content-Type-Options','nosniff').send(bytes);
     }));

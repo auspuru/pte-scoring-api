@@ -27,7 +27,7 @@ function noSpeechOutcome(q,r){
 }
 function replacement(a,index){
  const r=a.responses?.[index],proof=r?.deliveryReplacement,op=a.deliveryReassessments?.[proof?.operation];
- const item=op?.items?.find(row=>row.index===index);
+ const item=Array.isArray(op?.items)?op.items.find(row=>row?.index===index):null;
  return !!(op?.status==='published'&&item?.status==='complete'&&proof.evidenceHash===evidence(a.questions[index],r)
    &&item.appliedHash===proof.evidenceHash&&item.questionId===a.questions[index].id);
 }

@@ -52,17 +52,64 @@ test('Speaking Mock recording controls load the exact saved question for playbac
   requestAudio:async path=>{requests.push(path);return new Blob(['test'],{type:'audio/webm'});}
  });
  const input=host.querySelector('[data-mock-attempt]');
- const details=host.querySelector('[data-mock-diagnostics]');
+ const media=host.querySelector('[data-mock-media]');
  input.value=id;
  await ui.inspect();
- await details.onclick({target:host.querySelector('[data-mock-recordings]')});
+ await media.onclick({target:host.querySelector('[data-mock-recordings]')});
  assert.match(host.querySelector('option').textContent,/Question 19 · DI/);
  assert.equal(host.querySelectorAll('[data-mock-job]').length,1);
  assert.ok(host.querySelector('[data-delivery-load]'));
  host.querySelector('option').selected=true;
- await details.onclick({target:host.querySelector('[data-mock-audio]')});
+ await media.onclick({target:host.querySelector('[data-mock-audio]')});
  assert.deepEqual(requests,[base+'/scoring',base+'/recordings',base+'/recordings/19']);
  assert.match(host.querySelector('audio').src,/^blob:/);
  input.oninput();
  assert.equal(host.querySelector('audio'),null);
+});
+
+test('Recordings and reassessment stay available when reading scoring diagnostics fails',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host');
+ const calls=[],base='/api/admin/speaking-mocks/student%20name/'+id;
+ let fail=true;
+ const ui=mount(host,{username:'student name',request:async path=>{
+  calls.push(path);
+  if(path===base+'/recordings')return {owner:'student name',attemptId:id,recordings:[{index:19,number:19,type:'di'}]};
+  if(path===base+'/scoring/delivery')return {owner:'student name',attemptId:id,engine:'speaking',questions:[],operations:{}};
+  if(fail)throw Error('Scoring diagnostics temporarily unavailable.');
+  return diagnostic();
+ },requestAudio:async path=>{calls.push(path);return new Blob(['test'],{type:'audio/webm'});}});
+ const input=host.querySelector('[data-mock-attempt]'),media=host.querySelector('[data-mock-media]'),details=host.querySelector('[data-mock-diagnostics]');
+ input.value=id;input.oninput();
+ assert.equal(host.querySelector('[data-mock-recordings]').disabled,false);
+ await ui.inspect();
+ assert.match(host.querySelector('[data-mock-notice]').textContent,/temporarily unavailable/);
+ await media.onclick({target:host.querySelector('[data-mock-recordings]')});
+ host.querySelector('option').selected=true;
+ await media.onclick({target:host.querySelector('[data-mock-audio]')});
+ const audio=host.querySelector('audio');assert.match(audio.src,/^blob:/);
+ assert.match(host.querySelector('[data-mock-notice]').textContent,/temporarily unavailable/);
+ await details.onclick({target:host.querySelector('[data-delivery-load]')});
+ assert.ok(host.querySelector('[data-azure-panel]'));
+ fail=false;await ui.inspect();
+ assert.equal(host.querySelector('audio'),audio);
+ assert.deepEqual(calls,[base+'/scoring',base+'/recordings',base+'/recordings/19',base+'/scoring/delivery',base+'/scoring']);
+ input.oninput();
+});
+
+test('A late recordings response cannot attach to another selected Speaking Mock',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host');
+ const other='106d4971-2ad3-4f14-8e2a-0ea3ed450bdd';
+ let deliverFirst;
+ mount(host,{username:'student name',request:async path=>{
+  if(path.includes(id))return new Promise(resolve=>{deliverFirst=resolve;});
+  return {owner:'student name',attemptId:other,recordings:[{index:12,number:12,type:'rl'}]};
+ },requestAudio:async()=>new Blob(['test'],{type:'audio/webm'})});
+ const input=host.querySelector('[data-mock-attempt]'),media=host.querySelector('[data-mock-media]');
+ input.value=id;input.oninput();
+ const first=media.onclick({target:host.querySelector('[data-mock-recordings]')});
+ input.value=other;input.oninput();
+ await media.onclick({target:host.querySelector('[data-mock-recordings]')});
+ deliverFirst({owner:'student name',attemptId:id,recordings:[{index:8,number:8,type:'di'}]});
+ await first;
+ assert.deepEqual([...media.querySelectorAll('option')].map(option=>option.value),['12']);
 });

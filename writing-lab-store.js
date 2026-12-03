@@ -174,10 +174,21 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
     if(projected)for(const value of values)for(const response of value.responses||[])if(response?.recording)delete response.recording.data;
     return values;
   }
-  async function getResponse(uid,id,index){
+  async function submittedRecordings(uid,id){
+    await initialise();
+    if(pool)return(await pool.query(`SELECT data->'questions' AS questions, (
+        SELECT jsonb_agg(response #>> '{recording,hash}' ORDER BY position)
+        FROM jsonb_array_elements(${mockResponses}) WITH ORDINALITY AS items(response, position)
+      ) AS hashes FROM ${table} WHERE id=$1 AND username=$2 AND data->>'status'='submitted'`,[id,uid])).rows[0]||null;
+    const attempt=await get(uid,id);
+    if(attempt?.status!=='submitted')return null;
+    const hashes=Array.isArray(attempt.responses)?attempt.responses.map(response=>response?.recording?.hash):[];
+    return {questions:attempt.questions,hashes};
+  }
+  async function getResponse(uid,id,index,{submittedOnly=false}={}){
     await initialise();if(!Number.isInteger(index)||index<0||index>100)throw Error('Invalid answer index.');
-    if(!pool){const a=await get(uid,id);return a?{question:a.questions?.[index],response:a.responses?.[index],profile:a.assessmentProfile}:null;}
-    const row=(await pool.query(`SELECT data->'questions'->($3::int) AS question,data->'responses'->($3::int) AS response,data->'assessmentProfile' AS profile FROM ${table} WHERE username=$1 AND id=$2`,[uid,id,index])).rows[0];return row||null;
+    if(!pool){const a=await get(uid,id);return a&&(!submittedOnly||a.status==='submitted')?{question:a.questions?.[index],response:a.responses?.[index],profile:a.assessmentProfile}:null;}
+    const row=(await pool.query(`SELECT data->'questions'->($3::int) AS question,data->'responses'->($3::int) AS response,data->'assessmentProfile' AS profile FROM ${table} WHERE username=$1 AND id=$2${submittedOnly?" AND data->>'status'='submitted'":''}`,[uid,id,index])).rows[0];return row||null;
   }
   // Cursor scanning prevents a slow/held attempt from starving later mocks.
   async function scanForScoring(cursor='',limit=20,{since=0,includePrematureSpeaking=false}={}){
@@ -262,6 +273,6 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
       }
     }return rows.slice(0,100);
   }
-  return { update, get, list, initialise, getResponse, scanForScoring, deliveryQueue };
+  return { update, get, list, initialise, getResponse, submittedRecordings, scanForScoring, deliveryQueue };
 }
 module.exports = { createStore };
