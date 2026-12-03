@@ -49,10 +49,26 @@ test('PostgreSQL unattended Writing claims are exclusive across pools and retain
  const a={id:randomUUID(),kind:'mock',module:'writing',status:'submitted',startedAt:1000,questions:[{type:'essay',text:'Saved prompt'}],answers:['Saved original response'],completed:[{at:1000}],results:[null]};
  await first.update('alice',a.id,()=>a);let at=1000;
  const make=store=>require('../writing-lab-recovery').createRecovery({store,now:()=>at,isConfirmed:(a,i)=>!!a.results[i]});
- const outcomes=await Promise.all([make(first).claim('alice',a.id,0),make(second).claim('alice',a.id,0)]);assert.equal(outcomes.filter(Boolean).length,1);
+ const worker=make(second);
+ const outcomes=await Promise.all([make(first).claim('alice',a.id,0),worker.claim('alice',a.id,0)]);
+ assert.equal(outcomes.filter(Boolean).length,1);
  const rows=await second.scanForScoring('',20,{since:500});assert(rows.some(row=>row.username==='alice'&&row.data.id===a.id));
- at+=300001;assert.equal(await make(second).claim('alice',a.id,0),undefined);
- const held=await second.get('alice',a.id);assert.equal(held.assessmentRecovery[0].status,'held');assert.deepEqual(held.answers,a.answers);assert.equal(await second.get('bob',a.id),null);
+
+ const calling=(await second.get('alice',a.id)).assessmentRecovery[0];
+ assert.equal(calling.status,'calling');
+ assert.equal(calling.lease,outcomes.find(Boolean).lease);
+ assert.ok(calling.expiresAt>at);
+ at=calling.expiresAt-1;
+ assert.equal(await worker.claim('alice',a.id,0),undefined);
+ assert.deepEqual((await second.get('alice',a.id)).assessmentRecovery[0],calling);
+
+ at=calling.expiresAt;
+ assert.equal(await worker.claim('alice',a.id,0),undefined);
+ const held=await second.get('alice',a.id);
+ assert.deepEqual(held.assessmentRecovery[0],{...calling,status:'held',uncertain:true,code:'uncertain_provider_outcome'});
+ assert.deepEqual(held.answers,a.answers);
+ assert.deepEqual(held.results,[null]);
+ assert.equal(await second.get('bob',a.id),null);
 });
 
 test('Speaking deadline scan and upload across PostgreSQL pools retain the reserved recording once',{timeout:20000},async t=>{
