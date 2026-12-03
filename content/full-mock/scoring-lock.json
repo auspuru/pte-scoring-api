@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "a8490d87ff41bd0a98edd69fdd784230d40214de88ff8344034e4339febb34af",
+        "sha256": "fc2db0595f21cfe49a7f8c1d1db93acf1f21c4d2b644bce825f7a4e932f98546",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "20dce82d6e4c692ebf1ccb564136d5bf765107674eb7051cec323c0c93f294de",
+        "sha256": "0799e700b0462fc8fc675f876b857e759147636bc4ef70b2c619062266a2a6d0",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -148,7 +148,7 @@
         "version": null
       },
       "full-mock/delivery-reassessment.js": {
-        "sha256": "b6c780aa15c46babb763494f7fdb7d7cf050373989e2884cd10f3c78c05010c0",
+        "sha256": "d6b3ec88acacbd643ff678c3128f87b2049c7b67c0553ee34018bd2e5eed611e",
         "version": null
       },
       "full-mock/exclusions.js": {

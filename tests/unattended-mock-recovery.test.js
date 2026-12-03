@@ -52,6 +52,13 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project(', backgroundRequestMs, recoverMissingDelivery=false');
+ project('timeoutMs:backgroundRequestMs??require','timeoutMs:require');
+ project("        const traits = recoverMissingDelivery ? {...stages.delivery?.traits} : {};\n");
+ project('const fluency = traits.fluency ? null : await', 'const fluency = await');
+ project('        const pronunciation = content.pronunciation;', '        const traits = {};\n        const pronunciation = content.pronunciation;');
+ project('if (!traits.pronunciation && pronunciation?.status','if (pronunciation?.status');
+ project('const failure = traits.fluency ? null','const failure = fluency ? null');
  project("        const cacheDelivery = allQuestions || backgroundAssessment;\n");
  project('const chunks=cacheDelivery?', 'const chunks=allQuestions?');
  project('const previousReview=cacheDelivery?', 'const previousReview=allQuestions?');

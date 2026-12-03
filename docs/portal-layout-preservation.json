@@ -564,5 +564,15 @@
       "public/admin-azure-reassessment.js": "ee4b9ba4f6cec45d470d4b78ced7cd4e76a36e9d3f076793428f7434ad6b1373",
       "public/admin.html": "88bfc2b07e91c4b8e98c28c938e2cfe9b53c50264482b6b1a544dbef177c438b"
     }
+  },
+  "deliveryReassessmentDeadline": {
+    "scope": "Extend the background delivery reassessment deadline and retain verified traits.",
+    "files": {
+      "content/full-mock/delivery-reassessment-deadline-compatible-pins.json": "84f81774dfa2f94896fcb779ef965f8a8a6e7ebb90ebaf91b1998aa373c926d2",
+      "content/full-mock/scoring-lock.json": "d8db5d4d456283ebdb1bae5090369cca0d142ae86fd0749840d916bc86a0a492",
+      "full-mock/adapters.js": "fc2db0595f21cfe49a7f8c1d1db93acf1f21c4d2b644bce825f7a4e932f98546",
+      "full-mock/assessment.js": "0799e700b0462fc8fc675f876b857e759147636bc4ef70b2c619062266a2a6d0",
+      "full-mock/delivery-reassessment.js": "d6b3ec88acacbd643ff678c3128f87b2049c7b67c0553ee34018bd2e5eed611e"
+    }
   }
 }

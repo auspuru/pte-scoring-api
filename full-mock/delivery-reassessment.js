@@ -151,7 +151,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(op.items.some(item=>item.status==='running'))return state;
         const item=op.items.find(item=>item.status==='queued');
         if(!item){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();return state;}
-        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+(item.missing?25:10)*60*1000;op.status='running';claimed=structuredClone(item);return state;
+        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+(item.missing?60:10)*60*1000;op.status='running';claimed=structuredClone(item);return state;
       });
       if(!claimed){
         const saved=await store.get(owner,id),op=saved?.state.deliveryReassessments?.[operation];
@@ -172,7 +172,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
           const checkpoint=async stages=>store.update(owner,id,state=>{
             const op=state.deliveryReassessments[operation],item=op?.items.find(row=>row.questionId===claimed.questionId);
             if(!op||fingerprint(state)!==op.evidenceHash||item?.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.',409);
-            item.contextualStages=structuredClone(stages);return state;
+            item.contextualStages=structuredClone(stages);item.leaseExpiresAt=now()+60*60*1000;return state;
           });
           const expectedRecording=claimed.previous.result.recordingHash;
           if(expectedRecording&&decoded.recording.hash!==expectedRecording)throw Object.assign(Error('The saved recording changed.'),{providerStarted:false});
@@ -180,7 +180,16 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
           sent=true;
           const value=await recoverDelivery(record.state,candidate.question,record.state.responses[number],{recording:decoded.recording,previous,checkpoint});
           const {nativeValid}=require('./aggregation'), maxima=require('./adapters').maxima(candidate.question);
-          if(!nativeValid(value,maxima)||value.gated)throw Object.assign(Error('The missing delivery mark could not be verified.'),{providerStarted:false,uncertain:Object.values(value.stages||{}).some(stage=>stage?.uncertain)});
+          if(!nativeValid(value,maxima)||value.gated){
+            const stages=value.stages||{};
+            const failed=value.reason==='content-unavailable'?stages.content:stages.delivery;
+            const issue=failed?.failureCode;
+            const outcome=Number.isInteger(issue)&&issue>=400&&issue<=599?`Provider returned HTTP ${issue}.`:
+              failed?.uncertain?'The scoring request ended without a confirmed provider response.':
+              value.reason==='content-unavailable'||value.gated?'The review could not confirm the content evidence required by this scoring policy.':
+              'The review did not verify the missing delivery mark.';
+            throw Object.assign(Error(outcome),{displayOutcome:outcome,providerStarted:false,uncertain:Object.values(stages).some(stage=>stage?.uncertain)});
+          }
           const original=claimed.previous.result;
           const scores={...original.scores};
           const traits={...claimed.previous.stages.delivery.traits};
@@ -220,7 +229,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         const op=state.deliveryReassessments[operation],item=op.items.find(item=>item.questionId===claimed.questionId);
         if(!['running','confirmation-pending'].includes(item.status)||item.startedAt!==claimed.startedAt)throw fail('Reassessment operation changed.',409);
         if(['published','discarded','stale'].includes(op.status)){if(result){item.lateResult=result;item.lateCompletedAt=now();}return state;}
-        if(error){const uncertain=error.uncertain===true||sent&&error.providerStarted!==false;item.status=uncertain?'confirmation-pending':'failed';item.message=uncertain?'The assessment did not return a confirmed result. This recording will not be sent again automatically; its original marks are retained.':'The saved recording could not be assessed. Its original marks are retained. Check recording availability and provider configuration.';}
+        if(error){const uncertain=error.uncertain===true||sent&&error.providerStarted!==false;item.status=uncertain?'confirmation-pending':'failed';item.message=error.displayOutcome||(uncertain?'The assessment did not return a confirmed result. This recording will not be sent again automatically; its original marks are retained.':'The saved recording could not be assessed. Its original marks are retained. Check recording availability and provider configuration.');}
         else{item.status='complete';item.result=result;item.recordingHash=require('./store').hash(audio.bytes);if(contextualResult){item.contextualResult=contextualResult;item.contextualDelivery=contextualDelivery;}if(preparedResult){item.preparedResult=preparedResult;item.preparedStages=preparedStages;}if(deliveryMessage){item.message=deliveryMessage;item.deliveryUncertain=deliveryUncertain;}}
         item.completedAt=now();
         if(!op.items.some(item=>['queued','running'].includes(item.status))){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();}

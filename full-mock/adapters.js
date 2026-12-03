@@ -89,9 +89,9 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, backgroundAssessment=false } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, backgroundAssessment=false, backgroundRequestMs, recoverMissingDelivery=false } = {}) {
     const stages = structuredClone(previous);
-    const budget = backgroundAssessment ? {timeoutMs:require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};
+    const budget = backgroundAssessment ? {timeoutMs:backgroundRequestMs??require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
       if (stages[name]?.status === 'complete') return stages[name].value;
@@ -173,18 +173,18 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           total:content.total,maximum:limits.content,unavailableTraits:['pronunciation','fluency'],partialDelivery:completionPolicy,nativeVersion:content.version,stages};
       }
       if (strict && !scriptedContent) {
-        const fluency = await stage('contextualFluency', () => contextualFluency.apply(recording, {fluency:{}},
+        const traits = recoverMissingDelivery ? {...stages.delivery?.traits} : {};
+        const fluency = traits.fluency ? null : await stage('contextualFluency', () => contextualFluency.apply(recording, {fluency:{}},
           {question:q,transcript:content.transcript,review:reviewFluency,policyVersion:fluencyPolicy,...budget}),
         value => value?.fluency?.fluencyPolicy === fluencyPolicy && value.fluency.status === 'scored' &&
           Number.isInteger(value.fluency.score) && Boolean(deliveryTrait(value, 'fluency', fluencyPolicy)));
-        const traits = {};
         const pronunciation = content.pronunciation;
-        if (pronunciation?.status === 'scored' && Number.isInteger(pronunciation.score) &&
+        if (!traits.pronunciation && pronunciation?.status === 'scored' && Number.isInteger(pronunciation.score) &&
             pronunciation.score >= 0 && pronunciation.score <= 5 &&
             content.contentReview.pronunciationMarks?.filter(mark => mark === pronunciation.score).length >= 2)
           traits.pronunciation = {...pronunciation,provider:'openai'};
         if (fluency) traits.fluency = deliveryTrait(fluency, 'fluency', fluencyPolicy);
-        const failure = fluency ? null : stages.contextualFluency;
+        const failure = traits.fluency ? null : stages.contextualFluency;
         stages.delivery = { status:Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun:run, traits,
           uncertain:!!failure?.uncertain, ...(failure?.failureCode ? {failureCode:failure.failureCode,recoveryBlocked:!!failure.recoveryBlocked} : {}) };
         await checkpoint(stages);
