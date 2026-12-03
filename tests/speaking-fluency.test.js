@@ -249,3 +249,52 @@ test('one confirmed disruption can lower a 5 to 4 and a second review cannot rai
   assert.equal(result.score,4);
   assert.equal(result.secondReview.applied,false);
 });
+
+test('an Azure fluency deduction needs evidence of actual disruption in the whole recording', async t => {
+  const delivery = require('../speaking-delivery');
+  const wav = delivery.pcmWav(Buffer.alloc(32000 * 21));
+  const audio = {mime:'audio/wav',data:wav.toString('base64')};
+  const pause = {kind:'acoustic-observation',start:10.88,end:11.65,praat:{pauseSeconds:.77}};
+  t.mock.method(require('../speaking-praat'),'replayEvidence',async()=>[pause]);
+  const strength = {kind:'strength',phrase:'another classroom',start:10.3,end:11.7,
+    observation:'The speaker finishes an idea, pauses and begins the request.',impact:'',event:'none',quickRecovery:false};
+  const disruption = {kind:'score-impact',phrase:'the new classroom',start:5,end:6.2,
+    observation:'Repeated attempts to complete the phrase.',impact:'The request breaks up and takes effort to follow.',
+    event:'restart',quickRecovery:false};
+  const top = {...high,evidence:[strength],sustainedDisruption:false};
+  const recurring = {...twoBreaks,sustainedDisruption:false,evidence:[disruption,{...disruption,start:13,end:14.1}]};
+  const sustained = {...recurring,evidence:[{...disruption,end:9,event:'disruption'}],sustainedDisruption:true};
+  let reviews = 0;
+  const run = (review, {bandPolicy=delivery.NATURAL_PAUSES_VERSION, fluency=86}={}) => delivery.assessRecording(audio,{
+    question:{type:'rts',text:'Call a classmate to find your new classroom.'},
+    transcript:'The other students moved to another classroom. So I wanted to check where the new classroom is.',
+    apiKey:'fake',endpoint:'https://example.invalid/stt',bandPolicy,acousticEvidence:true,
+    request:async()=>({ok:true,json:async()=>({Duration:180000000,NBest:[{PronunciationAssessment:{AccuracyScore:98,FluencyScore:fluency}}]})}),
+    reviewNaturalPauses:(original,seconds,item)=>scorer.reviewNaturalPauses(original,seconds,item,{apiKey:'fake',request:async(url,options)=>{
+      reviews++;
+      const body=JSON.parse(options.body);
+      assert.equal(body.messages[1].content[1].input_audio.data,audio.data);
+      assert.match(body.messages[0].content,/Natural pauses at phrase or idea boundaries/);
+      assert.doesNotMatch(body.messages[1].content[0].text,/Azure|86/);
+      return {ok:review!==null,json:async()=>({choices:[{message:{content:JSON.stringify(review)}}]})};
+    }})
+  });
+  const natural=await run(top);
+  assert.equal(natural.pronunciation.score,5);
+  assert.equal(natural.fluency.score,5);
+  assert.equal(natural.fluency.azureBand,3);
+  assert.equal(natural.fluency.raw,86);
+  assert.deepEqual(natural.fluency.evidence,[strength,pause]);
+  assert.equal((await run(recurring)).fluency.score,3);
+  assert.equal((await run(sustained)).fluency.score,3);
+  for(const candidate of [null,{...recurring,evidence:[{...disruption,quickRecovery:true}]},
+    {...recurring,evidence:[disruption,{...disruption,start:5.5}]}]){
+    const missing=await run(candidate);
+    assert.equal(missing.pronunciation.score,5);
+    assert.equal(missing.fluency.score,null);
+    assert.deepEqual(missing.deliveryFailureTraits,['fluency']);
+  }
+  assert.equal((await run(null,{bandPolicy:delivery.STRICT_VERSION})).fluency.score,3);
+  assert.equal((await run(null,{fluency:98})).fluency.score,5);
+  assert.equal(reviews,6);
+});

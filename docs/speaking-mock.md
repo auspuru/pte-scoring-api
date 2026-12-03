@@ -1,4 +1,4 @@
-> Current policy (27 October 2026): Microsoft Azure is the sole pronunciation and fluency scorer. Current mock totals and publication use content plus Azure only. GPT delivery comparisons and pilot recovery sections below describe archived implementations. See [background scoring](speaking-background-scoring.md#azure-only-delivery-policy) for the active integration and migration.
+> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. Before publishing a below-full fluency mark, the portal reviews the whole recording for recurring or sustained disruptions. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking mocks
 

@@ -117,7 +117,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.NATURAL_PAUSES_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:require('./speaking-mock-completion').policy(questions)}:{}),
     ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,
@@ -178,7 +178,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
         const current=a.responses[i];
         if(current.content.total>0&&deliveryTraits(current,'azure').missing.length){
           const assessed=singleReview
-            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,bandPolicy:azure.STRICT_VERSION})
+            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,bandPolicy:a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION})
             : await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now});
           if(assessed)await patch({azure:singleReview?snapshot(assessed,r.recording):assessed});
         }

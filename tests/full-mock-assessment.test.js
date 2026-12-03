@@ -125,9 +125,10 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
   assert.equal(contentCalls,1);
   assert.equal(reviewCalls,2);
 });
-test('Full Mock source pins retain earlier Fluency policies and select Azure delivery on new snapshots',async t=>{
+test('Full Mock source pins retain earlier Fluency policies and select contextual fluency review only on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline}=require('./helpers/sst-coaching-baseline');
+  const {NATURAL_PAUSES_VERSION}=require('../speaking-delivery');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
@@ -135,11 +136,12 @@ test('Full Mock source pins retain earlier Fluency policies and select Azure del
     [SECOND_REVIEW_VERSION,quickRecoveryFluencyBaseline],
     [VERSION,summaryHighlightsBaseline],
     [VERSION,singleReviewAzureBaseline],
+    [AZURE_CONTENT_VERSION,naturalPauseBaseline],
     [AZURE_CONTENT_VERSION,null]
   ]) {
     const policies=[],essayPolicies=[];
     const f=await fixture(t,{adapters:{assess:async(q,response,options)=>{
-      if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery]);
+      if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery,options.savedDelivery]);
       if(q.type==='essay')essayPolicies.push(options.singleEssayReview);
       return full(q);
     }}});
@@ -147,8 +149,8 @@ test('Full Mock source pins retain earlier Fluency policies and select Azure del
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false]));
-    assert.deepEqual(essayPolicies,[historical===null]);
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical?null:NATURAL_PAUSES_VERSION]));
+    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });

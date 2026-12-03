@@ -67,7 +67,8 @@ function deliveryTrait(raw, key, fluencyPolicy) {
   const trait = raw?.[key];
   if (raw?.deliveryEvidence?.sufficient === false || ['unassessed','unavailable'].includes(trait?.status) ||
       !Number.isFinite(trait?.score) || trait.score < 0 || trait.score > 5) return;
-  const contextual = key === 'fluency' && !!fluencyPolicy && trait.fluencyPolicy === fluencyPolicy;
+  const contextual = key === 'fluency' && (trait.fluencyPolicy === require('../speaking-delivery').NATURAL_PAUSES_VERSION ||
+    !!fluencyPolicy && trait.fluencyPolicy === fluencyPolicy);
   return { score: trait.score, ...(contextual
     ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand,
       reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}),
@@ -87,7 +88,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy, savedDelivery } = {}) {
     const stages = structuredClone(previous);
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
@@ -163,7 +164,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         await checkpoint(stages);
         try {
           raw = singleReview
-            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true, bandPolicy:require('../speaking-delivery').STRICT_VERSION })
+            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true, bandPolicy:savedDelivery??require('../speaking-delivery').STRICT_VERSION })
             : legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy })
             : require('../speaking-delivery').reband(await assessDelivery(recording), { questionType:q.type, bandPolicy:deliveryPolicy });

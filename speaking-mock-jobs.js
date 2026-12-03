@@ -128,7 +128,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
         if(singleReview){
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
             question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
-            bandPolicy:delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
+            bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
             now,accept:(data,value)=>{
