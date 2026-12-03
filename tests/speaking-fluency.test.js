@@ -532,6 +532,27 @@ test('delivery v2 repairs invalid Pronunciation once while keeping the verified 
   assert.doesNotMatch(warn.mock.calls[0].arguments[1],/opening hours/);
 });
 
+test('contextual pronunciation review includes the published Pearson bands and rejects a lenient 4 rationale', async () => {
+  const {EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+  const requests=[];
+  const pronunciation={status:'scored',score:4,pattern:'recurring_difficulty',overallImpact:'noticeable',
+    reason:'Repeated mispronunciations make several words harder to identify.',nextStep:'Repeat the flagged words and record them again.',
+    evidence:[1,5].map(start=>({kind:'score-impact',phrase:'[unclear speech]',start,end:start+1,
+      observation:'A recurring sound error makes the word unclear.',impact:'The listener needs context to identify the word.'}))};
+  const fluency={score:5,reason:'The phrasing is connected.',coaching:'Keep the phrase grouping.',sustainedDisruption:false,evidence:[]};
+  const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rts'}, {
+    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
+    request:async(_url,options)=>{
+      const body=JSON.parse(options.body); requests.push(body.messages[0].content);
+      return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({fluency,pronunciation})}}]})};
+    }
+  });
+  assert.equal(result.pronunciation.score,4);
+  assert.match(requests[0],/All vowels and consonants are easily understood/);
+  assert.match(requests[0],/All words are easily understood even if there are a few minor/);
+  assert.match(requests[0],/If mispronunciations recur across several words or make more than a few words unclear, reassess at 3 or below/);
+});
+
 test('delivery v2 requires a blind, evidence-valid third judgment to change an initial Fluency 4', async () => {
   const {EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
   const first={score:4,reason:'Some interruptions break the phrasing.',coaching:'Keep each phrase together.',sustainedDisruption:false,

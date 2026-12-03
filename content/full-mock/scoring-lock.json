@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "b56bbfdde6f78569bf2d53587bd930915cf469c2",
+  "baseCommit": "2c225f6cdbd7899046042316a0b24406b72e55c2",
   "checkedAt": "2026-12-03",
-  "scope": "Shared contextual pronunciation and oral fluency replay policy for new speaking assessments, with exact compatibility for saved Full Mock policies.",
+  "scope": "Clarify the published Pearson pronunciation descriptors and require repeated mispronunciations to be reassessed below band 4 when they make more than a few words unclear.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "7581fe654486bafa649129c5c104ae6bfb14a695ec52c9fdaa7b91ad4f4ab11f",
+        "sha256": "c5a12f166d0f96d27720647f178748d50a134b8fb62178d314c1dd7af2493a1c",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -261,7 +261,7 @@
         "version": "azure-praat-contextual-delivery-v3"
       },
       "speaking-fluency.js": {
-        "sha256": "7541c24c55002879c3cbce0d58090e6c6eed2fb57af9a8b99f704e0f546cda63",
+        "sha256": "b3f1d817731b7c94bb9dde3dd22f13cbca6e4331080248adf44f404fc9e27f04",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {

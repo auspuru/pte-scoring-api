@@ -180,6 +180,7 @@ const fluencyValidationPins = require('../content/full-mock/fluency-validation-c
 const fluencyRecoveryPins = require('../content/full-mock/fluency-recovery-compatible-pins.json');
 const naturalPausePins = require('../content/full-mock/natural-pause-compatible-pins.json');
 const speakingReplayPins = require('../content/full-mock/speaking-replay-compatible-pins.json');
+const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
@@ -215,6 +216,7 @@ function previousRtsSnapshot(current) {
   current = previousReviewedSnapshot(current, fluencyRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, naturalPausePins) ?? current;
   current = previousReviewedSnapshot(current, speakingReplayPins) ?? current;
+  current = previousReviewedSnapshot(current, pearsonPronunciationGuidePins) ?? current;
   current = previousReviewedSnapshot(current, singleReviewAzurePins) ?? current;
   current = previousReviewedSnapshot(current, practiceNextPins) ?? current;
   current = previousReviewedSnapshot(current, speakingMockRepeatPins) ?? current;
@@ -262,6 +264,8 @@ function compatibleTransportUpgrade(saved, current) {
   if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands);
   const beforeSharedDeliveryReplay = previousReviewedSnapshot(current, sharedDeliveryReplayPins);
   if (beforeSharedDeliveryReplay) return digest(saved) === digest(beforeSharedDeliveryReplay) || compatibleTransportUpgrade(saved, beforeSharedDeliveryReplay);
+  const beforePearsonPronunciationGuide = previousReviewedSnapshot(current, pearsonPronunciationGuidePins);
+  if (beforePearsonPronunciationGuide) return digest(saved) === digest(beforePearsonPronunciationGuide) || compatibleTransportUpgrade(saved, beforePearsonPronunciationGuide);
   // The RTS practice policy changes neither Full Mock scoring nor transcription.
   const beforeRtsPracticeScoring = previousReviewedSnapshot(current, rtsPracticeScoringPins);
   if (beforeRtsPracticeScoring) return digest(saved) === digest(beforeRtsPracticeScoring) || compatibleTransportUpgrade(saved, beforeRtsPracticeScoring);
