@@ -295,7 +295,11 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
     assert.deepEqual(missing.deliveryFailureTraits,['fluency']);
   }
   assert.equal((await run(null,{bandPolicy:delivery.STRICT_VERSION})).fluency.score,3);
-  assert.equal((await run(null,{fluency:98})).fluency.score,5);
+  const noReview=await run(null,{fluency:98});
+  assert.equal(noReview.fluency.score,null);
+  assert.equal(noReview.pronunciation.score,5);
+  assert.equal((await run(top,{fluency:98})).fluency.score,5);
+  assert.equal((await run(recurring,{fluency:98})).fluency.score,3);
   const recoveredCoverage=await run(top,{fluency:98,recognizedSeconds:9});
   assert.equal(recoveredCoverage.fluency.score,5);
   assert.equal(recoveredCoverage.deliveryEvidence.azureRecognizedFraction,9/21);
@@ -303,7 +307,7 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
   assert.deepEqual(recoveredCoverage.deliveryFailureTraits,[]);
   assert.equal((await run(top,{fluency:null})).fluency.score,5);
   assert.equal((await run(top,{bandPolicy:delivery.STRICT_VERSION,fluency:98,recognizedSeconds:9})).fluency.score,null);
-  assert.equal(reviews,10);
+  assert.equal(reviews,13);
 });
 
 test('saved fluency retry reuses confirmed Azure marks without rerunning Azure', async () => {
@@ -355,4 +359,38 @@ test('an unsupported lower band is independently reviewed once, with no inferred
   const grade=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{apiKey:'fixture',request});
   assert.equal(calls,2);
   assert.equal(grade.score,5);
+});
+
+test('multiple measured gaps prompt a second listen for a contextual 5, with any deduction tied to audible evidence',async()=>{
+  const gaps=[{start:2.681,end:3.769},{start:5.913,end:6.767},{start:7.535,end:8.495},{start:21.22,end:22.02}];
+  const disruption={kind:'score-impact',event:'disruption',quickRecovery:false,
+    observation:'The speaker stops before completing the phrase.',impact:'The noun phrase is split.',
+    phrase:'oral history interview',start:2.45,end:4.01};
+  const supported={score:3,reason:'Recurring stops inside phrases impair continuity.',coaching:'Keep each phrase connected.',
+    sustainedDisruption:false,evidence:[disruption,{...disruption,phrase:'remembers an event',start:7.12,end:8.65}]};
+  const top={score:5,reason:'Clear phrasing.',coaching:'Keep this rhythm.',evidence:[],sustainedDisruption:false};
+  const wav=Buffer.from('fixture');
+  for(const [followup,pauses,expected,calls] of [[supported,gaps,3,2],[top,gaps,5,2],
+    [{...supported,evidence:[disruption]},gaps,5,2],[supported,gaps.slice(0,1),5,1]]){
+    let requests=0;
+    const result=await scorer.reviewNaturalPauses(wav,30.12,{type:'ra'},{apiKey:'fixture',
+      measure:async(full,evidence,options)=>{
+        assert.equal(full,wav);
+        assert.deepEqual(evidence,[]);
+        assert.equal(options.scanPauses,true);
+        return {pauses};
+      },request:async(_url,options)=>{
+        const payload=JSON.parse(options.body);
+        if(requests){
+          assert.deepEqual(JSON.parse(payload.messages[1].content[0].text).acousticReviewIntervals,pauses);
+          assert.match(payload.messages[0].content,/natural pause at an idea boundary/);
+          assert.equal(payload.messages[1].content[1].input_audio.data,wav.toString('base64'));
+        }
+        const value=requests++?followup:top;
+        return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+      }});
+    assert.equal(requests,calls);
+    assert.equal(result.score,expected);
+    assert.equal(result.secondReview?.applied,calls===2?expected===3:undefined);
+  }
 });

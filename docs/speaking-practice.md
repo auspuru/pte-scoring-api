@@ -1,4 +1,4 @@
-> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. Before publishing a below-full fluency mark, the portal reviews the whole recording for recurring or sustained disruptions. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
+> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. The portal reviews the whole recording for every fluency mark. Multiple quiet intervals prompt a second contextual check of a proposed full mark. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking practice
 
@@ -166,8 +166,10 @@ and marks.
 
 New Speaking Practice, Speaking Mock and Full Mock attempts use a single GPT
 audio review for content and the transcript. Azure Speech supplies pronunciation
-and a preliminary fluency band from the same saved recording. When Azure suggests a deduction or cannot confirm fluency despite sufficient
-speech, a contextual review of the complete recording determines the mark. A deduction requires timestamped evidence of recurring
+and a preliminary fluency band from the same saved recording. When the recording contains sufficient speech, a contextual review of the
+complete audio determines fluency, including proposed full marks. A preliminary
+full mark gets a second contextual review when Praat finds multiple quiet
+intervals. Those intervals identify places to replay. A deduction requires timestamped evidence of recurring
 disruptions or a sustained breakdown that affects the flow. Natural boundaries
 and brief, smoothly recovered slips can earn 5. If the contextual review cannot
 confirm a band, fluency is unavailable and any confirmed companion marks remain

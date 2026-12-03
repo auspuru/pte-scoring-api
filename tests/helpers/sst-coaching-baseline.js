@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const fluencyValidationBaseline = current => restoreSnapshot(current,require('../../content/full-mock/fluency-validation-compatible-pins.json'));
+const allFluencyReviewBaseline = current => restoreSnapshot(current,require('../../content/full-mock/all-fluency-review-compatible-pins.json'));
+const fluencyValidationBaseline = current => restoreSnapshot(allFluencyReviewBaseline(current),require('../../content/full-mock/fluency-validation-compatible-pins.json'));
 const fluencyRecoveryBaseline = current => restoreSnapshot(fluencyValidationBaseline(current),require('../../content/full-mock/fluency-recovery-compatible-pins.json'));
 const naturalPauseBaseline = current => restoreSnapshot(fluencyRecoveryBaseline(current),require('../../content/full-mock/natural-pause-compatible-pins.json'));
 const speakingReplayBaseline = current => restoreSnapshot(naturalPauseBaseline(current), speakingReplayPins);

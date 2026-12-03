@@ -1,4 +1,4 @@
-> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. Before publishing a below-full fluency mark, the portal reviews the whole recording for recurring or sustained disruptions. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
+> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. The portal reviews the whole recording for every fluency mark. Multiple quiet intervals prompt a second contextual check of a proposed full mark. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking mocks
 
