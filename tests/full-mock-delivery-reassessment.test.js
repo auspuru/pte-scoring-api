@@ -310,9 +310,11 @@ test('Reassessment of a retained Read Aloud uses its saved scripted Content and 
  const {digest}=require('../full-mock/paper');
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
  const snapshot=structuredClone(assessment.snapshot());
- const pins=require('../content/full-mock/reassessment-policy-compatible-pins.json');
- Object.assign(snapshot.scoringSources.files,pins.previousFiles);
- assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
+ for(const name of ['practice-clip-replay','reassessment-policy']){
+   const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
+   Object.assign(snapshot.scoringSources.files,pins.previousFiles);
+   assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
+ }
  const saved=assessment.stateFor(snapshot);
  saved.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:saved.snapshotHash};
  const q=f.paper.questions.find(candidate=>candidate.question.type==='ra').question;
