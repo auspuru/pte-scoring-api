@@ -688,5 +688,14 @@
       "public/admin-azure-reassessment.js": "2052c36e2e1acbba155b1dfe67402b61cc2497e2ffc6a3e3e228b85cdc195611",
       "public/admin.html": "d99e1a9f6917cde096e45e1d37e1dfa32d5e19f945406aba4a458ec5a0d0a195"
     }
+  },
+  "speakingRecordingUpload": {
+    "scope": "Keep the recording upload rate limit independent of other Speaking practice actions and preserve the previous Full Mock scoring snapshot.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "3e5a3da87be69585332e717e445b364ab89cc469366cf887bf596003b78b80e2",
+      "content/full-mock/speaking-recording-upload-compatible-pins.json": "6eeed3564384a44fd94612bd9455fb5316838ad35cab2bff368d5e5a8aa6f3bd",
+      "full-mock/assessment.js": "90465cc9bb51eb83e8901e99e24b5b8bdb3f426b70850ab06a0d8ccd51b8c8f4",
+      "speaking-lab.js": "4076bd36147c0ce43b1f681669271278446a2b96cc4800dc970961ad26f6d9d8"
+    }
   }
 }

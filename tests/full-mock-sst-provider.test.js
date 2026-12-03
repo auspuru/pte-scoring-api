@@ -65,7 +65,7 @@ test('New mock SST uses OpenAI while in-progress Claude SST uses the frozen adap
 
 test('Saved Luna, Sol and Claude snapshots keep their original adapters after release verification',()=>{
   const current={},sol={},claudeSst={},legacy={};
-  const { releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline }=require('./helpers/sst-coaching-baseline');
+  const { speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline }=require('./helpers/sst-coaching-baseline');
   const engine=assessment.createEngine({store:{},adapters:current,
     providerConfiguration:assessment.configuration({},provider.LUNA_MODEL),
     previousAdapters:sol,previousProviderConfiguration:assessment.configuration({},provider.MODEL),
@@ -78,6 +78,7 @@ test('Saved Luna, Sol and Claude snapshots keep their original adapters after re
   assert.deepEqual(session.assessment.snapshot,engine.snapshot);
   assert.equal(session.assessment.snapshot.configuration.speakingContent.model,provider.LUNA_MODEL);
   assert.equal(engine.validate(session),current);
+  assert.equal(validate(speakingRecordingUploadBaseline(engine.snapshot)),current);
   assert.equal(validate(releaseVerificationBaseline(engine.snapshot)),current);
   assert.equal(validate(lunaSnapshotActivationBaseline(engine.snapshot)),current);
   assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.configuration({},provider.MODEL)))),sol);

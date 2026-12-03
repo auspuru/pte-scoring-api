@@ -75,7 +75,10 @@ test('Question selection preserves native graders, models, weights and timing; f
   const speakingVersionRevisions = require('../content/full-mock/speaking-version-compatible-pins.json').currentFiles;
   const lunaPreparationRevisions = require('../content/full-mock/luna-transport-preparation-compatible-pins.json').currentFiles;
   const lunaActivationRevisions = require('../content/full-mock/luna-activation-compatible-pins.json').currentFiles;
-  const releaseVerificationRevisions = require('../content/full-mock/release-verification-compatible-pins.json').currentFiles;
+  const releaseVerificationRevisions = {
+    ...require('../content/full-mock/release-verification-compatible-pins.json').currentFiles,
+    ...require('../content/full-mock/speaking-recording-upload-compatible-pins.json').currentFiles
+  };
   for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions,...savedReceiptRevisions,...deliveryTraitRevisions,...contextualReassessmentRevisions,...deliveryDeadlineRevisions,...rtsPracticeScoringRevisions,...sharedDeliveryReplayRevisions,...rtsPracticeBandRevisions,...pearsonPronunciationGuideRevisions,...reassessmentPolicyRevisions,...practiceClipReplayRevisions,...freshSpeakingReassessmentRevisions,...lunaPreparationRevisions,...lunaActivationRevisions,...releaseVerificationRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
