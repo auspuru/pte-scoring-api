@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-3fd82b33b17a', 'reading review'],
-      ['reading-practice.js?v=sha256-980610f8997e', 'reading practice']
+      ['reading-practice.js?v=sha256-ae055174ca91', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12545,7 +12545,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (window.SpeakingPractice) return Promise.resolve(window.SpeakingPractice);
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
-  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-45ef85332555', 'speaking practice'))
+  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-d133d79fba07', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12584,7 +12584,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-56ff1d687cfe', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-9196ac010f18', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -13998,7 +13998,7 @@ function startNewPractice() {
   renderPracticeHistory();
 }
 
-function startExamSimulator() {
+function startExamSimulator({ skipGuide = false } = {}) {
   if (practiceState.writeStep !== 1) return;
   if (!practiceState.questionText || practiceState.questionText.trim().length < 10) {
     toast('Please pick a question or enter your own custom prompt first.', true);
@@ -14017,7 +14017,7 @@ function startExamSimulator() {
     renderPracticeMain();
     document.getElementById('practiceEssayInput')?.focus();
   };
-  if (window.EssayGuide?.shouldShow(owner, prompt) && window.EssayGuide.open({owner, prompt, title:practiceState.questionTitle, isCurrent, onContinue:begin})) return;
+  if (!skipGuide && window.EssayGuide?.shouldShow(owner, prompt) && window.EssayGuide.open({owner, prompt, title:practiceState.questionTitle, isCurrent, onContinue:begin})) return;
   begin();
 }
 

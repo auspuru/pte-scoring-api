@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "241dd7cbe0d5b672386956d4b9fb27902e9ca72e",
-  "checkedAt": "2026-12-02",
-  "scope": "Speaking Mock Repeat Sentence alignment and exact compatibility for frozen Full Mock sources.",
+  "baseCommit": "0014bb53b3ded8f0be3de9df1c607444da7bd2ee",
+  "checkedAt": "2026-12-03",
+  "scope": "Standalone practice question navigation and exact compatibility for frozen Full Mock sources.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
+        "sha256": "c1cb2719ee30fb105b889543f5a1f553e566a0967e44c597c2d207fd1489e468",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -213,7 +213,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "980610f8997e239afb0102d8e588f58f6993a10fa8943a8ef7003ae90af5a713",
+        "sha256": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f",
         "version": null
       },
       "public/writing-lab-report.js": {

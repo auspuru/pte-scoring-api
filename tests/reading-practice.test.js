@@ -1107,7 +1107,6 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
  assert.match(h.host.innerHTML,new RegExp('data-reading-review="'+latest+'"'));
  assert.match(h.host.innerHTML,new RegExp('data-reading-resume="'+draft+'"'));
- const before=h.values.get(storageKey('first'));
  await h.click({readingReview:latest,readingReviewUid:first.uid});
  assert.match(h.host.innerHTML,/Practice feedback/);
  assert.doesNotMatch(h.host.innerHTML,/Exam results|data-timer|data-answer=/);
@@ -1122,11 +1121,11 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  assert.match(h.host.innerHTML,/<h3>Original question<\/h3>.*<h3>Scores<\/h3>.*<h2>Feedback<\/h2>.*data-review-blank="0".*Previous attempts/s);
  assert.doesNotMatch(h.host.innerHTML,/practice-feedback-date|Saved · Brisbane/);
  await h.click({move:'1'});
- assert.match(h.host.innerHTML,/No saved feedback for this question yet/);
- assert.match(h.host.innerHTML,new RegExp(next.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+ assert.equal(snapshot(h).session.practiceUid,next.uid);
+ assert.doesNotMatch(h.host.innerHTML,/No saved feedback for this question yet/);
  await h.click({move:'-1'});
- assert.match(h.host.innerHTML,new RegExp('data-review-session="'+latest+'"'));
- assert.equal(h.values.get(storageKey('first')),before);
+ assert.equal(snapshot(h).session.id,draft);
+ assert.deepEqual(snapshot(h).history,records.history);
 });
 
 test('Manual-start Reading waits without expiring and submits a partial answer once at the response deadline',async()=>{
