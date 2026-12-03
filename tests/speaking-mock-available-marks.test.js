@@ -67,6 +67,14 @@ test('A published Speaking Mock can correct a later Azure reading from archived 
  assert.deepEqual([after.responses[f.index].azure.pronunciation.score,after.responses[f.index].azure.fluency.score],[1,1]);
  for(const index of [ra,rs])assert.deepEqual([after.responses[index].azure.pronunciation.score,after.responses[index].azure.fluency.score],[4,4]);
 });
+test('A second attempt can explicitly retry confirmation-pending recordings',async t=>{
+ let calls=0;const f=await fixture(t,{deliveryReassessment:{assess:async()=>{calls++;return raw;},gradeContent:async q=>content(q)}});
+ const view=await f.service.deliveryReview.inspect(f.owner,f.id),q=f.questions[f.index],previous=require('../speaking-mock-reassessment').metadata((await f.store.get(f.owner,f.id)).responses[f.index]);
+ await f.store.update(f.owner,f.id,a=>{a.deliveryReassessments={'delivery:first-attempt':{operation:'delivery:first-attempt',batch:true,status:'partial',at:1,questionIds:[q.id],evidenceHash:view.evidenceHash,items:[{questionId:q.id,index:f.index,number:q.number,type:q.type,status:'confirmation-pending',previous,savedRawAvailable:true}]}};return a;});
+ const body={operation:'delivery:second-attempt',retryUnconfirmed:true,evidenceHash:view.evidenceHash,autoPublish:true};
+ await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();
+ const after=await f.store.get(f.owner,f.id);assert.equal(calls,1);assert.equal(after.deliveryReassessments[body.operation].status,'published');assert.equal(after.deliveryReassessments['delivery:first-attempt'].status,'partial');
+});
 test('Speaking mock publication waits for missing delivery marks after an uncertain request',async t=>{
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{a.responses[f.index].azure={status:'unavailable'};a.assessment.status='processing';a.grading.status='pending';return a;});
  const before=await f.store.get(f.owner,f.id);await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
