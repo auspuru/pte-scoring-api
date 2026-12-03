@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const rtsPracticeBandPins = require('../content/full-mock/rts-practice-bands-compatible-pins.json');
 const rtsPracticeScoringPins = require('../content/full-mock/rts-practice-scoring-compatible-pins.json');
 const deliveryDeadlinePins = require('../content/full-mock/delivery-reassessment-deadline-compatible-pins.json');
 const contextualReassessmentPins = require('../content/full-mock/contextual-reassessment-compatible-pins.json');
@@ -191,6 +192,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, rtsPracticeBandPins) ?? current;
   current = previousReviewedSnapshot(current, rtsPracticeScoringPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryDeadlinePins) ?? current;
   current = previousReviewedSnapshot(current, contextualReassessmentPins) ?? current;
@@ -254,6 +256,8 @@ function compatibleTransportUpgrade(saved, current) {
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
   // The RTS practice policy changes neither Full Mock scoring nor transcription.
+  const beforeRtsPracticeBands = previousReviewedSnapshot(current, rtsPracticeBandPins);
+  if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands);
   const beforeRtsPracticeScoring = previousReviewedSnapshot(current, rtsPracticeScoringPins);
   if (beforeRtsPracticeScoring) return digest(saved) === digest(beforeRtsPracticeScoring) || compatibleTransportUpgrade(saved, beforeRtsPracticeScoring);
   const beforeDeliveryDeadline = previousReviewedSnapshot(current, deliveryDeadlinePins);

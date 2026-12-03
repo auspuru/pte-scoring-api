@@ -94,7 +94,7 @@ function sourceFor(q) {
     visual:q.visual, facts:q.facts, narration:q.narration, discussion};
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview,version,semantic,repair,timeoutMs=60000}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview,version,semantic,repair,practiceRts,timeoutMs=60000}) {
   const name = 'record_pearson_speaking_review';
   const content = object(semantic ? semanticFields(semantic) : fields);
   const properties = singleReview ? {content} : {content,pronunciation:pronunciation.schema};
@@ -115,6 +115,7 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,score
     ? '\nUse the supplied tool and return a content object with a verbatim transcript and all required assessment fields. Quote only the transcript as student evidence. Use total null if the recording is technically unassessable. If the recording is assessable and you hear no intelligible words, use an empty transcript and total 0.'+
       (semantic===spokenSummary ? ' For each source fact, use its zero-based index and return one coverage item in order. Use an empty quotation for missing facts. For coverage items that are not inaccurate set errorImpact to none.' : '')
     : singleReview ? '\nReturn only the content object.' : '\n'+pronunciation.instructions+'\nReturn two objects in the tool arguments: content and pronunciation.';
+  const practiceRubric = practiceRts && question.type === 'rts' ? '\n'+require('./rts-practice-content').REVIEW_INSTRUCTIONS : '';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     signal:AbortSignal.timeout(timeoutMs),
@@ -127,7 +128,7 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,score
         output+
         (semantic ? '' : ' The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.')+
         (scoreRepeatTranscript ? '\nFor a usable Repeat Sentence recording put 0 in content.total. The server calculates the mark from the verbatim transcript. Return null when the audio cannot be assessed.' : '')+
-        followUp},
+        followUp+practiceRubric},
         {role:'user',content:[{type:'text',text:JSON.stringify({...source,durationSeconds:seconds})},
           {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}]}]})
   });
@@ -219,7 +220,7 @@ async function reviewSemantic(review,options,distinguishValidation) {
   return unverifiedReview(distinguishValidation);
 }
 
-async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false,timeoutMs}={}) {
+async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false,practiceRts=false,timeoutMs}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
@@ -227,7 +228,7 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
   const version = singleReviewVersion(singleReview);
   if (singleReview && !version) return null;
   scoreRepeatTranscript = (scoreRepeatTranscript || version) && question.type === 'rs';
-  const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript,...(timeoutMs?{timeoutMs}:{})};
+  const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript,...(practiceRts?{practiceRts}:{}),...(timeoutMs?{timeoutMs}:{})};
   if (version) {
     const semantic = version===SINGLE_REVIEW_V3 && (spokenSummary.applies(question) ? spokenSummary : situationContent.forQuestion(question));
     if (semantic===spokenSummary && !question.facts?.length) return null;

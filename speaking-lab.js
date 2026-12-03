@@ -239,7 +239,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           console.warn('[speaking-practice-review]',JSON.stringify({task:q.type,stage,code:reason.code,uncertain:reason.uncertain}));
           return null;
         };
-        const singleReviewOptions={singleReview,...budget};
+        const singleReviewOptions={singleReview,...(q.type==='rts'?{practiceRts:true}:{}),...budget};
         const previous=confirmedRecordingContent(a)?a.result:null;
         const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(unavailable('content')));
         const cached=savedAzureDelivery(a);

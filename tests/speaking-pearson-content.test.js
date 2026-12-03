@@ -222,3 +222,26 @@ test('v3 uses one repair at most and exits immediately for unusable audio or pro
   }}),/temporary failure/);
   assert.equal(calls,1);
 });
+
+test('RTS practice sends all seven bands to OpenAI for different situations only when opted in',async()=>{
+  const questions=[
+    {type:'rts',text:'Ask your family to turn down the music so you can sleep.'},
+    {type:'rts',text:'Tell an adviser which appointment you want, Tuesday or Thursday.'}
+  ];
+  for(const question of questions)for(const practiceRts of [true,false]){
+    await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:true,practiceRts,
+      request:async(_,init)=>{
+        const body=JSON.parse(init.body);
+        const prompt=body.messages[0].content;
+        assert.equal(prompt.includes('Apply the zero gate first.'),practiceRts);
+        if(practiceRts){
+          for(let band=0;band<=6;band++)assert.match(prompt,new RegExp('^   '+band+'\\. ','m'));
+          assert.match(prompt,/Disconnected topic words/);
+          assert.match(prompt,/technically unassessable, return null/);
+          assert.match(prompt,/A ceiling never raises a lower band/);
+        }
+        assert.match(body.messages[1].content[0].text,new RegExp(question.text.slice(0,20)));
+        return {ok:true,json:async()=>({choices:[{message:{content:'{"content":{"total":null}}'}}]})};
+      }});
+  }
+});

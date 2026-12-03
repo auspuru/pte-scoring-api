@@ -75,6 +75,7 @@ test('Recording-based practice persists and reopens the capped café score witho
       contentCalls++;
       assert.equal(question.id,cafe.id);
       assert.equal(question.text,cafe.text);
+      assert.equal(options.practiceRts,true);
       return {...review(cafeResponse),version:options.singleReview,recordingHash:recording.hash,
         scoringMode:'ai',contentStatus:'assessed'};
     },
