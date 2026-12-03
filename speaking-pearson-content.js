@@ -6,6 +6,7 @@ const {toWav} = require('./gpt-speaking-delivery');
 const pronunciation = require('./speaking-pearson-pronunciation');
 
 const VERSION = 'speaking-pearson-content-v1';
+const SINGLE_REVIEW_VERSION = 'speaking-pearson-content-single-v1';
 const MODEL = 'gpt-audio-1.5';
 const RUBRICS = {
   ra: 'Transcribe the actual words in sequence. In Read Aloud, replacements, omissions and insertions each count as one error. Do not infer words from the passage.',
@@ -61,10 +62,10 @@ function sourceFor(q) {
     visual:q.visual, facts:q.facts, narration:q.narration, discussion};
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,scoreRepeatTranscript,singleReview}) {
   const name = 'record_pearson_speaking_review';
   const content = {type:'object',additionalProperties:false,required:Object.keys(fields),properties:fields};
-  const properties = {content,pronunciation:pronunciation.schema};
+  const properties = singleReview ? {content} : {content,pronunciation:pronunciation.schema};
   const rubric = scoreRepeatTranscript
     ? 'Transcribe the actual words in order, including words that differ from the prompt. The server calculates Repeat Sentence Content from the transcript.'
     : RUBRICS[question.type];
@@ -78,8 +79,11 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,score
     body:JSON.stringify({model,modalities:['text'],temperature:0,store:false,max_completion_tokens:4200,
       tools:[{type:'function',function:{name,parameters:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
-      messages:[{role:'system',content:instructions+'\n'+rubric+'\n'+pronunciation.instructions+
-        '\nReturn two objects in the tool arguments: content and pronunciation. The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.'+
+      messages:[{role:'system',content:(singleReview ? instructions
+        .replace('Produce separate judgments for Content and Pronunciation.', 'Assess Content only.')
+        .replace('Score Pronunciation separately, including when Content is low. ', '') : instructions)+'\n'+rubric+
+        (singleReview ? '\nReturn only the content object.' : '\n'+pronunciation.instructions+'\nReturn two objects in the tool arguments: content and pronunciation.')+
+        ' The content.total field is a single integer for Content, or null when unassessable. For a usable Read Aloud recording put 0 in content.total; the server calculates the score from the transcript.'+
         (scoreRepeatTranscript ? '\nFor a usable Repeat Sentence recording put 0 in content.total. The server calculates the mark from the verbatim transcript. Return null when the audio cannot be assessed.' : '')+
         followUp},
         {role:'user',content:[{type:'text',text:JSON.stringify({...sourceFor(question),durationSeconds:seconds})},
@@ -134,13 +138,20 @@ function agreement(reviews,key) {
   return candidates.find((value,index) => candidates.slice(index+1).some(other=>other[property] === value[property])) || null;
 }
 
-async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false}={}) {
+async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  scoreRepeatTranscript = scoreRepeatTranscript && question.type === 'rs';
+  scoreRepeatTranscript = (scoreRepeatTranscript || singleReview) && question.type === 'rs';
   const options = {wav,seconds,question,apiKey,model,request,scoreRepeatTranscript};
+  if (singleReview) {
+    const {content} = verify(question,await review({...options,pass:1,singleReview:true}),seconds,scoreRepeatTranscript);
+    if (!content) return null;
+    return {...content,version:SINGLE_REVIEW_VERSION,assessment:'Pearson Content practice estimate',status:'assessed',
+      scoringMode:'ai',score_provisional:false,contentStatus:'assessed',recordingHash:recording.hash,
+      strengths:content.total===content.maximum?[content.overview]:[],contentReview:{model,marks:[content.total]}};
+  }
   const passes = await Promise.allSettled([1,2].map(pass=>review({...options,pass})));
   const rejected = passes.find(value=>value.status==='rejected');
   if (rejected) throw rejected.reason;
@@ -159,9 +170,12 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
     pronunciation:p,contentReview:{model,marks:reviews.map(value=>value.content?.total??null),pronunciationMarks:reviews.map(value=>value.pronunciation?.score??null)}};
 }
 
-function confirmed(result,recording) {
+function confirmed(result,recording,{singleReview=false}={}) {
+  if (singleReview) return result?.version===SINGLE_REVIEW_VERSION && !!result.recordingHash &&
+    result.recordingHash===recording?.hash && Number.isInteger(result.total) &&
+    result.contentReview?.marks?.length===1 && result.contentReview.marks[0]===result.total;
   return result?.version === VERSION && result.recordingHash === recording?.hash && !!result.recordingHash &&
     result.contentReview?.marks?.filter(mark=>mark === result.total).length >= 2;
 }
 
-module.exports = {VERSION,hasRubric,grade,confirmed};
+module.exports = {VERSION,SINGLE_REVIEW_VERSION,hasRubric,grade,confirmed};

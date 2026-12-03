@@ -164,7 +164,27 @@ and marks.
 
 ## Recording, privacy and transcription
 
-### RL/SGD/RTS audio provider comparison
+New Speaking Practice, Speaking Mock and Full Mock attempts use a single GPT
+audio review for content and the transcript. Azure Speech assesses pronunciation
+and oral fluency from the same saved recording and reports each trait on the
+portal's existing 0–5 scale. Provider failures leave the affected trait
+unavailable and a retry reuses confirmed content for the same recording. The
+existing zero-content gate applies. Earlier attempts retain their saved policy.
+
+Praat analyses the original recording locally alongside Azure. If measurable,
+the feedback includes timestamped quiet intervals and the pitch span for
+listening back. These observations are coaching cues. A pause can be natural
+and the measurements do not change either Azure mark. If Praat is unavailable,
+the verified Azure results and their coaching still load.
+
+The new Azure scoring policy raises the practice fluency thresholds for bands
+4 and 5 by one Azure point each (90 and 95). If Azure recognizes less than
+half of the response and its score would have reached band 4 or 5 under the
+previous thresholds, fluency is shown as unavailable. The portal keeps any
+confirmed content and pronunciation marks. These are local evidence rules,
+not Pearson cutoffs.
+
+### Historical RL/SGD/RTS audio provider comparison
 
 With the existing OpenAI key configured, new Retell Lecture, Summarise Group
 Discussion and Respond to a Situation audio assessments use `gpt-audio-1.5` as the displayed pronunciation and

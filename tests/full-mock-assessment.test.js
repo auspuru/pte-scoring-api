@@ -15,6 +15,32 @@ const media = require('../full-mock/recording');
 const { installFullMock } = require('../full-mock/api');
 const paper = loadPaper();
 const accessBase = require('../content/full-mock/access-compatible-sources.json');
+test('New Full Mock Speaking retries Azure without repeating confirmed GPT content',async()=>{
+  const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+  const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+  const recording={mime:'audio/wav',data:'saved-recording',hash:'fixture-audio'};
+  const response={sealed:true,segments:[{chunkCount:1}]},question={type:'rs',text:'spoken answer'};
+  let contentCalls=0,azureCalls=0;
+  const service=adapters.createAdapters({
+    transcribe:()=>assert.fail('Content reviewer supplies the transcript'),
+    reviewFluency:()=>assert.fail('Azure supplies fluency'),
+    gradePearsonContent:async(q,a,options)=>{
+      assert.equal(options.singleReview,true);contentCalls++;
+      return {version:SINGLE_REVIEW_VERSION,recordingHash:a.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]}};
+    },
+    assessLegacyDelivery:async(a,options)=>{
+      assert.equal(a,recording);assert.equal(options.transcript,question.text);
+      if(++azureCalls===1)return null;
+      return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+    }
+  });
+  const options={recording,fluencyPolicy:AZURE_CONTENT_VERSION};
+  const pending=await service.assess(question,response,options);
+  assert.equal(pending.reason,'delivery-unavailable');
+  const ready=await service.assess(question,response,{...options,previous:pending.stages,run:2});
+  assert.deepEqual(ready.scores,{content:3,pronunciation:4,fluency:3});
+  assert.equal(contentCalls,1);assert.equal(azureCalls,2);
+});
 test('New Full Mock delivery scores one complete recording and retains Azure raw marks',async()=>{
   const recording={mime:'audio/wav',data:'saved-recording'},response={sealed:true,segments:[{chunkCount:1}]};
   let wholeCalls=0,legacyCalls=0;
@@ -99,20 +125,22 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
   assert.equal(contentCalls,1);
   assert.equal(reviewCalls,2);
 });
-test('Full Mock source pins retain every earlier Fluency policy and select the strict rubric on new snapshots',async t=>{
-  const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION}=require('../speaking-fluency');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline}=require('./helpers/sst-coaching-baseline');
+test('Full Mock source pins retain earlier Fluency policies and select Azure delivery on new snapshots',async t=>{
+  const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
     [MEASUREMENTS_VERSION,fluencySecondReviewBaseline],
     [SECOND_REVIEW_VERSION,quickRecoveryFluencyBaseline],
     [VERSION,summaryHighlightsBaseline],
-    [VERSION,null]
+    [VERSION,singleReviewAzureBaseline],
+    [AZURE_CONTENT_VERSION,null]
   ]) {
-    const policies=[];
+    const policies=[],essayPolicies=[];
     const f=await fixture(t,{adapters:{assess:async(q,response,options)=>{
       if(q.type==='ra')policies.push([options.fluencyPolicy,options.legacyDelivery]);
+      if(q.type==='essay')essayPolicies.push(options.singleEssayReview);
       return full(q);
     }}});
     const snapshot=historical?historical(f.engine.snapshot):f.engine.snapshot;
@@ -120,6 +148,7 @@ test('Full Mock source pins retain every earlier Fluency policy and select the s
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
     assert.deepEqual(policies,Array.from({length:6},()=>[policy,false]));
+    assert.deepEqual(essayPolicies,[historical===null]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });

@@ -33,8 +33,10 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
   }
   async function fail(uid,id,index,receipt,error){
     if(!receipt)return;
+    // An essay budget can expire after a paid request has been dispatched.
+    const failure=error?.code==='ESSAY_ASSESSMENT_TIMEOUT'?{code:error.code,uncertain:true}:error;
     await store.update(uid,id,a=>{
-      if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...retryState(error,receipt.attempts,now())};
+      if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&input(a,index)===receipt.fingerprint&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...retryState(failure,receipt.attempts,now())};
       return a;
     });
   }

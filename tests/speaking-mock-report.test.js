@@ -15,7 +15,27 @@ function attempt(){
     responses:questions.map((q,i)=>({recording:{mime:'audio/webm',hash:'saved-'+i,data:'PRIVATE_AUDIO'},transcript:'Saved response.',
       content:{total:report.contentMaximum(q),maximum:report.contentMaximum(q),scoringMode:'ai'},gpt:delivery(),azure:delivery(4)}))};
 }
-test('A new Speaking mock withholds Azure-only Fluency without changing the same historical report',()=>{
+test('new Speaking mocks show verified interim marks at 60 seconds without publishing a final score',()=>{
+  const a=attempt();
+  a.finishedAt=1000;
+  a.assessmentProfile={fluencyPolicy:require('../speaking-fluency').AZURE_CONTENT_VERSION};
+  for(const r of a.responses){
+    Object.assign(r.content,{version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,
+      recordingHash:r.recording.hash,transcript:r.transcript,contentReview:{marks:[r.content.total]}});
+    Object.assign(r.azure,{deliveryProvider:'azure-speech-pronunciation',recordingHash:r.recording.hash});
+  }
+  const first=a.questions.findIndex(q=>q.type!=='intro');
+  delete a.responses[first].azure;
+  const before=structuredClone(a);
+  assert.equal(report.provisionalReport(a,60999),null);
+  const interim=report.provisionalReport(a,61000).azure;
+  assert.equal(interim.status,'provisional');
+  assert.equal(interim.partialCount,1);
+  assert.equal(interim.questions[0].pronunciation,null);
+  assert.equal(report.summarize(a).azure.overallScore,null);
+  assert.deepEqual(a,before);
+});
+test('A historical two-review Speaking mock withholds Azure-only Fluency without changing earlier reports',()=>{
   const a=attempt(),old=report.summarize(a).azure;
   const policy=require('../speaking-fluency').QUICK_RECOVERY_VERSION;
   const version=require('../speaking-pearson-content').VERSION;

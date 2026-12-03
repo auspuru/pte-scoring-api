@@ -1,5 +1,15 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),puppeteer=require('puppeteer'),{fixture}=require('./helpers/auth-server');
+async function startFirstSwtQuestion(page){
+ await page.evaluate(()=>switchSection('swt'));
+ await page.locator('[data-swt-open="1"]').click();
+ await page.locator('[data-writing-start="swt"]').click();
+ await page.waitForSelector('#summaryInput',{visible:true});
+}
+async function isolateBrowserRequests(page,base){
+ await page.setRequestInterception(true);
+ page.on('request',request=>new URL(request.url()).origin===base?request.continue():request.abort());
+}
 test('Staff username and password sign-in survives reload and signs out on desktop and mobile',{timeout:60000},async t=>{
  require('node:fs').mkdirSync(require('node:path').join(__dirname,'../.cache'),{recursive:true});
  const f=await fixture(t,{staffUsers:'staff-browser'}),password='Staff-browser-pass-123';
@@ -143,13 +153,14 @@ test('AUTH-01/03/04: real login, keyboard double-submit and expired-session draf
  const f=await fixture(t);await f.request('/api/auth/register',{username:'browser-alice',password:'Password123',email:'alice@example.test'});await f.request('/api/auth/register',{username:'browser-bob',password:'Password123',email:'bob@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();const diagnostics=[];page.on('pageerror',error=>diagnostics.push(error.message));page.on('response',async response=>{if(response.url().includes('/api/auth/')){try{const body=await response.json();diagnostics.push({status:response.status(),route:new URL(response.url()).pathname,success:body.success,error:body.error});}catch{}}});t.after(()=>{if(t.failed)console.error('Isolated auth browser diagnostics',JSON.stringify(diagnostics));});let logins=0;page.on('request',r=>{if(r.url().endsWith('/api/auth/login')&&r.method()==='POST')logins++;});
  async function workspace(stage){try{await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'),{timeout:15000});}catch(error){const state=await page.evaluate(()=>({login:document.getElementById('loginScreen')?.style.display,shell:document.getElementById('appShell')?.style.display,error:document.getElementById('loginError')?.textContent,disabled:document.getElementById('loginSubmitBtn')?.disabled,loading:!document.getElementById('loadingVeil')?.classList.contains('hidden'),passwordLength:document.getElementById('loginPassword')?.value.length,user:document.getElementById('loginUsername')?.value}));throw Error(stage+': '+JSON.stringify({state,diagnostics}),{cause:error});}}
+ await isolateBrowserRequests(page,f.base);
  await page.goto(f.base);await page.waitForSelector('#loginUsername');await page.type('#loginUsername','browser-alice');await page.type('#loginPassword','Wrong-pass-123');await page.click('#loginSubmitBtn');await page.waitForSelector('#loginError.show');assert.equal(await page.$eval('#loginSubmitBtn',e=>e.disabled),false);await page.$eval('#loginPassword',e=>e.value='');await page.type('#loginPassword','Password123');
  await page.evaluate(()=>{const form=document.getElementById('loginSubmitForm');form.dispatchEvent(new Event('submit',{cancelable:true}));form.dispatchEvent(new Event('submit',{cancelable:true}));});
  await workspace('first account');assert.equal(logins,2);
- await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('[data-swt-open]',{visible:true});await page.locator('[data-swt-open="1"]').click();await page.waitForSelector('#summaryInput',{visible:true});await page.type('#summaryInput','A recoverable first-account summary.');assert.equal(await page.$eval('#summaryInput',e=>e.value),'A recoverable first-account summary.');assert.equal(await page.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('pte_browser-alice_summaries')||'{}')).some(entry=>entry.text==='A recoverable first-account summary.')),true,'The draft is saved before expiry');
+ await startFirstSwtQuestion(page);await page.type('#summaryInput','A recoverable first-account summary.');assert.equal(await page.$eval('#summaryInput',e=>e.value),'A recoverable first-account summary.');assert.equal(await page.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('pte_browser-alice_summaries')||'{}')).some(entry=>entry.text==='A recoverable first-account summary.')),true,'The draft is saved before expiry');
  await f.clock(31*24*60*60*1000);await page.evaluate(()=>refreshPracticeHistory({force:true}));await page.waitForFunction(()=>document.getElementById('loginScreen')?.style.display==='flex');
  await f.clock(0);await page.type('#loginUsername','browser-bob');await page.type('#loginPassword','Password123');await page.click('#loginSubmitBtn');await workspace('second account');
- await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('[data-swt-open]',{visible:true});await page.locator('[data-swt-open="1"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'');
+ await startFirstSwtQuestion(page);assert.equal(await page.$eval('#summaryInput',e=>e.value),'');
  await page.evaluate(()=>signOut());await page.type('#loginUsername','browser-alice');await page.type('#loginPassword','Password123');await page.click('#loginSubmitBtn');await workspace('original account recovery');await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('[data-swt-resume="1"]',{visible:true});await page.locator('[data-swt-resume="1"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'A recoverable first-account summary.');
 });
 
@@ -161,6 +172,7 @@ test('SWT practice submits with the signed-in session after login and reload',{t
   await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
   const context=await browser.createBrowserContext();
   const page=await context.newPage();await page.setViewport({width,height:900});
+  await isolateBrowserRequests(page,f.base);
   const receipts={};await page.exposeFunction('__swtTestReceipt',(route,body)=>{receipts[route]=body;});
   // Observe actual JSON in the browser instead of retrieving a response body
   // from CDP after auth-boot reloads the document. Keep the receipt in Node
@@ -180,7 +192,7 @@ test('SWT practice submits with the signed-in session after login and reload',{t
   const ready=()=>page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
   await ready();const login=receipts['/api/auth/login'];assert.equal(login.success,true);
   if(reload){await page.reload();await ready();}
-  await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('[data-swt-open]',{visible:true});await page.locator('[data-swt-open="1"]').click();await page.waitForSelector('#summaryInput',{visible:true});
+  await startFirstSwtQuestion(page);
   // Two sentences exercise the real server's deterministic form gate after
   // authentication, without any external scoring provider or mocked HTTP reply.
   const text='Bees support plants. Flowers grow.';await page.type('#summaryInput',text);

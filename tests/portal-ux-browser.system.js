@@ -1,14 +1,23 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),puppeteer=require('puppeteer');
 const {fixture}=require('./helpers/auth-server');const root=path.resolve(__dirname,'..');
-async function setup(t,extra={}){
+async function setup(t,extra={},holdRequest){
  const f=await fixture(t),username='ux-browser',password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:'ux@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
  const login=(await f.request('/api/auth/login',{username,password})).body;
  const passages=(await f.request('/api/passages')).body.passages;const history=Array.from({length:43},(_,i)=>({text:'Saved synthetic summary number '+i+'.',timestamp:Date.now()-i*3600000,overall_score:80,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}}));
  const grouped={};history.forEach((row,i)=>(grouped[passages[Math.floor(i/10)].id]??=[]).push(row));
  await f.request('/api/sync/'+username,{history:grouped,...extra},login.token);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});t.after(()=>browser.close());const page=await browser.newPage();page.setDefaultTimeout(15000);await page.setViewport({width:1363,height:950});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(f.base);await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForSelector('.portal-layout-skills');return{f,page,errors,token:login.token,history};
+ let blockOptionalAssets=false;
+ await page.setRequestInterception(true);
+ page.on('request',request=>{
+  const url=request.url();
+  const optional=url.includes('/vendor/chart.js/')||url.includes('/vendor/tabulator-tables/');
+  if(!url.startsWith(f.base+'/')||(blockOptionalAssets&&optional))return request.abort();
+  if(!holdRequest?.(request))return request.continue();
+ });
+ await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForSelector('.portal-layout-skills');
+ return{f,page,errors,token:login.token,history,blockOptionalAssets:()=>{blockOptionalAssets=true;}};
 }
 test('UX libraries: fuzzy catalogue search, real progress chart, sortable/searchable history and exact saved response',{timeout:90000},async t=>{
  const {page,errors,history}=await setup(t);await page.locator('#nav-progress').click();await page.waitForSelector('.portal-ux-history:not([hidden]) .tabulator-row');await page.waitForFunction(()=>window.Chart&&Chart.getChart(document.querySelector('.portal-ux-chart canvas')));
@@ -19,16 +28,16 @@ test('UX libraries: fuzzy catalogue search, real progress chart, sortable/search
  await page.$eval('.portal-ux-history input',e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});await page.waitForSelector('.portal-ux-history .tabulator-row');
  await page.locator('.portal-ux-grid [tabulator-field="dateValue"]').click();await page.waitForFunction(()=>document.querySelector('.portal-ux-grid [data-progress-attempt="42"]'));
  await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache/portal-layout-ux-progress.png')});
- await page.locator('.portal-ux-grid [data-progress-attempt="42"]').click();await page.waitForFunction(text=>document.body.textContent.includes(text),{},history[42].text);
+ await page.locator('.portal-ux-grid [data-progress-attempt="42"]').click();
+ await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},history[42].text);
  assert.equal(await page.$eval('#nav-progress',e=>e.getAttribute('aria-current')),null,'Saved response opens through its original report route');
- await page.locator('#swtResultsScreen button[onclick="backToPractice()"]').click();
- await page.locator('[data-writing-return="swt"]').click();
+ await page.locator('#swtResultsScreen.active [data-swt-feedback-chrome] [data-writing-return="swt"]').click();
  await page.waitForSelector('#swtQuestionLibrary.active',{visible:true});
  await page.locator('#nav-practice-hub').click();await page.locator('[data-layout-skill="speaking"]').click();await page.locator('[data-practice-route="speaking-rl"]').click();await page.waitForSelector('#speaking-search');await page.type('#speaking-search','neuronn');await page.waitForFunction(()=>document.querySelector('#speaking-library-list')?.textContent.toLowerCase().includes('neuron'));
  assert.equal(await page.$$eval('#speaking-library-list [data-speaking-question]',nodes=>nodes.length),1);await page.screenshot({path:path.join(root,'.cache/portal-layout-ux-search.png')});assert.deepEqual(errors,[]);
 });
 test('UX audio review uses the saved native player and releases it when leaving; optional assets fail safely',{timeout:90000},async t=>{
- const {f,page,errors,token}=await setup(t),id=require('node:crypto').randomUUID();
+ const {f,page,errors,token,blockOptionalAssets}=await setup(t),id=require('node:crypto').randomUUID();
  assert.equal((await f.request('/api/speaking/attempts',{id,questionId:'ra-1'},token)).status,200);
  const audio=await fs.readFile(path.join(root,'content/speaking-audio/rs-1.mp3'));
  const saved=await fetch(f.base+'/api/speaking/attempts/'+id+'/recording',{method:'POST',headers:{'x-session-token':token,'content-type':'audio/mpeg'},body:audio});assert.equal(saved.status,200);
@@ -44,7 +53,7 @@ test('UX audio review uses the saved native player and releases it when leaving;
  await page.waitForFunction(()=>window.__nativeReviewAudio.paused);
  await page.locator('#nav-progress').click();
  await page.waitForSelector('.portal-ux-history:not([hidden])');
- await page.locator('#nav-practice-hub').click();await page.evaluate(()=>{window.Chart=undefined;window.Tabulator=undefined;});await page.setRequestInterception(true);page.on('request',request=>request.url().includes('/vendor/chart.js/')||request.url().includes('/vendor/tabulator-tables/')?request.abort():request.continue());
+ await page.locator('#nav-practice-hub').click();await page.evaluate(()=>{window.Chart=undefined;window.Tabulator=undefined;});blockOptionalAssets();
  await page.reload();await page.waitForSelector('.portal-layout-skills');await page.locator('#nav-progress').click();await page.waitForSelector('.progress-attempts:not([hidden]) [data-progress-attempt]');
  // The native list renders before the deferred enhancements finish loading.
  // Wait for their rejected assets to settle before checking fallback content.
@@ -52,8 +61,12 @@ test('UX audio review uses the saved native player and releases it when leaving;
  assert.match(await page.$eval('.portal-ux-chart-summary',node=>node.textContent),/\d+ \w+: \d+/);assert.deepEqual(errors,[]);
 });
 test('UX history keeps a focused saved response usable when the optional table finishes loading',{timeout:90000},async t=>{
- const {page,errors,history}=await setup(t);let release;const held=new Promise(resolve=>release=resolve);
- await page.setRequestInterception(true);page.on('request',request=>request.url().endsWith('/tabulator.min.js')?release(request):request.continue());
+ let release;const held=new Promise(resolve=>release=resolve);
+ const {page,errors,history}=await setup(t,{},request=>{
+  if(!request.url().endsWith('/tabulator.min.js'))return false;
+  release(request);
+  return true;
+ });
  await page.locator('#nav-progress').click();const request=await held;await page.focus('.progress-recent>.progress-attempts [data-progress-attempt="0"]');await request.continue();
  await page.waitForSelector('.portal-ux-history:not([hidden]) .portal-ux-history-tools button');
  assert.equal(await page.$eval('.progress-recent>.progress-attempts',node=>node.hidden),false);

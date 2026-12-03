@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto'),bank=require('./content/speaking-bank'),scoring=require('./speaking-scoring');
 const rtsContent=require('./situation-content-policy-developed');
+const {QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION}=require('./speaking-fluency');
 const confirmed=r=>Number.isFinite(r?.total)&&r.scoringMode!=='local'&&r.contentStatus!=='unavailable'&&!r.score_provisional&&!r.needs_semantic_review;
 const deliveryKeys=['pronunciation','fluency','deliveryVersion','deliveryEvidence','deliveryStatus','deliveryAssessment','deliveryProvider','deliveryModel','deliveryObservation','deliveryComparisons','deliveryRubricVersion','deliveryCalibration','deliveryFailureTraits','deliveryComparisonHistory','deliveryRequestedModel'];
 async function recoverLatest(options){
@@ -20,7 +21,7 @@ async function recoverLatest(options){
  if(!chosen)throw Error('The requested submitted attempt was not found.');
  const store=chosen.kind===0?practiceStore:mockStore,claim=crypto.randomUUID();let claimed=false;
  let saved=await store.update(username,chosen.id,a=>{claimed=false;
-  if((a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy)===require('./speaking-fluency').QUICK_RECOVERY_VERSION)
+  if([QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION].includes(a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy))
    throw Error('Use the saved recording review to recover this Speaking score.');
   if(a.contentRecovery?.operation===operation)return a;claimed=true;a.contentRecovery={operation,claim,status:'processing',startedAt:now()};return a;});
  if(!claimed){logger.info('[speaking-content-recovery]',JSON.stringify({operation,attemptId:chosen.id,status:'already-run'}));return saved.contentRecovery;}

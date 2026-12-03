@@ -114,13 +114,16 @@ async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},now=Date.now,ma
   if(state?.status==='calling'){await ctx.save(d=>{d.stages[name]={...state,status:'needs_attention',failure:'uncertain_provider_outcome'};});return;}
   if(state?.status==='needs_attention'||state?.nextAt>now())return;
   const attempts=(state?.attempts||0)+1;
-  await ctx.save(d=>{d.stages||={};d.stages[name]={status:'calling',attempts,startedAt:now()};});
-  try{const value=await call();await ctx.save(d=>{accept(d,value);d.stages[name]={status:valid(value,d)?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,...(valid(value,d)?{value}:{failure:'validation',nextAt:now()+15000*attempts})};});return value;}
+  const startedAt=now(),elapsed=()=>Math.max(0,now()-startedAt);
+  await ctx.save(d=>{d.stages||={};d.stages[name]={status:'calling',attempts,startedAt};});
+  try{const value=await call();const durationMs=elapsed();await ctx.save(d=>{accept(d,value);const ready=valid(value,d);
+    d.stages[name]={status:ready?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,durationMs,...(ready?{value}:{failure:'validation',nextAt:now()+15000*attempts})};});return value;}
   catch(error){const code=error?.uncertain?'uncertain_provider_outcome':error?.httpStatus||error?.providerStatus||error?.status||'provider';
     const terminal=error?.uncertain||[400,401,403,404,413,422].includes(code)||attempts>=maxAttempts;
     const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,80}$/.test(v)?v:undefined;
     const detail={...(safe(error?.code)?{code:error.code}:{}),...(safe(error?.recognitionStatus)?{recognitionStatus:error.recognitionStatus}:{}),...(safe(error?.audioValidationCode)?{validation:error.audioValidationCode}:{})};
-    await ctx.save(d=>{d.stages[name]={status:terminal?'needs_attention':'retry_wait',attempts,failure:code,...(Object.keys(detail).length?{detail}:{}),nextAt:now()+retryDelay(attempts)};});}
+    const durationMs=elapsed();
+    await ctx.save(d=>{d.stages[name]={status:terminal?'needs_attention':'retry_wait',attempts,durationMs,failure:code,...(Object.keys(detail).length?{detail}:{}),nextAt:now()+retryDelay(attempts)};});}
 }
 function disposition(data,ready,now=Date.now){if(ready)return{status:'ready'};const values=Object.values(data.stages||{});if(values.some(s=>s.status==='needs_attention'))return{status:'needs_attention'};const scheduled=values.filter(s=>s.status==='retry_wait').map(s=>s.nextAt||now()+5000);if(values.some(s=>s.status==='waiting'))scheduled.push(now()+5000);return{status:'retry_wait',runAfter:Math.max(now()+2000,scheduled.length?Math.min(...scheduled):now()+5000)};}
 module.exports={createJobs,createWorker,stage,disposition,hash};

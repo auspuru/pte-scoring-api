@@ -28,9 +28,9 @@ test('speaking practice freezes a random selection, keeps native scores and incl
     a.status='submitted';a.index=5;a.grading={status:'complete'};a.responses=a.questions.map(()=>({skipped:true}));
     const transcript=a.questions[0].text,pronunciation={score:5};
     const content={scoringMode:'ai',total:3,maximum:3,transcript,recordingHash:'saved',
-      version:require('../speaking-pearson-content').VERSION,contentReview:{marks:[3,3],pronunciationMarks:[5,5]},pronunciation};
-    const azure={status:'assessed',deliveryProvider:'openai-pearson',recordingHash:'saved',pronunciation,
-      fluency:{score:5,fluencyPolicy:require('../speaking-fluency').VERSION}};
+      version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,contentReview:{marks:[3]}};
+    const azure={status:'assessed',deliveryProvider:'azure-speech-pronunciation',recordingHash:'saved',pronunciation,
+      fluency:{score:5,fluencyPolicy:require('../speaking-delivery').STRICT_VERSION}};
     a.responses[0]={recording:{hash:'saved',mime:'audio/webm',data:Buffer.alloc(150).toString('base64')},transcript,content,azure};
     return a;
   });

@@ -156,7 +156,7 @@ test('Saved RTS assessments retain the new judgment and audio scores without dup
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rts-communication-')),app=require('express')();
   app.use(require('express').json());
   let contentCalls=0,audioCalls=0,transcriptionCalls=0;
-  installSpeakingLab(app,{directory,verifyToken:token=>token==='student'?'student':null,getAccount:async()=>({}),
+  const lab=installSpeakingLab(app,{directory,verifyToken:token=>token==='student'?'student':null,getAccount:async()=>({}),
     transcriptionAvailable:true,deliveryAssessmentAvailable:true,
     transcribe:async recording=>{transcriptionCalls++;return alternatives[Buffer.from(recording.data,'base64')[0]-1][1];},
     callModel:async prompt=>{contentCalls++;return developedReview(JSON.parse(prompt.split('DATA=')[1]).student);},
@@ -171,7 +171,10 @@ test('Saved RTS assessments retain the new judgment and audio scores without dup
   }
   for(let i=0;i<alternatives.length;i++){
     const [questionId,text]=alternatives[i],id=crypto.randomUUID();
-    await request('/attempts',{id,questionId});await request('/attempts/'+id+'/recording',Buffer.alloc(200,i+1),true);
+    await request('/attempts',{id,questionId});
+    // Reopening a pre-Azure attempt must continue to use its frozen assessment policy.
+    await lab.store.update('student',id,a=>({...a,fluencyPolicy:undefined}));
+    await request('/attempts/'+id+'/recording',Buffer.alloc(200,i+1),true);
     const result=await request('/attempts/'+id+'/submit',{});
     assert.equal(result.transcript,text);assert.equal(result.result.total,6);assert.equal(result.result.coverage,undefined);
     assert.equal(result.result.contentPolicyVersion,current.VERSION);assert.equal(result.result.communicationAssessment.level,'developed');assert.equal(result.result.pronunciation.score,4);

@@ -43,4 +43,24 @@ function addMeasurements(evidence, measurements) {
   });
 }
 
-module.exports={measure,addMeasurements};
+async function replayEvidence(wav,seconds,{measureAudio=measure}={}){
+  if(!Number.isFinite(seconds)||seconds<=0||seconds>130)return [];
+  const whole={kind:'acoustic-observation',start:0,end:seconds,
+    observation:'Replay your response and listen for where your voice rises and falls.'};
+  try{
+    const measured=await measureAudio(wav,[whole],{scanPauses:true});
+    const [pitch]=addMeasurements([whole],measured?.measurements);
+    const gaps=Array.isArray(measured?.pauses)?measured.pauses:[];
+    const pauses=gaps.filter(gap=>Number.isFinite(gap?.start)&&Number.isFinite(gap?.end)&&
+      gap.start>0&&gap.end<=seconds&&gap.end-gap.start>=.749)
+      .sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,2).sort((a,b)=>a.start-b.start).map(({start,end})=>({
+      kind:'acoustic-observation',start,end,
+      observation:'Replay this quiet interval and listen for whether it separates ideas or breaks up a phrase.',
+      praat:{pauseSeconds:Math.round((end-start)*100)/100}
+    }));
+    const pitchSpanSemitones=pitch.praat?.pitchSpanSemitones;
+    return [...pauses,...(Number.isFinite(pitchSpanSemitones)?[{...whole,praat:{pitchSpanSemitones}}]:[])];
+  }catch{return [];}
+}
+
+module.exports={measure,addMeasurements,replayEvidence};

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "0014bb53b3ded8f0be3de9df1c607444da7bd2ee",
+  "baseCommit": "a11369aba07d9cd06c51ebd0497c353742332638",
   "checkedAt": "2026-12-03",
-  "scope": "Standalone practice question navigation and exact compatibility for frozen Full Mock sources.",
+  "scope": "Single-review Speaking and Essay assessment, stricter Azure fluency with Praat feedback, and exact historical Full Mock compatibility.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -88,8 +88,8 @@
         "version": null
       },
       "essay-assessment-service.js": {
-        "sha256": "857362245f9feb7fbacbff476b22b267f1704098e3a66a9792f581d53c028fde",
-        "version": null
+        "sha256": "5ac2f999c988ea141f6c5fc912bc991c065107a5cdf4cc45959a64f63c7c2e15",
+        "version": "essay-one-reader-v1"
       },
       "essay-evidence.js": {
         "sha256": "2e28d4904e75e848590de8f37cf182a8d1740dd51cb5200a7c57f4ee8f1c7dc0",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "5fcdd97e8589da94c62c640056f3b006816e3a782c45ffb69f720f84d658450b",
+        "sha256": "d9af84afbbdbeec6d0fc25e8b725540678b9b2fa57b93ff6ce40121bca9151d0",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "c1cb2719ee30fb105b889543f5a1f553e566a0967e44c597c2d207fd1489e468",
+        "sha256": "d59cf6a80e592346976cac2f2c21ae1c8cbc9c644ee040c9efb9669badbf4882",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,11 +160,11 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "f420dd9f13eff878b9ccc29a5f82fc77d4a91dfd228b8d5aecb96e65b2341b3b",
+        "sha256": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "b83def63d2675379162ab95a073b4e0320806e6e9e095c273514ceb992039313",
+        "sha256": "958e09b1ac83ed32339c611519e1ef460af2158eb000c29690c85437faf414af",
         "version": null
       },
       "full-mock/session.js": {
@@ -241,11 +241,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "b4b046add57ba7f7f0031fc4c6db9d618fdc5abee1db452e693bd1c4970c5ad7",
+        "sha256": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",
         "version": null
       },
       "speaking-fluency.js": {
-        "sha256": "dfbd69759bd53078932eb9c46f6722bb57818755bbd80f1362e1aa6cf38bd6b6",
+        "sha256": "06e8e96914bc7ba40789bcf844b14f0b622e2b9067c3f8a4adb4ef65165b1d8d",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -253,19 +253,19 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "a07e3aff4458ffb93c92b13e1030454e357651a743a9ec085ff6570bdd056b34",
+        "sha256": "fe83ca68f2a6daeeb7367700d8f8200d216cd06d97531370fe6dc613a60af266",
         "version": null
       },
       "speaking-pearson-content.js": {
-        "sha256": "576303825b999dabf406c1effdbc1c4fd04c1bd74599ebf59bed7986c6fee48f",
-        "version": "speaking-pearson-content-v1"
+        "sha256": "670958a6ba374a6941ed6becaa8c3cfb381075e34151a1278a6862b467898bb4",
+        "version": "speaking-pearson-content-single-v1"
       },
       "speaking-pearson-pronunciation.js": {
         "sha256": "6dbcfd38a14ebe2051d84166d49c83168158afbc69c2806625bbd7c24146dd69",
         "version": "speaking-pearson-pronunciation-v1"
       },
       "speaking-praat.js": {
-        "sha256": "22152f8403f03c834cb8f8fb9195757512153065f619d5658db4b3b4ef8ed8a9",
+        "sha256": "fca800d3671a72af3dc48744285ee8ddc9f7647bc32f8936ccbc7e2a5d9bbbdd",
         "version": null
       },
       "speaking-scoring.js": {

@@ -23,7 +23,11 @@ test('Practice storage: blocked browser caches preserve Essay and SWT across nav
   Storage.prototype.setItem=function(key,value){if(key.startsWith('pte_storage-browser_')||key.startsWith('ipt_practice_backup_v1:')||key.startsWith('ipt_essay_draft_v1:storage-browser'))throw new DOMException('Synthetic full cache','QuotaExceededError');return set.call(this,key,value);};
  });
  async function ready(p){await p.waitForFunction(id=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&passages.length>1&&essays.length>1&&localAccountProgress().history[id]?.length&&userProfile?.practiceHistory?.some(a=>a.id==='original-essay'),{},passage.id);}
- async function login(p){await p.goto(f.base,{waitUntil:'domcontentloaded'});await p.locator('#loginUsername').fill(username);await p.locator('#loginPassword').fill(password);await p.locator('#loginSubmitBtn').click();await ready(p);}
+ async function login(p){
+  await p.setRequestInterception(true);
+  p.on('request',request=>new URL(request.url()).origin===f.base?request.continue():request.abort());
+  await p.goto(f.base,{waitUntil:'domcontentloaded'});await p.locator('#loginUsername').fill(username);await p.locator('#loginPassword').fill(password);await p.locator('#loginSubmitBtn').click();await ready(p);
+ }
  await login(page);
  const swtDraft='The latest summary must survive blocked browser caches and synchronise with the account.';
  const passageId=await page.evaluate(({text,id})=>{switchSection('swt');loadPassage(passages.findIndex(p=>p.id===id)+1);const input=document.getElementById('summaryInput');input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));return swtPassageStorageId();},{text:swtDraft,id:passage.id});
@@ -36,11 +40,20 @@ test('Practice storage: blocked browser caches preserve Essay and SWT across nav
  await page.evaluate(id=>{switchSection('swt');loadPassage(passages.findIndex(p=>p.id===id)+1);},passage.id);
  assert.equal(await page.$eval('#summaryInput',e=>e.value),swtDraft);
  const essayDraft='This exact essay draft must survive the full cache and question navigation.';
- await page.evaluate(text=>{
-  switchSection('practice');const questions=essays.filter(e=>e.question?.trim());
-  practiceState={...emptyPracticeState(),view:'write',writeStep:2,questionSource:'library',selectedQuestionId:questions[0].id,questionTitle:questions[0].title,questionText:questions[0].question,questionQueue:questions.slice(0,2).map(e=>e.id),essayText:text};renderPracticeMain();
- },essayDraft);
- await page.evaluate(async()=>{await moveEssayQuestion(1);await moveEssayQuestion(-1);});
+ await page.evaluate(()=>switchSection('practice'));
+ await page.waitForSelector('[data-essay-open]',{visible:true});
+ const essayId=await page.$eval('[data-essay-open]',button=>button.dataset.essayOpen);
+ await page.locator('[data-essay-open="'+essayId+'"]').click();
+ await page.locator('[data-writing-start="essay"]').click();
+ if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();
+ await page.waitForSelector('#practiceEssayInput',{visible:true});
+ await page.type('#practiceEssayInput',essayDraft);
+ const nextEssayId=await page.evaluate(()=>practiceState.questionQueue[1]);
+ assert(nextEssayId&&nextEssayId!==essayId);
+ await page.locator('#practiceContent button[onclick*="moveEssayQuestion(1)"]').click();
+ await page.waitForFunction(id=>practiceState.selectedQuestionId===id&&!!document.querySelector('#practiceEssayInput'),{},nextEssayId);
+ await page.locator('#practiceContent button[onclick*="moveEssayQuestion(-1)"]').click();
+ await page.waitForFunction(id=>practiceState.selectedQuestionId===id&&!!document.querySelector('#practiceEssayInput'),{},essayId);
  assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essayDraft);
  assert.equal(await page.evaluate(async()=>{savePortalEssayDraft();await practiceStorage.flush(['ipt_essay_draft_v1:'+encodeURIComponent(currentUserId)]);return await flushSyncDirect();}),true);
  await page.reload();await ready(page);await page.waitForSelector('#practiceEssayInput');

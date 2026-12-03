@@ -5,13 +5,22 @@
 })(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function acousticMeasurements(praat){
+  function acousticMeasurements(praat,span){
+    const valid=(value,min,max)=>Number.isFinite(value)&&(span===undefined||(value>=min&&value<=max));
     const measurements=[
-      Number.isFinite(praat?.pauseSeconds)&&'Low-volume interval '+praat.pauseSeconds.toFixed(2)+' s',
-      Number.isFinite(praat?.pitchSpanSemitones)&&'Pitch variation '+praat.pitchSpanSemitones.toFixed(1)+' semitones',
-      Number.isFinite(praat?.intensityDeltaDb)&&'Intensity '+praat.intensityDeltaDb.toFixed(1)+' dB relative to the recording'
+      valid(praat?.pauseSeconds,.24,span+.01)&&'Low-volume interval '+praat.pauseSeconds.toFixed(2)+' s',
+      valid(praat?.pitchSpanSemitones,0,36)&&'Pitch variation '+praat.pitchSpanSemitones.toFixed(1)+' semitones',
+      valid(praat?.intensityDeltaDb,-80,80)&&'Intensity '+praat.intensityDeltaDb.toFixed(1)+' dB relative to the recording'
     ].filter(Boolean);
     return measurements.length?'<br><small>'+esc(measurements.join(' · '))+'</small>':'';
+  }
+  function acousticObservationCoaching(evidence){
+    if(!Array.isArray(evidence))return '';
+    const notes=evidence.filter(item=>item?.kind==='acoustic-observation'&&Number.isFinite(item.start)&&item.start>=0&&
+      Number.isFinite(item.end)&&item.end>item.start&&typeof item.observation==='string'&&item.observation.trim());
+    return notes.length?'<section class="speaking-delivery-coaching"><h4>Recording observations</h4><p>Listen back to these moments when you practise.</p>'+
+      notes.map(({start,end,observation,praat})=>'<p><strong>'+esc(start.toFixed(2))+'–'+esc(end.toFixed(2))+'s</strong> '+
+        esc(observation.trim())+acousticMeasurements(praat,end-start)+'</p>').join('')+'</section>':'';
   }
   const contentNeedsReview=r=>!!r&&(r.scoringMode==='local'||r.score_provisional===true||r.needs_semantic_review===true||r.contentStatus==='unavailable'||r.total==null);
   const time=n=>{const seconds=Math.ceil(Math.max(0,n));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
@@ -552,15 +561,17 @@
       const simpleDelivery=(label,trait)=>{
         const why=trait.reason||trait.descriptor;
         const deductions=trait.score<(trait.maximum??5);
-        const evidence=trait.evidence?.find(item=>item.kind===(deductions?'score-impact':'strength'));
+        const evidence=trait.evidence?.find(item=>item?.kind===(deductions?'score-impact':'strength'));
         const quote=evidence&&Number.isFinite(evidence.start)&&evidence.phrase?'<p>At '+esc(evidence.start.toFixed(1))+' seconds: “'+esc(evidence.phrase)+'”. '+esc([evidence.observation,evidence.impact].filter(Boolean).join(' '))+'</p>':'';
         const practice=trait.coaching||trait.nextStep;
-        return '<section><h4>'+esc(label)+'</h4><h5>'+(deductions?'Where you lost marks':'What worked')+'</h5>'+(why?'<p>'+esc(why)+'</p>':'')+quote
+        const observationOnly=deductions&&!evidence&&trait.evidence?.some(item=>item?.kind==='acoustic-observation');
+        const heading=observationOnly?(why?'<h5>About this mark</h5>':''):'<h5>'+(deductions?'Where you lost marks':'What worked')+'</h5>';
+        return '<section><h4>'+esc(label)+'</h4>'+heading+(why?'<p>'+esc(why)+'</p>':'')+quote
           +(deductions?imageSample?.stressCue(trait.evidence,esc)||'':'')
           +(practice?'<h5>'+(deductions?'What to practise next':'Optional practice')+'</h5><p>'+esc(practice)+'</p>':'')+'</section>';
       };
       const fluencyReplay=Array.isArray(fluencyCurrent?.evidence)
-        ? fluencyCurrent.evidence.filter(item=>item&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
+        ? fluencyCurrent.evidence.filter(item=>item&&item.kind!=='acoustic-observation'&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>'<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+
           's</strong> “'+esc(item.phrase)+'”'+(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join('')
         : '';
       const evidence=r.deliveryEvidence||{};
@@ -612,6 +623,7 @@
         +(r.quickRecovery&&r.quote?'<p>You said “'+esc(r.quote)+'”.</p>':'')
         +imageCoaching
         +deliveryStatus
+        +(r.contentGate?'':acousticObservationCoaching(fluencyCurrent?.evidence))
         +(hasImageCoaching?'':'<div class="speaking-feedback-grid">'
           +(r.strengths?.length?'<section><h4>Content strengths</h4>'+list(r.strengths)+'</section>':'')
           +(r.improvements?.length?'<section><h4>'+(r.quickRecovery?'What to practise next for Content':'Highest-value content improvement')+'</h4>'+list(r.quickRecovery?r.improvements.slice(0,1):r.improvements)+'</section>':'')

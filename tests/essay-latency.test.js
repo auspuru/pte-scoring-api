@@ -35,6 +35,31 @@ function deferred() {
   return {promise, resolve};
 }
 
+test('new submissions use a single validated Essay reader within the score budget', async () => {
+  const stages=[];
+  const grader=createEssayGrader(async (_prompt,options) => {
+    stages.push(options.stage);
+    if(options.stage==='assessment' && stages.length===1)assert(options.timeoutMs<=50000);
+    return options.stage==='assessment' ? candidate() : review(6);
+  });
+  const fast={singleReview:true,feedbackV3:true,includeSample:false};
+  const results=await Promise.all([grader.grade(question,essay,'9',fast),grader.grade(question,essay,'9',fast)]);
+  assert.deepEqual(stages,['assessment']);
+  assert.equal(results[0].scores.total,26);
+  assert.deepEqual(results[0],results[1]);
+  assert.equal(results[0].sampleStatus,'not-requested');
+  assert.equal(results[0].subjectiveReview.source,'single-review');
+  await grader.grade(question,essay,'9',{...fast,singleReview:false});
+  assert.deepEqual(stages,['assessment','assessment','subjective-review'],'historical policy uses its own cache key');
+});
+
+test('a single reader deadline leaves the result unresolved without buying another review', async () => {
+  let calls=0;
+  await assert.rejects(assessEssay(question,essay,async()=>{calls++;return new Promise(()=>{});},
+    {singleReview:true,totalTimeoutMs:25}),{code:'ESSAY_ASSESSMENT_TIMEOUT',uncertain:true,retryable:false});
+  assert.equal(calls,1);
+});
+
 test('both independent readers start together and a final score waits for both', async () => {
   const primaryGate=deferred(), reviewGate=deferred(), started=[];
   let published=false;

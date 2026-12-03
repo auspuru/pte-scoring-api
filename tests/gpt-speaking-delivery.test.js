@@ -116,7 +116,7 @@ const strictContent=(_q,recording)=>({
   transcript,strengths:[],improvements:[],pronunciation:{score:4,maximum:5},
   contentReview:{marks:[6,6],pronunciationMarks:[4,4]}
 });
-test('new practice publishes three verified audio traits without Azure and hides the review receipts', async t=>{
+test('historical recording review publishes its verified traits and hides the review receipts', async t=>{
   let calls=0,contentCalls=0;
   const result={score:4,reason:'A local interruption obscures the contrast.',coaching:'Group the comparison.',sustainedDisruption:false,
     durationSeconds:12,evidence:[{kind:'score-impact',event:'disruption',quickRecovery:false,phrase:'the first example',start:4,end:5,
@@ -125,7 +125,7 @@ test('new practice publishes three verified audio traits without Azure and hides
   const h=await harness(t,{reviewFluency:async()=>{calls++;return result;},gradePearsonContent:(...args)=>{contentCalls++;return strictContent(...args);}});
   const q=bank.questions.find(q=>q.type==='rl'),id=crypto.randomUUID();
   assert.equal((await h.request('/attempts',{id,questionId:q.id})).status,200);
-  await h.store.update('alice',id,a=>({...a,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
+  await h.store.update('alice',id,a=>({...a,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
     result:{scoringMode:'ai',total:6,maximum:6,strengths:[],improvements:[],overview:'Saved content.'}}));
   const first=await h.request('/attempts/'+id+'/submit',{});
   assert.equal(first.status,200);
@@ -144,7 +144,7 @@ test('new practice publishes three verified audio traits without Azure and hides
   assert.equal(contentCalls,1);
   assert.deepEqual(h.calls(),{primaryCalls:0,comparisonCalls:0});
 });
-test('new practice retains confirmed Pronunciation on an expired Fluency review and retries the same audio',async t=>{
+test('historical recording review retains confirmed Pronunciation and retries only Fluency',async t=>{
   let calls=0;
   const h=await harness(t,{gradePearsonContent:strictContent,reviewFluency:async()=>{
     if (++calls===1) throw Object.assign(new Error('Synthetic reviewer deadline expired.'),{name:'TimeoutError'});
@@ -153,7 +153,7 @@ test('new practice retains confirmed Pronunciation on an expired Fluency review 
   }});
   const q=bank.questions.find(q=>q.type==='rl'),id=crypto.randomUUID(),url='/attempts/'+id;
   assert.equal((await h.request('/attempts',{id,questionId:q.id})).status,200);
-  await h.store.update('alice',id,a=>({...a,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
+  await h.store.update('alice',id,a=>({...a,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION,transcript,recording:{mime:'audio/wav',data:wav().toString('base64'),hash:'same-recording'},
     result:{scoringMode:'ai',total:6,maximum:6,strengths:[],improvements:[],overview:'Saved content.'}}));
   const attempt=await h.request(url+'/submit',{});
   assert.equal(attempt.status,200);

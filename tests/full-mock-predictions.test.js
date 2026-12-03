@@ -36,8 +36,9 @@ test('Question selection preserves native graders, models, weights and timing; f
   const writingRevisions = Object.keys(require('../content/full-mock/writing-descriptors-compatible-pins.json').currentFiles);
   const imageFeedbackRevisions = require('../content/full-mock/practice-image-feedback-compatible-pins.json').currentFiles;
   const speakingMockRepeatRevisions = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json').currentFiles;
+  const singleReviewAzureRevisions = require('../content/full-mock/single-review-azure-compatible-pins.json').currentFiles;
   const practiceNextRevisions = require('../content/full-mock/practice-next-compatible-pins.json').currentFiles;
-  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions})) {
+  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }

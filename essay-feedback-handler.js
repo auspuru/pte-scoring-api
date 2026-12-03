@@ -27,7 +27,7 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const clientVersion = req.get('x-essay-scoring-version') || '';
       // An already-open older browser would recalculate Grammar under the old rule.
       const legacyEssayGrammar = /^essay-unified-2\.[0-6]$/.test(clientVersion) && clientVersion !== essayPolicy.VERSION;
-      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:req.body.includeSample!==false,legacyEssayGrammar});
+      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:req.body.includeSample!==false,legacyEssayGrammar,singleReview:true});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
       res.json(essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || ''));
     } catch(error) {

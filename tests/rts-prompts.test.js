@@ -98,6 +98,8 @@ test('practice and mock APIs preserve old prompt/audio snapshots and grade each 
   const graded=await api('/api/speaking','/attempts/'+oldId+'/submit',{});assert.equal(graded.result.total,6);assert.equal(graded.result.contentPolicyVersion,rtsContent.LEGACY_VERSION);
   assert.deepEqual(inputs.at(-1),{prompt:oldQ.text,version:rtsContent.LEGACY_VERSION});
   const freshId=crypto.randomUUID(),fresh=await api('/api/speaking','/attempts',{id:freshId,questionId:oldQ.id});
+  // Exercise a saved transcript-based attempt that already used the revised prompt snapshot.
+  await practice.store.update('alice',freshId,a=>({...a,fluencyPolicy:undefined}));
   await api('/api/speaking','/attempts/'+freshId+'/transcript',{text:'Could you explain which evidence needs improvement and how I can revise my assignment?',revision:0});
   const assessed=await api('/api/speaking','/attempts/'+freshId+'/submit',{});
   assert.equal(assessed.result.total,5);assert.equal(assessed.result.contentPolicyVersion,rtsContent.VERSION);

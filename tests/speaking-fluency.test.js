@@ -100,6 +100,63 @@ test('wave measurement rejects an unavailable executable and invalid values fail
   assert.deepEqual(praat.addMeasurements(conditional.evidence,invalid),conditional.evidence);
 });
 
+test('Praat replay coaching keeps only valid internal pauses and pitch, without any score-impact label',async()=>{
+  const praat=require('../speaking-praat'),wav=Buffer.from('synthetic recording');
+  const evidence=await praat.replayEvidence(wav,12,{measureAudio:async(audio,windows,options)=>{
+    assert.equal(audio,wav);
+    assert.deepEqual(windows.map(({start,end})=>[start,end]),[[0,12]]);
+    assert.equal(options.scanPauses,true);
+    return {measurements:[{pitchSpanSemitones:5.1}],pauses:[{start:0,end:2},{start:3,end:4},{start:6,end:6.5},{start:9,end:13}]};
+  }});
+  assert.deepEqual(evidence.map(({kind,start,end,praat})=>({kind,start,end,praat})),[
+    {kind:'acoustic-observation',start:3,end:4,praat:{pauseSeconds:1}},
+    {kind:'acoustic-observation',start:0,end:12,praat:{pitchSpanSemitones:5.1}}
+  ]);
+  assert.deepEqual(await praat.replayEvidence(wav,12,{measureAudio:async()=>{throw Error('missing');}}),[]);
+});
+
+test('the stricter Azure policy raises the top two bands and withholds high fluency based on a short fragment',async()=>{
+  const delivery=require('../speaking-delivery');
+  const band=(value,policy)=>delivery.band5(value,policy,{trait:'fluency',type:'rs'});
+  assert.deepEqual([89,90,94,95].map(v=>band(v,delivery.STRICT_VERSION)),[3,4,4,5]);
+  assert.deepEqual([89,90,94,95].map(v=>band(v,delivery.VERSION)),[4,4,5,5]);
+  const audio={mime:'audio/wav',data:delivery.pcmWav(Buffer.alloc(32000*6)).toString('base64')};
+  const assess=(recognized,score,bandPolicy=delivery.STRICT_VERSION)=>delivery.assessRecording(audio,{
+    question:{type:'rs',text:'Please bring your reading notes.'},transcript:'Please bring your reading notes.',
+    apiKey:'fixture',endpoint:'https://example.invalid/stt',bandPolicy,request:async()=>({ok:true,json:async()=>({
+      Duration:recognized*1e7,NBest:[{PronunciationAssessment:{AccuracyScore:96,FluencyScore:score},Words:[]}]
+    })})
+  });
+  const partial=await assess(1.2,100);
+  assert.equal(partial.fluency.score,null);
+  assert.equal(partial.pronunciation.score,4);
+  assert.equal(partial.deliveryEvidence.fluencyCoverageHold,true);
+  assert.equal((await assess(3,100)).fluency.score,5);
+  assert.equal((await assess(1.2,86)).fluency.score,3);
+  assert.equal((await assess(1.2,100,delivery.VERSION)).fluency.score,5);
+});
+test('Azure attaches optional Praat evidence while keeping both delivery marks',async t=>{
+  const praat=require('../speaking-praat'),azureDelivery=require('../speaking-delivery');
+  const wav=azureDelivery.pcmWav(Buffer.alloc(32000*7));
+  const audio={mime:'audio/wav',data:wav.toString('base64')};
+  const options={question:{type:'rl'},transcript:'The speaker explained the main idea using one detailed example from the lecture.',
+    apiKey:'fake',endpoint:'https://example.invalid/stt',request:async()=>({ok:true,json:async()=>({
+      Duration:70000000,NBest:[{PronunciationAssessment:{AccuracyScore:86,FluencyScore:82,ProsodyScore:78,PronScore:84},Words:[]}]
+    })})};
+  const baseline=await azureDelivery.assessRecording(audio,options);
+  const evidence=[{kind:'acoustic-observation',start:2,end:3,praat:{pauseSeconds:1}}];
+  const called=t.mock.method(praat,'replayEvidence',async(wav,seconds)=>{
+    assert(Buffer.isBuffer(wav));
+    assert.equal(seconds,7);
+    return evidence;
+  });
+  const withEvidence=await azureDelivery.assessRecording(audio,{...options,acousticEvidence:true});
+  assert.equal(called.mock.callCount(),1);
+  assert(Number.isInteger(baseline.fluency.score));
+  assert.deepEqual(withEvidence.pronunciation,baseline.pronunciation);
+  assert.deepEqual(withEvidence.fluency,{...baseline.fluency,evidence});
+});
+
 const high = {score:5,reason:'Connected delivery.',coaching:'Keep that phrasing.',evidence:[]};
 const pauseWindows=[{start:3,end:3.9},{start:9,end:10.05}];
 const twoBreaks = {score:3,reason:'Two repeated interruptions impede understanding.',coaching:'Finish each thought.',

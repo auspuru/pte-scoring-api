@@ -1,5 +1,8 @@
 'use strict';
 
+const SINGLE_REVIEW_VERSION = 'essay-one-reader-v1';
+const SINGLE_REVIEW_TIMEOUT_MS = 50000;
+
 const policy = require('./public/essay-scoring');
 const essayEvidence = require('./essay-evidence');
 const feedbackPolicy = require('./public/essay-feedback');
@@ -153,7 +156,7 @@ function normalizeReview(raw, essay, { requireTaskRelevance = false, feedbackV3 
 function normalizeCandidate(raw, essay, normalize, options) {
   try { return normalize(raw,essay,{requireTaskRelevance:true, legacyEssayGrammar:options.legacyEssayGrammar}); }
   catch(error) {
-    if(!options.feedbackV3 || error.code!=='relevance_score' || raw?.taskRelevance?.status!=='minimal')throw error;
+    if(options.singleReview || !options.feedbackV3 || error.code!=='relevance_score' || raw?.taskRelevance?.status!=='minimal')throw error;
     // Validate every other field, but retain the inconsistent relevance decision
     // as a rejected candidate. It may only proceed to independent adjudication,
     // never agreement, caching or publication. Do not infer a semantic status
@@ -457,7 +460,9 @@ async function callAndNormalizePrimary(question, essay, call, onAttemptError, op
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const retry = validationRetry(lastError, lastRaw);
-      const prompt = policy.buildAssessmentPrompt(question, essay, options) + (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '');
+      const prompt = policy.buildAssessmentPrompt(question, essay, options) +
+        (options.singleReview ? '\nBefore submitting the assessment, actively check for evidence elsewhere in the essay that answers an apparent criticism. Credit existing examples, comparisons and consequences that support the point. Keep optional elaboration distinct from material deductions. Check that evidence, relevance, coverage and scores agree.\n' : '') +
+        (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '');
       lastRaw = undefined;
       let raw = await call(prompt + retry, { stage: 'assessment', legacyEssayGrammar:options.legacyEssayGrammar, feedbackV3:options.feedbackV3, semanticReassessment:!!lastError?.feedbackSemanticConflict });
       lastRaw = raw;
@@ -475,6 +480,11 @@ async function callAndNormalizePrimary(question, essay, call, onAttemptError, op
     } catch (error) {
       lastError = error;
       onAttemptError({ stage: 'assessment', attempt: attempt + 1, code: error.code || error.name || 'unknown', validationHint:error.validationHint || '' });
+      if(options.singleReview && (error.code==='ESSAY_ASSESSMENT_TIMEOUT' || require('./mock-recovery-policy').failure(error).uncertain)) {
+        error.uncertain=true;
+        error.retryable=false;
+        break;
+      }
       if(error.retryable===false || error.feedbackRepairExhausted)break;
     }
   }
@@ -570,13 +580,16 @@ ${JSON.stringify({question,essay,previousIssues:priorIssues})}`,{stage:'organisa
 }
 
 async function assessEssay(question, essay, call, { onAttemptError = () => {}, feedbackV3 = false, revisionContext = null,
-  totalTimeoutMs = 120000, maxProviderCalls = 8, legacyEssayGrammar = true } = {}) {
-  const options = {feedbackV3, revisionContext, legacyEssayGrammar};
+  totalTimeoutMs = 120000, maxProviderCalls = 8, legacyEssayGrammar = true, singleReview = false } = {}) {
+  const options = {feedbackV3, revisionContext, legacyEssayGrammar, singleReview};
   question = String(question || '').trim();
   essay = String(essay || '').trim();
   const form = policy.formFor(essay);
   if (!form.score) return { assessment: zeroFormAssessment(essay, legacyEssayGrammar), primaryRaw: null };
-  const budget = createEssayCallBudget(call, {timeoutMs:totalTimeoutMs, maxCalls:maxProviderCalls});
+  const budget = createEssayCallBudget(call, {
+    timeoutMs:singleReview ? Math.min(totalTimeoutMs,SINGLE_REVIEW_TIMEOUT_MS) : totalTimeoutMs,
+    maxCalls:singleReview ? Math.min(maxProviderCalls,2) : maxProviderCalls
+  });
   const providerCall = budget.call;
   const requirements = feedbackV3 ? feedbackPolicy.requirements(question) : undefined;
   const previousIssueIds = feedbackV3 ? (revisionContext?.issues || []).map(issue=>issue.id) : undefined;
@@ -584,6 +597,10 @@ async function assessEssay(question, essay, call, { onAttemptError = () => {}, f
     feedbackV3 ? {...callOptions, requirements, previousIssueIds:callOptions?.previousIssueIds ?? previousIssueIds} : callOptions);
 
   try {
+    if (singleReview) {
+      const {assessment,raw:primaryRaw}=await callAndNormalizePrimary(question,essay,call,onAttemptError,options);
+      return {assessment:feedbackPolicy.reconcileRevisions({...assessment,subjectiveReview:{source:'single-review'}},revisionContext),primaryRaw};
+    }
     // Neither reader consumes the other's output, so run them together. Final
     // scores still require BOTH validated results and any necessary resolver.
     const [{ assessment: primary, raw: primaryRaw }, review] = await Promise.all([
@@ -626,6 +643,7 @@ async function assessEssay(question, essay, call, { onAttemptError = () => {}, f
 }
 
 module.exports = {
+  SINGLE_REVIEW_VERSION,
   SUBJECTIVE,
   MAXIMUM,
   VERDICT_THRESHOLDS,

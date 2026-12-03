@@ -74,7 +74,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       const r=a.responses[i]||{};
       const result=speakingReport.questionResult(a,q,r,i,'azure');
       const exclusion=result.excluded?result.exclusion:null;
-      const quickRecovery=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION;
+      const quickRecovery=[fluency.QUICK_RECOVERY_VERSION,fluency.AZURE_CONTENT_VERSION].includes(a.assessmentProfile?.fluencyPolicy);
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
       let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
@@ -117,7 +117,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:require('./speaking-mock-completion').policy(questions)}:{}),
     ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,
@@ -164,10 +164,11 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       if(gradeResponse){if(r.content&&r.content.scoringMode!=='local'&&(!azureAvailable||r.azure?.status==='assessed'))return;await patch(await gradeResponse(contentQuestion,r.recording,r));return;}
       const policy=a.assessmentProfile?.fluencyPolicy;
       const deliveryTraits=(response,provider)=>speakingReport.deliveryTraits(response,provider,policy);
-      if(policy===fluency.QUICK_RECOVERY_VERSION){
+      const singleReview=policy===fluency.AZURE_CONTENT_VERSION;
+      if(singleReview||policy===fluency.QUICK_RECOVERY_VERSION){
         const confirmed=response=>speakingReport.validResponseContent(q,response,policy);
         if(!confirmed(r)){
-          const content=await mockJobs.reviewPearsonContent(contentQuestion,r.recording,gradePearsonContent).catch(()=>null);
+          const content=await mockJobs.reviewPearsonContent(contentQuestion,r.recording,gradePearsonContent,{singleReview}).catch(()=>null);
           if(!confirmed({...r,content,transcript:content?.transcript})){
             await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,r,'assessment-unavailable',now())});
             return;
@@ -175,8 +176,12 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
           await patch({content,transcript:content.transcript,transcriptionStatus:'assessed'});
         }
         const current=a.responses[i];
-        if(current.content.total>0&&deliveryTraits(current,'azure').missing.length)
-          await patch({azure:await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now})});
+        if(current.content.total>0&&deliveryTraits(current,'azure').missing.length){
+          const assessed=singleReview
+            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,bandPolicy:azure.STRICT_VERSION})
+            : await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now});
+          if(assessed)await patch({azure:singleReview?snapshot(assessed,r.recording):assessed});
+        }
         await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,a.responses[i],'available',now())});
         return;
       }

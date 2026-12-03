@@ -33,10 +33,12 @@ test('Practice DI uses visible image evidence on scoring and feedback-only refre
   let audioReviews=0, coachingReviews=0, invalidCoaching=true;
   const service = installSpeakingLab(app,{directory,verifyToken:()=> 'fixture',getAccount:async()=>({}),
     deliveryAssessmentAvailable:false,azureComparisonAvailable:false,
-    gradePearsonContent:async q=>{
+    gradePearsonContent:async (q,audio,options)=>{
       audioReviews++;
       assert.equal(q.id,labId);
-      return savedResult(labWords,4,'The description needs detail beyond the obvious.');
+      assert.equal(options.singleReview,true);
+      const {pronunciation:ignoredPronunciation,fluency:ignoredFluency,...content}=savedResult(labWords,4,'The description needs detail beyond the obvious.');
+      return {...content,version:pearson.SINGLE_REVIEW_VERSION,recordingHash:audio.hash,contentReview:{marks:[4]}};
     },
     reviewFluency:async()=>({score:5,reason:'Clear connected speech.',coaching:'Keep each idea together.',evidence:[]}),
     callModel:async(prompt,{question,transcript})=>{
