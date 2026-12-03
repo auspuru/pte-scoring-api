@@ -18,6 +18,8 @@ const speakingMockRepeatPins = require('../../content/full-mock/speaking-mock-re
 const singleReviewAzurePins = require('../../content/full-mock/single-review-azure-compatible-pins.json');
 const speakingReplayPins = require('../../content/full-mock/speaking-replay-compatible-pins.json');
 const practiceNextPins = require('../../content/full-mock/practice-next-compatible-pins.json');
+const lunaActivationPins = require('../../content/full-mock/luna-activation-compatible-pins.json');
+const lunaPreparationPins = require('../../content/full-mock/luna-transport-preparation-compatible-pins.json');
 
 const summaryHighlightsPins = require('../../content/full-mock/summary-highlights-compatible-pins.json');
 
@@ -31,7 +33,9 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const freshSpeakingReassessmentBaseline = current => restoreSnapshot(current,require('../../content/full-mock/fresh-speaking-reassessment-compatible-pins.json'));
+const lunaActivationBaseline = current => restoreSnapshot(current,lunaActivationPins);
+const lunaPreparationBaseline = current => restoreSnapshot(lunaActivationBaseline(current),lunaPreparationPins);
+const freshSpeakingReassessmentBaseline = current => restoreSnapshot(lunaPreparationBaseline(current),require('../../content/full-mock/fresh-speaking-reassessment-compatible-pins.json'));
 const practiceClipReplayBaseline = current => restoreSnapshot(freshSpeakingReassessmentBaseline(current),require('../../content/full-mock/practice-clip-replay-compatible-pins.json'));
 const reassessmentPolicyBaseline = current => restoreSnapshot(practiceClipReplayBaseline(current),require('../../content/full-mock/reassessment-policy-compatible-pins.json'));
 const pearsonPronunciationGuideBaseline = current => restoreSnapshot(reassessmentPolicyBaseline(current),require('../../content/full-mock/pearson-pronunciation-guide-compatible-pins.json'));

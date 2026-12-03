@@ -6519,12 +6519,19 @@ async function speakingContentModel(prompt,context) {
   const response=await anthropic.messages.create(format.request(prompt,model,context),{timeout:context?.timeoutMs||(context?.wholeMockEntries?120000:60000),maxRetries:0});
   return format.response(response,context);
 }
-const mockContent = require('./mock-content-assessment').createMockContentAssessment({
+const mockContentProvider = require('./mock-content-provider');
+const createMockContent = model => require('./mock-content-assessment').createMockContentAssessment({
+  model,
   onAttemptError:details=>console.warn('[mock-content] assessment failed:',JSON.stringify(details)),
   onAssessment:details=>console.info('[mock-content]',JSON.stringify(details))
 });
+// New practice and mock assessments use Luna/high. The separate Sol service
+// is retained for frozen Full Mock snapshots from before this activation.
+const mockContent = createMockContent(mockContentProvider.LUNA_MODEL);
+const previousMockContent = createMockContent(mockContentProvider.MODEL);
 console.info('[mock-content]',JSON.stringify({event:'configured',...mockContent.configuration,
-  reasoningEffort:require('./mock-content-provider').REASONING_EFFORT,
+  contentReasoningEffort:mockContentProvider.LUNA_REASONING_EFFORT,
+  essayModel:mockContentProvider.MODEL,essayReasoningEffort:mockContentProvider.REASONING_EFFORT,
   tasks:['di','rl','sgd','rts','swt','essay','sst','writing-overall'],configured:!!process.env.OPENAI_API_KEY}));
 app.use(['/api/speaking','/api/speaking-mocks'],require('./speaking-access').gate(token=>verifySessionToken(token)||verifyImpersonationToken(token),speakingAccess.allowed));
 const speakingLab = require('./speaking-lab').installSpeakingLab(app, {
@@ -6557,20 +6564,28 @@ async function writingContentModel(prompt, { sstPractice = false, timeoutMs, sig
     throw error;
   }
 }
-async function scoreSpokenSummary(prompt, {sstPractice = false, timeoutMs, signal} = {}) {
+const scoreSpokenSummaryFor = content => async (prompt, {sstPractice = false, timeoutMs, signal} = {}) => {
   try {
-    const result = await mockContent.writing(prompt,{timeoutMs,signal});
-    return {...result,scoringProvider:mockContent.configuration.provider,scoringModel:mockContent.configuration.model};
+    const result = await content.writing(prompt,{timeoutMs,signal});
+    return {...result,scoringProvider:content.configuration.provider,scoringModel:content.configuration.model};
   } catch (error) {
     if (error.code === 'MOCK_CONTENT_UNAVAILABLE') error.code = 'invalid_api_key';
     if (sstPractice && ['MOCK_CONTENT_OUTPUT', 'MOCK_CONTENT_TRUNCATED', 'MOCK_CONTENT_REFUSAL'].includes(error.code)) return null;
     throw error;
   }
-}
+};
+const scoreSpokenSummary = scoreSpokenSummaryFor(mockContent);
+const previousScoreSpokenSummary = scoreSpokenSummaryFor(previousMockContent);
 const openaiMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:mockContent.speaking,
   writingContentModel:scoreSpokenSummary, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
-const previousMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:mockContent.speaking,
-  writingContentModel, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
+const previousMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+  writingContentModel:previousScoreSpokenSummary, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
+const previousClaudeSstAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+  writingContentModel, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
+const legacyMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel, writingContentModel,
+  swtGrader:(question,text,options)=>judgeContentWithClaude(text,question.text,{},30000,options),
+  essayGrader:createEssayGrader(createEssayProvider({anthropic})) });
+const assessmentConfig = require('./full-mock/assessment');
 const fullMock = require('./full-mock/api').installFullMock(app, {
   requireAdmin,
   imageFeedbackModel:mockContent.speaking,
@@ -6584,14 +6599,13 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
     adapters:openaiMockAdapters,
     independentRecovery:process.env.NODE_ENV==='test'?null:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,
     previousAdapters:previousMockAdapters,
-    previousProviderConfiguration:require('./full-mock/assessment').claudeConfiguration(),
+    previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
+    historicalAdapters:[{adapters:previousClaudeSstAdapters,providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL)}],
     // Attempts frozen before the model change keep their concrete providers.
     // Their successful stages are never repeated or relabelled as GPT grades.
-    legacyAdapters: require('./full-mock/adapters').createAdapters({ speakingContentModel, writingContentModel,
-      swtGrader:(question,text,options)=>judgeContentWithClaude(text,question.text,{},30000,options),
-      essayGrader:createEssayGrader(createEssayProvider({anthropic})) }),
-    legacyProviderConfiguration:require('./full-mock/assessment').legacyConfiguration(),
-    providerConfiguration: require('./full-mock/assessment').configuration()
+    legacyAdapters:legacyMockAdapters,
+    legacyProviderConfiguration:assessmentConfig.legacyConfiguration(),
+    providerConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.LUNA_MODEL)
   }
 });
 const observeFullMockRecovery=process.env.NODE_ENV==='test'?null:require('./full-mock/recovery-observation').createRecoveryObservation({
@@ -6605,8 +6619,11 @@ const listeningMock=require('./full-mock/api').installFullMock(app,{
   assessment:{
     adapters:openaiMockAdapters,
     previousAdapters:previousMockAdapters,
-    previousProviderConfiguration:require('./full-mock/assessment').claudeConfiguration(),
-    providerConfiguration:require('./full-mock/assessment').configuration()
+    previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
+    historicalAdapters:[{adapters:previousClaudeSstAdapters,providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL)}],
+    legacyAdapters:legacyMockAdapters,
+    legacyProviderConfiguration:assessmentConfig.legacyConfiguration(),
+    providerConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.LUNA_MODEL)
   },
   legacyAttempts:async username=>(await writingLab.store.list(username,{omitMockAudio:true})).filter(a=>a.kind==='mock'&&a.module==='listening').map(a=>{
     const score=require('./public/writing-lab-report').summarize(a.questions,a.results,a);

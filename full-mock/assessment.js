@@ -26,18 +26,21 @@ function legacyConfiguration(env = process.env) {
     sst: { provider: 'anthropic', model: content }
   };
 }
-function configuration(env = process.env) {
+function configuration(env = process.env, contentModel = require('../mock-content-provider').MODEL) {
   const previous = legacyConfiguration(env);
-  const content = require('../mock-content-provider').configuration();
+  const contentProvider = require('../mock-content-provider');
+  const content = contentProvider.configuration(contentModel);
+  const essay = { ...previous.essay, provider:'openai', model:contentProvider.MODEL,
+    reviewModel:contentProvider.MODEL, reasoningEffort:contentProvider.REASONING_EFFORT };
   return { ...previous,
     speakingContent:{...previous.speakingContent,...content,reviewModel:content.model},
     swt:{...previous.swt,...content,reviewModel:content.model},
-    essay:{...previous.essay,...content,reviewModel:content.model,reasoningEffort:require('../mock-content-provider').REASONING_EFFORT},
+    essay,
     sst:{...content}
   };
 }
-function claudeConfiguration(env = process.env) {
-  return { ...configuration(env), sst:{provider:'anthropic',model:env.CLAUDE_MODEL || 'claude-haiku-4-5-20251001'} };
+function claudeConfiguration(env = process.env, contentModel = require('../mock-content-provider').MODEL) {
+  return { ...configuration(env, contentModel), sst:{provider:'anthropic',model:env.CLAUDE_MODEL || 'claude-haiku-4-5-20251001'} };
 }
 function snapshot(config = configuration(), root = require('node:path').resolve(__dirname, '..'), paper = loadPaper()) {
   const allowed = configuration({});
@@ -186,6 +189,8 @@ const reassessmentPolicyPins = require('../content/full-mock/reassessment-policy
 const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
+const lunaActivationPins = require('../content/full-mock/luna-activation-compatible-pins.json');
+const lunaPreparationPins = require('../content/full-mock/luna-transport-preparation-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -264,6 +269,10 @@ function previousRtsSnapshot(current) {
 }
 function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
+  const beforeLunaActivation = previousReviewedSnapshot(current, lunaActivationPins);
+  if (beforeLunaActivation && (digest(saved) === digest(beforeLunaActivation) || compatibleTransportUpgrade(saved, beforeLunaActivation))) return true;
+  const beforeLunaPreparation = previousReviewedSnapshot(current, lunaPreparationPins);
+  if (beforeLunaPreparation && (digest(saved) === digest(beforeLunaPreparation) || compatibleTransportUpgrade(saved, beforeLunaPreparation))) return true;
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
   const beforeFreshFullMockReassessment = previousReviewedSnapshot(current, freshFullMockReassessmentPins);
@@ -1044,19 +1053,23 @@ function scheduleRecovery(assessment, at, requireAll=false) {
   recovery.nextAt = at + Math.max(RECOVERY_DELAYS[requireAll?Math.min(recovery.retries,3):recovery.retries],providerDelay);
 }
 function createEngine({ store, adapters = createAdapters(), providerConfiguration = configuration(), previousAdapters, previousProviderConfiguration,
-  legacyAdapters, legacyProviderConfiguration, independentRecovery = null,
+  historicalAdapters = [], legacyAdapters, legacyProviderConfiguration, independentRecovery = null,
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
   const currentSnapshot = snapshot(providerConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
+  const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration).map(value => ({
+    adapters:value.adapters, providerConfiguration:value.providerConfiguration
+  }));
   // New attempts use the active paper. In-flight attempts continue against the
   // explicitly retained frozen paper, rather than adopting replacement questions.
   const trustedPapers = new Map([...papers, paper].map(value => [digest(value), value]));
-  const trustedSnapshots = new Map([...trustedPapers].map(([paperHash, value]) => {
-    const current = paperHash === currentSnapshot.paperHash ? currentSnapshot : snapshot(providerConfiguration, undefined, value);
-    const previous = previousAdapters && previousProviderConfiguration ? snapshot(previousProviderConfiguration, undefined, value) : null;
+  const trustedSnapshots = new Map([...trustedPapers].map(([paperHash, paperValue]) => {
+    const current = paperHash === currentSnapshot.paperHash ? currentSnapshot : snapshot(providerConfiguration, undefined, paperValue);
+    const previous = previousAdapters && previousProviderConfiguration ? snapshot(previousProviderConfiguration, undefined, paperValue) : null;
     const preRts = previousRtsSnapshot(previous ?? current);
     return [paperHash, { current, hash: digest(current), compatibleAdapters: new Map(), preRts, preRtsHash: preRts && digest(preRts),
       previous,
-      legacy: legacyAdapters && legacyProviderConfiguration ? snapshot(legacyProviderConfiguration, undefined, value) : null }];
+      historical:historical.map(entry => ({adapters:entry.adapters,snapshot:snapshot(entry.providerConfiguration, undefined, paperValue)})),
+      legacy: legacyAdapters && legacyProviderConfiguration ? snapshot(legacyProviderConfiguration, undefined, paperValue) : null }];
   }));
   const independent = require('./independent-recovery').createRunner({store,now,assemble,validate,assess:assessWithSnapshot,
     config:paper.module==='listening'?null:independentRecovery});
@@ -1069,7 +1082,9 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       if (cached) return cached;
       // Reuse a verified match for subsequent scoring stages of the same
       // frozen snapshot. Its integrity is still checked on every read.
-      for (const [candidate, adapter] of [[trusted.current, adapters], [trusted.previous, previousAdapters], [trusted.legacy, legacyAdapters]]) {
+      const candidates = [[trusted.current, adapters], [trusted.previous, previousAdapters],
+        ...(trusted.historical || []).map(value => [value.snapshot, value.adapters]), [trusted.legacy, legacyAdapters]];
+      for (const [candidate, adapter] of candidates) {
         if (candidate && compatibleTransportUpgrade(saved.snapshot,candidate)) {
           trusted.compatibleAdapters.set(saved.snapshotHash,adapter);
           return adapter;
