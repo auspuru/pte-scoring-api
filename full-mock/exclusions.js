@@ -7,9 +7,18 @@ const AUTOMATIC_VERSION = 'full-mock-final-question-release-2026-11-02.1';
 const UNCLEAR_AUDIO_VERSION = 'full-mock-unclear-audio-release-2026-11-04.1';
 const TRANSCRIPTION_VERSION = 'full-mock-instructor-transcription-exclusion-2026-11-04.1';
 const AVAILABLE_VERSION = 'full-mock-available-marks-exclusion-2026-11-06.1';
+const EXCLUDED_RECOVERY_VERSION = 'full-mock-excluded-recovery-v2';
 const automaticRetries = require('../mock-recovery-policy').DELAYS.length;
 const spoken = new Set(['ra','rs','di','rl','asq','sgd','rts']);
 const failedStage = {'transcription-unavailable':'transcription','content-unavailable':'content','delivery-unavailable':'delivery','writing-unavailable':'writing'};
+const recoveryStages = ['transcription','content','delivery','writing'];
+const validationFailures = new Set(['validation','invalid_response','unverified_review']);
+const writingValidationFailures = new Set(['ESSAY_TRUNCATED','ESSAY_OUTPUT_FORMAT','relevance_score','relevance_candidate','feedback_contract',
+  'relevance_quote','scoring_quote','coverage_quote','phrase_quote','feedback_quote','revision_quote','assessment_fields','assessment_evidence','scoring_evidence']);
+const returnedFailures = new Set(['429','500','502','503','504']);
+const visibleFailures = new Set([...validationFailures,...writingValidationFailures,...returnedFailures,'provider','400','401','403','404','409','413','422','insufficient_quota','billing_hard_limit_reached','invalid_api_key']);
+const recordingBlockers = new Set(['recording-unavailable','recording-integrity','recording-decode']);
+const explicitValidation=(stage,code)=>validationFailures.has(code)||stage==='writing'&&writingValidationFailures.has(code);
 const inputHash = response => require('./aggregation').inputHash(response);
 const automaticOperation = (state,candidate,response,job) => 'automatic-final:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
 const unclearOperation = (state,candidate,response,job) => 'unclear-audio:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
@@ -34,10 +43,23 @@ function validExclusion(state, candidate, response, job) {
     && value.snapshotHash === state.assessment.snapshotHash && value.previousJobHash === digest(job)
     && typeof value.note === 'string' && value.note.length >= 10 && !!value.operation && Number.isFinite(value.at);
 }
+function reviewedPartialDelivery(assessment,job) {
+  const pearson=require('../speaking-pearson-content');
+  const version=assessment.snapshot?.scoringSources?.files?.['speaking-pearson-content.js']?.version;
+  const content=job.stages?.content,delivery=job.stages?.delivery,value=content?.value;
+  return ['assessment-unavailable','delivery-unavailable'].includes(job.result?.reason||job.reason)
+    && typeof version==='string' && pearson.singleReviewVersion(version)===version
+    && content?.status==='complete' && /^[a-f0-9]{64}$/.test(value?.recordingHash)
+    && typeof value.transcript==='string' && !!value.transcript.trim() && value.total>0
+    && pearson.confirmed(value,{hash:value.recordingHash},{singleReview:version})
+    && delivery?.status==='partial' && delivery.uncertain===false && !delivery.recoveryBlocked
+    && delivery.audioQuality!=='insufficient-speech' && (delivery.failureCode==null
+      || returnedFailures.has(String(delivery.failureCode)) || validationFailures.has(delivery.failureCode));
+}
 function retryableUnavailable(state, candidate, response, job) {
   const excluded=state.assessment?.exclusions?.[candidate.id];
   if (excluded?.version!==AVAILABLE_VERSION || excluded.reason!=='assessment-unavailable'
-    || !validExclusion(state,candidate,response,job) || job?.status!=='failed'
+    || !validExclusion(state,candidate,response,job) || job?.status!=='failed' || job.uncertain || job.recoveryBlocked
     || job.inputHash!==inputHash(response) || job.snapshotHash!==state.assessment.snapshotHash) return false;
   const stages=Object.values(job.stages||{});
   // Older SWT/SST adapters converted provider errors into a provisional local
@@ -49,51 +71,83 @@ function retryableUnavailable(state, candidate, response, job) {
     &&stages.length===1 &&job.stages?.writing?.status==='failed'
     &&job.stages.writing.failureCode==='provider' &&job.stages.writing.uncertain===false
     &&!job.stages.writing.recoveryBlocked;
-  const pearson=require('../speaking-pearson-content');
-  const version=state.assessment.snapshot?.scoringSources?.files?.['speaking-pearson-content.js']?.version;
-  const content=job.stages?.content;
-  const delivery=job.stages?.delivery;
-  const reviewedPartial=spoken.has(candidate.question.type)
-    && (job.result?.reason||job.reason)==='assessment-unavailable'
-    && typeof version==='string' && pearson.singleReviewVersion(version)===version
-    && content?.status==='complete' && /^[a-f0-9]{64}$/.test(content.value?.recordingHash)
-    && pearson.confirmed(content.value,{hash:content.value.recordingHash},{singleReview:version})
-    && delivery?.status==='partial' && delivery.uncertain===false
-    && delivery.audioQuality!=='insufficient-speech';
-  return (stages.some(stage=>stage?.status==='failed' && String(stage.failureCode)==='429')||writingFallback||reviewedPartial)
+  return (certainExcludedFailure(state.assessment,job).eligible||writingFallback)
     && stages.every(stage=>stage && stage.status!=='running' && !stage.uncertain && !stage.recoveryBlocked);
+}
+function recoveryCheck(code,stage,failure){
+  return {eligible:code.startsWith('eligible-'),code,...(stage?{stage}:{}),...(visibleFailures.has(failure)?{failure}:{})};
+}
+function certainExcludedFailure(assessment,job){
+  if(job?.status!=='failed')return recoveryCheck('no-certain-failure');
+  const stages=job.stages||{},reason=job.result?.reason||job.reason;
+  const blocked=stage=>stage?.recoveryBlocked||stage?.failureCode!=null&&require('../mock-recovery-policy').failure({status:stage.failureCode}).blocked;
+  const uncertain=stage=>stage?.uncertain||stage?.status==='running';
+  const matched=Object.hasOwn(failedStage,reason)?failedStage[reason]:undefined;
+  const fallback=recoveryStages.find(name=>stages[name]?.status==='failed');
+  const reviewed=reviewedPartialDelivery(assessment,job);
+  const stageName=matched||(reviewed?'delivery':fallback);
+  const stage=stages[stageName],failure=stage?.failureCode==null?undefined:String(stage.failureCode);
+  if(job.uncertain||Object.values(stages).some(uncertain))return recoveryCheck('uncertain-provider-outcome',stageName,failure);
+  if(job.recoveryBlocked||Object.values(stages).some(blocked))return recoveryCheck('blocked-provider-outcome',stageName,failure);
+  if(Object.values(stages).some(value=>!value))return recoveryCheck('no-certain-failure',stageName,failure);
+  if(Object.values(stages).some(value=>['failed','partial'].includes(value.status)&&String(value.failureCode)==='provider'))
+    return recoveryCheck('ambiguous-provider-outcome',stageName,failure);
+  if(reviewed)return recoveryCheck('eligible-reviewed-partial','delivery',failure);
+  if(stage?.status!=='failed'||stage.uncertain!==false)return recoveryCheck('no-certain-failure',stageName,failure);
+  if(failure==='429')return recoveryCheck('eligible-rate-limit',stageName,failure);
+  if(returnedFailures.has(failure))return recoveryCheck('eligible-http-retry',stageName,failure);
+  if(explicitValidation(stageName,failure))return recoveryCheck('eligible-validation',stageName,failure);
+  return recoveryCheck(failure==null?'ambiguous-provider-outcome':'no-certain-failure',stageName,failure);
 }
 // Only reopen exclusions the portal created for a definite, retryable
 // failure. Confirmed marks, instructor exclusions and media holds stay intact.
 function pendingExcludedRecovery(state) {
-  const a=state.assessment;
-  return state.status==='submitted'&&a?.status==='complete'&&!a.excludedRecovery&&
+  const a=state.assessment,previous=a?.excludedRecovery;
+  return state.status==='submitted'&&a?.status==='complete'&&
+    (!previous||previous.status==='no-eligible-questions'&&previous.version!==EXCLUDED_RECOVERY_VERSION)&&
     !state.instructorReview&&!state.paperId?.startsWith('listening-mock-')&&
-    Object.values(a.exclusions||{}).some(row=>row.version===AVAILABLE_VERSION&&row.reason==='assessment-unavailable');
+    Object.values(a.exclusions||{}).some(row=>row?.version===AVAILABLE_VERSION&&row.reason==='assessment-unavailable');
+}
+function classifyExcludedRecovery(state,paper,candidate,index) {
+  const a=state.assessment,id=candidate.id,response=state.responses[index+1],job=a?.items?.[id],exclusion=a?.exclusions?.[id];
+  if(!exclusion&&a?.excludedRecovery?.status==='reopened'&&a.excludedRecovery.questionIds?.includes(id)){
+    if(job?.status==='failed')return certainExcludedFailure(a,job);
+    return recoveryCheck(recordingBlockers.has(job?.reason)?job.reason:'review-in-progress');
+  }
+  if(paper.module==='listening'||exclusion?.version!==AVAILABLE_VERSION||exclusion.reason!=='assessment-unavailable')
+    return recoveryCheck('not-automatic-exclusion');
+  if(state.instructorReview)return recoveryCheck('instructor-review');
+  if(state.status!=='submitted'||a.status!=='complete')return recoveryCheck('review-in-progress');
+  if(a.excludedRecovery?.status==='snapshot-unavailable')return recoveryCheck('snapshot-unavailable');
+  if(!response?.sealed||!Array.isArray(response.segments)||!validExclusion(state,candidate,response,job)||
+      exclusion.inputHash!==inputHash(response)||job.inputHash!==exclusion.inputHash||job.snapshotHash!==a.snapshotHash)
+    return recoveryCheck('receipt-mismatch');
+  const check=certainExcludedFailure(a,job);
+  if(!check.eligible)return check;
+  const type=candidate.question.type;
+  if(!spoken.has(type))return ['swt','essay','sst'].includes(type)&&typeof response.answer?.[0]==='string'&&!!response.answer[0].trim()
+    ? check : recoveryCheck('response-unavailable',check.stage,check.failure);
+  if(check.code==='eligible-reviewed-partial'&&job.stages.content.value.maximum!==require('./adapters').maxima(candidate.question).content)
+    return recoveryCheck('receipt-mismatch',check.stage,check.failure);
+  const segments=response.segments.filter(segment=>!segment.cancelled&&segment.chunkCount!==0);
+  if(segments.length!==1||!segments.every(segment=>segment.finished&&!segment.lateActivation&&segment.chunkCount>0&&
+      Object.keys(segment.chunks||{}).length===segment.chunkCount&&Object.values(segment.chunks).every(chunk=>chunk?.stored)))
+    return recoveryCheck('recording-unavailable',check.stage,check.failure);
+  const marker=a.excludedRecovery;
+  const preflight=marker?.version===EXCLUDED_RECOVERY_VERSION&&marker.snapshotHash===a.snapshotHash&&marker.recordingChecks?.[id];
+  return preflight?.inputHash===job.inputHash&&preflight.jobHash===digest(job)&&recordingBlockers.has(preflight.code)
+    ? recoveryCheck(preflight.code,check.stage,check.failure) : check;
 }
 function recoverableExcludedQuestions(state,paper) {
-  if(!pendingExcludedRecovery(state)||paper.module==='listening')return [];
-  const a=state.assessment;
-  return paper.questions.filter((candidate,index)=>{
-    const id=candidate.id,response=state.responses[index+1],job=a.items[id],exclusion=a.exclusions[id];
-    if(exclusion?.version!==AVAILABLE_VERSION||exclusion.reason!=='assessment-unavailable'||
-        job?.status!=='failed'||job.uncertain||job.recoveryBlocked||!validExclusion(state,candidate,response,job)||
-        exclusion.inputHash!==inputHash(response)||job.inputHash!==exclusion.inputHash||job.snapshotHash!==a.snapshotHash)return false;
-    const type=candidate.question.type,reason=job.result?.reason||job.reason;
-    const stageName=failedStage[reason];
-    const stage=job.stages?.[stageName];
-    const confirmedRateLimit=Object.values(job.stages||{}).some(value=>value?.status==='failed'&&String(value.failureCode)==='429'&&value.uncertain===false);
-    if(!(confirmedRateLimit&&retryableUnavailable(state,candidate,response,job)) &&
-        (stage?.status!=='failed'||stage.uncertain!==false||stage.recoveryBlocked||
-          !['validation','unverified_review',429,500,502,503,504].includes(
-            /^[0-9]+$/.test(String(stage.failureCode))?Number(stage.failureCode):stage.failureCode)))return false;
-    if(Object.values(job.stages||{}).some(s=>!s||s.uncertain||s.recoveryBlocked||
-        s.status==='running'||(s.failureCode!=null&&require('../mock-recovery-policy').failure({status:s.failureCode}).blocked)))return false;
-    if(!spoken.has(type))return ['swt','essay','sst'].includes(type)&&typeof response.answer?.[0]==='string'&&!!response.answer[0].trim();
-    const segments=(response.segments||[]).filter(segment=>!segment.cancelled&&segment.chunkCount!==0);
-    return segments.length===1&&segments.every(segment=>segment.finished&&!segment.lateActivation&&segment.chunkCount>0&&
-      Object.keys(segment.chunks||{}).length===segment.chunkCount&&Object.values(segment.chunks).every(chunk=>chunk?.stored));
-  }).map(candidate=>candidate.id);
+  if(!pendingExcludedRecovery(state))return [];
+  return paper.questions.filter((candidate,index)=>classifyExcludedRecovery(state,paper,candidate,index).eligible).map(candidate=>candidate.id);
+}
+function recoveryProjection(a){
+  const marker=a.excludedRecovery;
+  if(!marker)return null;
+  const status=['reopened','published','no-eligible-questions','snapshot-unavailable'].includes(marker.status)?marker.status:'unknown';
+  return {version:marker.version===EXCLUDED_RECOVERY_VERSION?marker.version:null,status,at:Number.isFinite(marker.at)?marker.at:null,
+    ...(Number.isFinite(marker.finishedAt)?{finishedAt:marker.finishedAt}:{})};
 }
 // Record the exact assessment and input at publication. Later audio uploads are
 // retained but cannot silently change this report; an explicit reassessment can.
@@ -227,35 +281,46 @@ function transcriptionEligible(state,paper,candidate,response,job) {
   return paper.questions.length===65&&result.assessedCount===64&&result.excludedCount===0;
 }
 function createSupport({ store, validate, now = Date.now }) {
-  function inspectRecord(owner, record) {
+  function inspectRecord(owner, record, {snapshotUnavailable=false}={}) {
     const { state, paper } = record;
     const result = require('./aggregation').aggregate(paper, state);
+    const review=snapshotUnavailable?null:require('../mock-result-review').fullPlan(state,paper,now());
+    const reopened=state.assessment.excludedRecovery?.status==='reopened'?state.assessment.excludedRecovery.questionIds:[];
     return { owner, attemptId:state.id, title:state.title, submittedAt:state.submittedAt, paperHash:state.paperHash,
       snapshotHash:state.assessment.snapshotHash, evidenceHash:evidenceHash(state), ready:result.ready,
       responsesHash:digest(state.responses.map(inputHash)), confirmedHash:digest(Object.fromEntries(Object.entries(state.assessment.items).filter(([, job]) => job.status === 'assessed'))),
       status:state.assessment.status, assessedCount:result.assessedCount, excludedCount:result.excludedCount,
       accountedFor:result.accountedCount, total:paper.questions.length,
-      review:require('../mock-result-review').fullPlan(state,paper,now()),
-      recovery:structuredClone(state.assessment.recovery || {}), busy:state.assessment.status === 'processing' || state.assessment.lease?.expiresAt > now(),
+      review,snapshotUnavailable,
+      recovery:structuredClone(state.assessment.recovery || {}), excludedRecovery:recoveryProjection(state.assessment),
+      busy:state.assessment.status === 'processing' || state.assessment.lease?.expiresAt > now(),
       questions:paper.questions.map((candidate, index) => {
         const job = state.assessment.items[candidate.id], response = state.responses[index + 1], row = result.items[index];
         return { id:candidate.id, number:index + 1, type:candidate.question.type, status:row.status,
-          inputHash:inputHash(response), eligible:eligible(state, candidate, response, job),
-          deliveryEligible:deliveryEligible(state, paper, candidate, response, job),
-          transcriptionEligible:transcriptionEligible(state,paper,candidate,response,job),
+          inputHash:inputHash(response), eligible:!snapshotUnavailable&&eligible(state,candidate,response,job),
+          deliveryEligible:!snapshotUnavailable&&deliveryEligible(state,paper,candidate,response,job),
+          transcriptionEligible:!snapshotUnavailable&&transcriptionEligible(state,paper,candidate,response,job),
           reason:job?.result?.reason || job?.reason || null, exclusion:row.exclusion || null,
-          retryableUnavailable:retryableUnavailable(state,candidate,response,job),
+          retryableUnavailable:!snapshotUnavailable&&retryableUnavailable(state,candidate,response,job),
+          automaticRecovery:row.exclusion||reopened.includes(candidate.id)
+            ? (snapshotUnavailable?recoveryCheck('snapshot-unavailable'):classifyExcludedRecovery(state,paper,candidate,index)) : null,
           transcription:job?.stages?.transcription ? { status:job.stages.transcription.status, code:job.stages.transcription.failureCode || null, uncertain:!!job.stages.transcription.uncertain } : null };
       }).filter(row => row.status !== 'assessed') };
   }
-  async function read(owner, id) {
+  async function read(owner, id, {inspection=false}={}) {
     const record = await store.get(owner, id);
     if (!record) throw fail('Attempt not found.', 404);
     if (record.state.status !== 'submitted' || !record.state.assessment) throw fail('Only a submitted assessed attempt can be reviewed.', 409);
-    validate(record.state);
+    try{validate(record.state);}catch(error){
+      if(inspection&&error.status===409)return {...record,snapshotUnavailable:true};
+      throw error;
+    }
     return record;
   }
-  async function inspect(owner, id) { return inspectRecord(owner, await read(owner, id)); }
+  async function inspect(owner, id) {
+    const record=await read(owner,id,{inspection:true});
+    return inspectRecord(owner,record,{snapshotUnavailable:record.snapshotUnavailable});
+  }
   async function exclude(owner, id, body = {}, kind = 'audio') {
     const check=await read(owner,id);if(require('../mock-result-review').held(check.state))throw fail('Use Publish results to finish the instructor review.');
     const delivery = kind === 'delivery';
@@ -303,4 +368,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };

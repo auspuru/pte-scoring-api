@@ -1,0 +1,32 @@
+{
+  "previousDigest": "4de22ed95007480fb2554990aaf45f776a540d6bb9707c18a028c5b1eab73bfd",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "6a67086b012b1cd7230cd30f34efe1d607631f69187d25a8374b1cfb9bc30ce4",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "10d5c6e5b7c394cb2d8cbcffa1fcc109f0a9a7056a54bbaf3a33bf71225f10e4",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/exclusions.js": {
+      "sha256": "58efe1096f148f6eab3d4f318c51e67bb5d7f342378a21b5ad3519923aa9256d",
+      "version": null
+    },
+    "full-mock/store.js": {
+      "sha256": "43eff33dfae9e0148db557d0b18292d2442b6fa699058316a41851b5c7df694e",
+      "version": null
+    },
+    "speaking-pearson-content.js": {
+      "sha256": "9c7c0f09d4dc493fee6f28957a7d47a7a60d2904ddf4bc3fe6b8e0317e33925e",
+      "version": "speaking-pearson-content-single-v1"
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "1fb1b588bd265428998cf569a4f609ddde6c5cea223b79c0948c1a1a871dede2",
+    "full-mock/assessment.js": "105e7568bac81c9f6cc86189efd34d2d16ed07c1bbe47e64b3fee0d9d68c1f5c",
+    "full-mock/exclusions.js": "b8922e0597de771f0547fe627043bf85b742bafbcaf89834f3f6e51b62fcc520",
+    "full-mock/store.js": "a91d2da3993ce0bcf7f532f4a9191a2e0328e5f283d7125f8514d31dc5f46a1b",
+    "speaking-pearson-content.js": "8b1a4f1eacbbec4f467af9583ef04ff986843450a6da519490d770fe758cdc82"
+  }
+}

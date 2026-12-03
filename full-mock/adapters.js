@@ -100,9 +100,23 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       stages[name] = { status: 'running', attemptedRun: run, uncertain: true };
       await checkpoint(stages);
       let value, error;
-      try { value = await call(); if (!verify(value)) throw Error('Unverified provider output'); }
+      try {
+        value = await call();
+        if (!verify(value)) {
+          const invalid = Error('Unverified provider output');
+          if (value?.scoringMode === 'ai' && value.score_provisional !== true) invalid.code = 'unverified_review';
+          throw invalid;
+        }
+      }
       catch (caught) { error = caught; }
-      stages[name] = error ? { status: 'failed', attemptedRun: run, uncertain: require('../mock-recovery-policy').failure(error).uncertain, failureCode:require('../mock-recovery-policy').failure(error).code, recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked } : { status: 'complete', attemptedRun: run, value };
+      if (error) {
+        const failure = require('../mock-recovery-policy').failure(error);
+        const interrupted = ['UND_ERR_SOCKET','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','ECONNRESET','ETIMEDOUT']
+          .includes(error.cause?.code || error.code);
+        const validation = failure.code === 'provider' && !failure.blocked && !interrupted && typeof error.validationHint === 'string' && !!error.validationHint.trim();
+        stages[name] = { status:'failed', attemptedRun:run, uncertain:failure.uncertain || interrupted,
+          failureCode:validation?'validation':failure.code, recoveryBlocked:failure.blocked || interrupted };
+      } else stages[name] = { status:'complete', attemptedRun:run, value };
       await checkpoint(stages);
       return error ? null : value;
     }
@@ -141,7 +155,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       }
       const contentModel = q.type === 'di' && stages.content?.status === 'failed' && typeof speakingContentModel === 'function'
         ? (prompt, context) => speakingContentModel(prompt, { ...context, recoveryReview: true }) : speakingContentModel;
-      const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview})
+      const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview,distinguishValidation:true})
         : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);
       const content = scriptedContent ? await stage('content',async()=>({...speech.exact(q,transcript,{requireMeaningfulRepeat:true}),transcript}))
         : await stage('content', () => reviewedContent(), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content

@@ -202,7 +202,12 @@ function verifySemantic(question,raw,semantic) {
   }
 }
 
-async function reviewSemantic(review,options) {
+function unverifiedReview(distinguishValidation) {
+  if (distinguishValidation) throw Object.assign(Error('The returned speaking review did not pass validation.'),{code:'unverified_review'});
+  return null;
+}
+
+async function reviewSemantic(review,options,distinguishValidation) {
   const {question,semantic} = options;
   for (const repair of [false,true]) {
     const raw = await review({...options,repair});
@@ -210,10 +215,10 @@ async function reviewSemantic(review,options) {
     const content = verifySemantic(question,raw,semantic);
     if (content) return {...content,validationRepair:repair};
   }
-  return null;
+  return unverifiedReview(distinguishValidation);
 }
 
-async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false}={}) {
+async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey=process.env.OPENAI_API_KEY,model=MODEL,request=fetch,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false}={}) {
   if (!hasRubric(question?.type) || !recording?.data || !recording.hash || !apiKey && review === reviewAudio) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
@@ -226,8 +231,14 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
     const semantic = version===SINGLE_REVIEW_V3 && (spokenSummary.applies(question) ? spokenSummary : situationContent.forQuestion(question));
     if (semantic===spokenSummary && !question.facts?.length) return null;
     const input = {...options,pass:1,singleReview:true,version};
-    const content = semantic ? await reviewSemantic(review,{...input,semantic})
-      : verify(question,await review(input),seconds,scoreRepeatTranscript).content;
+    let content;
+    if (semantic) {
+      content = await reviewSemantic(review,{...input,semantic},distinguishValidation);
+    } else {
+      const candidate = await review(input);
+      content = verify(question,candidate,seconds,scoreRepeatTranscript).content;
+      if (!content && candidate?.total !== null) return unverifiedReview(distinguishValidation);
+    }
     if (!content) return null;
     return {...content,version,assessment:content.assessment||'Pearson Content practice estimate',status:'assessed',
       scoringMode:'ai',score_provisional:false,contentStatus:'assessed',recordingHash:recording.hash,

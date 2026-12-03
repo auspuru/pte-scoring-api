@@ -201,7 +201,10 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
     if (pool) return (await pool.query(`SELECT username,state->>'id' AS id,
       CASE WHEN state#>>'{assessment,status}'='complete' THEN 'recover-exclusions' ELSE state#>>'{assessment,status}' END AS status
       FROM full_mock_attempts WHERE state->>'status'='submitted' AND (
-        (state#>>'{assessment,status}'='complete' AND state#>'{assessment,excludedRecovery}' IS NULL
+        (state#>>'{assessment,status}'='complete' AND (
+          state#>>'{assessment,excludedRecovery}' IS NULL OR (
+            state#>>'{assessment,excludedRecovery,status}'='no-eligible-questions'
+            AND (state#>>'{assessment,excludedRecovery,version}') IS DISTINCT FROM $4))
           AND state->'instructorReview' IS NULL AND (paper->>'module') IS DISTINCT FROM 'listening'
           AND EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(state#>'{assessment,exclusions}')='object' THEN state#>'{assessment,exclusions}' ELSE '{}'::jsonb END) e
             WHERE e.value->>'version'=$3 AND e.value->>'reason'='assessment-unavailable')) OR
@@ -215,7 +218,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
               (state#>>'{assessment,recovery,finalQuestionReview,version}') IS DISTINCT FROM $2)
             OR EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
               WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording'))))
-      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
+      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
     const rows = [];
     for (const dir of await fs.readdir(directory, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;

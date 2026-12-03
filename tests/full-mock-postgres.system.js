@@ -36,10 +36,11 @@ test('PostgreSQL: competing workers recover a historical exclusion once and pres
       if(row===essay)response.answer=['A saved response to assess.'];
       const stage=row===speech?'content':'writing';
       assessment.items[row.id]={inputHash:inputHash(response),snapshotHash:assessment.snapshotHash,status:target?'failed':'assessed',
-        ...(target?{reason:stage+'-unavailable',stages:{[stage]:{status:'failed',failureCode:429,uncertain:false}}}:{result:native(row.question)})};
+        ...(target?{reason:stage+'-unavailable',stages:{[stage]:{status:'failed',failureCode:row===essay?'ESSAY_OUTPUT_FORMAT':429,uncertain:false}}}:{result:native(row.question)})};
     }
     assert.equal(exclusions.releaseAvailable(state,paper,2000),true);
     assessment.status='complete';
+    assessment.excludedRecovery={status:'no-eligible-questions',snapshotHash:assessment.snapshotHash,at:2000};
     return state;
   });
   const before=(await stores[0].get('alice',id)).state;
@@ -50,6 +51,7 @@ test('PostgreSQL: competing workers recover a historical exclusion once and pres
   assert.equal(report.ready,true);
   assert.equal(report.assessedCount,64);
   assert.equal(report.excludedCount,1);
+  assert.equal(after.assessment.excludedRecovery.version,exclusions.EXCLUDED_RECOVERY_VERSION);
   assert.deepEqual(calls,['essay']);
   assert.deepEqual(after.assessment.exclusions[speech.id],before.assessment.exclusions[speech.id]);
   assert.deepEqual(after.responses,before.responses);

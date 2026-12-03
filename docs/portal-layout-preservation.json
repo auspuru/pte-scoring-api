@@ -451,5 +451,18 @@
       "gradeSwt": "463679dd1f692a215e73005cf590d945fff27ac2ac89e1096d7cf35981625614",
       "finish": "32cb67d99ecaccca892de9387cef44f7c8005e84209f39da48362087df479c00"
     }
+  },
+  "historicalExclusionRecovery": {
+    "scope": "Classify saved assessment failures, preserve historical scoring snapshots, and show recovery evidence in staff inspection.",
+    "files": {
+      "full-mock/adapters.js": "1fb1b588bd265428998cf569a4f609ddde6c5cea223b79c0948c1a1a871dede2",
+      "full-mock/assessment.js": "105e7568bac81c9f6cc86189efd34d2d16ed07c1bbe47e64b3fee0d9d68c1f5c",
+      "full-mock/exclusions.js": "b8922e0597de771f0547fe627043bf85b742bafbcaf89834f3f6e51b62fcc520",
+      "full-mock/store.js": "a91d2da3993ce0bcf7f532f4a9191a2e0328e5f283d7125f8514d31dc5f46a1b",
+      "speaking-pearson-content.js": "8b1a4f1eacbbec4f467af9583ef04ff986843450a6da519490d770fe758cdc82",
+      "content/full-mock/scoring-lock.json": "f045b6f771c52eb2d897ca306f1225c7b8fbf58d37ac4705110ec25f5989186b",
+      "public/admin.html": "50a81c66e56162dc7e998a4f37bbffb93edfa8791b42ffcf09a4efb4112e1bdc",
+      "public/admin-full-mock-recovery.js": "229e2402e23be95e15a7eb61bc0d5fb40c3f2c3bc49d2fb5fcd68174df37a1ea"
+    }
   }
 }

@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const historicalRecoveryPins = require('../content/full-mock/historical-exclusion-recovery-compatible-pins.json');
 const completeCoveragePins = require('../content/full-mock/complete-mock-recovery-compatible-pins.json');
 const reportRecoveryPins = require('../content/full-mock/report-recovery-compatible-pins.json');
 const deliveryActivationPins = require('../content/full-mock/delivery-v2-activation-compatible-pins.json');
@@ -182,6 +183,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, historicalRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, completeCoveragePins) ?? current;
   current = previousReviewedSnapshot(current, reportRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryActivationPins) ?? current;
@@ -235,6 +237,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeHistoricalRecovery = previousReviewedSnapshot(current, historicalRecoveryPins);
+  if (beforeHistoricalRecovery) return digest(saved) === digest(beforeHistoricalRecovery) || compatibleTransportUpgrade(saved, beforeHistoricalRecovery);
   const beforeCompleteCoverage = previousReviewedSnapshot(current, completeCoveragePins);
   if (beforeCompleteCoverage) return digest(saved) === digest(beforeCompleteCoverage) || compatibleTransportUpgrade(saved, beforeCompleteCoverage);
   const beforeReportRecovery = previousReviewedSnapshot(current, reportRecoveryPins);
@@ -959,7 +963,8 @@ function canRecover(job, requireAll=false) {
 }
 function hasRecoverableItems(assessment,requireAll) {
   const recovery=assessment.excludedRecovery;
-  if(recovery?.status==='reopened')return recovery.questionIds.some(id=>canRecover(assessment.items[id],requireAll));
+  if(recovery?.status==='reopened')return recovery.questionIds.some(id=>
+    require('./exclusions').certainExcludedFailure(assessment,assessment.items[id]).eligible);
   return Object.values(assessment.items).some(job=>canRecover(job,requireAll));
 }
 function scheduleRecovery(assessment, at, requireAll=false) {
@@ -1071,21 +1076,26 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     if(!record||record.paper.module==='listening')return;
     const exclusions=require('./exclusions');
     if(!exclusions.pendingExcludedRecovery(record.state)||record.state.assessment.lease?.expiresAt>now())return;
-    const ready=new Map();
+    const ready=new Map(),recordingChecks={};
     for(const key of exclusions.recoverableExcludedQuestions(record.state,record.paper)){
       const index=record.paper.questions.findIndex(candidate=>candidate.id===key);
       const response=record.state.responses[index+1],question=record.paper.questions[index].question;
+      const fingerprint=inputHash(response);
       if(SPOKEN.has(question.type)){
         const audio=await assemble(uid,id,question,response,{getChunk:store.getChunk});
-        if(audio.status!=='ready')continue;
+        if(audio.status!=='ready'){
+          const code=['recording-integrity','recording-decode'].includes(audio.reason)?audio.reason:'recording-unavailable';
+          recordingChecks[key]={inputHash:fingerprint,jobHash:digest(record.state.assessment.items[key]),code};
+          continue;
+        }
       }
-      ready.set(key,inputHash(response));
+      ready.set(key,fingerprint);
     }
     const state=await store.update(uid,id,current=>{
       const a=current.assessment;
       if(!exclusions.pendingExcludedRecovery(current)||a.lease?.expiresAt>now())return current;
       const markChecked=(status,details={})=>{
-        a.excludedRecovery={status,snapshotHash:a.snapshotHash,at:now(),...details};
+        a.excludedRecovery={version:exclusions.EXCLUDED_RECOVERY_VERSION,status,snapshotHash:a.snapshotHash,at:now(),...details};
         return current;
       };
       try{validate(current);}catch(error){
@@ -1094,8 +1104,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       }
       const questionIds=exclusions.recoverableExcludedQuestions(current,record.paper)
         .filter(key=>ready.get(key)===a.items[key].inputHash);
-      if(!questionIds.length)return markChecked('no-eligible-questions');
-      markChecked('reopened',{questionIds,priorExclusions:Object.fromEntries(questionIds.map(key=>[key,a.exclusions[key]]))});
+      if(!questionIds.length)return markChecked('no-eligible-questions',{recordingChecks});
+      markChecked('reopened',{questionIds,recordingChecks,priorExclusions:Object.fromEntries(questionIds.map(key=>[key,a.exclusions[key]]))});
       for(const key of questionIds)delete a.exclusions[key];
       a.recovery={version:1,retries:0,status:'armed'};
       a.status='processing';a.run++;a.requestedAt=now();
@@ -1146,11 +1156,13 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         if (!response?.sealed) continue;
         const fingerprint = inputHash(response), previous = saved.state.assessment.items[candidate.id];
         const reopening=recoveringExclusions(state);
-        if(reopening&&!state.assessment.excludedRecovery.questionIds.includes(candidate.id))continue;
+        if(reopening&&(!state.assessment.excludedRecovery.questionIds.includes(candidate.id)
+          ||previous?.inputHash!==fingerprint||previous.snapshotHash!==attemptHash
+          ||previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))continue;
         if (require('./exclusions').validExclusion(saved.state, candidate, response, previous)) continue;
         if (previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash && previous.status === 'assessed') continue;
-        if (state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
-          && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state)||reopening)) continue;
+        if (!reopening&&state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
+          && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state))) continue;
         if(require('../mock-result-review').held(state)&&!state.instructorReview.rounds.at(-1)?.targets.includes(candidate.id))continue;
         const stages = previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash ? previous.stages : {};
         const persist = async patch => save(current => {
@@ -1171,7 +1183,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,

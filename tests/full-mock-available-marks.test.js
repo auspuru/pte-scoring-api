@@ -240,6 +240,27 @@ for(const azureAvailable of [true,false])test('An earlier pending Full Mock reco
  assert.equal(after.assessment.items[f.q.id].result.scores.content,4);assert.equal(after.assessment.items[f.q.id].result.scores.pronunciation,azureAvailable?3:4);if(!azureAvailable)assert.deepEqual(after.assessment.items[f.q.id].stages.delivery.traits.pronunciation,before.assessment.items[f.q.id].stages.delivery.traits.pronunciation);
 });
 
+test('Full Mock separates rejected SGD reviews from interrupted provider calls and unassessable audio',async()=>{
+ const pearson=require('../speaking-pearson-content');
+ const configuration=require('../speaking-fluency');
+ const bytes=Buffer.from('synthetic discussion'),recording={data:bytes.toString('base64'),hash:require('../full-mock/store').hash(bytes)};
+ const question={type:'sgd',facts:['The speakers compared two options.']},response={sealed:true,segments:[{finished:true,chunkCount:1}]};
+ let outcome=async()=>({total:2,transcript:'unverified evidence'}),calls=0;
+ const service=adapters.createAdapters({gradePearsonContent:(q,a,options)=>pearson.grade(q,a,{
+  ...options,review:async()=>{calls++;return outcome();},apiKey:'test',convert:async()=>({wav:bytes,seconds:12})
+ })});
+ const options={recording,fluencyPolicy:configuration.AZURE_CONTENT_V3};
+ const malformed=await service.assess(question,response,options);
+ assert.equal(malformed.stages.content.failureCode,'unverified_review');
+ assert.equal(malformed.stages.content.uncertain,false);assert.equal(calls,2);
+ outcome=async()=>{throw new TypeError('network interrupted',{cause:{code:'UND_ERR_SOCKET'}});};
+ const interrupted=await service.assess(question,response,options);
+ assert.equal(interrupted.stages.content.uncertain,true);assert.equal(interrupted.stages.content.recoveryBlocked,true);
+ outcome=async()=>({total:null});
+ const unassessable=await service.assess(question,response,options);
+ assert.equal(unassessable.stages.content.failureCode,'provider');assert.equal(calls,4);
+});
+
 test('Complete-coverage Full Mock scores RS locally, awards a verified blank zero and keeps a lost recording pending',async()=>{
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
  const delivery=require('../speaking-delivery'),fluency=require('../speaking-fluency');

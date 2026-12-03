@@ -3,6 +3,21 @@ const test=require('node:test'),assert=require('node:assert/strict'),{parseHTML}
 const {mount}=require('../public/admin-full-mock-recovery');
 const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd';
 const diagnostic=()=>({owner:'student',attemptId:id,ready:false,assessedCount:62,excludedCount:0,accountedFor:62,total:65,recovery:{status:'scheduled'},evidenceHash:'a'.repeat(64),responsesHash:'responses',confirmedHash:'marks',questions:[{id:'asq-1',number:24,type:'asq',status:'failed',eligible:true,reason:'transcription-unavailable'}]});
+test('A published report with exclusions shows read-only recovery reasons per question',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host'),requests=[];
+ const value={...diagnostic(),ready:true,assessedCount:63,excludedCount:2,accountedFor:65,recovery:{status:'complete'},questions:[
+   {id:'sgd',number:30,type:'sgd',status:'excluded',automaticRecovery:{eligible:false,code:'ambiguous-provider-outcome',stage:'content',failure:'provider'}},
+   {id:'essay',number:35,type:'essay',status:'excluded',automaticRecovery:{eligible:false,code:'uncertain-provider-outcome',stage:'writing'}}
+ ]};
+ const ui=mount(host,{username:'student',request:async(path,body)=>{requests.push({path,body});return value;}});
+ host.querySelector('[data-full-attempt]').value=id;await ui.inspect();
+ const details=host.querySelector('[data-full-automatic-recovery]');
+ assert.match(host.querySelector('[data-full-notice]').textContent,/published with 2 excluded questions/);
+ assert.match(details.textContent,/Q30 · Content · The saved failure did not identify a recoverable provider response/);
+ assert.match(details.textContent,/Q35 · Writing · The previous provider request has an unconfirmed outcome/);
+ assert.equal(host.querySelector('[data-full-retry-unavailable]'),null);
+ assert.deepEqual(requests,[{path:'/api/admin/full-mocks/student/'+id+'/scoring',body:undefined}]);
+});
 test('Published unavailable provider failures require credit confirmation and reuse a lost retry operation',async()=>{
  const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host'),requests=[];
  const value={...diagnostic(),ready:true,assessedCount:64,excludedCount:1,accountedFor:65,recovery:{status:'complete'},

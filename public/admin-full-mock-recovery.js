@@ -5,6 +5,45 @@
   const azureReview=typeof module==='object'&&module.exports?require('./admin-azure-reassessment'):globalThis.AdminAzureReassessment;
   const resultReview=typeof module==='object'&&module.exports?require('./admin-result-review'):globalThis.AdminResultReview;
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const stageLabels={transcription:'Transcription',content:'Content',delivery:'Delivery',writing:'Writing'};
+  const recoveryMessages={
+    'eligible-rate-limit':'Eligible for automatic recovery after a provider rate limit.',
+    'eligible-validation':'Eligible for automatic recovery after a review failed validation.',
+    'eligible-http-retry':'Eligible for automatic recovery after a temporary provider error.',
+    'eligible-reviewed-partial':'The verified Content mark can be reused while delivery is assessed.',
+    'not-automatic-exclusion':'This exclusion was published outside the automatic assessment workflow.',
+    'receipt-mismatch':'The saved assessment could not be matched to the original response.',
+    'response-unavailable':'The saved response needed for assessment could not be verified.',
+    'recording-unavailable':'The saved recording could not be prepared for assessment.',
+    'recording-integrity':'The saved audio bytes could not be verified.',
+    'recording-decode':'The saved recording could not be decoded.',
+    'uncertain-provider-outcome':'The previous provider request has an unconfirmed outcome.',
+    'ambiguous-provider-outcome':'The saved failure did not identify a recoverable provider response.',
+    'blocked-provider-outcome':'The provider reported an error that requires attention.',
+    'no-certain-failure':'The saved assessment does not contain a confirmed failure eligible for recovery.',
+    'snapshot-unavailable':'The original assessment version could not be verified.',
+    'instructor-review':'This attempt has an instructor review.',
+    'review-in-progress':'The background worker is assessing the saved response.'
+  };
+  function automaticRecovery(diagnostic){
+    const rows=diagnostic.questions.filter(row=>row.automaticRecovery);
+    if(!rows.length)return '';
+    return '<section data-full-automatic-recovery><h5>Automatic recovery</h5><ul>'+rows.map(row=>{
+      const {stage,code,failure}=row.automaticRecovery;
+      const recoveryMessage=Object.hasOwn(recoveryMessages,code)?recoveryMessages[code]:'Automatic recovery could not verify the saved assessment.';
+      const stageLabel=Object.hasOwn(stageLabels,stage)?stageLabels[stage]:'';
+      return '<li>Q'+esc(row.number)+(stageLabel?' · '+stageLabel:'')+' · '+recoveryMessage+
+        (failure?' Saved failure code <code>'+esc(failure)+'</code>.':'')+'</li>';
+    }).join('')+'</ul></section>';
+  }
+  function inspectionNotice(value){
+    if(value.snapshotUnavailable)return 'The saved report can be inspected. Its assessment version could not be verified for recovery.';
+    if(!value.ready)return 'Review loaded. No marks or recordings have changed.';
+    if(!value.excludedCount)return 'The complete report is ready.';
+    const noun=value.excludedCount===1?'question':'questions';
+    return 'The report is published with '+value.excludedCount+' excluded '+noun+'.';
+  }
+  const staffRetryable = row => row.retryableUnavailable&&!row.automaticRecovery?.eligible;
   function mount(host,{username,request,operationId=()=>crypto.randomUUID()}){
     let diagnostic=null,busy=false,operation=null,delivery=null;const deliveryOperations=new Map();const reviewOperations=new Map();const unavailableOperations=new Map();
     host.innerHTML='<h4>Full mock recording review</h4><p>Choose and inspect the exact submitted attempt. Reassess saved speaking recordings or resolve unavailable assessments. Review proposed changes before publishing; original recordings and score history are retained.</p><button type="button" class="btn-sm" data-full-list>Find submitted Full Mocks</button><div data-full-attempts></div><label>Full mock attempt ID<input data-full-attempt autocomplete="off" placeholder="Choose a saved attempt or enter its ID"></label><button type="button" class="btn-sm" data-full-inspect>Inspect full mock</button><p role="status" aria-live="polite" data-full-notice></p><div data-full-diagnostics></div>';
@@ -12,7 +51,7 @@
     const path=id=>'/api/admin/full-mocks/'+encodeURIComponent(username)+'/'+encodeURIComponent(id)+'/scoring';
     function lock(value){busy=value;input.disabled=value;host.querySelectorAll('button, select').forEach(button=>button.disabled=value);}
     function paint(){
-      const d=diagnostic,eligible=d.questions.filter(row=>row.eligible&&!row.transcriptionEligible),held=d.questions.find(row=>row.deliveryEligible),heldTranscription=d.questions.find(row=>row.transcriptionEligible),unavailable=d.questions.filter(row=>row.retryableUnavailable);
+      const d=diagnostic,eligible=d.questions.filter(row=>row.eligible&&!row.transcriptionEligible),held=d.questions.find(row=>row.deliveryEligible),heldTranscription=d.questions.find(row=>row.transcriptionEligible),unavailable=d.questions.filter(staffRetryable);
       details.innerHTML='<p><strong>'+esc(d.assessedCount)+' assessed · '+esc(d.excludedCount)+' excluded · '+esc(d.accountedFor)+'/'+esc(d.total)+' accounted for</strong></p>'
         +(d.busy?'<p>Assessment work is active. Inspect again when it has settled.</p>':d.recovery.status==='scheduled'?'<p>Automatic recovery is scheduled. An explicit audio exclusion replaces recovery only for the selected recordings.</p>':'')
         +d.questions.map(row=>'<p>'+(row.eligible&&!row.transcriptionEligible&&!d.busy?'<label><input type="checkbox" data-full-question value="'+esc(row.id)+'"> ':'')+'Q'+esc(row.number)+' · '+esc(row.type)+' · '+esc(row.status)+(row.reason?' · '+esc(row.reason):'')+(row.exclusion?' · '+esc(row.exclusion.note):'')+(row.eligible&&!row.transcriptionEligible&&!d.busy?'</label>':'')+'</p>').join('')
@@ -21,12 +60,12 @@
         +(heldTranscription&&!d.busy?'<h5>Final unavailable transcription</h5><p>Only Question '+esc(heldTranscription.number)+' will be excluded at instructor request. This records an unavailable assessment, without claiming a listening review.</p><label>Transcription exclusion note<textarea data-full-transcription-note rows="3">Excluded at instructor request because automatic transcription could not be completed. The original recording and all other confirmed assessments are retained.</textarea></label><label><input type="checkbox" data-full-transcription-confirm> I confirm the instructor requested exclusion of Question '+esc(heldTranscription.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-transcription>Exclude Question '+esc(heldTranscription.number)+' and release report</button>':'')
         +(held&&!d.busy?'<h5>Final Repeat Sentence delivery assessment</h5><p>Only Question '+esc(held.number)+' will be excluded. Its recording and completed stages stay saved. The other 64 assessments are retained.</p><label>Instructor exclusion note<textarea data-full-delivery-note rows="3">Excluded at instructor request because the delivery assessment could not be completed. The saved response and completed assessment stages are retained.</textarea></label><label><input type="checkbox" data-full-instructor-confirm> I confirm the instructor requested exclusion of Question '+esc(held.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-delivery>Exclude Question '+esc(held.number)+' and release report</button>':'');
     }
-    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=azureReview.render(diagnostic,delivery)+(diagnostic.review?.started?'':saved)+(resultReview?resultReview.render(diagnostic):'');};
+    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+(diagnostic.review?.started?'':saved)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
     async function inspect(){
       if(busy)return;const id=input.value.trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){notice.textContent='Enter the exact Full Mock attempt ID.';return;}
       lock(true);notice.textContent='Loading saved Full Mock evidence…';
-      try{const value=await request(path(id));if(!host.isConnected)return;if(value.owner!==username||value.attemptId!==id)throw Error('The returned attempt does not match.');diagnostic=value;delivery=null;operation=null;paint();notice.textContent=value.ready?'The complete report is ready.':'Review loaded. No marks or recordings have changed.';}
+      try{const value=await request(path(id));if(!host.isConnected)return;if(value.owner!==username||value.attemptId!==id)throw Error('The returned attempt does not match.');diagnostic=value;delivery=null;operation=null;paint();notice.textContent=inspectionNotice(value);}
       catch(error){diagnostic=null;details.innerHTML='';notice.textContent=error.message;}finally{lock(false);}
     }
     host.querySelector('[data-full-list]').onclick=async()=>{
@@ -42,7 +81,7 @@
       if(busy)return;
       if(event.target.closest('[data-full-retry-unavailable]')){
         if(!diagnostic)return;
-        const before=diagnostic,questionIds=before.questions.filter(row=>row.retryableUnavailable).map(row=>row.id);
+        const before=diagnostic,questionIds=before.questions.filter(staffRetryable).map(row=>row.id);
         if(!questionIds.length||!details.querySelector('[data-full-retry-confirm]')?.checked){notice.textContent='Confirm API credit is available before retrying saved unavailable assessments.';return;}
         const key=JSON.stringify({id:before.attemptId,evidenceHash:before.evidenceHash,questionIds});
         if(!unavailableOperations.has(key))unavailableOperations.set(key,'staff:'+operationId());

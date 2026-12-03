@@ -1091,6 +1091,7 @@ test('A previously published Full Mock automatically recovers an excluded SGD an
  const targets=paper.questions.filter(row=>['sgd','essay'].includes(row.question.type))
   .filter((row,i,list)=>list.findIndex(other=>other.question.type===row.question.type)===i);
  const feedback={sgd:'Explain where the speakers disagreed.',essay:'Use a specific example to support your main claim.'};
+ const failures={sgd:429,essay:'ESSAY_OUTPUT_FORMAT'};
  const recovered=q=>adapters.result(q,adapters.maxima(q),{native:{feedback:{content:feedback[q.type]}}});
  const calls=[];
  let at=1000;
@@ -1100,13 +1101,13 @@ test('A previously published Full Mock automatically recovers an excluded SGD an
    assert.equal(options.completionPolicy,COMPLETION_POLICY);
    assert.ok(targets.some(row=>row.question.id===q.id),'Verified questions must be reused');
    const stageName=q.type==='essay'?'writing':'content';
-   assert.equal(options.previous[stageName].failureCode,429);
+   assert.equal(options.previous[stageName].failureCode,failures[q.type]);
    calls.push(q.id);
    return q.type==='essay'
      ? {status:'failed',reason:'writing-unavailable',stages:options.previous}
      : recovered(q);
   }}});
- const previous=require('./helpers/sst-coaching-baseline').completeCoverageBaseline(f.engine.snapshot);
+ const previous=require('./helpers/sst-coaching-baseline').historicalRecoveryBaseline(f.engine.snapshot);
  await f.store.update('alice',f.id,state=>{
   state.assessment=require('../full-mock/assessment').stateFor(previous);
   const assessment=state.assessment;
@@ -1118,13 +1119,15 @@ test('A previously published Full Mock automatically recovers an excluded SGD an
    if(target&&q.type==='essay')response.answer=['The saved essay has material to assess.'];
    const failure=q.type==='essay'?'writing':'content';
    assessment.items[candidate.id]={status:target?'failed':'assessed',inputHash:require('../full-mock/aggregation').inputHash(response),snapshotHash:assessment.snapshotHash,
-     ...(target?{reason:failure+'-unavailable',stages:{[failure]:{status:'failed',failureCode:429,uncertain:false}}}:{result:full(q)})};
+     ...(target?{reason:failure+'-unavailable',stages:{[failure]:{status:'failed',failureCode:failures[q.type],uncertain:false}}}:{result:full(q)})};
   }
   assert.equal(exclusions.releaseAvailable(state,paper,at),true);
   assessment.status='complete';
+  assessment.excludedRecovery={status:'no-eligible-questions',snapshotHash:assessment.snapshotHash,at};
   return state;
  });
  const before=await f.state();
+ assert.equal(exclusions.pendingExcludedRecovery(before),true);
  assert.deepEqual(exclusions.recoverableExcludedQuestions(before,paper),targets.map(q=>q.id));
  const unsafe=structuredClone(before),target=targets[0];
  const job=unsafe.assessment.items[target.id];
@@ -1163,6 +1166,7 @@ test('A previously published Full Mock automatically recovers an excluded SGD an
   assert.equal(item.feedback.criteria.find(criterion=>criterion.key==='content').feedback,feedback[item.type]);
  }
  assert.equal(after.assessment.excludedRecovery.status,'published');
+ assert.equal(after.assessment.excludedRecovery.version,exclusions.EXCLUDED_RECOVERY_VERSION);
  assert.deepEqual(after.responses,before.responses);
  for(const [id,item] of Object.entries(before.assessment.items))if(item.status==='assessed')assert.deepEqual(after.assessment.items[id],item);
  await restarted.recover();await restarted.drain();

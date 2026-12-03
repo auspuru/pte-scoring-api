@@ -49,7 +49,32 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project(`      try {
+        value = await call();
+        if (!verify(value)) {
+          const invalid = Error('Unverified provider output');
+          if (value?.scoringMode === 'ai' && value.score_provisional !== true) invalid.code = 'unverified_review';
+          throw invalid;
+        }
+      }
+      catch (caught) { error = caught; }
+      if (error) {
+        const failure = require('../mock-recovery-policy').failure(error);
+        const interrupted = ['UND_ERR_SOCKET','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','ECONNRESET','ETIMEDOUT']
+          .includes(error.cause?.code || error.code);
+        const validation = failure.code === 'provider' && !failure.blocked && !interrupted && typeof error.validationHint === 'string' && !!error.validationHint.trim();
+        stages[name] = { status:'failed', attemptedRun:run, uncertain:failure.uncertain || interrupted,
+          failureCode:validation?'validation':failure.code, recoveryBlocked:failure.blocked || interrupted };
+      } else stages[name] = { status:'complete', attemptedRun:run, value };`,
+ `      try { value = await call(); if (!verify(value)) throw Error('Unverified provider output'); }
+      catch (caught) { error = caught; }
+      stages[name] = error ? { status: 'failed', attemptedRun: run, uncertain: require('../mock-recovery-policy').failure(error).uncertain, failureCode:require('../mock-recovery-policy').failure(error).code, recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked } : { status: 'complete', attemptedRun: run, value };`);
+ const historicalPins=require('../content/full-mock/historical-exclusion-recovery-compatible-pins.json');
+ project('gradePearsonContent(q, recording, {singleReview,distinguishValidation:true})','gradePearsonContent(q, recording, {singleReview})');
+ assert.equal(sha(source),historicalPins.previousFiles['full-mock/adapters.js'].sha256);
  const completeCoveragePins=require('../content/full-mock/complete-mock-recovery-compatible-pins.json');
+ project('speech.exact(q,transcript,{requireMeaningfulRepeat:true})','speech.exact(q,transcript)');
+ project("zero(q, scriptedContent&&content.zeroReason||'Native Content gate')","zero(q, 'Native Content gate')");
  project('completionPolicy, requireCompleteResult=false, deliveryPolicy,','completionPolicy, deliveryPolicy,');
  project("if (requireCompleteResult || completionPolicy !== require('./aggregation').COMPLETION_POLICY)", "if (completionPolicy !== require('./aggregation').COMPLETION_POLICY)");
  project('quietRecording(recording, peak=32)','quietRecording(recording)');
