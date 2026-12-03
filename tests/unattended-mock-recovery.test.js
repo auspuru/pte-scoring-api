@@ -49,6 +49,11 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const recoveryPins=require('../content/full-mock/report-recovery-compatible-pins.json');
+ project('|| (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})',
+   '|| singleReview && !pearsonContent.confirmed(content, recording, {singleReview})');
+ project("nativeVersion:content.version,\n          ...((strict||singleReview)?{recordingHash:recording.hash}:{}),stages", "nativeVersion:content.version,stages");
+ assert.equal(sha(source),recoveryPins.previousFiles['full-mock/adapters.js'].sha256);
  const speakingVersionPins=require('../content/full-mock/speaking-version-compatible-pins.json');
  project("const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);",
    "const singleReview = q.type !== 'asq' && fluencyPolicy === contextualFluency.AZURE_CONTENT_VERSION;");

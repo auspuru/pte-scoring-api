@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const reportRecoveryPins = require('../content/full-mock/report-recovery-compatible-pins.json');
 const deliveryActivationPins = require('../content/full-mock/delivery-v2-activation-compatible-pins.json');
 const speakingVersionPins = require('../content/full-mock/speaking-version-compatible-pins.json');
 const evidenceReviewPins = require('../content/full-mock/combined-delivery-compatible-pins.json');
@@ -180,6 +181,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, reportRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryActivationPins) ?? current;
   current = previousReviewedSnapshot(current, speakingVersionPins) ?? current;
   current = previousReviewedSnapshot(current, evidenceReviewPins) ?? current;
@@ -231,6 +233,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeReportRecovery = previousReviewedSnapshot(current, reportRecoveryPins);
+  if (beforeReportRecovery) return digest(saved) === digest(beforeReportRecovery) || compatibleTransportUpgrade(saved, beforeReportRecovery);
   const beforeDeliveryActivation = previousReviewedSnapshot(current, deliveryActivationPins);
   if (beforeDeliveryActivation) return digest(saved) === digest(beforeDeliveryActivation) || compatibleTransportUpgrade(saved, beforeDeliveryActivation);
   const beforeSpeakingVersions = previousReviewedSnapshot(current, speakingVersionPins);
@@ -946,7 +950,7 @@ const RECOVERY_DELAYS = require('../mock-recovery-policy').DELAYS;
 const RECOVERY_REASONS = new Set(['transcription-unavailable','content-unavailable','delivery-unavailable','writing-unavailable']);
 function canRecover(job) {
   return job?.status === 'failed' && RECOVERY_REASONS.has(job.result?.reason || job.reason)
-    && !Object.values(job.stages || {}).some(stage => stage.uncertain || stage.recoveryBlocked);
+    && !Object.values(job.stages || {}).some(stage => stage.uncertain || stage.recoveryBlocked || ['quiet_audio','unintelligible_audio'].includes(stage.failureCode));
 }
 function scheduleRecovery(assessment, at) {
   const recovery = assessment.recovery;
@@ -1116,7 +1120,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           const value = await assessWithSnapshot(activeAdapters, state, q, response, { recording, previous: stages, run: state.assessment.run,
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,
@@ -1132,7 +1136,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     }
     try {
       await Promise.all([itemWorker(), itemWorker()]);
-      state = await save(current => { if(require('../mock-result-review').held(current)){if(!closing){current.instructorReview.rounds.at(-1).completedAt=now();current.instructorReview.status='awaiting-publication';current.assessment.status='needs-attention';current.assessment.recovery={...current.assessment.recovery,status:'instructor-review'};delete current.assessment.recovery.nextAt;}return;}if(!closing)require('./exclusions').releaseAvailable(current,savedPaper,now(),{leaseId:lease});current.assessment.status = aggregate(savedPaper, current).ready ? 'complete' : closing ? 'processing' : 'needs-attention'; if (!closing) { current.assessment.finishedAt = now(); scheduleRecovery(current.assessment, now()); require('./exclusions').releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease}); require('./exclusions').releaseExhausted(current,savedPaper,now(),{leaseId:lease}); } });
+      state = await save(current => { if(require('../mock-result-review').held(current)){if(!closing){current.instructorReview.rounds.at(-1).completedAt=now();current.instructorReview.status='awaiting-publication';current.assessment.status='needs-attention';current.assessment.recovery={...current.assessment.recovery,status:'instructor-review'};delete current.assessment.recovery.nextAt;}return;}if(!closing&&(savedPaper.module==='listening'||current.assessment.recovery.retries>=RECOVERY_DELAYS.length||!Object.values(current.assessment.items).some(canRecover)))require('./exclusions').releaseAvailable(current,savedPaper,now(),{leaseId:lease});current.assessment.status = aggregate(savedPaper, current).ready ? 'complete' : closing ? 'processing' : 'needs-attention'; if (!closing) { current.assessment.finishedAt = now(); scheduleRecovery(current.assessment, now()); require('./exclusions').releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease}); require('./exclusions').releaseExhausted(current,savedPaper,now(),{leaseId:lease}); } });
       await store.update(uid, id, current => { if (current.assessment.lease?.id === lease) delete current.assessment.lease; return current; });
       const result = aggregate(savedPaper, state);
       console.info('[full-mock-assessment]', JSON.stringify({ uid, id, status:state.assessment.status, assessedCount:result.assessedCount, pendingReasons:[...new Set(Object.values(state.assessment.items).filter(item => item.status !== 'assessed').map(item => item.result?.reason || item.reason || item.status))] }));

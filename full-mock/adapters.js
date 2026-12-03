@@ -136,7 +136,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
         && value.maximum === maxima(q).content && !value.score_provisional && !value.needs_semantic_review
         && (strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview}) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
-      if (!content || singleReview && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
+      if (!content || (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
       if (content.total === 0) return { ...zero(q, 'Native Content gate'), stages };
       if (contentOnly) {
         const limits=maxima(q);
@@ -187,7 +187,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         const limits = maxima(q), scores = {content:content.total, pronunciation:traits.pronunciation?.score ?? null, fluency:traits.fluency?.score ?? null};
         const included = Object.keys(limits).filter(key => scores[key] != null);
         return {status:'assessed',version:VERSION,scores,maxima:limits,total:included.reduce((n,key)=>n+scores[key],0),
-          maximum:included.reduce((n,key)=>n+limits[key],0),unavailableTraits,partialDelivery:completionPolicy,nativeVersion:content.version,stages};
+          maximum:included.reduce((n,key)=>n+limits[key],0),unavailableTraits,partialDelivery:completionPolicy,nativeVersion:content.version,
+          ...((strict||singleReview)?{recordingHash:recording.hash}:{}),stages};
       }
       return { ...result(q, { content: content.total, pronunciation: stages.delivery.traits.pronunciation.score, fluency: stages.delivery.traits.fluency.score }, { nativeVersion: content.version }), stages };
     }

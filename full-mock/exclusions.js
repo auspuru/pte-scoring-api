@@ -48,7 +48,18 @@ function retryableUnavailable(state, candidate, response, job) {
     &&stages.length===1 &&job.stages?.writing?.status==='failed'
     &&job.stages.writing.failureCode==='provider' &&job.stages.writing.uncertain===false
     &&!job.stages.writing.recoveryBlocked;
-  return (stages.some(stage=>stage?.status==='failed' && String(stage.failureCode)==='429')||writingFallback)
+  const pearson=require('../speaking-pearson-content');
+  const version=state.assessment.snapshot?.scoringSources?.files?.['speaking-pearson-content.js']?.version;
+  const content=job.stages?.content;
+  const delivery=job.stages?.delivery;
+  const reviewedPartial=spoken.has(candidate.question.type)
+    && (job.result?.reason||job.reason)==='assessment-unavailable'
+    && typeof version==='string' && pearson.singleReviewVersion(version)===version
+    && content?.status==='complete' && /^[a-f0-9]{64}$/.test(content.value?.recordingHash)
+    && pearson.confirmed(content.value,{hash:content.value.recordingHash},{singleReview:version})
+    && delivery?.status==='partial' && delivery.uncertain===false
+    && delivery.audioQuality!=='insufficient-speech';
+  return (stages.some(stage=>stage?.status==='failed' && String(stage.failureCode)==='429')||writingFallback||reviewedPartial)
     && stages.every(stage=>stage && stage.status!=='running' && !stage.uncertain && !stage.recoveryBlocked);
 }
 // Record the exact assessment and input at publication. Later audio uploads are

@@ -231,12 +231,20 @@ function statusFor(state, result) {
   if(require('../mock-result-review').held(state))return 'awaiting-instructor';
   return state.assessment?.displayStatus || (state.assessment?.status === 'needs-attention' && state.assessment.recovery?.status === 'scheduled' ? 'processing' : null) || (result.ready ? 'complete' : state.assessment?.status === 'complete' ? 'needs-attention' : state.assessment?.status) || 'not-requested';
 }
+function reportProfiles(paper, state, result) {
+  if (paper.module === 'listening' || !result.ready) return result.profiles;
+  const profiles = state.assessment?.snapshot?.weighting?.profiles || require('./profiles').PROFILES;
+  return Object.fromEntries(Object.entries(result.profiles).map(([name, profile]) => {
+    const omitted = Object.keys(profiles[name].weights).some(type => result.groups[type]?.omitted);
+    return [name, omitted ? {...profile,status:'unavailable',practiceIndex:null,practiceIndexRange:null} : profile];
+  }));
+}
 function summary(paper, state, at = Date.now()) {
   const common = metadata(paper, state, at);
   if (state.status !== 'submitted') return { ...common, section:TASKS.find(task => task.type === state.responses[state.index]?.type)?.section || 'introduction' };
   const result = aggregate(paper, state);
-  return { ...common, ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount,
-    calibrated:false, official:false, profiles:Object.fromEntries(Object.entries(result.profiles).map(([key, profile]) => [key, { status:profile.status, practiceIndex:profile.practiceIndex, practiceIndexRange:profile.practiceIndexRange }])) };
+  return { ...common, ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
+    calibrated:false, official:false, profiles:Object.fromEntries(Object.entries(reportProfiles(paper, state, result)).map(([key, profile]) => [key, { status:profile.status, practiceIndex:profile.practiceIndex, practiceIndexRange:profile.practiceIndexRange }])) };
 }
 function scoreChanges(paper,state) {
   return Object.values(state.deliveryReassessments||{}).filter(op=>op.status==='published'&&Number.isFinite(op.publishedAt)).sort((a,b)=>b.publishedAt-a.publishedAt).map(op=>{
@@ -300,12 +308,12 @@ function buildReport(paper, state, at = Date.now()) {
   const priorities = impactFeedback.priorities.map(point => ({ ...point, earned:result.groups[point.type].earned,
     possible:result.groups[point.type].possible, path:'#/' + GUIDANCE[point.type][0] }));
   const assessmentStatus = statusFor(state, result);
-  return { ...result, ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
+  return { ...result, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
     retryAvailable:!require('../mock-result-review').held(state)&&!Object.values(state.assessment?.items||{}).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)) && !result.ready && assessmentStatus !== 'processing' && assessmentStatus !== 'version-mismatch' && items.some(item => item.status !== 'assessed' && item.assessment.label !== 'Recording needs recovery'),
     recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state), groups, items, priorities, impactFeedback,
     interpretation:{ label:'Provisional', calibration:'Not yet calibrated', description:'These are IPT practice indices out of 90. They are not official Pearson scores or predictions of an exam result.',
       overall:'Overall is calculated directly from task contributions, independently of the four skill indices. Its range preserves three weights published as <1%; it is not an exam-score confidence interval.',
-      incomplete:require('./aggregation').availableMarks(state)?'Scores use the available assessed marks. Unavailable traits and excluded questions do not count in the score calculation. An entirely unavailable task is omitted from the affected indices.':'The report is complete when every response has a verified assessment or an explicit instructor exclusion. Excluded recordings are noted and removed from the scoring denominator. Required missing assessments keep the affected indices pending.' } };
+      incomplete:require('./aggregation').availableMarks(state)?'Scores use the available assessed marks. Unavailable traits and excluded questions do not count in the score calculation. A Full Mock score is unavailable when an entire task contributing to that score has no verified marks.':'The report is complete when every response has a verified assessment or an explicit instructor exclusion. Excluded recordings are noted and removed from the scoring denominator. Required missing assessments keep the affected indices pending.' } };
 }
 function reviewItem(paper, state, questionId) {
   if (state.status !== 'submitted') throw fail('Submit the test before reviewing its media.');

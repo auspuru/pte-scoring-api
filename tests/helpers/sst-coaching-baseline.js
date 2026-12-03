@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const deliveryActivationBaseline = current => restoreSnapshot(current,require('../../content/full-mock/delivery-v2-activation-compatible-pins.json'));
+const reportRecoveryBaseline = current => restoreSnapshot(current,require('../../content/full-mock/report-recovery-compatible-pins.json'));
+const deliveryActivationBaseline = current => restoreSnapshot(reportRecoveryBaseline(current),require('../../content/full-mock/delivery-v2-activation-compatible-pins.json'));
 const speakingVersionBaseline = current => restoreSnapshot(deliveryActivationBaseline(current),require('../../content/full-mock/speaking-version-compatible-pins.json'));
 const evidenceReviewBaseline = current => restoreSnapshot(speakingVersionBaseline(current),require('../../content/full-mock/combined-delivery-compatible-pins.json'));
 const deliveryReviewBaseline = current => restoreSnapshot(evidenceReviewBaseline(current),require('../../content/full-mock/contextual-delivery-compatible-pins.json'));

@@ -21,6 +21,18 @@ function nativeValid(result, expected) {
     && result.maximum === keys.reduce((sum, key) => sum + result.maxima[key], 0)
     && Math.abs(result.total - keys.reduce((sum, key) => sum + result.scores[key], 0)) < 1e-8;
 }
+function confirmedPartialTranscript(result, stages, content) {
+  // A reviewed recording already supplies its transcript. Keep the recording
+  // and score receipt attached when delivery could only be partially assessed.
+  if (result.recordingHash !== undefined) {
+    const pearson = require('../speaking-pearson-content');
+    return /^[a-f0-9]{64}$/.test(result.recordingHash) && result.nativeVersion === content.version
+      && typeof content.transcript === 'string' && !!content.transcript.trim()
+      && pearson.confirmed(content, {hash:result.recordingHash}, {singleReview:pearson.singleReviewVersion(content.version)});
+  }
+  return stages?.transcription?.status === 'complete' && typeof stages.transcription.value === 'string'
+    && !!stages.transcription.value.trim();
+}
 function partialValid(result, expected, stages, type) {
   if (result?.partialDelivery !== COMPLETION_POLICY || !expected || !['ra','rs','di','rl','sgd','rts'].includes(type)
     || result.status !== 'assessed' || !result.version || !result.scores || !result.maxima
@@ -30,11 +42,11 @@ function partialValid(result, expected, stages, type) {
   const missing = ['pronunciation','fluency'].filter(key => result.scores[key] == null);
   const content = stages?.content?.value;
   if (!missing.length || JSON.stringify(result.unavailableTraits) !== JSON.stringify(missing)
-    || stages?.transcription?.status !== 'complete' || typeof stages.transcription.value !== 'string' || !stages.transcription.value.trim()
     || stages?.content?.status !== 'complete' || !content || content.total !== result.scores.content
     || !Number.isInteger(content.total) || content.total <= 0 || content.total > expected.content || content.maximum !== expected.content
     || content.score_provisional || content.needs_semantic_review
-    || !['ra','rs'].includes(type) && (content.scoringMode !== 'ai' || content.contentStatus !== 'assessed')) return false;
+    || !['ra','rs'].includes(type) && (content.scoringMode !== 'ai' || content.contentStatus !== 'assessed')
+    || !confirmedPartialTranscript(result, stages, content)) return false;
   const keys = Object.keys(expected).filter(key => !missing.includes(key));
   return keys.every(key => Number.isFinite(result.scores[key]) && result.scores[key] >= 0 && result.scores[key] <= expected[key]
       && (key === 'content' || stages?.delivery?.traits?.[key]?.score === result.scores[key]))

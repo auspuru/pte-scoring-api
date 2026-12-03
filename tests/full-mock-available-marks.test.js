@@ -36,6 +36,43 @@ test('A new attempt keeps confirmed content and any Azure trait, while an older 
   assert.match(ui.overview(view),/unavailable marks/);
 });
 
+test('The worker publishes recording-bound Content and any confirmed delivery trait without a separate transcript stage',async t=>{
+  const f=await fixture(t,async()=>azure,{currentPolicy:true});
+  const {hash}=require('../full-mock/store');
+  const review=require('../speaking-pearson-content');
+  const recording={mime:'audio/wav',data:f.bytes.toString('base64'),hash:hash(f.bytes)};
+  await f.store.update(f.owner,f.id,state=>{
+    state.assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:state.assessment.snapshotHash};
+    state.assessment.status='not-requested';state.assessment.run=0;delete state.assessment.items[f.q.id];return state;
+  });
+  const service=adapters.createAdapters({
+    transcribe:()=>assert.fail('The audio review already provides the transcript'),
+    gradePearsonContent:async(q,audio,{singleReview})=>{
+      assert.equal(singleReview,review.SINGLE_REVIEW_VERSION);
+      assert.equal(audio.hash,recording.hash);
+      return {...content(q),version:singleReview,transcript:'The chart shows a change over time.',
+        recordingHash:audio.hash,contentReview:{marks:[4]}};
+    },
+    assessLegacyDelivery:async()=>({deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:3},fluency:{status:'unassessed'}})
+  });
+  const engine=assessment.createEngine({store:f.store,adapters:service,assemble:async()=>({status:'ready',recording})});
+  await engine.request(f.owner,f.id);await engine.drain();
+  const {state}=await f.store.get(f.owner,f.id),job=state.assessment.items[f.q.id];
+  const published=aggregate(f.paper,state);
+  assert.equal(published.ready,true);
+  assert.equal(published.partialCount,1);
+  assert.equal(published.excludedCount,0);
+  assert.deepEqual(published.items[f.number-1].scores,{content:4,pronunciation:3,fluency:null});
+  assert.equal(job.stages.transcription,undefined);
+  assert.equal(job.result.recordingHash,recording.hash);
+  const validate = (result,stages) => partialValid(result,adapters.maxima(f.q.question),stages,'di');
+  assert.equal(validate(job.result,job.stages),true);
+  assert.equal(validate({...job.result,recordingHash:'0'.repeat(64)},job.stages),false);
+  for (const patch of [{transcript:''},{contentReview:{marks:[3]}},{version:review.SINGLE_REVIEW_V2}]) {
+    assert.equal(validate(job.result,{...job.stages,content:{...job.stages.content,value:{...job.stages.content.value,...patch}}}),false);
+  }
+});
+
 test('Missing, quiet and unavailable assessments are truthfully excluded once, including an entire task',async t=>{
  const f=await fixture(t,async()=>azure);
  await f.store.update(f.owner,f.id,state=>{
@@ -46,7 +83,13 @@ test('Missing, quiet and unavailable assessments are truthfully excluded once, i
  });
  const state=(await f.store.get(f.owner,f.id)).state,r=aggregate(f.paper,state),quiet=r.items[f.number-1];
  assert.equal(r.ready,true);assert.equal(r.groups.ra.omitted,true);assert.equal(quiet.exclusion.reason,'unintelligible-audio');
- assert(Number.isFinite(r.profiles.speaking.practiceIndex));assert.match(ui.breakdown(report.buildReport(f.paper,state)),/Unavailable/);
+ const student=report.buildReport(f.paper,state),history=report.summary(f.paper,state);
+ assert.equal(student.profiles.speaking.status,'unavailable');
+ assert.equal(student.profiles.speaking.practiceIndex,null);
+ assert.equal(student.profiles.overall.practiceIndexRange,null);
+ assert.equal(history.profiles.overall.practiceIndexRange,null);
+ assert.match(ui.overview(student),/Partial assessment/);
+ assert.match(ui.breakdown(student),/Unavailable/);
  const ra=f.paper.questions.find(q=>q.question.type==='ra'),number=f.paper.questions.indexOf(ra)+1;
  assert.equal(r.items[number-1].exclusion.reason,'recording-missing');
  state.responses[number].segments.push({id:'later-upload',mime:'audio/webm',chunks:{},finished:false});
