@@ -913,13 +913,13 @@ function viewUser(username){
       document.getElementById('detailContent').innerHTML=html+'<div id="mockRecoveryPanel" class="detail-section"></div><div id="fullMockRecoveryPanel" class="detail-section"></div>';
       if(hasAccount)AdminMockRecovery.mount(document.getElementById('mockRecoveryPanel'),{username,requestAudio:async(path)=>{
         const r=await fetch(API+path,{cache:'no-store',headers:{'x-admin-key':adminKey}});
-        if(!r.ok)throw Error((await r.json()).error||'Recording could not be loaded.');
+        if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Recording could not be loaded.');
         const audio=await r.blob();
         if(!audio.type.startsWith('audio/'))throw Error('The saved recording format could not be verified.');
         return audio;
       },request:async(path,body)=>{
         const r=await fetch(API+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'x-admin-key':adminKey,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-        const value=await r.json();if(!r.ok)throw Error(value.error||'Scoring request failed.');return value;
+        const value=await r.json().catch(()=>null);if(!r.ok||!value)throw Error(value?.error||'The saved Speaking Mock could not be loaded. Try again.');return value;
       }});
       if(hasAccount)AdminFullMockRecovery.mount(document.getElementById('fullMockRecoveryPanel'),{username,request:async(path,body)=>{
         const r=await fetch(API+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'x-admin-key':adminKey,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -1464,6 +1464,6 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 <script src="/admin-result-review.js?v=sha256-f99803c3fc93"></script>
 <script src="/admin-azure-reassessment.js?v=sha256-319abb8ec0be"></script>
 <script src="/admin-full-mock-recovery.js?v=sha256-6318e29e01ce"></script>
-<script src="/admin-mock-recovery.js?v=sha256-89c517bad971"></script>
+<script src="/admin-mock-recovery.js?v=sha256-aa1ca9f2b14e"></script>
 </body>
 </html>

@@ -410,13 +410,13 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
       if(complete(current)){current.grading={status:'complete'};current.assessment={...current.assessment,status:'ready',version:VERSION,publishedAt:now()};delete current.lease;published=true;}return current;});
     if(published){const scores=report.summarize(saved);console.info('[speaking-mock-published]',JSON.stringify({attemptId:id,questionCount:saved.questionCount,provider:scores.provider,azure:scores.azure.overallScore,accountedFor:scores.azure.assessedCount+scores.azure.excludedCount,assessedCount:scores.azure.assessedCount,excludedCount:scores.azure.excludedCount}));}
   }
-  async function status(uid,a){
+  async function status(uid,a,{hydrated,storedRows}={}){
     if(require('./mock-result-review').held(a)){
-      const saved=report.summarize(await hydrate(uid,a)).azure;
+      const saved=report.summarize(hydrated??await hydrate(uid,a)).azure;
       return{status:'awaiting-instructor',ready:false,accountedFor:saved.assessedCount+saved.excludedCount,total:a.questionCount,delayed:true};
     }
     if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
-    const candidate=await hydrate(uid,a),rows=await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
+    const candidate=hydrated??await hydrate(uid,a),rows=storedRows??await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
     const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
     return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>=report.provisionalWait(a)};
   }
@@ -444,22 +444,61 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const candidate=require('./speaking-mock-deadline-release').candidate(a,hydrated);
     return !submission.blocked(candidate)&&report.summarize(candidate).azure.status==='assessed';
   }
+  function diagnosticsAttempt(saved){
+    const fields=['pending','missing','unattempted'];
+    const validQuestions=Array.isArray(saved.questions)&&saved.questions.every(question=>question&&typeof question.type==='string');
+    const validResponses=Array.isArray(saved.responses);
+    const validSubmission=fields.every(field=>saved.submission?.[field]==null||Array.isArray(saved.submission[field]));
+    const submission=saved.submission&&!validSubmission?{...saved.submission}:saved.submission;
+    if(!validSubmission)for(const field of fields){if(!Array.isArray(submission[field]))submission[field]=[];}
+    const attempt={...saved,submission,questions:validQuestions?saved.questions:[],responses:validResponses?saved.responses:[]};
+    return {attempt,verifiable:validQuestions&&validResponses&&validSubmission};
+  }
+  function questionDiagnostics(attempt,verifiable){
+    let number=0,unavailable=false;
+    const questions=attempt.questions.flatMap((question,index)=>{
+      if(question.type==='intro')return [];
+      const response=attempt.responses[index],recording=!!response?.recording?.hash;
+      let row;
+      try{
+        row=report.questionResult(attempt,question,response,index,'azure');
+        if(!verifiable&&!recording&&row.status==='unanswered')row=null;
+      }catch{}
+      if(!row){
+        unavailable=true;
+        row={index,questionId:question.id,type:question.type,status:'unavailable',content:null,pronunciation:null,fluency:null,total:null,missing:['saved-evidence']};
+      }
+      return [{...row,number:++number,recording}];
+    });
+    return {questions,unavailable,assessedCount:questions.filter(row=>row.total!==null).length,excludedCount:questions.filter(row=>row.excluded).length};
+  }
   const api={ensure,hydrate,status,publish,jobs,recover:sweep,repair,assessCurrent,
     async diagnostics(uid,id){
-      const saved=await store.get(uid,id,{omitMockAudio:true});if(!saved)return null;
-      const validQuestions=Array.isArray(saved.questions)&&saved.questions.every(q=>q&&typeof q.type==='string');
-      const validResponses=Array.isArray(saved.responses);
-      const a={...saved,questions:validQuestions?saved.questions:[],responses:validResponses?saved.responses:[]};
-      const storedRows=await jobs.list(uid,id),rows=storedRows.filter(row=>row?.data&&Number.isInteger(row.data.index));
-      const hydrated=await hydrate(uid,a,rows),at=now();
-      const scored=report.summarize(hydrated).azure;
-      let number=0;
-      const questions=scored.questions.map(row=>({...row,number:++number,recording:!!a.responses[row.index]?.recording?.hash}));
+      let saved;
+      try{saved=await store.get(uid,id,{omitMockAudio:true});}
+      catch(error){
+        const code=typeof error?.code==='string'&&/^[A-Z0-9_]{1,40}$/.test(error.code)?error.code:'unavailable';
+        console.warn('[speaking-diagnostics] Could not read saved attempt.',code);
+        throw error;
+      }
+      if(!saved)return null;
+      const {attempt:a,verifiable}=diagnosticsAttempt(saved);
+      let rows=[],hydrated=a,recoveryNotice;
+      try{
+        const storedRows=await jobs.list(uid,id);
+        rows=storedRows.filter(row=>row?.data&&Number.isInteger(row.data.index));
+        if(storedRows.length===rows.length)hydrated=await hydrate(uid,a,rows);
+        else recoveryNotice='Some saved assessment receipts could not be verified. The retained marks are shown.';
+      }catch{
+        recoveryNotice='Assessment job details could not be loaded. The retained marks are shown.';
+      }
+      const {questions,assessedCount,excludedCount,unavailable}=questionDiagnostics(hydrated,verifiable);
       let controls={};
       let progress={status:'delayed',ready:false,total:saved.questionCount??questions.length};
-      let recoveryNotice;
-      if(validQuestions&&validResponses&&storedRows.length===rows.length){
+      if(!verifiable||unavailable)recoveryNotice||='Part of the saved scoring evidence is unavailable. Review the saved recordings before retrying.';
+      if(!recoveryNotice){
         try{
+          const at=now();
           const release=require('./speaking-mock-deadline-release').inspect(a,hydrated,rows,at);
           const review=require('./mock-result-review').speakingPlan(a,hydrated,rows,at);
           review.requireComplete=true;
@@ -467,15 +506,15 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
             review.canPublish=false;
             review.problem||='Final results require every response to be assessed or confirmed too quiet.';
           }
-          progress=await status(uid,a);
+          progress=await status(uid,a,{hydrated,storedRows:rows});
           controls={inputsHash:release.inputsHash,confirmedHash:release.confirmedHash,deadlineRelease:{...release,eligible:false},
             deadlineScore:require('./speaking-mock-deadline-score').inspect(a,hydrated,rows,at),review};
         }catch{
           recoveryNotice='Saved recovery evidence could not be verified. Scoring details are available for inspection.';
         }
-      }else recoveryNotice='Part of the saved attempt or its scoring history is unavailable. Review the saved responses before retrying.';
-      return {owner:uid,attemptId:id,...progress,accountedFor:scored.assessedCount+scored.excludedCount,
-        assessedCount:scored.assessedCount,excludedCount:scored.excludedCount,questions,...controls,...(recoveryNotice?{recoveryNotice}:{}),
+      }
+      return {owner:uid,attemptId:id,...progress,accountedFor:assessedCount+excludedCount,
+        assessedCount,excludedCount,questions,...controls,...(recoveryNotice?{recoveryNotice}:{}),
         jobs:rows.map(r=>{
           const q=hydrated.questions[r.data.index],response=hydrated.responses[r.data.index];
           const outcome=q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
@@ -485,7 +524,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
             {status:s.status,attempts:s.attempts||0,code:s.failure||null,
               ...(Number.isFinite(s.durationMs)?{durationMs:s.durationMs}:{}),...(s.detail?{detail:s.detail}:name==='content'&&r.data.contentRejection?
               {detail:contentRejection({contentReviewIssue:r.data.contentRejection.code,scoringMode:r.data.contentRejection.mode},a.questions[r.data.index])}:{})}])),
-          remoteFailures:r.data.remoteFailures||[]};
+          remoteFailures:Array.isArray(r.data.remoteFailures)?r.data.remoteFailures.filter(Boolean):[]};
         })};
     },
     async start(){
