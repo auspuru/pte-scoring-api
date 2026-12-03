@@ -310,7 +310,7 @@ test('Reassessment of a retained Read Aloud uses its saved scripted Content and 
  const {digest}=require('../full-mock/paper');
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
  const snapshot=structuredClone(assessment.snapshot());
- for(const name of ['practice-clip-replay','reassessment-policy']){
+ for(const name of ['fresh-speaking-reassessment','practice-clip-replay','reassessment-policy']){
    const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
    Object.assign(snapshot.scoringSources.files,pins.previousFiles);
    assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
@@ -344,4 +344,57 @@ test('Reassessment of a retained Read Aloud uses its saved scripted Content and 
  assert.deepEqual(value.scores,{content:2,pronunciation:4,fluency:3});
  assert.deepEqual(value.stages.delivery.traits.pronunciation,retained);
  assert.deepEqual(value.stages.content,previous.content);
+});
+
+test('Full Mock fresh speaking selection recovers a failed Content assessment without erasing the settled report',async t=>{
+ const f=await fixture(t,async()=>assert.fail('Azure-only fallback'),{currentPolicy:true});
+ const second=await secondRecording(f);
+ const {COMPLETION_POLICY}=require('../full-mock/aggregation');
+ await f.store.update(f.owner,f.id,state=>{
+   const a=state.assessment,j=a.items[second.candidate.id];
+   a.completionPolicy={version:COMPLETION_POLICY,snapshotHash:a.snapshotHash};
+   j.status='failed';j.result={status:'failed',version:adapters.VERSION,reason:'content-unavailable'};
+   j.reason='content-unavailable';j.stages={content:{status:'failed',uncertain:true}};
+   require('../full-mock/exclusions').releaseAvailable(state,f.paper,Date.now());
+   return state;
+ });
+ const before=(await f.store.get(f.owner,f.id)).state;
+ assert.equal(aggregate(f.paper,before).items.find(q=>q.id===second.candidate.id).status,'excluded');
+ let calls=0;
+ const api=create({store:f.store,validate:assessment.createEngine({store:f.store}).validate,
+   assess:async()=>assert.fail('Azure-only fallback'),providerConfiguration:()=>({ready:false}),
+   assemble:async()=>({status:'ready',recording:{hash:'verified-original'}}),
+   recoverDelivery:async(_state,q,_response,{previous})=>{
+     calls++;assert.deepEqual(previous,{});
+     const scores={content:adapters.maxima(q).content,pronunciation:4,fluency:3};
+     return {...adapters.result(q,scores),stages:{content:{status:'complete',value:{total:scores.content}},
+       delivery:{status:'complete',traits:{pronunciation:{score:4},fluency:{score:3}}}}};
+   }});
+ const view=await api.inspect(f.owner,f.id);
+ assert.equal(view.fullFresh,true);
+ assert.deepEqual(view.questions.filter(q=>q.fresh&&!q.blocked).map(q=>q.id).sort(),[f.q.id,second.candidate.id].sort());
+ const body={operation:'delivery:fresh-full',questionIds:[f.q.id,second.candidate.id],evidenceHash:view.evidenceHash};
+ await assert.rejects(api.send(f.owner,f.id,body),/Confirm fresh assessment/);
+ await api.send(f.owner,f.id,{...body,confirmFresh:true});await api.drain();
+ const proposal=await api.inspect(f.owner,f.id);
+ assert.equal(proposal.operations[body.operation].proposalReady,true);
+ assert.deepEqual((await f.store.get(f.owner,f.id)).state.assessment,before.assessment);
+ await api.publish(f.owner,f.id,{operation:body.operation,confirmPublish:true});
+ const after=(await f.store.get(f.owner,f.id)).state;
+ assert.equal(calls,2);assert.equal(aggregate(f.paper,after).excludedCount,0);
+ assert.deepEqual(after.responses,before.responses);assert.equal(after.assessment.snapshotHash,before.assessment.snapshotHash);
+ for(const [id,original]of Object.entries(before.assessment.items))if(!body.questionIds.includes(id))assert.deepEqual(after.assessment.items[id],original);
+ assert.deepEqual(after.deliveryReassessments[body.operation].items[1].previous,before.assessment.items[second.candidate.id]);
+});
+test('A failed fresh Full Mock reassessment retains every original mark',async t=>{
+ const f=await fixture(t,async()=>assert.fail('Azure-only fallback'),{currentPolicy:true});
+ const before=(await f.store.get(f.owner,f.id)).state;
+ const api=create({store:f.store,validate:assessment.createEngine({store:f.store}).validate,assess:async()=>assert.fail('Azure-only fallback'),
+   assemble:async()=>({status:'ready',recording:{hash:'verified-original'}}),
+   recoverDelivery:async()=>({status:'failed',reason:'content-unavailable',stages:{content:{status:'failed',uncertain:true}}})});
+ const view=await api.inspect(f.owner,f.id),body={operation:'delivery:fresh-failed',questionIds:[f.q.id],evidenceHash:view.evidenceHash,confirmFresh:true};
+ await api.send(f.owner,f.id,body);await api.drain();
+ const after=(await f.store.get(f.owner,f.id)).state;
+ assert.deepEqual(after.assessment,before.assessment);
+ assert.equal(after.deliveryReassessments[body.operation].items[0].status,'confirmation-pending');
 });
