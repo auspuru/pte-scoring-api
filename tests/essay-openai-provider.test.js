@@ -68,6 +68,22 @@ test('HTTP/authentication errors are sanitised and never fall back silently to a
   assert.throws(()=>configuration({ESSAY_SCORING_PROVIDER:'invalid'}),{code:'ESSAY_PROVIDER_CONFIG'});
 });
 
+test('OpenAI essay quota and billing 429s reach recovery as blocked with their HTTP status',async()=>{
+  const {failure}=require('../mock-recovery-policy');
+  for(const subtype of ['insufficient_quota','billing_hard_limit_reached']){
+    const call=createEssayProvider({apiKey:'fixture',env:{ESSAY_SCORING_PROVIDER:'openai'},
+      fetch:async()=>new Response(JSON.stringify({error:{code:null,type:subtype,message:'Private submission text'}}),
+        {status:429,headers:{'retry-after-ms':'5500','retry-after':'20'}})});
+    await assert.rejects(call('Assess.',{stage:'assessment'}),error=>{
+      assert.equal(error.retryable,true);
+      assert.equal(error.code,'ESSAY_PROVIDER_HTTP');
+      assert(!String(error).includes('Private submission text'));
+      assert.deepEqual(failure(error),{code:429,uncertain:false,blocked:true,providerCode:subtype,retryAfterMs:5500});
+      return true;
+    });
+  }
+});
+
 test('Cancellation reaches GPT requests and Claude remains an explicit supported rollback',async()=>{
   const controller=new AbortController();controller.abort(Error('Cancelled'));
   const call=createEssayProvider({apiKey:'test',env:{ESSAY_SCORING_PROVIDER:'openai'},fetch:async(url,options)=>{assert(options.signal.aborted);throw options.signal.reason;}});

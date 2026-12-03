@@ -20,8 +20,8 @@ const timeoutCodes = new Set(['provider','ESSAY_ASSESSMENT_TIMEOUT','ESSAY_CANCE
   'ETIMEDOUT','ECONNRESET','ABORT_ERR','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_ABORTED']);
 const stageOrder = [['writing','writing'], ['delivery','delivery'], ['contextualFluency','delivery'], ['content','content'], ['transcription','transcription']];
 const interruptedStages = new Set(['failed','partial','running']);
-const itemStatuses = new Set(['queued','assessing','approval-expired','recording-unavailable','assessment-unavailable','outcome-unconfirmed','verified','published']);
-const returnedFailures = new Set(['400','401','403','404','408','409','413','422','429','500','502','503','504',
+const itemStatuses = new Set(['queued','assessing','approval-expired','recording-unavailable','assessment-unavailable','outcome-unconfirmed','billing-blocked','verified','published']);
+const returnedFailures = new Set(['400','401','402','403','404','408','409','413','422','429','500','502','503','504',
   'AZURE_RECOGNITION','ESSAY_PROVIDER_HTTP','ESSAY_TRUNCATED','ESSAY_OUTPUT_FORMAT','MOCK_CONTENT_HTTP','MOCK_CONTENT_TRUNCATED',
   'MOCK_CONTENT_OUTPUT','MOCK_CONTENT_REFUSAL','invalid_response','unverified_review','unintelligible_audio',
   'assessment_fields','assessment_evidence','scoring_evidence','feedback_contract','relevance_score','relevance_candidate',
@@ -31,6 +31,10 @@ const safeFailures = new Set([...timeoutCodes,...returnedFailures,...localFailur
   'billing_hard_limit_reached','insufficient_quota','invalid_api_key']);
 const safeCode = value => typeof value==='string'||typeof value==='number'
   ? (safeFailures.has(String(value))?String(value):null) : null;
+const billingCodes = new Set(['insufficient_quota','billing_hard_limit_reached']);
+const providerCodes = new Set([...billingCodes,'rate_limit_exceeded','invalid_api_key','model_not_found']);
+const safeProviderCode = value => providerCodes.has(value)?value:null;
+const operationId = value => typeof value==='string'&&/^[a-z0-9-]{12,100}$/.test(value);
 
 function approvedPlan(config) {
   if (!config) return null;
@@ -38,7 +42,8 @@ function approvedPlan(config) {
   const prefix = plan?.paper+'/';
   if (!plan || typeof plan.owner !== 'string' || !/^[a-z0-9._@-]{1,80}$/.test(plan.owner) ||
       !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(plan.attempt) ||
-      !/^[a-z0-9-]{12,100}$/.test(plan.operation) || !/^full-mock-\d+$/.test(plan.paper) ||
+      !operationId(plan.operation) || !/^full-mock-\d+$/.test(plan.paper) ||
+      (plan.continuationOf!==undefined&&(!operationId(plan.continuationOf)||plan.continuationOf===plan.operation)) ||
       !Number.isSafeInteger(plan.paperVersion) || plan.paperVersion < 1 || !Number.isSafeInteger(plan.expiresAt) ||
       !Array.isArray(plan.questions) || plan.questions.length !== 2 || new Set(plan.questions).size !== 2 ||
       !plan.questions.every(id => typeof id === 'string' && id.startsWith(prefix) && /^[a-z0-9-]{1,60}$/.test(id.slice(prefix.length))))
@@ -79,6 +84,42 @@ function beforeTargets(record, state, plan, at) {
   return new Set(targets.map(([,target])=>target.type)).size===2 ? Object.fromEntries(targets) : null;
 }
 
+function sameQuestions(operation,questionIds,{sameOrder=false}={}) {
+  if (Object.keys(operation.items||{}).length!==questionIds.length||!questionIds.every(id=>Object.hasOwn(operation.items,id)))return false;
+  return !sameOrder||!Array.isArray(operation.questionIds)||
+    operation.questionIds.length===questionIds.length&&operation.questionIds.every((id,index)=>id===questionIds[index]);
+}
+
+function beforeContinuation(record,state,plan,operation,at) {
+  const assessment=state.assessment;
+  if (operation.version!==VERSION||operation.status!=='held'||operation.operation!==plan.continuationOf||
+      operation.continuationOf||Object.keys(assessment.independentRecoveryHistory||{}).length||
+      !Number.isFinite(operation.finishedAt)||operation.finishedAt>at||operation.lease?.expiresAt>at||
+      operation.snapshotHash!==assessment.snapshotHash||operation.evidenceHash!==evidenceHash(state)||
+      operation.confirmedHash!==confirmedHash(state)||!sameQuestions(operation,plan.questions)) return null;
+  const targets=beforeTargets(record,state,plan,at);
+  if (!targets)return null;
+  return plan.questions.every(id=>{
+    const previous=operation.items[id],target=targets[id],stageName=unavailable[target.type].stage;
+    const receipt=previous.stages?.[stageName];
+    return previous.type===target.type&&previous.index===target.index&&previous.inputHash===target.inputHash&&
+      previous.status==='assessment-unavailable'&&previous.priorJob&&previous.priorExclusion&&digest(previous.priorJob)===digest(target.priorJob)&&
+      digest(previous.priorExclusion)===digest(target.priorExclusion)&&receipt?.status==='failed'&&
+      String(receipt.failureCode)==='429'&&receipt.uncertain===false&&receipt.providerDispatched!==false&&
+      !billingCodes.has(receipt.providerCode)&&Object.values(previous.stages).every(stage=>stage&&stage.status!=='running'&&!stage.uncertain&&!stage.recoveryBlocked);
+  })?targets:null;
+}
+
+function sharedBillingRejection(snapshot,item) {
+  const configuration=snapshot.configuration;
+  const version=snapshot.scoringSources.files['speaking-pearson-content.js']?.version;
+  const audioOpenAi=typeof version==='string'&&require('../speaking-pearson-content').singleReviewVersion(version)===version;
+  if (configuration.essay?.provider!=='openai'||!audioOpenAi&&configuration.speakingContent?.provider!=='openai')return null;
+  const stage=item?.stages?.[unavailable[item?.type]?.stage];
+  return stage?.status==='failed'&&stage.uncertain===false&&stage.providerDispatched!==false&&
+    ['402','403','429'].includes(String(stage.failureCode))&&billingCodes.has(stage.providerCode)?stage.providerCode:null;
+}
+
 function lastInterruptedStage(stages) {
   for (const [key,stage] of stageOrder) {
     const receipt = stages?.[key];
@@ -93,16 +134,17 @@ function diagnosis(item) {
   const stage = interrupted?.stage || stageOrder.find(([key])=>key===thrown?.stage)?.[1] || null;
   const stageStatus = interrupted?.receipt.status || null;
   const failure = safeCode(thrown?.failure) || safeCode(interrupted?.receipt.failureCode);
+  const providerCode = safeProviderCode(thrown?.providerCode) || safeProviderCode(interrupted?.receipt.providerCode) || safeProviderCode(item.billingHold);
   const elapsedWithoutReceipt = failure && failure!=='provider' && timeoutCodes.has(failure);
   const confirmedDelivery = stage==='delivery' && Object.values(interrupted?.receipt.traits||{}).some(trait=>Number.isInteger(trait?.score));
   const explicitResponse = returnedFailures.has(failure) || confirmedDelivery;
-  const stoppedBeforeAssessment = !interrupted && !thrown && ['queued','approval-expired','recording-unavailable'].includes(item.status);
+  const stoppedBeforeAssessment = !interrupted && !thrown && ['queued','approval-expired','recording-unavailable','billing-blocked'].includes(item.status);
   const providerReached = explicitResponse ? true : stoppedBeforeAssessment || localFailures.has(failure) ? false : null;
   const certainty = elapsedWithoutReceipt || failure==='provider' || thrown?.uncertain ||
       (!thrown && (interrupted?.receipt.uncertain || stageStatus==='running')) ||
       item.status==='outcome-unconfirmed' && providerReached===null
     ? 'unconfirmed' : providerReached!==null || failure==='validation' ? 'confirmed' : 'unknown';
-  return {stage,stageStatus,failure,certainty,providerReached};
+  return {stage,stageStatus,failure,certainty,providerReached,...(providerCode?{providerCode}:{})};
 }
 
 function exceptionDiagnostic(error,item) {
@@ -111,7 +153,7 @@ function exceptionDiagnostic(error,item) {
   const failure = nested&&nested!=='provider'&&timeoutCodes.has(nested)?nested:
     (typed==='provider'?safeCode(error?.name)||typed:typed||safeCode(error?.name));
   const stage = lastInterruptedStage(item.stages)?.stage || stageOrder.find(([name])=>name===error?.stage)?.[1] || null;
-  return {stage,failure,uncertain:uncertain||!!failure&&failure!=='provider'&&timeoutCodes.has(failure)};
+  return {stage,failure,providerCode:safeProviderCode(error?.providerCode),uncertain:uncertain||!!failure&&failure!=='provider'&&timeoutCodes.has(failure)};
 }
 
 function projection(state) {
@@ -124,7 +166,9 @@ function projection(state) {
     const receipts=stageOrder.flatMap(([key,stage])=>{
       const receipt=item.stages?.[key];
       if(!receipt||!['running','failed','partial','complete'].includes(receipt.status))return [];
-      return [{stage,status:receipt.status,failure:safeCode(receipt.failureCode),uncertain:receipt.uncertain===true}];
+      const providerCode=safeProviderCode(receipt.providerCode);
+      return [{stage,status:receipt.status,failure:safeCode(receipt.failureCode),uncertain:receipt.uncertain===true,
+        ...(providerCode?{providerCode}:{})}];
     });
     return [[id,{id,number,type:item.type,status:itemStatuses.has(item.status)?item.status:'unknown',...diagnosis(item),receipts}]];
   }))};
@@ -144,8 +188,10 @@ function createRunner({store,now,assemble,validate,assess,config}) {
       claimed = false;
       const assessment = state.assessment;
       let operation = assessment?.independentRecovery;
-      if (operation) {
-        if (FINAL.has(operation.status) || operation.operation !== plan.operation) { settled = true; return state; }
+      const continuing=operation&&operation.operation!==plan.operation&&operation.operation===plan.continuationOf;
+      if (operation&&!continuing) {
+        if (FINAL.has(operation.status)||operation.operation!==plan.operation||operation.continuationOf!==plan.continuationOf||
+            !sameQuestions(operation,plan.questions,{sameOrder:true})) { settled=true;return state; }
         if (operation.lease?.expiresAt > at || assessment.lease?.expiresAt > at) return state;
         if (operation.evidenceHash !== evidenceHash(state)) {
           operation.status = 'held';
@@ -156,11 +202,13 @@ function createRunner({store,now,assemble,validate,assess,config}) {
         }
         for (const item of Object.values(operation.items)) if (item.status === 'assessing') item.status = 'outcome-unconfirmed';
       } else {
-        if (at >= plan.expiresAt) { settled = true; return state; }
-        const items = beforeTargets(record,state,plan,at);
-        if (!items) return state;
+        if (at>=plan.expiresAt||plan.continuationOf&&!continuing) { settled=true;return state; }
+        const items=continuing?beforeContinuation(record,state,plan,operation,at):beforeTargets(record,state,plan,at);
+        if (!items) { if(continuing)settled=true;return state; }
         validate(state);
+        if(continuing)assessment.independentRecoveryHistory={[operation.operation]:operation};
         operation = assessment.independentRecovery = {version:VERSION,operation:plan.operation,status:'running',
+          ...(continuing?{continuationOf:plan.continuationOf}:{}),questionIds:[...plan.questions],
           evidenceHash:evidenceHash(state),confirmedHash:confirmedHash(state),snapshotHash:assessment.snapshotHash,items,startedAt:at};
       }
       operation.lease = {id:lease,expiresAt:at+LEASE_MS};
@@ -193,10 +241,20 @@ function createRunner({store,now,assemble,validate,assess,config}) {
     },HEARTBEAT_MS);
     heartbeat.unref?.();
     try {
-      for (const [id,item] of Object.entries(operation.items)) {
+      for (const id of plan.questions) {
+        const item=operation.items[id];
         if (item.status !== 'queued') continue;
-        if (now() >= plan.expiresAt) { await save(saved=>{saved.items[id].status='approval-expired';}); continue; }
-        await save(saved=>{saved.items[id].status='assessing';});
+        let picked=false;
+        await save(saved=>{
+          picked=false;
+          const target=saved.items[id],first=plan.questions[0];
+          if(target.status!=='queued')return;
+          const billing=id!==first&&sharedBillingRejection(fresh.assessment.snapshot,saved.items[first]);
+          if(billing){target.status='billing-blocked';target.billingHold=billing;return;}
+          if(now()>=plan.expiresAt){target.status='approval-expired';return;}
+          target.status='assessing';picked=true;
+        });
+        if(!picked)continue;
         const {question} = record.paper.questions[item.index], response = fresh.responses[item.index+1];
         let recording;
         if (item.type === 'sgd') {

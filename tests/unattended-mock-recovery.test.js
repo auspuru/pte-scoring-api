@@ -24,8 +24,9 @@ test('Restart resumes only a due failed stage and preserves confirmed answers an
  const after=await store.get('alice',a.id);assert.deepEqual(after.results[1],a.results[1]);assert.deepEqual(after.answers,a.answers);
 });
 test('Recovery budgets stop auth, billing and uncertain calls and back off temporary failures',()=>{
- for(const error of [{status:401},{code:'insufficient_quota'},{uncertain:true},{name:'TimeoutError'},{name:'APIConnectionTimeoutError'},{status:429,code:'insufficient_quota'}])assert.equal(policy.retryState(error,1,1000).status,'held');
+ for(const error of [{status:401},{code:'insufficient_quota'},{uncertain:true},{name:'TimeoutError'},{name:'APIConnectionTimeoutError'},{status:429,code:'insufficient_quota'},{status:429,providerCode:'insufficient_quota'}])assert.equal(policy.retryState(error,1,1000).status,'held');
  assert.equal(policy.retryState({status:429},1,1000).nextAt,31000);assert.equal(policy.retryState({status:503},9,1000).status,'exhausted');
+ assert.equal(policy.retryState({status:429,providerCode:'rate_limit_exceeded',retryAfterMs:90000},1,1000).nextAt,91000);
 });
 test('Writing and Listening finish assessments without a browser and retry only the missing response after restart',async t=>{
  const {directory}=await setup(t);let at=1000,calls=0;
@@ -51,6 +52,10 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project(
+  "recoveryBlocked:failure.blocked || interrupted,\n          ...(failure.providerCode?{providerCode:failure.providerCode}:{}),...(failure.retryAfterMs?{retryAfterMs:failure.retryAfterMs}:{}) };",
+  'recoveryBlocked:failure.blocked || interrupted };');
+ assert.equal(sha(source),require('../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project('fluencyPolicy, savedDelivery, backgroundAssessment=false','fluencyPolicy, savedDelivery');
  project("    const budget = backgroundAssessment ? {timeoutMs:require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};\n");
  project('await transcribe(recording,...(backgroundAssessment?[budget]:[]))','await transcribe(recording)');

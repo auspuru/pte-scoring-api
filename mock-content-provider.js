@@ -1,4 +1,5 @@
 'use strict';
+const {openAiLimitDetails}=require('./mock-recovery-policy');
 
 // The owner-selected content reviewer for mocks. Provider changes are explicit;
 // a failed request never silently falls back to another model or provider.
@@ -71,8 +72,9 @@ function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, o
       body:JSON.stringify(request(original,{plainText})), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
     if (!result.ok) {
       // Provider bodies can echo input or secrets. Never log or expose them.
-      await result.body?.cancel();
-      throw Object.assign(invalid('MOCK_CONTENT_HTTP'), { status:result.status, retryable:![400,401,403,404].includes(result.status) });
+      const details=result.status===429?await openAiLimitDetails(result):{};
+      if(result.status!==429)await result.body?.cancel();
+      throw Object.assign(invalid('MOCK_CONTENT_HTTP'), { status:result.status, retryable:![400,401,403,404].includes(result.status), ...details });
     }
     const parsed = response(await result.json(), original, {plainText});
     onAssessment({ event:'assessed', provider:'openai', model:MODEL, task, durationMs:Date.now()-started });

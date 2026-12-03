@@ -1,6 +1,7 @@
 'use strict';
 const claudeFormat=require('./essay-judge-format');
 const openaiFormat=require('./essay-openai-format');
+const {openAiLimitDetails}=require('./mock-recovery-policy');
 
 function configuration(env=process.env) {
   const provider=String(env.ESSAY_SCORING_PROVIDER || 'anthropic').trim().toLowerCase();
@@ -26,9 +27,10 @@ function createEssayProvider({anthropic,apiKey=process.env.OPENAI_API_KEY,fetch:
     if(!result.ok) {
       // Provider error bodies may echo credentials or input. Never publish or
       // log them, and never switch providers silently after a failed request.
-      await result.body?.cancel();
+      const details=result.status===429?await openAiLimitDetails(result):{};
+      if(result.status!==429)await result.body?.cancel();
       throw Object.assign(new Error('OpenAI essay assessment request failed'),{
-        code:'ESSAY_PROVIDER_HTTP',status:result.status,retryable:![400,401,403,404].includes(result.status)});
+        code:'ESSAY_PROVIDER_HTTP',status:result.status,retryable:![400,401,403,404].includes(result.status),...details});
     }
     return {...openaiFormat.response(await result.json(),options),scoringProvider:'openai',scoringModel:openaiFormat.model(env)};
   };

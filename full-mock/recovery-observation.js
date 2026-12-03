@@ -2,6 +2,7 @@
 
 const { createHash, timingSafeEqual } = require('node:crypto');
 const { aggregate } = require('./aggregation');
+const { digest } = require('./paper');
 const { projection } = require('./independent-recovery');
 
 function createRecoveryObservation({store,approval,access,now=Date.now}) {
@@ -18,10 +19,15 @@ function createRecoveryObservation({store,approval,access,now=Date.now}) {
         !timingSafeEqual(createHash('sha256').update(token).digest(),expected)) return res.sendStatus(404);
     try {
       const record=await store.get(target.owner,target.attempt);
+      const operation=record?.state.assessment?.independentRecovery;
       if (!record || record.paper.id!==target.paper || record.paper.version!==target.paperVersion ||
-          record.state.assessment?.independentRecovery?.operation!==target.operation) return res.sendStatus(404);
+          !operation || operation.operation!==target.operation && operation.operation!==target.continuationOf) return res.sendStatus(404);
       const {ready,assessedCount,excludedCount}=aggregate(record.paper,record.state);
-      return res.json({ready,assessedCount,excludedCount,recovery:projection(record.state)});
+      const assessment=record.state.assessment;
+      const earlierMarks=Object.fromEntries(Object.entries(assessment.items||{}).filter(([id,job])=>job.status==='assessed'&&!Object.hasOwn(operation.items,id)));
+      const previousMarksPreserved=typeof operation.confirmedHash==='string' && digest(earlierMarks)===operation.confirmedHash;
+      return res.json({ready,assessedCount,excludedCount,previousMarksPreserved,
+        observing:operation.operation===target.operation?'current':'prior',recovery:projection(record.state)});
     } catch { return res.status(503).json({status:'inspection-unavailable'}); }
   };
 }

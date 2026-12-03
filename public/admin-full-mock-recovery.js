@@ -47,6 +47,7 @@
     'approval-expired':'Approval expired before assessment started',
     'recording-unavailable':'Recording could not be prepared',
     'assessment-unavailable':'Assessment did not produce verified marks',
+    'billing-blocked':'Skipped because the provider reported an account billing limit',
     'outcome-unconfirmed':'Assessment outcome unconfirmed'
   };
   const stageStatuses={failed:'failed',partial:'incomplete',running:'started'};
@@ -68,7 +69,8 @@
       const contact=row.providerReached===true?'Provider contact confirmed for this stage':row.providerReached===false?'Provider was not reached':'Provider contact unavailable';
       const pending=['queued','assessing','verified','published'].includes(row.status);
       return '<li><strong>'+esc(label)+type+'</strong> · '+status+(pending&&!stage?'':
-        ' · '+stageLabel+' · '+certainty+' · '+contact+(row.failure?' · Failure code <code>'+esc(row.failure)+'</code>':''))+'</li>';
+        ' · '+stageLabel+' · '+certainty+' · '+contact+(row.failure?' · Failure code <code>'+esc(row.failure)+'</code>':'')+
+        (row.providerCode?' · Provider code <code>'+esc(row.providerCode)+'</code>':''))+'</li>';
     }).join('');
     return '<section data-independent-recovery><h5>Fresh assessment</h5><p>'+message+'</p>'+(rows?'<ul>'+rows+'</ul>':'')+'</section>';
   }

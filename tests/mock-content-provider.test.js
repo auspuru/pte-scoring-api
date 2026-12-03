@@ -83,6 +83,23 @@ test('Content transport failures stay secret-safe and never invoke another provi
   await assert.rejects(provider.createProvider({apiKey:''}).call({messages:[]}),{code:'MOCK_CONTENT_UNAVAILABLE'});
 });
 
+test('OpenAI content 429 keeps bounded retry advice and a fixed error subtype',async()=>{
+  const {failure}=require('../mock-recovery-policy');
+  for(const [code,expected] of [['rate_limit_exceeded','rate_limit_exceeded'],['private-student-input',undefined]]){
+    const transport=provider.createProvider({apiKey:'fixture',fetch:async()=>new Response(JSON.stringify({error:{code,message:'private-student-input'}}),
+      {status:429,headers:{'retry-after':'99999999'}})});
+    await assert.rejects(transport.call({messages:[]}),error=>{
+      assert.equal(error.status,429);
+      assert.equal(error.retryable,true);
+      assert.equal(error.providerCode,expected);
+      assert.equal(error.retryAfterMs,86400000);
+      assert(!JSON.stringify(error).includes('private-student-input'));
+      assert.deepEqual(failure(error),{code:429,uncertain:false,blocked:false,retryAfterMs:86400000,...(expected?{providerCode:expected}:{})});
+      return true;
+    });
+  }
+});
+
 test('Plain text generation accepts a completed text response and rejects empty or refused output', async()=>{
   const original={max_tokens:250,messages:[{role:'user',content:'Give concise vocabulary feedback.'}]};
   for(const plainText of [true,false]){

@@ -52,16 +52,20 @@ test('Question selection preserves native graders, models, weights and timing; f
   const backgroundDeadlineRevisions = backgroundDeadlinePins.currentFiles;
   const backgroundDeadlineAdditions = Object.keys(backgroundDeadlinePins.previousFiles).filter(file=>backgroundDeadlinePins.previousFiles[file]===null);
   assert.deepEqual(backgroundDeadlineAdditions,['mock-recovery-policy.js']);
+  const rateLimitPins = require('../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json');
+  const rateLimitRevisions = rateLimitPins.currentFiles;
+  const rateLimitAdditions = Object.keys(rateLimitPins.previousFiles).filter(file=>rateLimitPins.previousFiles[file]===null);
+  assert.equal(rateLimitPins.previousDigest, '076120137afc2da3b7523d8f12190afbbbea5e5de15646f2c6b8ce9cdfcc12af');
   const reportRecoveryRevisions = require('../content/full-mock/report-recovery-compatible-pins.json').currentFiles;
   const deliveryActivationRevisions = require('../content/full-mock/delivery-v2-activation-compatible-pins.json').currentFiles;
   const speakingVersionRevisions = require('../content/full-mock/speaking-version-compatible-pins.json').currentFiles;
-  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions})) {
+  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }
   // Instructor publication adds an explicitly pinned support controller;
   // every native grader below must still match its retained baseline.
-  assert.deepEqual([...Object.keys(before.files),'full-mock/exclusions.js','full-mock/independent-recovery.js','essay-call-budget.js','essay-grading.js','mock-result-review.js','full-mock/delivery-reassessment.js','azure-continuous-delivery.js','listening-mock/aggregation.js','describe-image-academy/number-context.js','describe-image-academy/legacy-scoring-policy.js',...fluencyAdditions,...swtAdditions,...rtsAdditions,...sstCoachingAdditions,...sstTranscriptReviewAdditions,...backgroundDeadlineAdditions].sort(), Object.keys(after.files).sort());
+  assert.deepEqual([...Object.keys(before.files),'full-mock/exclusions.js','full-mock/independent-recovery.js','essay-call-budget.js','essay-grading.js','mock-result-review.js','full-mock/delivery-reassessment.js','azure-continuous-delivery.js','listening-mock/aggregation.js','describe-image-academy/number-context.js','describe-image-academy/legacy-scoring-policy.js',...fluencyAdditions,...swtAdditions,...rtsAdditions,...sstCoachingAdditions,...sstTranscriptReviewAdditions,...backgroundDeadlineAdditions,...rateLimitAdditions].sort(), Object.keys(after.files).sort());
   for (const file of [...rtsAdditions, ...rtsRevisions, ...swtAdditions, ...swtRevisions, ...writingRevisions, ...transportRevisions, ...sstCoachingAdditions, ...sstTranscriptReviewAdditions, ...fluencyAdditions, 'full-mock/adapters.js', 'full-mock/assessment.js', 'public/writing-lab-report.js', 'server.js']) {
     assert.deepEqual(after.files[file], lock.files[file], file);
   }
@@ -77,7 +81,7 @@ test('Question selection preserves native graders, models, weights and timing; f
   // Report-only feedback has its own exact lock and behavioral regressions.
   assert.deepEqual(after.files['full-mock/report.js'],require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/report.js']);
   for (const file of Object.keys(before.files)) {
-    if (!Object.hasOwn(imageFeedbackRevisions, file) && !Object.hasOwn(independentRecoveryRevisions,file) && !Object.hasOwn(backgroundDeadlineRevisions,file) && ![...rtsRevisions, ...swtRevisions, ...writingRevisions, ...transportRevisions, 'full-mock/session.js', 'public/reading-mock-tools.js', 'full-mock/paper.js', 'full-mock/assessment.js', 'full-mock/report.js', 'full-mock/adapters.js', 'full-mock/store.js', 'full-mock/aggregation.js', 'full-mock/api.js', 'full-mock/audit.js', 'server.js', 'public/writing-lab-report.js', 'speaking-lab.js', 'public/reading-practice.js', 'speaking-delivery.js', 'writing-lab-scoring.js', 'full-mock/rubrics.js', 'describe-image-academy/scoring-policy.js', 'describe-image-feedback/scoring-policy.js','describe-image-academy.js'].includes(file)) assert.deepEqual(after.files[file], before.files[file], file);
+    if (![imageFeedbackRevisions,independentRecoveryRevisions,backgroundDeadlineRevisions,rateLimitRevisions].some(revisions=>Object.hasOwn(revisions,file)) && ![...rtsRevisions, ...swtRevisions, ...writingRevisions, ...transportRevisions, 'full-mock/session.js', 'public/reading-mock-tools.js', 'full-mock/paper.js', 'full-mock/assessment.js', 'full-mock/report.js', 'full-mock/adapters.js', 'full-mock/store.js', 'full-mock/aggregation.js', 'full-mock/api.js', 'full-mock/audit.js', 'server.js', 'public/writing-lab-report.js', 'speaking-lab.js', 'public/reading-practice.js', 'speaking-delivery.js', 'writing-lab-scoring.js', 'full-mock/rubrics.js', 'describe-image-academy/scoring-policy.js', 'describe-image-feedback/scoring-policy.js','describe-image-academy.js'].includes(file)) assert.deepEqual(after.files[file], before.files[file], file);
   }
 });
 

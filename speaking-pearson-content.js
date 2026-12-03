@@ -131,7 +131,8 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pass,score
         {role:'user',content:[{type:'text',text:JSON.stringify({...source,durationSeconds:seconds})},
           {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}]}]})
   });
-  if(!response.ok)throw Object.assign(Error('The speaking review service could not confirm the result.'),{status:response.status});
+  if(!response.ok)throw Object.assign(Error('The speaking review service could not confirm the result.'),
+    {status:response.status},await require('./mock-recovery-policy').openAiLimitDetails(response));
   const message = (await response.json())?.choices?.[0]?.message;
   const calling = message?.tool_calls?.[0]?.function;
   const raw = calling?.name === name ? calling.arguments : message?.content;

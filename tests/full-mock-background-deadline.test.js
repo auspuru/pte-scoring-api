@@ -9,8 +9,13 @@ const { createEngine,stateFor }=require('../full-mock/assessment');
 const { COMPLETION_POLICY }=require('../full-mock/aggregation');
 const { createAdapters,result,maxima }=require('../full-mock/adapters');
 const session=require('../full-mock/session');
+const { confirmedRateLimitBaseline }=require('./helpers/sst-coaching-baseline');
 
-for (const fail of [false,true]) test(fail?'A real provider error is retained as a failed stage':'Slow native review results reach the verified Full Mock report',async t=>{
+for (const [name,fail,historical] of [
+  ['Slow native review results reach the verified Full Mock report',false,false],
+  ['A real provider error is retained as a failed stage',true,false],
+  ['The retained Full Mock snapshot from the prior release finishes through both native reviewers',false,true]
+]) test(name,async t=>{
   const paper=loadPaper('full-mock-4'),directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-mock-background-deadline-'));
   const store=createStore({directory}),owner='student',id=randomUUID();
   let at=1000,finishedAudio=false,finishedEssay=false;
@@ -43,7 +48,8 @@ for (const fail of [false,true]) test(fail?'A real provider error is retained as
     session.end(state,paper,at);
     state.responses[30].segments=[{id:randomUUID(),mime:'audio/wav',finished:true,chunkCount:1,chunks:{0:{stored:true}}}];
     state.responses[35].answer=[paper.questions[34].question.sample];
-    const assessment=state.assessment=stateFor(engine.snapshotFor(paper));
+    const current=engine.snapshotFor(paper);
+    const assessment=state.assessment=stateFor(historical?confirmedRateLimitBaseline(current):current);
     assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:assessment.snapshotHash};
     return state;
   });

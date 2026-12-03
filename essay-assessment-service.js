@@ -457,6 +457,11 @@ function validationRetry(error, raw) {
       '\nIndependently reassess the original essay. Correct the identified inconsistency across coverage, relevance, scores and feedback; do not repeat the rejected judgement or invent supporting evidence.' : '');
 }
 
+function stopEssayReview(error) {
+  const failure=require('./mock-recovery-policy').failure(error);
+  return error.retryable===false || error.feedbackRepairExhausted || failure.blocked || Number(failure.code)===429;
+}
+
 async function callAndNormalizePrimary(question, essay, call, onAttemptError, options = {}) {
   let lastError, lastRaw;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -487,7 +492,7 @@ async function callAndNormalizePrimary(question, essay, call, onAttemptError, op
         error.retryable=false;
         break;
       }
-      if(error.retryable===false || error.feedbackRepairExhausted)break;
+      if(stopEssayReview(error))break;
     }
   }
   throw lastError || new Error('Essay assessment unavailable.');
@@ -510,7 +515,7 @@ async function callAndNormalizeReview(question, essay, call, onAttemptError, opt
     } catch (error) {
       lastError = error;
       onAttemptError({ stage: 'subjective-review', attempt: attempt + 1, code: error.code || error.name || 'unknown', validationHint:error.validationHint || '' });
-      if(error.retryable===false || error.feedbackRepairExhausted)break;
+      if(stopEssayReview(error))break;
     }
   }
   throw lastError || new Error('Essay subjective review unavailable.');
@@ -575,7 +580,7 @@ ${JSON.stringify({question,essay,previousIssues:priorIssues})}`,{stage:'organisa
     } catch (error) {
       lastError = error;
       onAttemptError({ stage: 'subjective-resolver', attempt: attempt + 1, code: error.code || error.name || 'unknown', validationHint:error.validationHint || '' });
-      if(error.retryable===false || error.feedbackRepairExhausted)break;
+      if(stopEssayReview(error))break;
     }
   }
   throw lastError || new Error('Essay subjective resolver unavailable.');

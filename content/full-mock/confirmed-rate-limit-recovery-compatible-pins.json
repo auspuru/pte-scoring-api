@@ -1,0 +1,47 @@
+{
+  "previousDigest": "076120137afc2da3b7523d8f12190afbbbea5e5de15646f2c6b8ce9cdfcc12af",
+  "previousFiles": {
+    "essay-assessment-service.js": {
+      "sha256": "16f5800b1b1d6c784440b4bb12c05189ac60ddc40019e1813b516994f915d68e",
+      "version": "essay-one-reader-v1"
+    },
+    "essay-provider.js": {
+      "sha256": "1d0adabaf1722922942cb7adba2849f76b8539812a858ab21c09926929e717ce",
+      "version": null
+    },
+    "full-mock/adapters.js": {
+      "sha256": "ae2932c4f16aa10245e15171327dc06f4e5c4ea2a0ac1aa696f165175aaa402d",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "703e62fd88c655b18477f09e44b4e5686e7adc1ba478d39d88f9c4119342446e",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/independent-recovery.js": {
+      "sha256": "4f2f8725ceb4b6ef95652842e3ca17aed4f80155b66fbe4319d84c9cf1567a0a",
+      "version": null
+    },
+    "mock-content-provider.js": {
+      "sha256": "f1b7c49428cfbb61c93e5dbb0331ab9db8362503f4d3c925555395b59a71c9b2",
+      "version": null
+    },
+    "mock-recovery-policy.js": {
+      "sha256": "81238681fb903055155b239fc15dd8399a2edd3376fa525c1f6973937dd193e7",
+      "version": null
+    },
+    "speaking-pearson-content.js": {
+      "sha256": "72edce819e098fe992379eeb2fce2d09afec3b4db944233b6b154fb4c140bcb6",
+      "version": "speaking-pearson-content-single-v1"
+    }
+  },
+  "currentFiles": {
+    "essay-assessment-service.js": "09c4d4c821bc72100e4d24a90aea58c758fdc5cec4f6e77f16bc7ec14bec4890",
+    "essay-provider.js": "e19fe5846da82859ea9af6f46f1f6b954ee2812a2a481d30480f1ea1964f9863",
+    "full-mock/adapters.js": "853429838d20c0cbcb19fdc51f62317925b1a5f84fdef1e029ad70e96350b71f",
+    "full-mock/assessment.js": "b0599d6d52c1d288d40203eb10b513e9e5ccbbd381b04c02aa2fbac2ad899dd0",
+    "full-mock/independent-recovery.js": "c842b8700041fc64b197fc5ed02beb8a7f67451e446ed49a8693e408b2e9f820",
+    "mock-content-provider.js": "abc82943219bf71799a7a115a16e0c79565e9061ac18cd5f537b21a1507f5cf8",
+    "mock-recovery-policy.js": "68ec58d37cc4d9117199f58f0721851d783c5e5b84e69056f40e6630a6fe7e13",
+    "speaking-pearson-content.js": "9833029fcd06b913bb0f12ae881a103e2078d9a3134165118b76343bc6a38514"
+  }
+}

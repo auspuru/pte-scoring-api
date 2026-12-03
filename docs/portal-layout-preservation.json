@@ -511,5 +511,24 @@
       "writing-lab-scoring.js": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
       "writing-lab.js": "d8336ea4f8db7f20aee3cf5855b72c69991ffb79e686a377651f01f0e775c538"
     }
+  },
+  "confirmedRateLimitRecovery": {
+    "scope": "Identify confirmed rate limits, keep saved scores and prevent repeated recovery requests.",
+    "files": {
+      "content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json": "80929ada84a629e2b5bfd897a8ccc5fd331c0f16ebb4e4f8cee6df1944f4d4be",
+      "content/full-mock/scoring-lock.json": "a8fe22b29a20b8cb0ea94e9ca3cdc5642eb159358c603458de8b6f8eb26f00a8",
+      "essay-assessment-service.js": "09c4d4c821bc72100e4d24a90aea58c758fdc5cec4f6e77f16bc7ec14bec4890",
+      "essay-provider.js": "e19fe5846da82859ea9af6f46f1f6b954ee2812a2a481d30480f1ea1964f9863",
+      "full-mock/adapters.js": "853429838d20c0cbcb19fdc51f62317925b1a5f84fdef1e029ad70e96350b71f",
+      "full-mock/assessment.js": "b0599d6d52c1d288d40203eb10b513e9e5ccbbd381b04c02aa2fbac2ad899dd0",
+      "full-mock/independent-recovery.js": "c842b8700041fc64b197fc5ed02beb8a7f67451e446ed49a8693e408b2e9f820",
+      "full-mock/recovery-observation.js": "9496e6d2989c4625cbdd7f6b7d6c1154a3c843aec76df032367e5d419fb2e5e1",
+      "mock-content-provider.js": "abc82943219bf71799a7a115a16e0c79565e9061ac18cd5f537b21a1507f5cf8",
+      "mock-recovery-policy.js": "68ec58d37cc4d9117199f58f0721851d783c5e5b84e69056f40e6630a6fe7e13",
+      "public/admin-full-mock-recovery.js": "5b0a77ac50bdc5aa61857a1b6bc58f3a8ef935f0788359e2e136bdb180a74264",
+      "public/admin.html": "fe22346e7c50bca4b0197b5293d2c1c6a7a7c86320788709b942114c61f1a913",
+      "scoring-jobs.js": "979763313fe80b21946a769fc843567f307f820654b29c6cc2d4ef2a11a58208",
+      "speaking-pearson-content.js": "9833029fcd06b913bb0f12ae881a103e2078d9a3134165118b76343bc6a38514"
+    }
   }
 }

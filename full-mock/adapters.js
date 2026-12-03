@@ -117,7 +117,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           .includes(error.cause?.code || error.code);
         const validation = failure.code === 'provider' && !failure.blocked && !interrupted && typeof error.validationHint === 'string' && !!error.validationHint.trim();
         stages[name] = { status:'failed', attemptedRun:run, uncertain:failure.uncertain || interrupted,
-          failureCode:validation?'validation':failure.code, recoveryBlocked:failure.blocked || interrupted };
+          failureCode:validation?'validation':failure.code, recoveryBlocked:failure.blocked || interrupted,
+          ...(failure.providerCode?{providerCode:failure.providerCode}:{}),...(failure.retryAfterMs?{retryAfterMs:failure.retryAfterMs}:{}) };
       } else stages[name] = { status:'complete', attemptedRun:run, value };
       await checkpoint(stages);
       return error ? null : value;
