@@ -49,6 +49,10 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const evidenceReviewPins=require('../content/full-mock/combined-delivery-compatible-pins.json');
+ project("require('../speaking-delivery').contextualPronunciation(trait.version)",
+   "trait.version === require('../speaking-delivery').CONTEXTUAL_DELIVERY_VERSION");
+ assert.equal(sha(source),evidenceReviewPins.previousFiles['full-mock/adapters.js'].sha256);
  const deliveryReviewPins=require('../content/full-mock/contextual-delivery-compatible-pins.json');
  project(`const contextual = trait.version === require('../speaking-delivery').CONTEXTUAL_DELIVERY_VERSION ||
     key === 'fluency' && (trait.fluencyPolicy === require('../speaking-delivery').NATURAL_PAUSES_VERSION ||

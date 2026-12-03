@@ -1,4 +1,4 @@
-> For new Speaking assessments, the portal independently reviews pronunciation and fluency from the full recording. Azure measurements provide diagnostic context. A proposed 4/5 for fluency receives a second contextual review, as does a proposed 5/5 when Praat flags multiple quiet intervals. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
+> For new Speaking assessments, the portal independently reviews pronunciation and fluency from the full recording. Each grade uses Azure word-level and coverage observations, Praat timing and pitch measurements, and contextual review of the original audio. The reviewer verifies the severity and effect on listening before assigning a band. A proposed 4/5 for fluency receives a second contextual review, as does a proposed 5/5 when Praat flags multiple quiet intervals. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking practice
 

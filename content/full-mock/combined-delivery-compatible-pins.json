@@ -1,0 +1,42 @@
+{
+  "previousDigest": "831d8d02f9472214f3ec20652b23bed09ad2e24c10599f9395be793a21b86864",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "14f442c65409d4c69d57e99d7fff51edbc4828301e16642b98c2962873591a04",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "cf96191aff2a037ee83b729adb82af3981dafb2e746a8a4bf7fc49ee072970f5",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/rubrics.js": {
+      "sha256": "6e3b9c6b1682c5049951ae004b2f2439da53a13cfa69eedcd78b21f902d3ca3b",
+      "version": null
+    },
+    "speaking-delivery.js": {
+      "sha256": "62dc7edd2533d9628474691e4cc8cbdebdd3b43871246bc33fb9523a38b51a5a",
+      "version": "azure-delivery-contextual-traits-v1"
+    },
+    "speaking-fluency.js": {
+      "sha256": "792df46dbd819d599a08b97e82fb6174f9944fe1646eb04bfade0e4f3820a7e9",
+      "version": "contextual-fluency-v4"
+    },
+    "speaking-lab.js": {
+      "sha256": "6a5f1f135cf9d8514704ec2d86e21c137a537d200d0e5b11c87e058273c8eca4",
+      "version": null
+    },
+    "speaking-praat.js": {
+      "sha256": "fca800d3671a72af3dc48744285ee8ddc9f7647bc32f8936ccbc7e2a5d9bbbdd",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "fca60e6674ecd1ea8d8510a2c779d5e19c982f16c4d677bbe0fa2cbf2d8b4c83",
+    "full-mock/assessment.js": "c13fc2a27b52c8a5c8c0456a34ca72f2859ad8f78f7d04d95ec14466d2e452f8",
+    "full-mock/rubrics.js": "bbe518e626567910f896a7a6de6856d218ac9c108530b70c99c8e3e9cc1af094",
+    "speaking-delivery.js": "60a22885daecca3c615bf207391c7ae3994a289813703d3bf089f70c76069672",
+    "speaking-fluency.js": "3763ba89aa41bdb1ead4c1322ffac74761c74508c8f8db78181b20e14d0a0a3b",
+    "speaking-lab.js": "424ef38f200660f64577a470441d4718161fb7765dece071dbeeb50c842a7ed9",
+    "speaking-praat.js": "eea3234484785bfc61a887ab39fcd69266af8d40344d2dd16335f5223ae41608"
+  }
+}
