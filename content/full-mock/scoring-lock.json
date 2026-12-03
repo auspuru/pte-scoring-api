@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "b332235444286c4a88c1735fd2265a68365633063e0a5ea97c0cab8abbdf4c45",
+        "sha256": "048df26c21af3272f228fa96ed41e6684215f7bf99e3d331ace6eb7d9518b7c2",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -164,7 +164,7 @@
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "bbe518e626567910f896a7a6de6856d218ac9c108530b70c99c8e3e9cc1af094",
+        "sha256": "9c83e620593298e94a619f2f54736d95abc5bd7be6a0e1b5cbd85b7b95e968f6",
         "version": null
       },
       "full-mock/session.js": {
@@ -242,7 +242,7 @@
       },
       "speaking-delivery.js": {
         "sha256": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
-        "version": "azure-praat-contextual-delivery-v1"
+        "version": "azure-praat-contextual-delivery-v2"
       },
       "speaking-fluency.js": {
         "sha256": "8414b1622eef94d89a7c23881f9f07365eb64acafd3c93c105de7d279a1437a0",
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "f7ac48c3e831b64cca68d5ac07a5e01725ad2bc6fff3620cd7cbd93dcf2193bb",
+        "sha256": "602a5588c80ee18a406f692b7f3497726ac06dcc21f553b98494d6bb6be59dc2",
         "version": null
       },
       "speaking-pearson-content.js": {

@@ -68,7 +68,7 @@
     function stopPolling(){env.clearInterval(poller);poller=null;pollMode=null;}
     function release(){stopCheck();flow=null;imageViewer.close();stopTimer();stopPrompt();startCue.close();rsCue=null;if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());stream=null;analyser=null;context?.close?.().catch(()=>{});context=null;}
     function leave(){reportVisible=false;pauseRequest=null;imageFeedback.clear();stopPolling();release();serial++;}
-    function reset(){leave();a=null;owner='';selected=null;reportFilter='all';reportSection='overview';reportProvider='azure';responsePane='feedback';reviewSignature='';for(const url of urls.values())env.URL.revokeObjectURL(url);urls.clear();host?.replaceChildren();}
+    function reset(){leave();a=null;owner='';selected=null;reportFilter='all';reportSection='overview';reportProvider='azure';responsePane='feedback';reviewSignature='';for(const {url} of urls.values())env.URL.revokeObjectURL(url);urls.clear();host?.replaceChildren();}
     function shell(html){reportVisible=false;imageViewer.close();host.innerHTML=html;images.bindFallback(host);imageSample?.bindReplay(host,{resolveAudio:async playerId=>{
       await reviewPlayback;
       return doc.getElementById(playerId)?.querySelector('audio');
@@ -543,19 +543,20 @@
       reviewSignature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane]);updateQuestionNavigation();updateReportState();
       if(focus){node.scrollIntoView?.({behavior:env.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});doc.getElementById('sm-review-heading')?.focus?.({preventScroll:true});}
       reviewPlayback=response.recording?(async()=>{try{
-        const audioKey=key(id,index);let url=urls.get(audioKey);if(!url){const reply=await env.fetch('/api/speaking-mocks/attempts/'+id+'/recordings/'+index,{headers:{'x-session-token':token()},cache:'no-store'});if(!reply.ok)throw Error('Recording could not load.');const blob=await reply.blob();if(!valid(ticket)||a?.id!==id||selected!==index||audioTicket!==reviewAudioTicket)return;url=env.URL.createObjectURL(blob);urls.set(audioKey,url);}
+        const audioKey=key(id,index);
+        let recording=urls.get(audioKey);
+        if(!recording){
+          const reply=await env.fetch('/api/speaking-mocks/attempts/'+id+'/recordings/'+index,{headers:{'x-session-token':token()},cache:'no-store'});
+          if(!reply.ok)throw Error('Recording could not load.');
+          const blob=await reply.blob();
+          if(!valid(ticket)||a?.id!==id||selected!==index||audioTicket!==reviewAudioTicket)return;
+          const extension={'audio/webm':'webm','audio/mp4':'mp4','audio/wav':'wav','audio/mpeg':'mp3'}[blob.type.split(';')[0]];
+          recording={url:env.URL.createObjectURL(blob),filename:'speaking-mock-q'+(index+1)+(extension?'.'+extension:'')};
+          urls.set(audioKey,recording);
+        }
         if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot){
-          slot.innerHTML='<audio controls preload="metadata" src="'+esc(url)+'" aria-label="Your recorded response"></audio>';
-          let adminReview=false;
-          try{adminReview=Boolean(env.sessionStorage?.getItem('pte_impersonate_token'));}catch{}
-          if(adminReview){
-            const download=doc.createElement('a');
-            download.className='portal-button';
-            download.href=url;
-            download.download='';
-            download.textContent='Download original recording';
-            slot.appendChild(download);
-          }
+          slot.innerHTML='<audio controls preload="metadata" src="'+esc(recording.url)+'" aria-label="Your recorded response"></audio>'+
+            '<a class="portal-button" href="'+esc(recording.url)+'" download="'+esc(recording.filename)+'">Download original recording</a>';
         }}
       }catch(error){if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot)slot.innerHTML='<p class="sm-muted">Your recording could not load. Select this question again to retry.</p>';}}})():null;
       await reviewPlayback;

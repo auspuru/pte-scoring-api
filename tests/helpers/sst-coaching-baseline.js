@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const speakingVersionBaseline = current => restoreSnapshot(current,require('../../content/full-mock/speaking-version-compatible-pins.json'));
+const deliveryActivationBaseline = current => restoreSnapshot(current,require('../../content/full-mock/delivery-v2-activation-compatible-pins.json'));
+const speakingVersionBaseline = current => restoreSnapshot(deliveryActivationBaseline(current),require('../../content/full-mock/speaking-version-compatible-pins.json'));
 const evidenceReviewBaseline = current => restoreSnapshot(speakingVersionBaseline(current),require('../../content/full-mock/combined-delivery-compatible-pins.json'));
 const deliveryReviewBaseline = current => restoreSnapshot(evidenceReviewBaseline(current),require('../../content/full-mock/contextual-delivery-compatible-pins.json'));
 const allFluencyReviewBaseline = current => restoreSnapshot(deliveryReviewBaseline(current),require('../../content/full-mock/all-fluency-review-compatible-pins.json'));
@@ -57,4 +58,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

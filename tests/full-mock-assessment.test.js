@@ -137,7 +137,7 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
 test('Full Mock source pins retain earlier Fluency policies and select contextual fluency review only on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
   const {EVIDENCE_DELIVERY_VERSION}=require('../speaking-delivery');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline}=require('./helpers/sst-coaching-baseline');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline,deliveryActivationBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
@@ -147,6 +147,7 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     [VERSION,singleReviewAzureBaseline],
     [AZURE_CONTENT_VERSION,naturalPauseBaseline],
     [AZURE_CONTENT_VERSION,speakingVersionBaseline],
+    [AZURE_CONTENT_VERSION,deliveryActivationBaseline],
     [AZURE_CONTENT_VERSION,null]
   ]) {
     const policies=[],essayPolicies=[];
@@ -159,8 +160,8 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical&&historical!==speakingVersionBaseline?null:EVIDENCE_DELIVERY_VERSION]));
-    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline||historical===speakingVersionBaseline]);
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,historical===null?EVIDENCE_DELIVERY_V2:[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)?EVIDENCE_DELIVERY_VERSION:null]));
+    assert.deepEqual(essayPolicies,[historical===null||historical===naturalPauseBaseline||[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }
 });

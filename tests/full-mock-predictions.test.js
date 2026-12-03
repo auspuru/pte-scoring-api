@@ -45,8 +45,9 @@ test('Question selection preserves native graders, models, weights and timing; f
   const fluencyRecoveryRevisions = require('../content/full-mock/fluency-recovery-compatible-pins.json').currentFiles;
   const naturalPauseRevisions = require('../content/full-mock/natural-pause-compatible-pins.json').currentFiles;
   const speakingReplayRevisions = require('../content/full-mock/speaking-replay-compatible-pins.json').currentFiles;
+  const deliveryActivationRevisions = require('../content/full-mock/delivery-v2-activation-compatible-pins.json').currentFiles;
   const speakingVersionRevisions = require('../content/full-mock/speaking-version-compatible-pins.json').currentFiles;
-  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions})) {
+  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }

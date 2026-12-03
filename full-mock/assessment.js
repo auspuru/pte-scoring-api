@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const deliveryActivationPins = require('../content/full-mock/delivery-v2-activation-compatible-pins.json');
 const speakingVersionPins = require('../content/full-mock/speaking-version-compatible-pins.json');
 const evidenceReviewPins = require('../content/full-mock/combined-delivery-compatible-pins.json');
 const deliveryReviewPins = require('../content/full-mock/contextual-delivery-compatible-pins.json');
@@ -179,6 +180,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, deliveryActivationPins) ?? current;
   current = previousReviewedSnapshot(current, speakingVersionPins) ?? current;
   current = previousReviewedSnapshot(current, evidenceReviewPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryReviewPins) ?? current;
@@ -229,6 +231,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeDeliveryActivation = previousReviewedSnapshot(current, deliveryActivationPins);
+  if (beforeDeliveryActivation) return digest(saved) === digest(beforeDeliveryActivation) || compatibleTransportUpgrade(saved, beforeDeliveryActivation);
   const beforeSpeakingVersions = previousReviewedSnapshot(current, speakingVersionPins);
   if (beforeSpeakingVersions) return digest(saved) === digest(beforeSpeakingVersions) || compatibleTransportUpgrade(saved, beforeSpeakingVersions);
   const beforeEvidenceReview = previousReviewedSnapshot(current, evidenceReviewPins);

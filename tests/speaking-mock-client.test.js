@@ -451,7 +451,7 @@ test('an excluded faulty-headphones response shows its note and an overall for t
  await h.controller.open({history:true});await h.click({sm:'resume',id});const summary=h.nodes.get('sm-results-summary').innerHTML;
  assert.match(summary,/26 of 27 responses assessed/);assert.match(summary,/Responses requiring attention/);assert(summary.includes(note));assert.doesNotMatch(summary,/Pending/);assert.match(h.nodes.get('sm-assessment-status').textContent,/26 of 26 content scores available/);
  await h.click({sm:'review',index:'27'});assert.match(h.nodes.get('sm-question-list').innerHTML,/Excluded/);assert(h.nodes.get('sm-review-details').innerHTML.includes(note));assert.match(h.nodes.get('sm-review-details').innerHTML,/Excluded from the overall score/);assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/Unavailable/);
- assert.match(h.nodes.get('sm-review-audio').innerHTML,/<audio/);await h.click({sm:'response-pane',pane:'transcript'});assert.match(h.nodes.get('sm-review-feedback').innerHTML,/A saved response/);
+ assert.match(h.nodes.get('sm-review-audio').innerHTML,/<audio/);assert.match(h.nodes.get('sm-review-audio').innerHTML,/download="speaking-mock-q\d+[^"]*">Download original recording/);await h.click({sm:'response-pane',pane:'transcript'});assert.match(h.nodes.get('sm-review-feedback').innerHTML,/A saved response/);
 });
 
 test('Task-weighted reports update with question marks and never fall back to a legacy whole score',async t=>{

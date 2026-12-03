@@ -391,16 +391,18 @@
   },
   "speakingVersionCompatibility": {
     "files": {
-      "speaking-lab.js": "f7ac48c3e831b64cca68d5ac07a5e01725ad2bc6fff3620cd7cbd93dcf2193bb",
-      "speaking-mock.js": "4b032cc5f13e84e820fbfcf520ef62bb20f619b38d621828d8ae94a6c08a8d8d",
+      "public/speaking-mock-client.js": "57da5027f1f4a0cca14b98385b688f578fceea6c3b7695c004ee01bdb084bff0",
+      "speaking-lab.js": "602a5588c80ee18a406f692b7f3497726ac06dcc21f553b98494d6bb6be59dc2",
+      "speaking-mock.js": "7ee76b3e5ce8ff72a46529d6eea564bb3032a5f48e551fc60dd2066477bde093",
       "speaking-delivery.js": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
       "speaking-fluency.js": "8414b1622eef94d89a7c23881f9f07365eb64acafd3c93c105de7d279a1437a0",
       "speaking-pearson-content.js": "9c7c0f09d4dc493fee6f28957a7d47a7a60d2904ddf4bc3fe6b8e0317e33925e",
       "full-mock/adapters.js": "9b7fd84470a894c11d14c5a8e7d7075486e78884c17873f63253104db2ed312b",
-      "full-mock/assessment.js": "b332235444286c4a88c1735fd2265a68365633063e0a5ea97c0cab8abbdf4c45",
-      "content/full-mock/scoring-lock.json": "c546d122a53cd70ec1e2feda5639118ae310958b2bce71f1c35cd11507727fe3",
+      "full-mock/assessment.js": "048df26c21af3272f228fa96ed41e6684215f7bf99e3d331ace6eb7d9518b7c2",
+      "content/full-mock/scoring-lock.json": "ae01b43e394df892b0eacde41cece9a816ee505b042b37687a1daec0d3ae9d78",
       "speaking-mock-jobs.js": "516f659f147b5a937b8795defd3ae385d6792a51bb355730c82fd456181c8544",
-      "speaking-mock-report.js": "10e25d1049c53ca78da771b93db442eaa5ec0da7e6b0056ec12c683081b8e1d6"
+      "speaking-mock-report.js": "10e25d1049c53ca78da771b93db442eaa5ec0da7e6b0056ec12c683081b8e1d6",
+      "full-mock/rubrics.js": "9c83e620593298e94a619f2f54736d95abc5bd7be6a0e1b5cbd85b7b95e968f6"
     }
   }
 }

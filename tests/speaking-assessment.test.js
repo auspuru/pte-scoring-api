@@ -31,9 +31,10 @@ const speakingFluency=require('../speaking-fluency');
 const delivery=require('../speaking-delivery');
 for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
  [pearson.SINGLE_REVIEW_VERSION,speakingFluency.AZURE_CONTENT_VERSION,delivery.EVIDENCE_DELIVERY_VERSION],
+ [pearson.SINGLE_REVIEW_VERSION,speakingFluency.AZURE_CONTENT_VERSION,delivery.EVIDENCE_DELIVERY_V2],
  [pearson.SINGLE_REVIEW_V2,speakingFluency.AZURE_CONTENT_V2,delivery.EVIDENCE_DELIVERY_V2],
  [pearson.SINGLE_REVIEW_V3,speakingFluency.AZURE_CONTENT_V3,delivery.EVIDENCE_DELIVERY_V2]
-]) test(`Speaking Practice reopens and retries a recording pinned to ${contentVersion}`,async t=>{
+]) test(`Speaking Practice reopens and retries a recording pinned to ${contentVersion} and ${deliveryBandPolicy}`,async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-api-')),express=require('express'),app=express();app.use(express.json());
  let release,calls=0;const gate=new Promise(r=>release=r),q=require('../content/speaking-bank').questions.find(q=>q.type==='ra');
  let azureCalls=0,fluencyRetries=0;
@@ -56,7 +57,7 @@ for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
  const base='http://127.0.0.1:'+server.address().port+'/api/speaking',id=randomUUID();
  const request=(route,body,user='alice',raw=false)=>fetch(base+route,{method:body===undefined?'GET':'POST',headers:{'x-session-token':user,'Content-Type':raw?'audio/webm':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body),signal:AbortSignal.timeout(2000)});
  await request('/attempts',{id,questionId:q.id});
- if(contentVersion!==pearson.SINGLE_REVIEW_VERSION) {
+ if(deliveryBandPolicy!==delivery.EVIDENCE_DELIVERY_V2 || contentVersion!==pearson.SINGLE_REVIEW_VERSION) {
   await lab.store.update('alice',id,attempt=>({...attempt,fluencyPolicy,deliveryBandPolicy}));
  }
  await request('/attempts/'+id+'/recording',Buffer.alloc(200,3),'alice',true);

@@ -1,0 +1,27 @@
+{
+  "previousDigest": "b97e0768707d87504d56e35fce0750cf2f70f5c453d846ed0d3c9dae2708e18c",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "b332235444286c4a88c1735fd2265a68365633063e0a5ea97c0cab8abbdf4c45",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/rubrics.js": {
+      "sha256": "bbe518e626567910f896a7a6de6856d218ac9c108530b70c99c8e3e9cc1af094",
+      "version": null
+    },
+    "speaking-delivery.js": {
+      "sha256": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
+      "version": "azure-praat-contextual-delivery-v1"
+    },
+    "speaking-lab.js": {
+      "sha256": "f7ac48c3e831b64cca68d5ac07a5e01725ad2bc6fff3620cd7cbd93dcf2193bb",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "048df26c21af3272f228fa96ed41e6684215f7bf99e3d331ace6eb7d9518b7c2",
+    "full-mock/rubrics.js": "9c83e620593298e94a619f2f54736d95abc5bd7be6a0e1b5cbd85b7b95e968f6",
+    "speaking-delivery.js": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
+    "speaking-lab.js": "602a5588c80ee18a406f692b7f3497726ac06dcc21f553b98494d6bb6be59dc2"
+  }
+}
