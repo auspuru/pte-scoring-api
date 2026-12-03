@@ -1,9 +1,25 @@
 {
   "previousDigest": "7231249137bbf44154ad97459644713a95fddc4f6e07e45a32dc86b368e7954d",
   "previousFiles": {
+    "full-mock/api.js": {
+      "sha256": "383de03509a5dc11452d2e792d5b260f3e3a438707d5dcbd848e937263f1d1f6",
+      "version": null
+    },
     "full-mock/assessment.js": {
       "sha256": "c1b1060ae228519cfd38766fdf8162c668570be2dac3011bce8b0210ea254965",
       "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/delivery-reassessment.js": {
+      "sha256": "8c13e80e66bcc946ffa9f0479f60d5fc6ece2f1d49b8accd81dc5a9c17c9cb6c",
+      "version": null
+    },
+    "full-mock/report.js": {
+      "sha256": "650743dd03072d345ead410e05fe7b6cf43981f05dfa788f23f8cf984bfa224c",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/store.js": {
+      "sha256": "a91d2da3993ce0bcf7f532f4a9191a2e0328e5f283d7125f8514d31dc5f46a1b",
+      "version": null
     },
     "server.js": {
       "sha256": "cb11e44454a1a1d838d729c267e36f69e89169f1eb7427362cde29bc9a9132b4",
@@ -11,7 +27,11 @@
     }
   },
   "currentFiles": {
-    "full-mock/assessment.js": "846800f01f63e12190945e9d84adfcd14e0fbb0892cff491e445340adc4db6a2",
+    "full-mock/api.js": "1ad64315ab716b9c75cd578f1ef6d3f461ab8e931297bd92983652748ed37b83",
+    "full-mock/assessment.js": "2a8569944319834d0fdffde5463e9f83a1043aa7661f1da6e196e7be12bd73e4",
+    "full-mock/delivery-reassessment.js": "ad53517bfa8ed1d4199d1eaaa00936450d34746cbd8470d63cdc532e857fccdb",
+    "full-mock/report.js": "9fa7ebd9bc888a77c7137ee3bfef4ad2df7f3bb00da024a3a2c77cb5fc955563",
+    "full-mock/store.js": "9ed3b7502e61ce62883ca9aa1f4d3818a0603a00c92aee01f6f7ba5b57dc2793",
     "server.js": "e389a207410a7aaa3a1af8afbdbb29b40da7bd25384f0d79252f573513e27208"
   }
 }

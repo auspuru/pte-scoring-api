@@ -402,3 +402,91 @@ test('Staff reviews Azure replacement scores and publishes separately on mobile 
   assert.equal(posts.length,2);assert.equal(posts[1].confirmPublish,true);assert.equal(published,true);assert.equal(await page.$eval('#fullMockRecoveryPanel',e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);await page.close();
  }
 });
+
+test('Staff chooses current Full Mock Speaking scoring and reviews it before publishing on mobile and desktop',{timeout:60000},async t=>{
+ const f=await fixture(t),username='current-full-mock-browser';
+ await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:username+'@example.test'});
+ const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});
+ t.after(()=>browser.close());
+ for(const width of [390,1440]){
+  const page=await browser.newPage(),posts=[],errors=[];
+  t.after(()=>page.close().catch(()=>{}));
+  await page.setViewport({width,height:900});page.on('pageerror',e=>errors.push(e.message));
+  const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd',route='/api/admin/full-mocks/'+username+'/'+id+'/scoring';
+  const evidenceHash='saved-evidence',previous={content:4,pronunciation:3,fluency:2};
+  const recording={id:'saved-di',number:17,type:'di',previous};
+  const diagnostic={owner:username,attemptId:id,ready:true,accountedFor:65,total:65,assessedCount:65,excludedCount:0,questions:[],recovery:{}};
+  let proposal=null,operation=null,interruptedCurrent=false;
+  const delivery=()=>({engine:'full',owner:username,attemptId:id,paperId:'full-mock-1',paperVersion:1,evidenceHash,
+   profiles:{speaking:{practiceIndex:70}},questions:[recording,{...recording,id:'saved-only',number:18}],
+   currentPolicyQuestions:[{...recording,fresh:true},{...recording,id:'blocked-current',number:19,fresh:true,blocked:true}],
+   operations:proposal?{[operation]:proposal}:{}});
+  await page.setRequestInterception(true);
+  page.on('request',req=>{
+   const {origin,pathname}=new URL(req.url());
+   if(origin!==f.base)return req.abort();
+   if(pathname!==route&&!pathname.startsWith(route+'/delivery'))return req.continue();
+   const respond=(body,status=200)=>req.respond({status,contentType:'application/json',body:JSON.stringify(body)});
+   if(req.method()==='POST'){
+    const body=JSON.parse(req.postData());posts.push({pathname,body});
+    if(pathname.endsWith('/send')){
+     if(body.policy!=='current'||!interruptedCurrent){
+      if(body.policy==='current')interruptedCurrent=true;
+      return respond({error:'Connection interrupted'},503);
+     }
+     operation=body.operation;
+     proposal={batch:true,policy:'current',status:'review',evidenceHash,proposalReady:true,autoPublish:false,
+      items:[{questionId:recording.id,number:17,type:'di',status:'complete',previousScores:previous,
+       result:{content:{score:5},pronunciation:{score:4},fluency:{score:5}},freshResult:{scores:{content:5,pronunciation:4,fluency:5}}}],
+      proposedProfiles:{speaking:{practiceIndex:76}}};
+    }else if(pathname.endsWith('/publish')){
+     proposal={...proposal,status:'published'};
+    }
+   }
+   return respond(pathname===route?diagnostic:delivery());
+  });
+  await page.goto(f.base+'/admin',{waitUntil:'domcontentloaded'});
+  if(await page.$eval('#dashboard',e=>getComputedStyle(e).display==='none')){
+   await page.type('#adminKeyInput','isolated-auth-test-admin');await page.click('#authCard > button');
+  }
+  await page.waitForSelector('#dashboard',{visible:true});await page.type('[aria-label="Search users"]',username);
+  await page.click('button[onclick="viewUser(\''+username+'\')"]');await page.waitForSelector('[data-full-attempt]',{visible:true});
+  await page.type('[data-full-attempt]',id);await page.click('[data-full-inspect]');await page.locator('[data-delivery-load]').click();
+  const savedSelector='[data-delivery-policy="saved"]',currentSelector='[data-delivery-policy="current"]';
+  const notice=message=>page.waitForFunction(value=>document.querySelector('[data-full-notice]')?.textContent.includes(value),{},message);
+  await page.waitForSelector(savedSelector+'[aria-pressed="true"]');
+  assert.equal(await page.$eval(savedSelector,e=>e.textContent),'Saved scoring policy');
+  assert.equal(await page.$eval(currentSelector,e=>e.textContent),'Current scoring policy');
+  assert(await page.$('[data-delivery-question][value="saved-only"]'));
+  await page.locator('[data-delivery-send="saved-di"]').click();await notice('Connection interrupted');
+  assert.equal(posts[0].body.policy,undefined);
+
+  await page.focus(currentSelector);await page.keyboard.press('Enter');await page.waitForSelector(currentSelector+'[aria-pressed="true"]');
+  assert.equal(await page.$('[data-delivery-question][value="saved-only"]'),null);
+  assert.equal(await page.$eval('[data-delivery-question][value="blocked-current"]',e=>e.disabled),true);
+  const send=width===390?'[data-delivery-send-all]':'[data-delivery-send-selected]';
+  const prepare=async()=>{
+   if(width!==390)await page.locator('[data-delivery-select-all]').click();
+   await page.locator('[data-delivery-confirm-fresh]').click();
+  };
+  if(width!==390)await page.locator('[data-delivery-select-all]').click();
+  await page.locator(send).click();await notice('Confirm the fresh paid assessment');assert.equal(posts.length,1);
+  await prepare();await page.locator(send).click();await notice('Connection interrupted');
+  assert.notEqual(posts[1].body.operation,posts[0].body.operation);
+  assert.equal(await page.$eval('[data-delivery-confirm-fresh]',e=>e.checked),false);
+  await prepare();await page.locator(send).click();await page.waitForSelector('[data-delivery-publish]');
+  assert.deepEqual(posts[2],posts[1]);
+  assert.deepEqual(posts[2].body,{operation,evidenceHash,questionIds:['saved-di'],policy:'current',confirmFresh:true,autoPublish:false});
+  assert.equal(await page.$eval(currentSelector,e=>e.getAttribute('aria-pressed')),'true');
+  const review=await page.$eval('[data-azure-panel]',e=>e.textContent);
+  assert.match(review,/Current scoring reassessment/);assert.match(review,/Original marks → reassessed marks/);
+  assert.match(review,/Content 4 → 5.*Pronunciation 3\/5 → 4\/5.*Fluency 2\/5 → 5\/5/);assert.match(review,/70 → 76/);
+  await page.locator('[data-delivery-publish]').click();await notice('Confirm replacement of the published marks first.');assert.equal(posts.length,3);
+  await require('node:fs/promises').mkdir('.cache',{recursive:true});
+  await page.screenshot({path:'.cache/admin-azure-review-current-'+(width===390?'mobile':'desktop')+'.png',fullPage:true});
+  await page.locator('[data-delivery-confirm]').click();await page.locator('[data-delivery-publish]').click();await notice('Replacement scores published.');
+  assert.deepEqual(posts[3],{pathname:route+'/delivery/publish',body:{operation,confirmPublish:true}});
+  assert.equal(await page.$eval('#fullMockRecoveryPanel',e=>e.scrollWidth<=e.clientWidth+1),true);assert.deepEqual(errors,[]);
+  await page.close();
+ }
+});

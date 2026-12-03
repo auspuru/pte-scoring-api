@@ -1427,6 +1427,17 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
       deliveryPolicy:state.assessment.snapshot.configuration.delivery.version});
   }
+  async function reassessCurrent(state, q, response, { recording, checkpoint, snapshotHash }) {
+    validate(state);
+    const trusted = trustedSnapshots.get(state.paperHash);
+    if (trusted.hash !== snapshotHash) throw fail('The current scoring policy changed. Start a new review for unsent recordings.', 409);
+    const snapshot = trusted.current;
+    return assessWithSnapshot(adapters, { assessment:{ snapshot } }, q, response, {
+      recording, checkpoint, completionPolicy:ALL_QUESTIONS_POLICY, requireCompleteResult:true,
+      backgroundRequestMs:480000, describeImagePolicy:snapshot.configuration.speakingContent.describeImagePolicy,
+      deliveryPolicy:snapshot.configuration.delivery.version
+    });
+  }
   async function prepareContent(state,q,response,{recording,previous,checkpoint}) {
     const adapter=validate(state);
     if (state.assessment.snapshot.scoringSources.files['speaking-fluency.js']?.version === require('../speaking-fluency').QUICK_RECOVERY_VERSION)
@@ -1434,6 +1445,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const run=1+Math.max(0,...Object.values(previous||{}).map(stage=>Number.isInteger(stage?.attemptedRun)?stage.attemptedRun:0));
     return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,completionPolicy:COMPLETION_POLICY,contentOnly:true});
   }
-  return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
+  return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, reassessCurrent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
 }
 module.exports = { VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };

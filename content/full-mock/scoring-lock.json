@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baseCommit": "7f02df8a5589b9afbd5bf5652b6a14b65497ced0",
   "checkedAt": "2026-12-04",
-  "scope": "Pin the approved Luna content transport and Sol essay transport. Resume verified prior Full Mock snapshots with their saved rubrics and providers.",
+  "scope": "Pin the approved scoring transports and verified saved Full Mock compatibility, including staff reassessment under the current policy.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
-        "sha256": "383de03509a5dc11452d2e792d5b260f3e3a438707d5dcbd848e937263f1d1f6",
+        "sha256": "1ad64315ab716b9c75cd578f1ef6d3f461ab8e931297bd92983652748ed37b83",
         "version": null
       },
       "full-mock/asq-scoring.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "846800f01f63e12190945e9d84adfcd14e0fbb0892cff491e445340adc4db6a2",
+        "sha256": "2a8569944319834d0fdffde5463e9f83a1043aa7661f1da6e196e7be12bd73e4",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -148,7 +148,7 @@
         "version": null
       },
       "full-mock/delivery-reassessment.js": {
-        "sha256": "8c13e80e66bcc946ffa9f0479f60d5fc6ece2f1d49b8accd81dc5a9c17c9cb6c",
+        "sha256": "ad53517bfa8ed1d4199d1eaaa00936450d34746cbd8470d63cdc532e857fccdb",
         "version": null
       },
       "full-mock/exclusions.js": {
@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "650743dd03072d345ead410e05fe7b6cf43981f05dfa788f23f8cf984bfa224c",
+        "sha256": "9fa7ebd9bc888a77c7137ee3bfef4ad2df7f3bb00da024a3a2c77cb5fc955563",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -184,7 +184,7 @@
         "version": "full-mock-session-2026-10-29.2"
       },
       "full-mock/store.js": {
-        "sha256": "a91d2da3993ce0bcf7f532f4a9191a2e0328e5f283d7125f8514d31dc5f46a1b",
+        "sha256": "9ed3b7502e61ce62883ca9aa1f4d3818a0603a00c92aee01f6f7ba5b57dc2793",
         "version": null
       },
       "gpt-speaking-delivery.js": {

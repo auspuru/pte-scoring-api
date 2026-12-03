@@ -51,6 +51,26 @@ test('Incomplete, stale and review-only assessments keep affected indices pendin
   job.status = 'assessed'; delete job.reason;
   report = reports.buildReport(paper, state); assert.equal(report.items[0].assessment.label, 'Recording needs recovery'); assert.equal(report.retryAvailable, false);
 });
+test('A published fresh Speaking assessment shows its Content change in the student report', () => {
+  const state = complete();
+  const index = paper.questions.findIndex(candidate => candidate.question.type === 'rts');
+  const { id, question } = paper.questions[index];
+  const job = state.assessment.items[id];
+  const previousScores = job.result.scores;
+  const freshResult = adapters.result(question, { ...previousScores, content:previousScores.content-1 });
+  job.result = freshResult;
+  const items = [{ questionId:id, status:'complete', previousScores, freshResult, publishedScores:freshResult.scores }];
+  state.deliveryReassessments = {
+    'current-policy-published':{ batch:true, status:'published', policy:'current', publishedAt:1061000, items },
+    'current-policy-review':{ batch:true, status:'review', policy:'current', items }
+  };
+  const changes = reports.buildReport(paper, state).scoreChanges;
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].changes[0].number, index+1);
+  assert.deepEqual(changes[0].changes[0].traits, [{
+    trait:'Content', before:previousScores.content, after:freshResult.scores.content, maximum:freshResult.maxima.content
+  }]);
+});
 test('Practice priorities use verified native fractions, and late recovered text remains separate from the scored answer', () => {
   const state = complete(), candidate = paper.questions.find(row => row.question.type === 'essay'), index = paper.questions.indexOf(candidate) + 1, response = state.responses[index];
   response.answer = ['Timed answer']; state.assessment.items[candidate.id].inputHash = inputHash(response);
