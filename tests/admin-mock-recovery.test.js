@@ -40,3 +40,29 @@ test('Timeout zero publication needs its own confirmation and reuses the operati
  host.querySelector('[data-mock-zero-confirm]').checked=true;await details.onclick({target:host.querySelector('[data-mock-zero-publish]')});interrupted=false;await details.onclick({target:host.querySelector('[data-mock-zero-publish]')});
  assert.deepEqual(requests[1],requests[2]);assert.equal(requests[1].body.mode,'score-deadline');assert.equal(requests[1].body.confirmDeadlineZeros,true);assert.match(host.querySelector('[data-mock-notice]').textContent,/10 timed-out, unattempted questions count as zero/);
 });
+
+test('Speaking Mock recording controls load the exact saved question for playback',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host');
+ const base='/api/admin/speaking-mocks/student%20name/'+id,requests=[];
+ const ui=mount(host,{username:'student name',
+  request:async path=>{
+   requests.push(path);
+   return path.endsWith('/recordings')?{owner:'student name',attemptId:id,recordings:[{index:19,number:19,type:'di'}]}:diagnostic();
+  },
+  requestAudio:async path=>{requests.push(path);return new Blob(['test'],{type:'audio/webm'});}
+ });
+ const input=host.querySelector('[data-mock-attempt]');
+ const details=host.querySelector('[data-mock-diagnostics]');
+ input.value=id;
+ await ui.inspect();
+ await details.onclick({target:host.querySelector('[data-mock-recordings]')});
+ assert.match(host.querySelector('option').textContent,/Question 19 · DI/);
+ assert.equal(host.querySelectorAll('[data-mock-job]').length,1);
+ assert.ok(host.querySelector('[data-delivery-load]'));
+ host.querySelector('option').selected=true;
+ await details.onclick({target:host.querySelector('[data-mock-audio]')});
+ assert.deepEqual(requests,[base+'/scoring',base+'/recordings',base+'/recordings/19']);
+ assert.match(host.querySelector('audio').src,/^blob:/);
+ input.oninput();
+ assert.equal(host.querySelector('audio'),null);
+});

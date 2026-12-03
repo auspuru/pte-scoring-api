@@ -126,6 +126,36 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved mock is safe; please retry.'}));
   if(requireAdmin){const admin=express.Router();admin.use(requireAdmin,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
     admin.get('/:username/attempts',wrap(async(req,res)=>{if(!await getAccount(req.params.username))throw fail('Account not found.',404);res.json({owner:req.params.username,attempts:(await store.list(req.params.username,{omitMockAudio:true})).filter(a=>a.status==='submitted').map(a=>({id:a.id,paperId:a.paperId,submittedAt:a.finishedAt||a.startedAt}))});}));
+    async function submittedAttempt({username,id}){
+      if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw fail('Mock attempt not found.',404);
+      const attempt=await store.get(username,id,{omitMockAudio:true});
+      if(attempt?.status!=='submitted')throw fail('Submitted Speaking mock not found.',404);
+      return attempt;
+    }
+    admin.get('/:username/:id/recordings',wrap(async(req,res)=>{
+      const attempt=await submittedAttempt(req.params);
+      let number=0;
+      const recordings=attempt.questions.flatMap((question,index)=>{
+        if(question.type==='intro')return [];
+        number++;
+        return attempt.responses[index]?.recording?.hash?[{index,number,type:question.type}]:[];
+      });
+      res.json({owner:req.params.username,attemptId:attempt.id,recordings});
+    }));
+    admin.get('/:username/:id/recordings/:index',wrap(async(req,res)=>{
+      const {username,id}=req.params,index=Number(req.params.index);
+      const attempt=await submittedAttempt(req.params);
+      const expected=attempt.responses[index]?.recording;
+      if(!/^\d{1,2}$/.test(req.params.index)||!expected?.hash||!attempt.questions[index]||attempt.questions[index].type==='intro')
+        throw fail('Recording not found.',404);
+      const saved=await store.getResponse(username,id,index),recording=saved?.response?.recording;
+      if(recording?.hash!==expected.hash||!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime))
+        throw fail('Recording could not be verified.',409);
+      const bytes=Buffer.from(recording.data||'','base64');
+      if(!bytes.length||bytes.length>12*1024*1024||crypto.createHash('sha256').update(bytes).digest('hex')!==expected.hash)
+        throw fail('Recording could not be verified.',409);
+      res.type(recording.mime).set('X-Content-Type-Options','nosniff').send(bytes);
+    }));
     admin.get('/:username/:id/scoring/delivery',wrap(async(req,res)=>res.json(await deliveryReview.inspect(req.params.username,req.params.id))));
     for(const action of ['send','publish','discard'])admin.post('/:username/:id/scoring/delivery/'+action,wrap(async(req,res)=>res.json(await deliveryReview[action](req.params.username,req.params.id,req.body||{}))));
     app.use('/api/admin/speaking-mocks',admin);

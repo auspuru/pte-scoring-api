@@ -911,7 +911,13 @@ function viewUser(username){
       }
 
       document.getElementById('detailContent').innerHTML=html+'<div id="mockRecoveryPanel" class="detail-section"></div><div id="fullMockRecoveryPanel" class="detail-section"></div>';
-      if(hasAccount)AdminMockRecovery.mount(document.getElementById('mockRecoveryPanel'),{username,request:async(path,body)=>{
+      if(hasAccount)AdminMockRecovery.mount(document.getElementById('mockRecoveryPanel'),{username,requestAudio:async(path)=>{
+        const r=await fetch(API+path,{cache:'no-store',headers:{'x-admin-key':adminKey}});
+        if(!r.ok)throw Error((await r.json()).error||'Recording could not be loaded.');
+        const audio=await r.blob();
+        if(!audio.type.startsWith('audio/'))throw Error('The saved recording format could not be verified.');
+        return audio;
+      },request:async(path,body)=>{
         const r=await fetch(API+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'x-admin-key':adminKey,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
         const value=await r.json();if(!r.ok)throw Error(value.error||'Scoring request failed.');return value;
       }});
@@ -1456,8 +1462,8 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 <script src="/practice-catalogue.js?v=sha256-2a95c649b31a"></script>
 <script src="/admin-learning.js?v=1"></script>
 <script src="/admin-result-review.js?v=sha256-f99803c3fc93"></script>
-<script src="/admin-azure-reassessment.js?v=sha256-ee4b9ba4f6ce"></script>
+<script src="/admin-azure-reassessment.js?v=sha256-2c0875fa4db8"></script>
 <script src="/admin-full-mock-recovery.js?v=sha256-6318e29e01ce"></script>
-<script src="/admin-mock-recovery.js?v=sha256-bee4cc5d4bf0"></script>
+<script src="/admin-mock-recovery.js?v=sha256-7070d011a703"></script>
 </body>
 </html>
