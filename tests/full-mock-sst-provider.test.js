@@ -1,7 +1,18 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const assessment=require('../full-mock/assessment');
+const provider=require('../mock-content-provider');
 const {digest}=require('../full-mock/paper');
+
+test('Luna activation selects high-reasoning content while Essay and Azure remain unchanged',()=>{
+  const luna=assessment.configuration({},provider.LUNA_MODEL),sol=assessment.configuration({},provider.MODEL);
+  for(const task of ['speakingContent','swt','sst']) assert.equal(luna[task].model,provider.LUNA_MODEL);
+  assert.equal(luna.essay.provider,'openai');
+  assert.equal(luna.essay.model,provider.MODEL);
+  assert.equal(luna.essay.reasoningEffort,provider.REASONING_EFFORT);
+  assert.deepEqual(luna.delivery,sol.delivery);
+  assert.equal(luna.delivery.provider,'azure-speech-pronunciation');
+});
 
 test('New Full Mocks freeze Claude for SST while the last GPT snapshot keeps its original adapter',()=>{
   assert.deepEqual(assessment.claudeConfiguration({}).sst,{provider:'anthropic',model:'claude-haiku-4-5-20251001'});
@@ -50,4 +61,25 @@ test('New mock SST uses OpenAI while in-progress Claude SST uses the frozen adap
   assert.equal(validate(earlier),current);
   frozen.scoringSources.files['server.js'].sha256='0'.repeat(64);
   assert.throws(()=>validate(frozen),/different assessment version/);
+});
+
+test('Luna activation keeps Sol and older Claude snapshots on their original adapters',()=>{
+  const current={},sol={},claudeSst={},legacy={},pins=require('../content/full-mock/luna-activation-compatible-pins.json');
+  const engine=assessment.createEngine({store:{},adapters:current,
+    providerConfiguration:assessment.configuration({},provider.LUNA_MODEL),
+    previousAdapters:sol,previousProviderConfiguration:assessment.configuration({},provider.MODEL),
+    historicalAdapters:[{adapters:claudeSst,providerConfiguration:assessment.claudeConfiguration({},provider.MODEL)}],
+    legacyAdapters:legacy,legacyProviderConfiguration:assessment.legacyConfiguration({})});
+  const validate=snapshot=>engine.validate({paperHash:snapshot.paperHash,
+    assessment:{version:assessment.VERSION,snapshot,snapshotHash:digest(snapshot)}});
+  const oldSources=snapshot=>{
+    const copy=structuredClone(snapshot);
+    for(const [name,entry] of Object.entries(pins.previousFiles)) copy.scoringSources.files[name]=structuredClone(entry);
+    assert.equal(digest(copy.scoringSources),pins.previousDigest);
+    return copy;
+  };
+  assert.equal(validate(engine.snapshot),current);
+  assert.equal(validate(oldSources(assessment.snapshot(assessment.configuration({},provider.MODEL)))),sol);
+  assert.equal(validate(oldSources(assessment.snapshot(assessment.claudeConfiguration({},provider.MODEL)))),claudeSst);
+  assert.equal(validate(oldSources(assessment.snapshot(assessment.legacyConfiguration({})))),legacy);
 });
