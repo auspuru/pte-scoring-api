@@ -50,11 +50,15 @@ function praatSummary(measurements) {
     Number.isFinite(intensityDeltaDb) ? 'Level ' + (intensityDeltaDb > 0 ? '+' : '') + intensityDeltaDb.toFixed(1) + ' dB vs recording' : ''
   ].filter(Boolean).join(' · ');
 }
-function deliveryEvidenceText(evidence) {
+function validDeliveryWindow(row, seconds) {
+  return Number.isFinite(seconds) && Number.isFinite(row?.start) && Number.isFinite(row?.end) &&
+    row.start >= 0 && row.end > row.start && row.end <= Math.min(130, seconds + 0.5);
+}
+function deliveryEvidenceText(evidence, seconds) {
   if (!Array.isArray(evidence)) return [];
   const observations = evidence.slice(0, 3).flatMap(row => {
     const phrase = clean(row?.phrase, 180);
-    if (!Number.isFinite(row?.start) || !Number.isFinite(row?.end) || row.start < 0 || row.end <= row.start || row.end > 130) return [];
+    if (!validDeliveryWindow(row, seconds)) return [];
     const range = row.start.toFixed(1) + '–' + row.end.toFixed(1) + 's';
     if (row.kind==='acoustic-observation'){
       const measurements=praatSummary(row.praat);
@@ -66,12 +70,11 @@ function deliveryEvidenceText(evidence) {
   return [...texts(evidence), ...observations];
 }
 
-function fluencyReplay(evidence, score) {
+function fluencyReplay(evidence, score, seconds) {
   if (!Array.isArray(evidence)) return [];
   return evidence.slice(0, 3).flatMap(row => {
     const phrase = clean(row?.phrase, 180);
-    if (!phrase || !Number.isFinite(row.start) || !Number.isFinite(row.end) ||
-        row.start < 0 || row.end <= row.start || row.end > 130) return [];
+    if (!phrase || !validDeliveryWindow(row, seconds)) return [];
     const label = row.kind === 'strength' ? 'Strength' :
       row.kind === 'tolerated' && score === 5 ? 'Optional practice' :
       row.kind === 'score-impact' && score < 5 ? 'Score impact' : '';
@@ -79,6 +82,26 @@ function fluencyReplay(evidence, score) {
     const range = row.start.toFixed(2) + '–' + row.end.toFixed(2) + 's';
     return [[label, range, '“' + phrase + '”', clean(row.observation, 350), clean(row.impact, 350)].filter(Boolean).join(' · ')];
   });
+}
+function speakingDeliveryFeedback(trait, score, maximum, seconds) {
+  if (!trait || !Number.isFinite(score) || !Array.isArray(trait.evidence)) return;
+  const evidence = trait.evidence.flatMap(row => {
+    const kind = row?.kind === 'tolerated' && score === maximum ? 'practice-cue' : row?.kind;
+    const {start, end} = row || {};
+    if (!['strength', 'practice-cue', 'score-impact', 'acoustic-observation'].includes(kind) ||
+        (kind === 'score-impact' && score === maximum) || !validDeliveryWindow(row, seconds)) return [];
+    const phrase = kind === 'acoustic-observation' ? '' : clean(row.phrase, 180);
+    const observation = clean(row.observation, 350), impact = kind === 'acoustic-observation' ? '' : clean(row.impact, 350);
+    if (!phrase && !observation) return [];
+    const praat = Object.fromEntries(['pauseSeconds', 'pitchSpanSemitones', 'intensityDeltaDb']
+      .filter(key => Number.isFinite(row.praat?.[key])).map(key => [key, row.praat[key]]));
+    return [{kind, phrase, start, end, observation, impact, praat}];
+  }).slice(0, 6);
+  if (!evidence.length) return;
+  const words = Array.isArray(trait.words) ? trait.words.slice(0, 20)
+    .map(row => ({word:clean(row?.word, 200)})).filter(row => row.word) : [];
+  return {score, maximum, reason:clean(trait.reason, 480), descriptor:clean(trait.descriptor, 350),
+    coaching:clean(trait.coaching, 350), words, evidence};
 }
 const pendingMedia = state => state.responses.reduce((n, response) => n + response.segments.filter(segment => !segment.cancelled && !segment.finished).length, 0);
 
@@ -164,6 +187,9 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
   const criteria = Object.entries(marks.maxima).map(([key, maximum]) => {
     const delivery = job.stages?.delivery?.traits?.[key];
     const base = { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum };
+    const speakingDelivery = trusted && !gated && !marks.unavailableTraits?.includes(key) && q.type !== 'asq' &&
+      ['pronunciation', 'fluency'].includes(key) && speakingDeliveryFeedback(delivery, base.earned, maximum, q.seconds);
+    if (speakingDelivery) base.delivery = speakingDelivery;
     const pearsonSpeaking = savedContent.version === PEARSON_CONTENT_VERSION;
     if (di && key === 'content') return {...base, feedback:gated?'This answer received no Content marks.':imageFeedback.overview, evidence:[], practiceWords:[]};
     if (pearsonSpeaking && key === 'content') {
@@ -177,12 +203,12 @@ function feedbackFor(q, response, job, marks, trusted, recovering) {
         return {...base, feedback:base.label + ' could not be assessed. This mark is left out of the score calculation.', evidence:[], practiceWords:[]};
       const nextStep = clean(delivery?.coaching, 350);
       return {...base, feedback:clean(delivery?.reason, 480), ...(nextStep ? {nextStep} : {}),
-        evidence:fluencyReplay(delivery?.evidence, marks.scores[key]), practiceWords:[]};
+        evidence:fluencyReplay(delivery?.evidence, marks.scores[key], q.seconds), practiceWords:[]};
     }
     return { ...base,
       feedback:marks.unavailableTraits?.includes(key) ? 'Not assessed; omitted from the score calculation.' : gated ? 'No points are awarded for this trait when the whole answer scores zero.' : clean(native.feedback?.[key] || native.rationale?.[key] || (key === 'content' ? content.overview : '')) ||
         [clean(delivery?.reason) || clean(delivery?.descriptor), clean(delivery?.coaching)].filter(Boolean).join(' ') || (marks.scores[key] === maximum ? 'Full native marks awarded for this criterion.' : 'Review this criterion alongside the saved response and reference material.'),
-      evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
+      evidence:gated ? [] : deliveryEvidenceText(delivery?.evidence, q.seconds), practiceWords:gated || !Array.isArray(delivery?.words) ? [] : delivery.words.slice(0, 20).map(row => clean(row.word, 200)).filter(Boolean) };
   });
   const improvements = gated ? [GUIDANCE[q.type][1]] : [...texts(native.improvements), ...texts(content.improvements)];
   if (!di && !improvements.length && result.total < result.maximum) improvements.push(GUIDANCE[q.type][1]);
@@ -245,9 +271,13 @@ function buildReport(paper, state, at = Date.now()) {
     const recordings = response.segments.filter(segment => !segment.cancelled).map((segment, position) => ({ id:segment.id, number:position + 1,
       ready:segment.finished && segment.chunkCount > 0 && Object.keys(segment.chunks).length === segment.chunkCount && Object.values(segment.chunks).every(chunk => chunk.stored),
       reviewRequired:!!segment.lateActivation || response.segments.filter(value => !value.cancelled && value.chunkCount !== 0).length > 1 }));
+    const replaySegment = trusted && !publicationHeld && marks.status === 'assessed' &&
+      ['ra', 'rs', 'di', 'rl', 'sgd', 'rts'].includes(q.type) &&
+      recordings.length === 1 && recordings[0].ready && !recordings[0].reviewRequired ? recordings[0].id : null;
     const transcription = trusted ? clean(transcriptFor(job), 20000) : '';
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
+      ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
       assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled'),
       feedback:{

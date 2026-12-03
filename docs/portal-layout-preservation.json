@@ -349,10 +349,28 @@
       "feedback": "911e83a93cd51d2ce9ae718ab4478f97e4d46a17ce682bd021e5001e14297cc7"
     }
   },
+  "speakingReplayUpdate": {
+    "scope": "Recording-specific Speaking feedback and replay links with frozen score compatibility.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "f6251c8b9cd94b25f414544e8d295d6b28309fd5594c1dde012bf786333fe34a",
+      "full-mock/assessment.js": "2baf6ef444d9ee986d01c0f01dbba940ff8c415dee867eb173a81afb4b17e24c",
+      "full-mock/report.js": "15a0cc2169436812c2acc3da2ca4afd63d8f3a78ff9d7c11e8540894788616cc",
+      "speaking-delivery.js": "2975c82c30787b6cdf3f17bcd06e6bc795358eff3c531c74c8438f48dcceacf2",
+      "public/full-mock-client.js": "e07934f1cf4f0a0163e702fc1d5dbc61a2eeff3c39772e62ace030a230d289f8",
+      "public/full-mock-report.js": "876d3ac7071f06bbf588104653c800b2bd71f9f0edb4e8491ed4c3c9d45228b1",
+      "public/speaking-mock-client.js": "78d609c866993217ca3a2ae61aad02bfae7640ecd9242b5cb21fd220c0f0dda6",
+      "public/speaking-practice.js": "cbf67093005858405eff45ad504162a5fe6d35eca6df915959a00420c3eb690f",
+      "public/speaking-sample.js": "1b9bf8adca1a526fe97034c8e9539be86628cbbf1c24e5fa83bd568f0a287545"
+    },
+    "speakingFunctions": {
+      "feedback": "991e0538810176ee8659d77e981ccfbdb775816cf317994051fa68a8abce218a",
+      "loadPlayback": "5e69ad56e2ab6d6235267f1cc427db2c7547727cd0851a9a697b6bcb797fff66"
+    }
+  },
   "fullMockScoreDisplayUpdate": {
     "scope": "Cap student-facing Full Mock indices at 90 in the overview and history.",
     "files": {
-      "public/full-mock-report.js": "74519f698549fa8b8a0823c2921cfb885a960e9e503221e3c9012fb180510532"
+      "public/full-mock-report.js": "b56b9ba3c5b90b2f5baf3039dbc736616fe10c5cafc23db36b57f5a5d799380f"
     }
   }
 }

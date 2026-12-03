@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "a11369aba07d9cd06c51ebd0497c353742332638",
+  "baseCommit": "c29756a1554bba93d3f76d59e5ced89209a13ba9",
   "checkedAt": "2026-12-03",
-  "scope": "Single-review Speaking and Essay assessment, stricter Azure fluency with Praat feedback, and exact historical Full Mock compatibility.",
+  "scope": "Recording-specific Speaking feedback and replay links with frozen score compatibility.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d59cf6a80e592346976cac2f2c21ae1c8cbc9c644ee040c9efb9669badbf4882",
+        "sha256": "2baf6ef444d9ee986d01c0f01dbba940ff8c415dee867eb173a81afb4b17e24c",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -160,7 +160,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
+        "sha256": "15a0cc2169436812c2acc3da2ca4afd63d8f3a78ff9d7c11e8540894788616cc",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -241,7 +241,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",
+        "sha256": "2975c82c30787b6cdf3f17bcd06e6bc795358eff3c531c74c8438f48dcceacf2",
         "version": null
       },
       "speaking-fluency.js": {

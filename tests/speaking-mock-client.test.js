@@ -404,7 +404,7 @@ test('Speaking mock replay feedback displays measured pitch variation when avail
  await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:'17'});
  const feedback=h.nodes.get('sm-review-details').innerHTML;
  assert.match(feedback,/2–4s<\/strong> “The largest change”<br><small>Pitch variation 3\.1 semitones<\/small>/);
- assert.match(feedback,/Recording observations[^]*?4\.00–5\.00s<\/strong> A change in pitch\.<\/p>/);
+ assert.match(feedback,/Recording observations[^]*?4\.00–5\.00s<\/a> A change in pitch\.<\/p>/);
  assert.equal(feedback.split('A change in pitch.').length,2);
  assert.doesNotMatch(feedback,/Low-volume interval|Intensity|HIDDEN_IMPACT/);
 });
@@ -429,7 +429,7 @@ test('quickRecovery Speaking mock shows recording observations as coaching',asyn
  assert.match(feedback,/Oral fluency<strong>4/);
  assert.doesNotMatch(feedback,/<h4>Oral fluency<\/h4><h5>Where you lost marks/);
  const coaching=feedback.match(/<section[^>]*><h4>Recording observations<\/h4>[^]*?<\/section>/)?.[0];
- assert.match(coaching,/2\.10–3\.70s<\/strong> A softer &lt;phrase&gt;\.<br><small>Pitch variation 3\.1 semitones/);
+ assert.match(coaching,/2\.10–3\.70s<\/a> A softer &lt;phrase&gt;\.<br><small>Pitch variation 3\.1 semitones/);
  assert.doesNotMatch(coaching,/lost marks|deduction/i);
  assert.doesNotMatch(feedback,/HIDDEN_IMPACT|INVALID_WINDOW/);
  assert.equal(feedback.split('A softer').length,2);

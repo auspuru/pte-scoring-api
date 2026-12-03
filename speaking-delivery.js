@@ -104,7 +104,7 @@ function coaching(kind,{score,accuracy,fluency,prosody,words=[]}={}) {
   }
   if(score>=5)return 'Maintain the same steady pace and phrasing. Keep pausing only at natural idea boundaries.';
   if(score===4)return 'Listen for recurring mid-phrase stops that make ideas hard to follow. Natural pauses and an occasional stumble with smooth recovery are acceptable. If disruption recurs, practise joining one affected phrase, then record it once and check the recovery.';
-  if(score===3)return 'Use 4–6 word meaning groups. Pause only between ideas, avoid restarting a sentence after a small mistake, and practise one 30-second response with a steady pace.';
+  if(score===3)return 'Replay one sentence and listen for where an idea ends. Say that sentence again, pausing briefly at the boundary before starting the next idea.';
   if(score===2)return 'Slow down enough to keep phrases connected. Speak in short meaning groups, reduce long silent pauses, and replace repeated restarts with a brief pause and continuation.';
   return 'First build continuous speech. Practise 10–15 second chunks without stopping, then connect two chunks while keeping a comfortable, even pace.';
 }
@@ -179,7 +179,9 @@ function extractAssessment(json) {
     return {
       word:String(word?.Word||'').trim(),
       accuracy:round1(detail.AccuracyScore),
-      errorType:String(detail.ErrorType||'None')
+      errorType:String(detail.ErrorType||'None'),
+      ...(Number.isFinite(word.Offset)&&word.Offset>=0&&Number.isFinite(word.Duration)&&word.Duration>0
+        ? {start:word.Offset/1e7,end:(word.Offset+word.Duration)/1e7} : {})
     };
   }).filter(word=>word.word);
   return {
@@ -247,6 +249,51 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       : 'Delivery scores are withheld when the response is too short or too incomplete to support a reliable PTE-style estimate.',
     deliveryProvider:'azure-speech-pronunciation'
   };
+}
+
+function replayFeedback(chunks, acoustic, questionType, seconds) {
+  const words=chunks.flatMap(({words, offset, weight})=>(words||[])
+    .filter(word=>Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.end<=weight+.05
+      &&word.errorType!=='Omission'&&word.errorType!=='Insertion')
+    .map(word=>({...word,start:offset+word.start,end:offset+Math.min(word.end,weight)})))
+    .filter(word=>word.end>word.start)
+    .sort((a,b)=>a.start-b.start);
+  const reliable=words.filter(word=>word.errorType==='None'&&word.accuracy>=90);
+  const strong=[...reliable].sort((a,b)=>b.word.length-a.word.length)[0];
+  const weak=[...words].filter(word=>word.word.length>2&&Number.isFinite(word.accuracy)&&word.accuracy<70)
+    .sort((a,b)=>a.accuracy-b.accuracy)[0];
+  const mark=(kind,word,observation)=>({kind,phrase:word.word,start:word.start,end:word.end,observation});
+  const pronunciation=[
+    ...(strong?[mark('strength',strong,'This word came through clearly.')]:[]),
+    ...(weak?[mark('practice-cue',weak,'Say this word on its own, then repeat it in the same phrase. Listen for clear sounds and a clear ending.')]:[])
+  ];
+  const phraseStart=words.findIndex((_,index)=>words.slice(index,index+3).length===3
+    && words.slice(index,index+3).every((word,position)=>word.errorType==='None'&&word.accuracy>=90
+      && (!position||(word.start>=words[index+position-1].end-.05&&word.start-words[index+position-1].end<=.3))));
+  const phrase=phraseStart>=0?words.slice(phraseStart,phraseStart+3):null;
+  const strength=phrase?{kind:'strength',phrase:phrase.map(word=>word.word).join(' '),start:phrase[0].start,end:phrase[2].end,
+    observation:'These words came through in one connected stretch.'}:null;
+  const pause=acoustic.find(row=>row.praat?.pauseSeconds>0);
+  const before=pause&&[...words].reverse().find(word=>word.end<=pause.start+.05&&pause.start-word.end<1);
+  const after=pause&&words.find(word=>word.start>=pause.end-.05&&word.start-pause.end<1);
+  const coaching={
+    ra:'Read this line again and let punctuation guide where you pause.',
+    rs:'Repeat the same words in order and carry each short phrase through to its end.',
+    di:'Say the comparison or trend as one idea, then pause before the next detail.',
+    rl:'Finish the main point in one phrase, then pause before the supporting detail.',
+    sgd:'Finish the current speaker’s point, then pause before switching to the next speaker.',
+    rts:'Finish the reason or request you’re making, then pause before moving to the next idea.'
+  };
+  const fluency=[
+    ...(strength?[strength]:[]),
+    ...(pause?[{...pause,kind:'practice-cue',
+      phrase:before&&after?before.word+' … '+after.word:undefined,
+      start:Math.max(0,Math.min(before?.start??pause.start,pause.start-.4)),
+      end:Math.min(seconds,Math.max(after?.end??pause.end,pause.end+.4)),
+      observation:'Listen for whether the quiet interval separates ideas or interrupts a phrase. '+(coaching[questionType]||'Pause when you finish an idea.')}]:[]),
+    ...acoustic.filter(row=>row!==pause)
+  ];
+  return {pronunciation,fluency};
 }
 
 function suffixForMime(mime) {
@@ -329,8 +376,8 @@ async function assessRecording(recording,{
   const results=[];let fallbackCursor=0,totalSeconds=0;
   for(let i=0;i<chunks.length;i++){
     const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex'),cached=chunkCache[chunkHash]||{};let reference=cached.transcript||'',scripted=false;
-    const seconds=wavSeconds(wav)||1;totalSeconds+=seconds;
-    if(cached.result){results.push({...cached.result,weight:seconds});continue;}
+    const seconds=wavSeconds(wav)||1,offset=totalSeconds;totalSeconds+=seconds;
+    if(cached.result){results.push({...cached.result,weight:seconds,offset});continue;}
     if(chunks.length===1&&scriptedReference){reference=scriptedReference;scripted=true;}
     else if(chunks.length===1&&confirmed)reference=confirmed;
     else if(!reference&&typeof transcribe==='function'){
@@ -345,12 +392,15 @@ async function assessRecording(recording,{
     const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request});
     await checkpointChunk(chunkHash,{transcript:reference,result:assessed});
     assessed.weight=seconds;
+    assessed.offset=offset;
     results.push(assessed);
   }
   const result=aggregate(results,{evidence:deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent}),bandPolicy,questionType:question?.type});
-  if(Number.isInteger(result?.fluency?.score)){
-    const evidence=await acoustic;
-    if(evidence.length)result.fluency.evidence=evidence;
+  if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
+    const evidence=replayFeedback(results,await acoustic,question?.type,totalSeconds);
+    for(const trait of ['pronunciation','fluency']){
+      if(Number.isInteger(result[trait].score)&&evidence[trait].length)result[trait].evidence=evidence[trait];
+    }
   }
   // Azure Duration is in 100-nanosecond ticks. A strong score from a
   // recognized fragment cannot establish a strong score for the whole answer.

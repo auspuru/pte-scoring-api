@@ -131,6 +131,65 @@
       + '<details><summary>Your improved response</summary><p>' + escape(value.revisedResponse) + '</p></details>';
   }
 
-  return {render,supports,stressCue,imageFeedback};
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safePlayerId = value => typeof value === 'string' && /^[a-z][a-z0-9_-]*$/i.test(value);
+  const validRange = (start,end) => Number.isFinite(start) && Number.isFinite(end) && start>=0 && end>start && end<=130;
+
+  function replayLink(playerId,start,end,label) {
+    if (!validRange(start,end)) return '';
+    const time=start.toFixed(2)+'–'+end.toFixed(2)+'s';
+    return safePlayerId(playerId)
+      ? '<a href="#'+playerId+'" data-speaking-replay="'+playerId+'" data-start="'+start+'" data-end="'+end+'">'+escapeHtml(label||'Replay '+time)+'</a>'
+      : '<strong>'+time+'</strong>';
+  }
+
+  const boundPlayers=new WeakSet(), activeClips=new WeakMap();
+  function bindReplay(root,{resolveAudio}={}) {
+    if (!root?.addEventListener || boundPlayers.has(root)) return;
+    boundPlayers.add(root);
+    root.addEventListener('click',async event=>{
+      const link=event.target.closest?.('a[data-speaking-replay]');
+      if (!link || !root.contains(link)) return;
+      event.preventDefault();
+      const playerId=link.dataset.speakingReplay,start=Number(link.dataset.start),end=Number(link.dataset.end);
+      if (!safePlayerId(playerId)||!validRange(start,end)) return;
+      const container=root.querySelector('#'+playerId);
+      try {
+        const audio=resolveAudio?await resolveAudio(playerId):container?.querySelector('audio');
+        if (!link.isConnected || !audio?.isConnected) {container?.scrollIntoView?.({block:'nearest'});return;}
+        if (Number.isFinite(audio.duration)&&start>=audio.duration) return;
+        activeClips.get(audio)?.();
+        const finish=()=>{
+          audio.removeEventListener('pause',finish);audio.removeEventListener('timeupdate',stopAtEnd);activeClips.delete(audio);
+        };
+        const stopAtEnd=()=>{if(audio.currentTime>=end){finish();audio.pause();}};
+        audio.currentTime=start;
+        audio.addEventListener('pause',finish);
+        audio.addEventListener('timeupdate',stopAtEnd);
+        activeClips.set(audio,finish);
+        await audio.play();
+      } catch {container?.scrollIntoView?.({block:'nearest'});}
+    });
+  }
+
+  function deliveryFeedback(label,trait,{playerId}={}) {
+    const evidence=Array.isArray(trait?.evidence)?trait.evidence:[];
+    const strength=evidence.find(row=>row?.kind==='strength');
+    const issue=evidence.find(row=>row?.kind==='score-impact');
+    const cue=evidence.find(row=>row?.kind==='practice-cue');
+    const show=row=>'<p>'+replayLink(playerId,row.start,row.end)+(row.phrase?' <mark>'+escapeHtml(row.phrase)+'</mark>':'')+
+      (row.observation||row.impact?' '+escapeHtml([row.observation,row.impact].filter(Boolean).join(' ')):'')+'</p>';
+    const mark=trait?.reason||trait?.descriptor;
+    const step=trait?.coaching||trait?.nextStep;
+    const low=Number.isFinite(trait?.score)&&trait.score<(trait.maximum??5);
+    return '<h4>'+escapeHtml(label)+'</h4>'
+      +(strength?'<h5>What worked</h5>'+show(strength)+(trait.reason&&!issue?'<p>'+escapeHtml(trait.reason)+'</p>':''):'')
+      +(issue?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+show(issue)+stressCue(evidence,escapeHtml)
+        :!strength&&mark?'<h5>About this mark</h5><p>'+escapeHtml(mark)+'</p>':'')
+      +(cue||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
+        +(cue?show(cue):'<p>'+escapeHtml(step)+'</p>'):'');
+  }
+
+  return {render,supports,stressCue,imageFeedback,deliveryFeedback,replayLink,bindReplay};
 
 });

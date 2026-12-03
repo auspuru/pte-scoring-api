@@ -1,0 +1,22 @@
+{
+  "previousDigest": "d60389539812495c6b52f530fcd39f9fbf5346d8c5cd6e88705df0e7e14b5e8c",
+  "currentFiles": {
+    "full-mock/assessment.js": "2baf6ef444d9ee986d01c0f01dbba940ff8c415dee867eb173a81afb4b17e24c",
+    "full-mock/report.js": "15a0cc2169436812c2acc3da2ca4afd63d8f3a78ff9d7c11e8540894788616cc",
+    "speaking-delivery.js": "2975c82c30787b6cdf3f17bcd06e6bc795358eff3c531c74c8438f48dcceacf2"
+  },
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "d59cf6a80e592346976cac2f2c21ae1c8cbc9c644ee040c9efb9669badbf4882",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",
+      "version": null
+    }
+  }
+}
