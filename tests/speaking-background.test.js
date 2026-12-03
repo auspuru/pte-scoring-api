@@ -70,10 +70,11 @@ test('New mock DI jobs use the selected GPT reviewer with the Academy rubric and
 const recording=()=>({hash:crypto.randomBytes(32).toString('hex'),data:Buffer.alloc(200,7).toString('base64'),mime:'audio/webm'});
 const {AZURE_CONTENT_VERSION,AZURE_CONTENT_V2,AZURE_CONTENT_V3}=require('../speaking-fluency');
 const {SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3}=require('../speaking-pearson-content');
-const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3}=require('../speaking-delivery');
 for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
  [AZURE_CONTENT_VERSION,SINGLE_REVIEW_VERSION,EVIDENCE_DELIVERY_VERSION],
  [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V2],
+ [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V3],
  [AZURE_CONTENT_V3,SINGLE_REVIEW_V3,EVIDENCE_DELIVERY_V2]
 ]) test(`Speaking Mock publishes and reopens recording-bound scores for ${contentVersion}`,async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-single-review-'));

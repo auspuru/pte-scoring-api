@@ -12,7 +12,8 @@ const NATURAL_PAUSES_VERSION = 'azure-delivery-contextual-fluency-v1';
 const CONTEXTUAL_DELIVERY_VERSION = 'azure-delivery-contextual-traits-v1';
 const EVIDENCE_DELIVERY_VERSION = 'azure-praat-contextual-delivery-v1';
 const EVIDENCE_DELIVERY_V2 = 'azure-praat-contextual-delivery-v2';
-const evidenceDelivery = policy => [EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2].includes(policy);
+const EVIDENCE_DELIVERY_V3 = 'azure-praat-contextual-delivery-v3';
+const evidenceDelivery = policy => [EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3].includes(policy);
 const contextualPronunciation = policy => policy===CONTEXTUAL_DELIVERY_VERSION||evidenceDelivery(policy);
 const contextualBands = policy => policy===NATURAL_PAUSES_VERSION||contextualPronunciation(policy);
 const strictBands = policy => policy === STRICT_VERSION || contextualBands(policy);
@@ -59,7 +60,7 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
   if(raw==null||raw==='')return null;
   const value=Number(raw);
   if(!Number.isFinite(value)) return null;
-  if(![EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
+  if(![EVIDENCE_DELIVERY_V3,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
   // New attempts use the trait-specific bands for all six speaking tasks.
   // Frozen older attempts and whole-audio diagnostics retain their policy.
   const calibrated=policy===VERSION||strictBands(policy)?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
@@ -510,4 +511,4 @@ async function retryContextualFluency(recording,cached,{question,reviewNaturalPa
   return confirmContextualDelivery(fullWav,structuredClone(cached),question,review,{missingOnly:true});
 }
 
-module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

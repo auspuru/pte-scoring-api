@@ -17,7 +17,7 @@ const paper = loadPaper();
 const accessBase = require('../content/full-mock/access-compatible-sources.json');
 const {AZURE_CONTENT_VERSION,AZURE_CONTENT_V2,AZURE_CONTENT_V3}=require('../speaking-fluency');
 const {SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3}=require('../speaking-pearson-content');
-const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2}=require('../speaking-delivery');
+const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3}=require('../speaking-delivery');
 for (const [fluencyPolicy,contentVersion,savedDelivery] of [
   [AZURE_CONTENT_VERSION,SINGLE_REVIEW_VERSION,EVIDENCE_DELIVERY_VERSION],
   [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V2],
@@ -144,7 +144,7 @@ test('An expired Full Mock Fluency review keeps verified Content and Pronunciati
 test('Full Mock source pins retain earlier Fluency policies and select contextual fluency review only on new snapshots',async t=>{
   const {VERSION,SECOND_REVIEW_VERSION,MEASUREMENTS_VERSION,LEGACY_VERSION,AZURE_CONTENT_VERSION}=require('../speaking-fluency');
   const {EVIDENCE_DELIVERY_VERSION}=require('../speaking-delivery');
-  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline,deliveryActivationBaseline,backgroundDeadlineBaseline,rtsPracticeScoringBaseline}=require('./helpers/sst-coaching-baseline');
+  const {contextualFluencyBaseline,praatFluencyBaseline,fluencySecondReviewBaseline,quickRecoveryFluencyBaseline,summaryHighlightsBaseline,singleReviewAzureBaseline,naturalPauseBaseline,speakingVersionBaseline,deliveryActivationBaseline,backgroundDeadlineBaseline,rtsPracticeScoringBaseline,sharedDeliveryReplayBaseline}=require('./helpers/sst-coaching-baseline');
   for (const [policy, historical] of [
     [undefined,contextualFluencyBaseline],
     [LEGACY_VERSION,praatFluencyBaseline],
@@ -157,6 +157,7 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     [AZURE_CONTENT_VERSION,deliveryActivationBaseline],
     [AZURE_CONTENT_VERSION,backgroundDeadlineBaseline],
     [AZURE_CONTENT_VERSION,rtsPracticeScoringBaseline],
+    [AZURE_CONTENT_VERSION,sharedDeliveryReplayBaseline],
     [AZURE_CONTENT_VERSION,null]
   ]) {
     const policies=[],essayPolicies=[];
@@ -169,8 +170,8 @@ test('Full Mock source pins retain earlier Fluency policies and select contextua
     await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(snapshot);return state;});
     await f.engine.request('alice',f.id);await f.engine.drain();
     assert.equal((await f.engine.results('alice',f.id)).ready,true);
-    const recent=[null,backgroundDeadlineBaseline,rtsPracticeScoringBaseline].includes(historical);
-    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,recent?EVIDENCE_DELIVERY_V2:[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)?EVIDENCE_DELIVERY_VERSION:null]));
+    const recent=[null,backgroundDeadlineBaseline,rtsPracticeScoringBaseline,sharedDeliveryReplayBaseline].includes(historical);
+    assert.deepEqual(policies,Array.from({length:6},()=>[policy,false,!historical?EVIDENCE_DELIVERY_V3:recent?EVIDENCE_DELIVERY_V2:[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)?EVIDENCE_DELIVERY_VERSION:null]));
     assert.deepEqual(essayPolicies,[recent||historical===naturalPauseBaseline||[speakingVersionBaseline,deliveryActivationBaseline].includes(historical)]);
     assert.deepEqual((await f.state()).assessment.snapshot,snapshot);
   }

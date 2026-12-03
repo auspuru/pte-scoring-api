@@ -169,7 +169,8 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,pol
 Use the whole response. Natural pauses at phrase or idea boundaries, including a one-second pause before the next idea or request, never reduce the mark. Silence before the first word or after the last word is outside the spoken response. A brief hesitation or restart with smooth recovery also is compatible with 5. Deduct only for recurring disruptions or a sustained breakdown that audibly impairs the flow. Base the band on listener impact across the response. For any deduction, give at least two distinct non-overlapping score-impact spans or one sustained disruption with a timestamped quote and concrete listener impact. Do not invent a deduction to justify an acoustic observation. Use event hesitation, restart or disruption for score-impact, and event none for a strength. Include observation for every span, set quickRecovery only for a real disruption with quick recovery, and set sustainedDisruption only for a sustained event with event disruption and quickRecovery false. For connected speech without the required deduction evidence, return 5 with no score-impact items. Use null only if the recording is genuinely unassessable.` : quickRecovery ? pearsonInstructions : instructions;
   const followup = naturalPauses ? naturalPauseSecondReview : quickRecovery ? pearsonSecondReview : secondReviewInstructions;
   const correction = recheck ? '\nListen again independently. Return the band and reason first. Omit optional strength timestamps by using an empty evidence list for 5. If scoring below 5, include only the specific validated disruptions that justify the deduction.' : '';
-  const deliveryV2 = deliveryVersion === azure.EVIDENCE_DELIVERY_V2;
+  const replayPolicy = deliveryVersion === azure.EVIDENCE_DELIVERY_V3;
+  const deliveryV2 = replayPolicy || deliveryVersion === azure.EVIDENCE_DELIVERY_V2;
   const name = pronunciationOnly?'record_contextual_pronunciation':includePronunciation?'record_contextual_delivery':'record_contextual_fluency';
   const fluencySchema=schema(seconds,structuredEvents);
   if(reviewEvidence){
@@ -195,6 +196,15 @@ For fluency use flowImpact connected for 5, limited for 4, noticeable for 3, fre
       ? pronunciationV2+'\nReview Pronunciation only using the original audio. Azure and Praat observations may help locate passages, but only audible clarity and stress determine the mark.'
       : 'Return separate Fluency and Pronunciation judgments. Apply these Fluency rules only to the fluency object.\n'+
         fluencyRules+correction+'\nApply these Pronunciation rules only to the pronunciation object.\n'+pronunciationV2+evidenceRules;
+  }
+  if (replayPolicy && !pronunciationOnly) {
+    prompt+='\nA natural phrase or idea boundary may last one or two seconds with no deduction. A shorter mid-phrase hesitation, restart or self-correction can disrupt flow. Assess where the speaker stopped, how they resumed and the impact across the response. Pause length alone cannot determine any band.';
+  }
+  if (replayPolicy && includePronunciation) {
+    prompt+='\nPronunciation 5 means readily understood throughout despite minor slips. At 4, recurring or sustained sound or stress problems cause noticeable effort in parts of otherwise clear speech. At 3, repeated unclear words or stretches make understanding effortful across the response. At 2, words are often obscured but substantial speech remains intelligible. At 1, pervasive difficulties make much of the speech hard to understand.';
+  }
+  if (replayPolicy && pronunciationOnly) {
+    prompt+='\nGive an independent pronunciation judgment. Listen to the whole response and replay any suspect sounds or stress in context. Inspect flagged word timings as leads, including whether the word is actually intelligible. A provider flag, inferred word, or written prompt cannot substitute for audible listener effort.';
   }
   if (independent) prompt+='\nGive an independent Fluency judgment from the whole recording and cite the evidence required for that band.';
   const response = await request('https://api.openai.com/v1/chat/completions',{
@@ -351,7 +361,8 @@ async function reviewNaturalPauses(wav, seconds, question, {
   apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch, measure=praat.measure, includePronunciation=false, includeFluency=true, reviewEvidence, deliveryVersion, timeoutMs
 } = {}) {
   if (!apiKey || !audio.applies(question)) return null;
-  const deliveryV2=deliveryVersion===azure.EVIDENCE_DELIVERY_V2;
+  const replayPolicy = deliveryVersion === azure.EVIDENCE_DELIVERY_V3;
+  const deliveryV2 = replayPolicy || deliveryVersion === azure.EVIDENCE_DELIVERY_V2;
   const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION,includePronunciation,reviewEvidence,deliveryVersion,timeoutMs};
   const pronunciationReview=()=>reviewAudio({...input,pronunciationOnly:true});
 
@@ -384,13 +395,28 @@ async function reviewNaturalPauses(wav, seconds, question, {
         return undefined;
       });
     }
+    const azureEvidence = reviewEvidence?.azure;
+    // These flags trigger an independent listen. They never decide the band.
+    const pronunciationFlag = azureEvidence?.words?.some(word =>
+      word.errorType === 'Mispronunciation' || Number.isFinite(word.accuracy) && word.accuracy < 75
+    ) || Number.isFinite(azureEvidence?.accuracy) && azureEvidence.accuracy < 94;
+    if (replayPolicy && review.pronunciation?.score === 5 && pronunciationFlag) {
+      const checked = await pronunciationReview().catch(error => {
+        logPronunciationRejection(error, question.type, 'top-band-replay');
+        return undefined;
+      });
+      review.pronunciation = checked && {
+        ...checked,
+        secondReview: { initialScore: 5, reviewedScore: checked.score, applied: checked.score !== null && checked.score < 5 }
+      };
+    }
     let secondReview;
     if (review.score === 5 || (deliveryV2||includePronunciation)&&review.score === 4) {
       const measured=await Promise.resolve().then(()=>measure(wav,[],{scanPauses:true})).catch(()=>null);
       const pauses=reviewablePauses(measured?.pauses,seconds);
-      if (pauses.length >= 2 || review.score === 4) {
+      if (pauses.length >= (replayPolicy ? 1 : 2) || review.score === 4) {
         const checked=await reviewAudio({...input,pauses,includePronunciation:false}).catch(()=>null);
-        let applied=!!checked&&checked.score<review.score&&(review.score===4||confirmsBreaks(checked,pauses,true));
+        let applied=!!checked&&checked.score<review.score&&(replayPolicy||review.score===4||confirmsBreaks(checked,pauses,true));
         let third;
         if (deliveryV2 && checked && checked.score!==review.score && (review.score===4||applied)) {
           third=await reviewAudio({...input,includePronunciation:false,independent:true}).catch(()=>null);
