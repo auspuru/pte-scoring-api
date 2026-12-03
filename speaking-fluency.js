@@ -73,19 +73,23 @@ function assessmentFrom(data, seconds) {
   return {score,reason,coaching,evidence:evidence.map(({kind,phrase,start,end,impact})=>({kind,phrase,start,end,impact}))};
 }
 
+function pearsonEvidence(e,seconds) {
+  const bounded = (value, limit) => typeof value === 'string' && !!value.trim() && value.length <= limit;
+  return e && ['strength','score-impact'].includes(e.kind) &&
+    bounded(e.phrase,180) && bounded(e.observation,350) &&
+    Number.isFinite(e.start) && Number.isFinite(e.end) && e.start >= 0 && e.start < e.end && e.end <= seconds &&
+    typeof e.quickRecovery === 'boolean' &&
+    (e.kind === 'strength' ? e.event === 'none' && !e.quickRecovery && e.impact === '' :
+      ['hesitation','restart','disruption'].includes(e.event) && bounded(e.impact,350));
+}
+
 function pearsonAssessment(data, seconds, {naturalPauses=false} = {}) {
   const {score,reason,coaching,evidence,sustainedDisruption} = data || {};
   const bounded = (value, limit) => typeof value === 'string' && !!value.trim() && value.length <= limit;
   if (!Number.isFinite(seconds) || !Number.isInteger(score) || score < 0 || score > 5 ||
       !bounded(reason,480) || !bounded(coaching,350) || typeof sustainedDisruption !== 'boolean' ||
       !Array.isArray(evidence) || evidence.length > 5) return null;
-  const valid = evidence.every(e => e && ['strength','score-impact'].includes(e.kind) &&
-    bounded(e.phrase,180) && bounded(e.observation,350) &&
-    Number.isFinite(e.start) && Number.isFinite(e.end) && e.start >= 0 && e.start < e.end && e.end <= seconds &&
-    typeof e.quickRecovery === 'boolean' &&
-    (e.kind === 'strength' ? e.event === 'none' && !e.quickRecovery && e.impact === '' :
-      ['hesitation','restart','disruption'].includes(e.event) && bounded(e.impact,350)));
-  if (!valid) return null;
+  if (!evidence.every(item=>pearsonEvidence(item,seconds))) return null;
   const disruptions = evidence.filter(e => e.kind === 'score-impact').sort((a,b)=>a.start-b.start);
   if (disruptions.some((e,i)=>i > 0 && e.start < disruptions[i-1].end)) return null;
   const sustained = sustainedDisruption && disruptions.some(e=>e.event === 'disruption' && !e.quickRecovery);
@@ -97,12 +101,29 @@ function pearsonAssessment(data, seconds, {naturalPauses=false} = {}) {
   )};
 }
 
+function naturalPauseAssessment(data, seconds) {
+  if (!data || !Number.isInteger(data.score)) return null;
+  // A replay link is optional. Preserve a confirmed mark when only the
+  // strength annotation is malformed, and require validated evidence for a deduction.
+  const evidence = Array.isArray(data.evidence) ? data.evidence : [];
+  const strengths = evidence.filter(row => row?.kind === 'strength' && pearsonEvidence(row,seconds));
+  const otherEvidence = evidence.filter(row => row?.kind !== 'strength');
+  const coaching = data.score === 5 && !data.coaching
+    ? 'Keep grouping the response into natural phrases.' : data.coaching;
+  return pearsonAssessment({...data,coaching,
+    sustainedDisruption:data.score===5 ? data.sustainedDisruption??false : data.sustainedDisruption,
+    evidence:[...otherEvidence,...strengths.slice(0,Math.max(0,5-otherEvidence.length))]
+  },seconds,{naturalPauses:true});
+}
+
+const reviewFailure = (code, status) => Object.assign(Error('Oral fluency review could not be verified.'),{code,status});
+
 const secondReviewInstructions = `
 Independently replay the whole recording. Acoustics suggested reviewing the timestamped low-volume intervals in the request. The measurements are approximate and are not evidence of disfluency by themselves. Check whether they fall at natural idea boundaries or whether they interrupt a phrase the speaker is trying to complete. Normal phrasing, deliberation and clean recovery are compatible with high marks. A low mark needs confirmed listener effort, supported by a short audible quote and timestamp spanning the actual interruption. For a band of 3 or below, give separate timestamped score-impact items that show at least two distinct interruptions affecting the overall delivery. Do not treat missing or inaccurate ideas as a pause problem. Score the whole response.`;
 const pearsonSecondReview = `
 Listen independently to the entire response. The supplied low-volume intervals are replay suggestions only. Distinguish natural boundaries from actual disfluencies, and apply the same published descriptors to the whole response. An acoustically flagged interval does not lower the score by itself.`;
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion,recheck=false}) {
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
   const naturalPauses = policyVersion === azure.NATURAL_PAUSES_VERSION;
   const structuredEvents = quickRecovery || naturalPauses;
@@ -112,27 +133,35 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,pol
   ) + `
 Use the whole response. Natural pauses at phrase or idea boundaries, including a one-second pause before the next idea or request, never reduce the mark. Silence before the first word or after the last word is outside the spoken response. A brief hesitation or restart with smooth recovery also is compatible with 5. Deduct only for recurring disruptions or a sustained breakdown that audibly impairs the flow. Base the band on listener impact across the response. For any deduction, give at least two distinct non-overlapping score-impact spans or one sustained disruption with a timestamped quote and concrete listener impact. Do not invent a deduction to justify an acoustic observation. Use event hesitation, restart or disruption for score-impact, and event none for a strength. Include observation for every span, set quickRecovery only for a real disruption with quick recovery, and set sustainedDisruption only for a sustained event with event disruption and quickRecovery false. For connected speech without the required deduction evidence, return 5 with no score-impact items. Use null only if the recording is genuinely unassessable.` : quickRecovery ? pearsonInstructions : instructions;
   const followup = quickRecovery ? pearsonSecondReview : secondReviewInstructions;
+  const correction = recheck ? '\nListen again independently. Return the band and reason first. Omit optional strength timestamps by using an empty evidence list for 5. If scoring below 5, include only the specific validated disruptions that justify the deduction.' : '';
   const name = 'record_contextual_fluency';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     signal:AbortSignal.timeout(pauses ? 20000 : 45000),
-    body:JSON.stringify({model,modalities:['text'],temperature:0,max_completion_tokens:1200,store:false,
+    body:JSON.stringify({model,modalities:['text'],temperature:0,max_completion_tokens:naturalPauses?2400:1200,store:false,
       tools:[{type:'function',function:{name,parameters:schema(seconds,structuredEvents)}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
-      messages:[{role:'system',content:pauses ? primary+followup : primary},{role:'user',content:[
+      messages:[{role:'system',content:(pauses ? primary+followup : primary)+correction},{role:'user',content:[
         {type:'text',text:JSON.stringify({task:question.type,title:question.title,prompt:referenceFor(question),durationSeconds:seconds,
           ...(pauses ? {acousticReviewIntervals:pauses} : {})})},
         {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}
       ]}]})
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    if (naturalPauses) throw reviewFailure('provider_http',response.status);
+    return null;
+  }
   const message = (await response.json())?.choices?.[0]?.message;
   const args = message?.tool_calls?.[0]?.function;
   const raw = args?.name === name ? args.arguments : message?.content;
-  if (typeof raw !== 'string') return null;
-  const verify = structuredEvents ? pearsonAssessment : assessmentFrom;
-  try { return verify(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')),seconds,{naturalPauses}); }
-  catch { return null; }
+  let parsed;
+  try { if (typeof raw === 'string') parsed=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')); }
+  catch { /* Invalid provider output is handled below. */ }
+  if (!naturalPauses) return (quickRecovery ? pearsonAssessment : assessmentFrom)(parsed,seconds);
+  if (parsed?.score===null) return null;
+  const verified=naturalPauseAssessment(parsed,seconds);
+  if (!verified) throw reviewFailure(parsed ? 'unverified_review' : 'invalid_response');
+  return verified;
 }
 
 function reviewablePauses(pauses,seconds) {
@@ -235,8 +264,20 @@ async function reviewNaturalPauses(wav, seconds, question, {
   apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch
 } = {}) {
   if (!apiKey || !audio.applies(question)) return null;
-  const review = await reviewAudio({wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION});
-  return review && {...review, model};
+  const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION};
+  try {
+    const review=await reviewAudio(input).catch(error=>{
+      if (['invalid_response','unverified_review'].includes(error.code)) return reviewAudio({...input,recheck:true});
+      throw error;
+    });
+    if (!review) console.info('[speaking-fluency-review]',JSON.stringify({outcome:'unassessable',task:question.type}));
+    return review && {...review,model};
+  } catch(error) {
+    const outcome=['provider_http','invalid_response','unverified_review'].includes(error.code)?error.code:'request_failed';
+    console.warn('[speaking-fluency-review]',JSON.stringify({outcome,task:question.type,
+      ...(outcome==='provider_http'&&Number.isInteger(error.status)?{status:error.status}:{})}));
+    return null;
+  }
 }
 
 module.exports = {reviewNaturalPauses,VERSION,LEGACY_VERSION,MEASUREMENTS_VERSION,SECOND_REVIEW_VERSION,QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION,supportedVersion,assessRecording,apply};

@@ -303,7 +303,7 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
   assert.deepEqual(recoveredCoverage.deliveryFailureTraits,[]);
   assert.equal((await run(top,{fluency:null})).fluency.score,5);
   assert.equal((await run(top,{bandPolicy:delivery.STRICT_VERSION,fluency:98,recognizedSeconds:9})).fluency.score,null);
-  assert.equal(reviews,8);
+  assert.equal(reviews,10);
 });
 
 test('saved fluency retry reuses confirmed Azure marks without rerunning Azure', async () => {
@@ -329,4 +329,30 @@ test('saved fluency retry reuses confirmed Azure marks without rerunning Azure',
   assert.equal(unavailable.fluency.score,null);
   assert.equal(unavailable.deliveryEvidence.fluencyCoverageHold,true);
   assert.strictEqual(await delivery.retryContextualFluency({...recording,hash:'different'},cached,options),cached);
+});
+
+test('contextual review keeps a confirmed 5 when optional replay evidence is invalid', async () => {
+  const result={score:5,reason:'The speaker phrases the sentences naturally.',
+    evidence:[{kind:'strength',start:6.396,end:7.321,phrase:'pond'},
+      {kind:'strength',start:20.5,end:21,phrase:'nutrients'}]};
+  const request=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(result)}}]})});
+  const marked=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{apiKey:'fixture',request});
+  assert.equal(marked.score,5);
+  assert.deepEqual(marked.evidence,[]);
+  assert.match(marked.coaching,/natural phrases/);
+});
+
+test('an unsupported lower band is independently reviewed once, with no inferred score', async () => {
+  let calls=0;
+  const responses=[{score:4,reason:'Pause.',coaching:'Keep speaking.',evidence:[]},
+    {score:5,reason:'Connected phrasing with a sentence boundary pause.',evidence:[]}];
+  const request=async(_url,options)=>{
+    const payload=JSON.parse(options.body);
+    if(calls)assert.match(payload.messages[0].content,/Listen again independently/);
+    const value=responses[calls++];
+    return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+  };
+  const grade=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{apiKey:'fixture',request});
+  assert.equal(calls,2);
+  assert.equal(grade.score,5);
 });
