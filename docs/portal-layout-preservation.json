@@ -348,5 +348,11 @@
     "speakingFunctions": {
       "feedback": "911e83a93cd51d2ce9ae718ab4478f97e4d46a17ce682bd021e5001e14297cc7"
     }
+  },
+  "fullMockScoreDisplayUpdate": {
+    "scope": "Cap student-facing Full Mock indices at 90 in the overview and history.",
+    "files": {
+      "public/full-mock-report.js": "74519f698549fa8b8a0823c2921cfb885a960e9e503221e3c9012fb180510532"
+    }
   }
 }
