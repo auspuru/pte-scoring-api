@@ -9,7 +9,9 @@ const run = promisify(execFile);
 const VERSION = 'azure-delivery-2026-11-06.2';
 const STRICT_VERSION = 'azure-delivery-2026-12-02.1';
 const NATURAL_PAUSES_VERSION = 'azure-delivery-contextual-fluency-v1';
-const strictBands = policy => policy === STRICT_VERSION || policy === NATURAL_PAUSES_VERSION;
+const CONTEXTUAL_DELIVERY_VERSION = 'azure-delivery-contextual-traits-v1';
+const contextualBands = policy => [NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION].includes(policy);
+const strictBands = policy => policy === STRICT_VERSION || contextualBands(policy);
 const FREE_RESPONSE_VERSION = 'azure-delivery-2026-11-06.1';
 const PREVIOUS_VERSION = 'azure-delivery-2026-10-27.1';
 const CALIBRATED_TASKS = new Set(['ra','rs','di','rl','sgd','rts']);
@@ -53,7 +55,7 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
   if(raw==null||raw==='')return null;
   const value=Number(raw);
   if(!Number.isFinite(value)) return null;
-  if(![NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
+  if(![CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
   // New attempts use the trait-specific bands for all six speaking tasks.
   // Frozen older attempts and whole-audio diagnostics retain their policy.
   const calibrated=policy===VERSION||strictBands(policy)?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
@@ -371,7 +373,7 @@ async function assessRecording(recording,{
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
-  const contextual=bandPolicy===NATURAL_PAUSES_VERSION&&CALIBRATED_TASKS.has(question?.type);
+  const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
   const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
   const acoustic = acousticEvidence ? Promise.resolve().then(()=>
     require('./speaking-praat').replayEvidence(fullWav,wavSeconds(fullWav))).catch(()=>[]) : [];
@@ -422,36 +424,49 @@ async function assessRecording(recording,{
     }
   }
   return contextual&&result.deliveryEvidence.sufficient
-    ? confirmContextualFluency(fullWav,result,question,reviewNaturalPauses) : result;
+    ? confirmContextualDelivery(fullWav,result,question,reviewNaturalPauses) : result;
 }
 
-async function confirmContextualFluency(wav,result,question,reviewNaturalPauses) {
-  const trait=result.fluency;
-  const azureBand=trait.azureBand??band5(trait.raw,result.deliveryVersion,{trait:'fluency',type:question.type});
-  const review=await Promise.resolve().then(()=>reviewNaturalPauses(wav,wavSeconds(wav),question)).catch(()=>null);
-  if(!review){
-    Object.assign(trait,{azureBand,score:null,status:'unassessed',descriptor:'',coaching:''});
-    result.deliveryFailureTraits=[...new Set([...(result.deliveryFailureTraits||[]),'fluency'])];
-    result.deliveryStatus='Oral fluency could not be confirmed for this recording.';
-    return result;
+async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses,{missingOnly=false}={}) {
+  const policy=result.deliveryVersion;
+  const reviewPronunciation=policy===CONTEXTUAL_DELIVERY_VERSION&&(!missingOnly||!Number.isInteger(result.pronunciation?.score));
+  const reviewFluency=!missingOnly||!Number.isInteger(result.fluency?.score);
+  const review=await Promise.resolve().then(()=>reviewNaturalPauses(wav,wavSeconds(wav),question,{
+    includePronunciation:reviewPronunciation
+  })).catch(()=>null);
+  const failures=new Set(result.deliveryFailureTraits||[]);
+  for(const name of [ ...(reviewPronunciation?['pronunciation']:[]), ...(reviewFluency?['fluency']:[])]){
+    const trait=result[name];
+    const candidate=name==='fluency'?review:review?.pronunciation;
+    const azureBand=trait.azureBand??band5(trait.raw,policy,{trait:name,type:question.type});
+    if(!Number.isInteger(candidate?.score)){
+      Object.assign(trait,{azureBand,score:null,status:'unassessed',descriptor:'',coaching:''});
+      failures.add(name);
+      continue;
+    }
+    Object.assign(trait,{score:candidate.score,azureBand,status:'scored',provider:'openai',
+      version:contextualBands(policy)?policy:NATURAL_PAUSES_VERSION,
+      ...(name==='fluency'?{fluencyPolicy:contextualBands(policy)?policy:NATURAL_PAUSES_VERSION,fluencyModel:review.model}:{}),
+      descriptor:descriptor(name,candidate.score),reason:candidate.reason,coaching:candidate.coaching??candidate.nextStep,
+      ...(candidate.secondReview?{secondReview:candidate.secondReview}:{}),
+      evidence:[...candidate.evidence,...(trait.evidence||[]).filter(item=>item.kind==='acoustic-observation')]});
+    failures.delete(name);
+    if(name==='fluency')delete result.deliveryEvidence.fluencyCoverageHold;
   }
-  Object.assign(trait,{score:review.score,azureBand,status:'scored',provider:'openai',
-    fluencyPolicy:NATURAL_PAUSES_VERSION,version:NATURAL_PAUSES_VERSION,fluencyModel:review.model,
-    descriptor:descriptor('fluency',review.score),reason:review.reason,coaching:review.coaching,
-    ...(review.secondReview?{secondReview:review.secondReview}:{}),
-    evidence:[...review.evidence,...(trait.evidence||[]).filter(item=>item.kind==='acoustic-observation')]});
-  delete result.deliveryEvidence.fluencyCoverageHold;
-  result.deliveryFailureTraits=(result.deliveryFailureTraits||[]).filter(name=>name!=='fluency');
-  result.deliveryStatus='Audio assessed — PTE-style practice estimate';
+  result.deliveryFailureTraits=[...failures];
+  result.deliveryStatus=failures.size?'One or more audio marks could not be confirmed for this recording.'
+    :'Audio assessed — PTE-style practice estimate';
   return result;
 }
 
 async function retryContextualFluency(recording,cached,{question,reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses}={}) {
   if(!recording?.hash||recording.hash!==cached?.recordingHash||cached.deliveryEvidence?.sufficient!==true||
-      Number.isInteger(cached.fluency?.score)||!CALIBRATED_TASKS.has(question?.type))return cached;
+      !CALIBRATED_TASKS.has(question?.type))return cached;
+  if(Number.isInteger(cached.fluency?.score)&&(cached.deliveryVersion!==CONTEXTUAL_DELIVERY_VERSION||
+      Number.isInteger(cached.pronunciation?.score)))return cached;
   const chunks=await splitToWav(recording);
   const fullWav=pcmWav(Buffer.concat(chunks.map(pcmData)));
-  return confirmContextualFluency(fullWav,structuredClone(cached),question,reviewNaturalPauses);
+  return confirmContextualDelivery(fullWav,structuredClone(cached),question,reviewNaturalPauses,{missingOnly:true});
 }
 
-module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,contextualBands,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

@@ -117,7 +117,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.NATURAL_PAUSES_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.CONTEXTUAL_DELIVERY_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:require('./speaking-mock-completion').policy(questions)}:{}),
     ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,

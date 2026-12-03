@@ -1,4 +1,4 @@
-> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. The portal reviews the whole recording for every fluency mark. Multiple quiet intervals prompt a second contextual check of a proposed full mark. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
+> For new Speaking assessments, the portal independently reviews pronunciation and fluency from the full recording. Azure measurements provide diagnostic context. A proposed 4/5 for fluency receives a second contextual review, as does a proposed 5/5 when Praat flags multiple quiet intervals. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking practice
 
@@ -164,17 +164,13 @@ and marks.
 
 ## Recording, privacy and transcription
 
-New Speaking Practice, Speaking Mock and Full Mock attempts use a single GPT
-audio review for content and the transcript. Azure Speech supplies pronunciation
-and a preliminary fluency band from the same saved recording. When the recording contains sufficient speech, a contextual review of the
-complete audio determines fluency, including proposed full marks. A preliminary
-full mark gets a second contextual review when Praat finds multiple quiet
-intervals. Those intervals identify places to replay. A deduction requires timestamped evidence of recurring
-disruptions or a sustained breakdown that affects the flow. Natural boundaries
-and brief, smoothly recovered slips can earn 5. If the contextual review cannot
-confirm a band, fluency is unavailable and any confirmed companion marks remain
-available. A retry reviews the saved audio for missing fluency while retaining
-verified pronunciation. The existing zero-content gate still applies.
+New Speaking Practice, Speaking Mock and Full Mock attempts use one audio
+review for Content and a separate audio review for Pronunciation and Oral
+Fluency. The two delivery marks have independent evidence checks. Pronunciation
+focuses on intelligibility and useful stress. Fluency focuses on the connection
+between phrases and the difficulty of following the response. Azure results are
+retained for internal comparison. A retry can recover missing marks from the
+saved recording while retaining confirmed companion marks.
 
 Praat can include timestamped quiet intervals and the recording's pitch span
 as playback cues. These measurements do not affect the mark. Earlier attempts

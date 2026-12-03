@@ -394,3 +394,52 @@ test('multiple measured gaps prompt a second listen for a contextual 5, with any
     assert.equal(result.secondReview?.applied,calls===2?expected===3:undefined);
   }
 });
+
+test('contextual delivery reviews both traits independently and checks a proposed 4 against listener impact', async () => {
+  const delivery=require('../speaking-delivery');
+  const wav=delivery.pcmWav(Buffer.alloc(32000*20));
+  const recording={mime:'audio/wav',data:wav.toString('base64')};
+  const question={type:'ra',text:'An example includes enough separate words for an independent assessment of the original recorded reading sample.'};
+  const pronunciation={status:'scored',score:5,pattern:'clear',overallImpact:'none',
+    reason:'The sounds and stress are clear throughout.',nextStep:'Keep the clear stress on reading.',
+    evidence:[{kind:'strength',phrase:'reading',start:8,end:9,observation:'Clear vowel and syllable stress.',impact:''}]};
+  const disruption={kind:'score-impact',event:'disruption',quickRecovery:false,phrase:'an example',start:1,end:2,
+    observation:'The phrase stops between words.',impact:'The listener has to wait to connect the words.'};
+  const fluency={score:4,reason:'Mostly connected with some disruption.',coaching:'Join each phrase.',sustainedDisruption:false,
+    evidence:[disruption,{...disruption,phrase:'recorded reading',start:6,end:7}]};
+  const followup={...fluency,score:3,reason:'Repeated interruptions make adjacent phrases hard to follow.'};
+  let calls=0;
+  const out=await delivery.assessRecording(recording,{
+    question,transcript:question.text+' Another phrase gives the required speech evidence.',
+    bandPolicy:delivery.CONTEXTUAL_DELIVERY_VERSION,apiKey:'fixture',endpoint:'https://example.invalid',
+    request:async()=>({ok:true,json:async()=>({Duration:190000000,NBest:[{AccuracyScore:85,FluencyScore:99}]})}),
+    reviewNaturalPauses:(audio,seconds,q,opts)=>scorer.reviewNaturalPauses(audio,seconds,q,{...opts,apiKey:'fixture',measure:async()=>({pauses:[]}),
+      request:async(_url,request)=>{
+        const body=JSON.parse(request.body);
+        assert.equal(body.messages[1].content[1].input_audio.data,recording.data);
+        assert.equal(body.tool_choice.function.name,calls?'record_contextual_fluency':'record_contextual_delivery');
+        const output=calls++?followup:{fluency,pronunciation};
+        return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(output)}}]})};
+      }})
+  });
+  assert.equal(calls,2);
+  assert.deepEqual([out.pronunciation.score,out.fluency.score],[5,3]);
+  assert.deepEqual([out.pronunciation.azureBand,out.fluency.azureBand],[3,5]);
+  assert.equal(out.fluency.secondReview.applied,true);
+  assert.equal(out.pronunciation.provider,'openai');
+
+  const broken={...pronunciation,score:3,pattern:'recurring_difficulty',overallImpact:'noticeable'};
+  const partial=await scorer.reviewNaturalPauses(wav,20,question,{apiKey:'fixture',includePronunciation:true,measure:async()=>null,
+    request:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({fluency:followup,pronunciation:broken})}}]})})});
+  assert.equal(partial.score,3);
+  assert.equal(partial.pronunciation,undefined);
+
+  const cached={...out,recordingHash:'same',pronunciation:{...out.pronunciation,score:null},deliveryFailureTraits:['pronunciation']};
+  const recovered=await delivery.retryContextualFluency({...recording,hash:'same'},cached,{question,
+    reviewNaturalPauses:async(_audio,_duration,_question,opts)=>{
+      assert.equal(opts.includePronunciation,true);
+      return {...fluency,pronunciation};
+    }});
+  assert.equal(recovered.pronunciation.score,5);
+  assert.deepEqual(recovered.fluency,out.fluency);
+});

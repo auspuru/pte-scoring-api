@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "72786540d31fb8857bde5e2d43b9769377cb0ed1",
+  "baseCommit": "1d9c29ae0c13a8ae3e3d24df6c825a563cb2d92b",
   "checkedAt": "2026-12-03",
-  "scope": "Review all assessable fluency bands in context and use measured intervals to verify a proposed top band when needed.",
+  "scope": "Review fluency and pronunciation independently from the complete recording and verify upper fluency bands.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "7d6e3bdb080e6a51e97d98f7b9c7f6b6337e059e5978ff2b789e02102af1cdc0",
+        "sha256": "14f442c65409d4c69d57e99d7fff51edbc4828301e16642b98c2962873591a04",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "829a83b7c6e046666af7576a80f596e8336e197af7e2ea78951df1d5e617b950",
+        "sha256": "cf96191aff2a037ee83b729adb82af3981dafb2e746a8a4bf7fc49ee072970f5",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -164,7 +164,7 @@
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "86c15300b08f03f0f9ba2af04b9c74d3986d0e2ad47120ffa0fe58d931965ec4",
+        "sha256": "6e3b9c6b1682c5049951ae004b2f2439da53a13cfa69eedcd78b21f902d3ca3b",
         "version": null
       },
       "full-mock/session.js": {
@@ -241,11 +241,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "a32b6ec9628d1edd76ff1c84e060add372a80e4e23fe7415e019e3e3821e8fbf",
-        "version": "azure-delivery-contextual-fluency-v1"
+        "sha256": "62dc7edd2533d9628474691e4cc8cbdebdd3b43871246bc33fb9523a38b51a5a",
+        "version": "azure-delivery-contextual-traits-v1"
       },
       "speaking-fluency.js": {
-        "sha256": "744a57fbb37618cffff6a3e9c5c115d78a8631ca82afa306c162366abab33eb4",
+        "sha256": "792df46dbd819d599a08b97e82fb6174f9944fe1646eb04bfade0e4f3820a7e9",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "dafdc8a695909daa74d9b992f8da40e74e16895fadbd96bb2b3da607666c8ac4",
+        "sha256": "6a5f1f135cf9d8514704ec2d86e21c137a537d200d0e5b11c87e058273c8eca4",
         "version": null
       },
       "speaking-pearson-content.js": {
