@@ -52,6 +52,13 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project("        const cacheDelivery = allQuestions || backgroundAssessment;\n");
+ project('const chunks=cacheDelivery?', 'const chunks=allQuestions?');
+ project('const previousReview=cacheDelivery?', 'const previousReview=allQuestions?');
+ project(`...(allQuestions?{reviewShortSpeech:true}:{}),
+              ...(cacheDelivery?{chunkCache:chunks,previousReview,`, '...(allQuestions?{reviewShortSpeech:true,chunkCache:chunks,previousReview,');
+ project('const review=cacheDelivery&&', 'const review=allQuestions&&');
+ assert.equal(sha(source),require('../content/full-mock/delivery-trait-recovery-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project(
   "recoveryBlocked:failure.blocked || interrupted,\n          ...(failure.providerCode?{providerCode:failure.providerCode}:{}),...(failure.retryAfterMs?{retryAfterMs:failure.retryAfterMs}:{}) };",
   'recoveryBlocked:failure.blocked || interrupted };');
