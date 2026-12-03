@@ -4,7 +4,16 @@ const {fixture}=require('./helpers/auth-server');const root=path.resolve(__dirna
 for(const width of [1363,1920,390,320])test('Approved layout '+width+'px: native navigation, question controls and unchanged IPT-branded report',{timeout:90000},async t=>{
  const f=await fixture(t),username='portal-layout-browser',password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:'layout@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});t.after(()=>browser.close());
- const page=await browser.newPage();await page.setViewport({width,height:950});await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);const errors=[],grades=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score|submit)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
+ const page=await browser.newPage();await page.setViewport({width,height:950});await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);const errors=[],grades=[],submissions=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{
+  if(r.method()!=='POST')return;
+  const route=new URL(r.url()).pathname;
+  if(/\/(?:grade|score|submit)(?:\/|$)/.test(route))grades.push(route);
+  if(/^\/api\/writing-lab\/attempts\/[^/]+\/answer$/.test(route)){
+   const body=JSON.parse(r.postData());
+   if(body.next)submissions.push({index:body.index,text:body.text});
+  }
+ });
  async function screenshot(label, expanded=false){
  const header=await page.$eval('.portal-layout-header',element=>getComputedStyle(element).display);
  assert.equal(header==='none',expanded,label+': workspace navigation visibility');
@@ -55,9 +64,9 @@ await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot(
  const reportWidth=await page.$eval('.ipr-score-report',e=>e.getBoundingClientRect().width);
  await page.evaluate((reportWidth)=>{document.body.classList.remove('portal-layout');{const report=document.querySelector('.ipr-score-report');report.style.width=reportWidth+'px';report.style.maxWidth='none';report.style.boxSizing='border-box';}},reportWidth);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));const original=await measure();assert.deepEqual(current,original,'The existing report must retain its typography, colours, spacing, logo dimensions and geometry');
  assert.equal(await page.$eval('.ipr-logo',e=>new URL(e.src).pathname),'/assets/ipt-brisbane-logo.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(width===390){
-  assert.equal(grades.length,1);
-  assert.match(new URL(grades[0]).pathname,/^\/api\/writing-lab\/attempts\/[^/]+\/score\/0$/);
- }else assert.deepEqual(grades,[]);
+  assert.deepEqual(submissions,[{index:0,text:'A synthetic dictation response.'}]);
+ }else assert.deepEqual(submissions,[]);
+ assert.deepEqual(grades,[],'Only the sealed answer should trigger background grading');
  assert.deepEqual(errors,[]);
 });
 
@@ -85,14 +94,14 @@ for(const [width,height] of [[1280,720],[1366,768],[1920,1080],[1024,768]])test(
  assert.equal(await page.evaluate(()=>document.getElementById('summaryInput')===window.__desktopEditor),true);
  assert.equal(await page.$eval('#summaryInput',e=>e.value),'A preserved desktop summary with one complete sentence.');
  assert.equal(await page.$eval('#scratchInput',e=>e.value),'Preserved PC planning notes.');
- await page.locator('#navNext').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForFunction(()=>document.getElementById('navCurrent').textContent==='02');await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved desktop summary with one complete sentence.');
+ await page.locator('#navNext').click();await page.waitForFunction(()=>document.getElementById('navCurrent').textContent==='02').catch(cause=>{throw Error('Next did not open the adjacent SWT question',{cause});});
+ await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved desktop summary with one complete sentence.').catch(cause=>{throw Error('Back did not restore the SWT draft',{cause});});
  await page.locator('#scoreBtn').click();
  await page.waitForSelector('#swtResultsScreen.active',{visible:true});
  await page.waitForFunction(()=>!document.body.classList.contains('portal-swt-workspace'));
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  assert.equal(await page.$eval('#swtPane',e=>e.classList.contains('portal-layout-question')),false);
- await page.locator('#swtResultsScreen button[onclick="backToPractice()"]').click();
- await page.locator('[data-writing-return="swt"]').click();
+ await page.locator('#swtResultsScreen.active [data-swt-feedback-chrome] [data-writing-return="swt"]').click();
  await page.waitForSelector('#swtQuestionLibrary.active');
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'block');
  await page.locator('#nav-progress').click();await page.waitForFunction(()=>document.body.dataset.section==='progress'&&!document.body.classList.contains('portal-swt-workspace'));assert.equal(await page.$eval('#nav-progress',e=>e.getAttribute('aria-current')),'page');await page.locator('#nav-saved-results').click();await page.waitForFunction(()=>document.body.dataset.section==='saved-results');assert.equal(await page.$eval('#nav-saved-results',e=>e.getAttribute('aria-current')),'page');assert.deepEqual(errors,[]);

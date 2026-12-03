@@ -101,7 +101,9 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.setRequestInterception(true);
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
  await page.goto(f.base,{waitUntil:'domcontentloaded',timeout:45000});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
- const tasks=require('../public/practice-catalogue').groups.flatMap(g=>g.tasks);
+ const tasks=require('../public/practice-catalogue').groups.flatMap(group=>group.tasks.map(task=>({
+  ...task, actionLabel:group.id==='listening'?'Practise':'Practise →'
+ })));
  for(const task of tasks){
   await page.evaluate(route=>switchSection(route),task.route);
   await page.waitForFunction(()=>[...document.querySelectorAll('.pane.active .practice-question-library')].some(n=>n.getBoundingClientRect().height>0&&n.querySelector('.practice-library-row')));
@@ -127,7 +129,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
   });
   assert.deepEqual(newSwitch,{label:'New only',role:'switch',checked:'false',width:'30px',height:'18px'},task.route);
   if(['swt','speaking-ra','speaking-sgd','reading-dropdown','spoken-text','practice'].includes(task.route)){const fs=require('node:fs/promises');await fs.mkdir(require('node:path').join(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:require('node:path').join(__dirname,'../.cache/practice-library-'+task.route+'.png')});}
-  assert(shape.libraryWidth>=shape.viewport-100,task.route+' library must fill the desktop '+JSON.stringify(shape));assert.deepEqual(shape.labels,['Find a question','Show'],task.route);assert.equal(shape.horizontal,true,task.route);assert.equal(shape.meta,'#1',task.route);assert.equal(shape.title,true);assert.equal(shape.action,'Practise →',task.route);assert(shape.buttonHeight>=44,task.route+' '+JSON.stringify(shape));assert.equal(shape.rowsOverflow,'auto',task.route);assert.equal(shape.rowFont,'16px',task.route);assert.equal(shape.rowsHeight,'585px',task.route);assert.equal(shape.extraHeading,false,task.route);assert.equal(shape.listeningModes,0,task.route+' shows a retired Listening style control');assert.equal(shape.overflow,false,task.route);
+  assert(shape.libraryWidth>=shape.viewport-100,task.route+' library must fill the desktop '+JSON.stringify(shape));assert.deepEqual(shape.labels,['Find a question','Show'],task.route);assert.equal(shape.horizontal,true,task.route);assert.equal(shape.meta,'#1',task.route);assert.equal(shape.title,true);assert.equal(shape.action,task.actionLabel,task.route);assert(shape.buttonHeight>=44,task.route+' '+JSON.stringify(shape));assert.equal(shape.rowsOverflow,'auto',task.route);assert.equal(shape.rowFont,'16px',task.route);assert.equal(shape.rowsHeight,'585px',task.route);assert.equal(shape.extraHeading,false,task.route);assert.equal(shape.listeningModes,0,task.route+' shows a retired Listening style control');assert.equal(shape.overflow,false,task.route);
   await checkQuestionSearch(page,task.route);
  }
  // Default Essay entry is the list. Practise is fresh and Resume draft is explicit.
@@ -152,9 +154,11 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.waitForSelector(swtOpen,{visible:true});
  await page.locator(timedSwitch).click();
  await page.locator(swtOpen).click();
- await page.waitForSelector('[data-writing-start="swt"]',{visible:true});
+ const swtStart='#swtStartScreen.active [data-writing-start="swt"]';
+ await page.waitForSelector(swtStart,{visible:true});
+ assert.equal(await page.$eval(swtStart,node=>node.textContent),'Start question');
  assert.equal(await page.$eval('#swtPracticeScreen',node=>node.classList.contains('active')),false);
- await page.locator('[data-writing-start="swt"]').click();
+ await page.locator(swtStart).click();
  await page.waitForSelector('#summaryInput',{visible:true});
  assert.equal(await page.$eval('#summaryInput',node=>node.value),'');
  assert.equal(await page.$eval('#timerToggle',node=>node.disabled),true);
@@ -254,7 +258,9 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
 test('Essay and SWT question lists show the newest score and recognise a legacy prompt identity',{timeout:90000},async t=>{
  const f=await fixture(t),username='question-list-scores',password='Synthetic-pass-123';const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width:1366,height:900});
- await page.goto(f.base);await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
+ await page.setRequestInterception(true);
+ page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
+ await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
  await page.evaluate(()=>{
   const q=essays.find(e=>e.question?.trim()),date=Date.now();
   savePracticeHistory([{id:'older-high-score',date:date-2000,questionId:q.id,questionTitle:q.title,questionText:q.question,essayText:'An older synthetic answer.',scores:{total:26}},{id:'newer-legacy-score',date:date-1000,questionId:'previous-library-id',questionTitle:q.title,questionText:q.question,essayText:'The latest synthetic answer.',scores:{total:0}}]);
@@ -266,6 +272,6 @@ test('Essay and SWT question lists show the newest score and recognise a legacy 
  // Feed saved SWT history through normal account sync, then open its question list.
  const passage=(await f.request('/api/passages')).body.passages[0],timestamp=Date.now();
  await f.request('/api/sync/'+username,{history:{[passage.id]:[{timestamp:timestamp-1000,text:'An older synthetic summary.',trait_scores:{content:3,form:1,grammar:2,vocabulary:2},overall_score:80},{timestamp,text:'A newer synthetic summary.',trait_scores:{content:0,form:0,grammar:0,vocabulary:0},overall_score:0}]}},registration.body.token);
- await page.reload();await page.waitForFunction(()=>document.getElementById('loadingVeil')?.classList.contains('hidden'));await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('#swtQuestionRows .practice-library-score');
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('#swtQuestionRows .practice-library-score');
  const swt=await page.$eval('#swtQuestionRows .practice-library-score',node=>node.textContent);assert.match(swt,/Latest score: 0 \/ 9/);
 });
