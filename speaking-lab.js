@@ -27,6 +27,20 @@ function azureTrait(assessed,name){
     &&!trait?.score_provisional&&!['unavailable','pending','failed','error'].includes(trait?.status)
     &&Number.isInteger(score)&&score>=0&&score<=5&&(trait.maximum==null||trait.maximum===5)?trait:null;
 }
+// A failed contextual review can leave a valid acoustic mark on the saved
+// recording. Display it as an estimate while keeping contextual retry state.
+function practiceDeliveryTrait(assessed,name,type){
+  const confirmed=azureTrait(assessed,name);
+  if(confirmed||type!=='rts'||assessed?.deliveryEvidence?.sufficient!==true
+    ||!delivery.contextualBands(assessed.deliveryVersion)||!assessed.deliveryFailureTraits?.includes(name))return confirmed;
+  const trait=assessed[name],raw=trait?.raw;
+  if(trait?.score_provisional||!Number.isFinite(raw)||raw<0||raw>100)return null;
+  const evidence=assessed.deliveryEvidence;
+  if(name==='fluency'&&(evidence.fluencyCoverageHold||evidence.azureRecognizedFraction<.5))return null;
+  const score=delivery.band5(raw,assessed.deliveryVersion,{trait:name,type});
+  return {score,maximum:5,status:'scored',descriptor:delivery.descriptor(name,score),
+    coaching:'Estimated from the saved recording. '+delivery.coaching(name,{score,words:trait.words})};
+}
 // Practice-only format/evidence repair. Full Mock keeps its frozen one-call
 // grader. Never retry an uncertain/failed provider request or a valid abstention.
 async function gradePracticeContent(q,text,callModel){
@@ -90,8 +104,8 @@ function azureResult(a,q){
         deliveryVersion:azure?.deliveryVersion||delivery.VERSION,deliveryProvider:'azure-speech-pronunciation',
         deliveryStatus:azure?.deliveryStatus||'Azure audio assessment unavailable',
         deliveryEvidence:azure?.deliveryEvidence??null,deliveryFailureTraits:azure?.deliveryFailureTraits??null,
-        pronunciation:deliveryTrait(azureTrait(azure,'pronunciation')),
-        fluency:deliveryTrait(azureTrait(azure,'fluency'))
+        pronunciation:deliveryTrait(practiceDeliveryTrait(azure,'pronunciation',q.type)),
+        fluency:deliveryTrait(practiceDeliveryTrait(azure,'fluency',q.type))
       }:{
         deliveryVersion:contextualFluency.VERSION,deliveryProvider:'openai',
         pronunciation:deliveryTrait(source.pronunciation),
@@ -237,7 +251,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           return a;
         }
         a.transcript=reviewed.transcript;
-        let result=reviewed;
+        let result=previous?reviewed:require('./rts-practice-content').cap(q,reviewed);
         if(result.total>0){
           let azure=cached;
           const needsDelivery=!azure||(azure.deliveryEvidence?.sufficient!==false&&!azure.deliveryEvidence?.fluencyCoverageHold

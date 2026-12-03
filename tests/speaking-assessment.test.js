@@ -139,3 +139,39 @@ test('Speaking Practice submits an RTS transcript to the OpenAI content grader a
  assert.equal(providerRequests[0].body.model, 'gpt-6.1-sol');
  assert.match(providerRequests[0].body.input[0].content, /Some pages are missing/);
 });
+
+test('RTS practice keeps usable acoustic evidence when contextual review misses either trait',()=>{
+ const {present}=require('../speaking-lab');
+ const question=require('../content/speaking-bank').questions.find(q=>q.id==='rts-user-20261124-65');
+ const hash='saved-recording';
+ for(const trait of ['pronunciation','fluency']){
+  const other=trait==='fluency'?'pronunciation':'fluency';
+  const azure={status:'assessed',recordingHash:hash,deliveryProvider:'azure-speech-pronunciation',
+   deliveryVersion:delivery.EVIDENCE_DELIVERY_V2,deliveryEvidence:{sufficient:true,azureRecognizedFraction:.85},
+   deliveryFailureTraits:[trait],[trait]:{score:null,raw:94},[other]:{score:5}};
+  const attempt={id:randomUUID(),status:'submitted',questionId:question.id,questionSnapshot:question,
+   fluencyPolicy:speakingFluency.AZURE_CONTENT_VERSION,recording:{hash,data:'AA==',mime:'audio/webm'},
+   result:{version:pearson.SINGLE_REVIEW_VERSION,recordingHash:hash,total:3,maximum:6,
+    scoringMode:'ai',contentReview:{marks:[3]},deliveryComparisons:{azure}}};
+  const shown=present(attempt).result;
+  assert.equal(shown[trait].score,4);
+  assert.match(shown[trait].coaching,/Estimated from the saved recording/);
+  assert.equal(shown[other].score,5);
+  assert.equal(azure[trait].score,null);
+  delete azure[trait].raw;
+  assert.equal(present(attempt).result[trait],null);
+  azure[trait].raw=94;
+  if(trait==='fluency'){
+   azure.deliveryEvidence.fluencyCoverageHold=true;
+   assert.equal(present(attempt).result[trait],null);
+   delete azure.deliveryEvidence.fluencyCoverageHold;
+   azure.deliveryEvidence.azureRecognizedFraction=.2;
+   assert.equal(present(attempt).result[trait],null);
+  }
+  azure.deliveryEvidence.sufficient=false;
+  assert.equal(present(attempt).result[trait],null);
+  azure.deliveryEvidence.sufficient=true;
+  azure.recordingHash='different-recording';
+  assert.equal(present(attempt).result[trait],null);
+ }
+});
