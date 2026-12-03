@@ -16,6 +16,7 @@ const legacyReportPins = require('../../content/full-mock/legacy-report-compatib
 const imageFeedbackPins = require('../../content/full-mock/practice-image-feedback-compatible-pins.json');
 const speakingMockRepeatPins = require('../../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../../content/full-mock/single-review-azure-compatible-pins.json');
+const speakingReplayPins = require('../../content/full-mock/speaking-replay-compatible-pins.json');
 const practiceNextPins = require('../../content/full-mock/practice-next-compatible-pins.json');
 
 const summaryHighlightsPins = require('../../content/full-mock/summary-highlights-compatible-pins.json');
@@ -30,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const singleReviewAzureBaseline = current => restoreSnapshot(current, singleReviewAzurePins);
+const speakingReplayBaseline = current => restoreSnapshot(current, speakingReplayPins);
+const singleReviewAzureBaseline = current => restoreSnapshot(speakingReplayBaseline(current), singleReviewAzurePins);
 const practiceNextBaseline = current => restoreSnapshot(singleReviewAzureBaseline(current), practiceNextPins);
 const speakingMockRepeatBaseline = current => restoreSnapshot(practiceNextBaseline(current), speakingMockRepeatPins);
 const imageFeedbackBaseline = current => restoreSnapshot(speakingMockRepeatBaseline(current), imageFeedbackPins);

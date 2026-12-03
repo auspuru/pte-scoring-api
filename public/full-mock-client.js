@@ -81,7 +81,7 @@
     try { const saved = env.localStorage?.getItem('ipt-exam-volume'); if (saved != null && Number.isFinite(Number(saved))) volume = Math.max(0, Math.min(1, Number(saved))); } catch {}
     const volumeControl = () => '<label class="fm-volume">Volume <input type="range" id="fm-volume" min="0" max="1" step="0.05" value="' + volume + '" aria-label="Mock volume"></label>';
     const volatile = new Map(), segmentCounts = new Map(), paperTitles = new Map();
-    const reviewUrls = new Map(), imageFeedback = new Map();
+    const reviewUrls = new Map(), reviewLoads = new Map(), imageFeedback = new Map();
     const uid = () => String(getUserId() || '').trim().toLowerCase();
     const valid = ticket => ticket === generation && uid() === owner;
     const monotonic = () => env.performance?.now?.() ?? Date.now();
@@ -127,7 +127,12 @@
       attempt = value;
       if (changed) render();
     }
-    function shell(html) { host.innerHTML = '<div class="fm-shell">' + html + '</div>'; host.onclick = click; host.oninput = input; host.onchange = input; host.ondragstart = dragStart; host.ondragover = event => event.preventDefault(); host.ondrop = drop; }
+    function shell(html) {
+      host.innerHTML = '<div class="fm-shell">' + html + '</div>'; host.onclick = click; host.oninput = input; host.onchange = input;
+      host.ondragstart = dragStart; host.ondragover = event => event.preventDefault(); host.ondrop = drop;
+      const detail = host.querySelector('#fm-review-detail');
+      if (detail) env.SpeakingSample?.bindReplay?.(detail, {resolveAudio:resolveReviewAudio});
+    }
     async function open(options = {}) {
       reset(); owner = uid(); if (!owner) return;
       host = doc.getElementById('fullMockPane'); const ticket = ++generation;
@@ -299,7 +304,7 @@
     function clearReviewMedia() {
       host?.querySelectorAll('#fm-review-detail audio').forEach(node => { node.pause?.(); node.removeAttribute('src'); node.load?.(); });
       for (const url of reviewUrls.values()) env.URL.revokeObjectURL(url);
-      reviewUrls.clear(); reportRequest++;
+      reviewUrls.clear(); reviewLoads.clear(); reportRequest++;
     }
     async function syncReport(force = false) {
       if (attempt?.status !== 'submitted' || reportLoading || !force && report?.ready && !report.mediaPending) return;
@@ -354,26 +359,43 @@
       } catch (error) { if (current()) imageFeedback.set(key, {error:error.message}); }
       if (current()) updateImageFeedback();
     }
+    function resolveReviewAudio(playerId) {
+      const item = report?.items.find(row => row.id === reviewId);
+      const segment = item?.recordings[0];
+      if (attempt?.status !== 'submitted' || owner !== uid() || !segment?.ready || segment.reviewRequired ||
+          item.recordings.length !== 1 || segment.id !== item.replaySegment || playerId !== 'fm-review-recording-' + segment.id) return;
+      const button = doc.getElementById(playerId)?.parentElement?.querySelector('[data-fm="review-media"][data-kind="recording"]');
+      if (button) return loadReviewMedia(button);
+    }
     async function loadReviewMedia(button) {
       const item = report?.items.find(row => row.id === reviewId); if (!item) return;
       const kind = button.dataset.kind, segment = button.dataset.segment, asset = button.dataset.asset;
       if (kind === 'recording' ? !item.recordings.some(row => row.id === segment && row.ready) : !['prompt','image'].includes(kind) || (kind === 'prompt' ? item.question.audio?.id : item.question.image?.id) !== asset) return;
-      const ticket = generation, request = reportRequest, selected = reviewId, id = attempt.id;
+      const ticket = generation, request = reportRequest, selected = reviewId, id = attempt.id, token = sessionToken();
+      const current = () => valid(ticket) && request === reportRequest && selected === reviewId && attempt?.id === id && sessionToken() === token;
       const targetId = kind === 'recording' ? 'fm-review-recording-' + segment : 'fm-review-' + kind;
-      const target = doc.getElementById(targetId); if (!target || reviewUrls.has(targetId)) return;
+      const target = doc.getElementById(targetId); if (!target || !current()) return;
+      if (reviewUrls.has(targetId)) return target.querySelector('audio,img');
+      if (reviewLoads.has(targetId)) return reviewLoads.get(targetId);
       button.disabled = true;
-      try {
-        const route = apiBase+'/attempts/' + encodeURIComponent(id) + '/review/' + encodeURIComponent(item.question.id) + (kind === 'recording' ? '/recordings/' + encodeURIComponent(segment) : '/media/' + encodeURIComponent(asset));
-        const reply = await env.fetch(route, { headers:{ 'x-session-token':sessionToken() }, cache:'no-store', signal:env.AbortSignal?.timeout?.(20000) });
-        if (!reply.ok) throw Error('Review media could not load. Retry when connected.');
-        const blob = await reply.blob();
-        if (!valid(ticket) || request !== reportRequest || selected !== reviewId || attempt?.id !== id) return;
-        const url = env.URL.createObjectURL(blob); reviewUrls.set(targetId, url);
-        const node = doc.createElement(kind === 'image' ? 'img' : 'audio'); node.src = url;
-        if (kind === 'image') { node.className = 'fm-image'; node.alt = 'Question visual'; }
-        else { node.controls = true; node.preload = 'metadata'; node.setAttribute('aria-label', kind === 'recording' ? 'Your saved recording' : 'Question audio'); }
-        target.replaceChildren(node); button.textContent = kind === 'image' ? 'Question image loaded' : 'Audio ready below';
-      } catch (error) { if (valid(ticket) && selected === reviewId) { button.disabled = false; notice(error.message, true); } }
+      const load = (async () => {
+        try {
+          const route = apiBase+'/attempts/' + encodeURIComponent(id) + '/review/' + encodeURIComponent(item.question.id) + (kind === 'recording' ? '/recordings/' + encodeURIComponent(segment) : '/media/' + encodeURIComponent(asset));
+          const reply = await env.fetch(route, { headers:{ 'x-session-token':token }, cache:'no-store', signal:env.AbortSignal?.timeout?.(20000) });
+          if (!reply.ok) throw Error('Review media could not load. Retry when connected.');
+          const blob = await reply.blob();
+          if (!current()) return;
+          const url = env.URL.createObjectURL(blob); reviewUrls.set(targetId, url);
+          const node = doc.createElement(kind === 'image' ? 'img' : 'audio'); node.src = url;
+          if (kind === 'image') { node.className = 'fm-image'; node.alt = 'Question visual'; }
+          else { node.controls = true; node.preload = 'metadata'; node.setAttribute('aria-label', kind === 'recording' ? 'Your saved recording' : 'Question audio'); }
+          target.replaceChildren(node); button.textContent = kind === 'image' ? 'Question image loaded' : 'Audio ready below';
+          return node;
+        } catch (error) { if (current()) { button.disabled = false; notice(error.message, true); } }
+      })();
+      reviewLoads.set(targetId, load);
+      try { return await load; }
+      finally { if (reviewLoads.get(targetId) === load) reviewLoads.delete(targetId); }
     }
     async function retryAssessment(button) {
       if (assessmentRetrying || !report?.retryAvailable) return;

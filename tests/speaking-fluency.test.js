@@ -141,7 +141,12 @@ test('Azure attaches optional Praat evidence while keeping both delivery marks',
   const audio={mime:'audio/wav',data:wav.toString('base64')};
   const options={question:{type:'rl'},transcript:'The speaker explained the main idea using one detailed example from the lecture.',
     apiKey:'fake',endpoint:'https://example.invalid/stt',request:async()=>({ok:true,json:async()=>({
-      Duration:70000000,NBest:[{PronunciationAssessment:{AccuracyScore:86,FluencyScore:82,ProsodyScore:78,PronScore:84},Words:[]}]
+      Duration:70000000,NBest:[{PronunciationAssessment:{AccuracyScore:86,FluencyScore:82,ProsodyScore:78,PronScore:84},Words:[
+        {Word:'main',Offset:10000000,Duration:2500000,PronunciationAssessment:{AccuracyScore:95}},
+        {Word:'idea',Offset:13000000,Duration:2500000,PronunciationAssessment:{AccuracyScore:95}},
+        {Word:'explained',Offset:16000000,Duration:3000000,PronunciationAssessment:{AccuracyScore:95}},
+        {Word:'example',Offset:31500000,Duration:3500000,PronunciationAssessment:{AccuracyScore:60}}
+      ]}]
     })})};
   const baseline=await azureDelivery.assessRecording(audio,options);
   const evidence=[{kind:'acoustic-observation',start:2,end:3,praat:{pauseSeconds:1}}];
@@ -153,8 +158,16 @@ test('Azure attaches optional Praat evidence while keeping both delivery marks',
   const withEvidence=await azureDelivery.assessRecording(audio,{...options,acousticEvidence:true});
   assert.equal(called.mock.callCount(),1);
   assert(Number.isInteger(baseline.fluency.score));
-  assert.deepEqual(withEvidence.pronunciation,baseline.pronunciation);
-  assert.deepEqual(withEvidence.fluency,{...baseline.fluency,evidence});
+  assert.deepEqual({...withEvidence.pronunciation,evidence:undefined},{...baseline.pronunciation,evidence:undefined});
+  assert.deepEqual({...withEvidence.fluency,evidence:undefined},{...baseline.fluency,evidence:undefined});
+  assert.deepEqual(withEvidence.pronunciation.evidence.map(({kind,phrase,start,end})=>({kind,phrase,start,end})),[
+    {kind:'strength',phrase:'explained',start:1.6,end:1.9},
+    {kind:'practice-cue',phrase:'example',start:3.15,end:3.5}
+  ]);
+  assert.equal(withEvidence.fluency.evidence[0].phrase,'main idea explained');
+  assert.equal(withEvidence.fluency.evidence[1].phrase,'explained … example');
+  assert.match(withEvidence.fluency.evidence[1].observation,/main point/);
+  assert(withEvidence.fluency.evidence.every(row=>row.kind!=='score-impact'));
 });
 
 const high = {score:5,reason:'Connected delivery.',coaching:'Keep that phrasing.',evidence:[]};
