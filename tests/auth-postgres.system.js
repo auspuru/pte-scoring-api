@@ -1,5 +1,39 @@
 'use strict';
 const test=require('node:test'),{randomUUID}=require('node:crypto'),{Pool}=require('pg'),{testDatabaseUrl}=require('./helpers/full-mock-systems'),{fixture}=require('./helpers/auth-server'),{acceptance}=require('./helpers/auth-acceptance-cases');
+test('PostgreSQL portal restart stays ready with a saved Speaking Mock null recording',{timeout:45000},async t=>{
+ const assert=require('node:assert/strict');
+ const base=testDatabaseUrl(process.env.FULL_MOCK_TEST_DATABASE_URL);
+ const schema='speaking_readiness_'+randomUUID().replaceAll('-','');
+ const pool=new Pool({connectionString:base});
+ await pool.query('CREATE SCHEMA '+schema);
+ const connection=new URL(base);connection.searchParams.set('options','-c search_path='+schema);
+ const databaseUrl=connection.toString();
+ const id=randomUUID(),username='saved-speaking-student';
+ const responses=[{recording:null},{recording:{hash:'saved-hash',mime:'audio/webm',data:'saved-audio'},content:{total:5}}];
+ const attempt={id,status:'active',assessmentProfile:{mode:'progressive-v1',owner:username},
+  questions:[{type:'intro'},{type:'intro'}],responses};
+ try{
+  await t.test('Seed a saved mock before restart',async t=>{
+   await fixture(t,{databaseUrl});
+   await pool.query(`INSERT INTO ${schema}.accounts(username,password_hash) VALUES($1,$2)`,[username,'offline-fixture']);
+   await pool.query(`INSERT INTO ${schema}.speaking_mock_attempts(id,username,data) VALUES($1,$2,$3)`,[id,username,attempt]);
+  });
+  await t.test('Readiness and audio projection succeed after restart',async t=>{
+   const f=await fixture(t,{databaseUrl});
+   assert.deepEqual(await f.request('/api/ready'),{status:200,body:{ready:true,status:'ready'}});
+   const readPool=new Pool({connectionString:databaseUrl});
+   try{
+    const store=require('../writing-lab-store').createStore(readPool,'/unused',{table:'speaking_mock_attempts'});
+    const projected=await store.get(username,id,{omitMockAudio:true});
+    assert.deepEqual(projected.responses,[responses[0],{recording:{hash:'saved-hash',mime:'audio/webm'},content:{total:5}}]);
+    assert.deepEqual(await store.get(username,id),attempt);
+   }finally{await readPool.end();}
+  });
+ }finally{
+  await pool.query('DROP SCHEMA '+schema+' CASCADE');
+  await pool.end();
+ }
+});
 test('PostgreSQL email registration prevents concurrent duplicates and preserves legacy recovery',{timeout:30000},async t=>{
  const base=testDatabaseUrl(process.env.FULL_MOCK_TEST_DATABASE_URL),schema='auth_emails_'+randomUUID().replaceAll('-',''),pool=new Pool({connectionString:base});await pool.query('CREATE SCHEMA '+schema);
  const connection=new URL(base);connection.searchParams.set('options','-c search_path='+schema);

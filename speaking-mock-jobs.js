@@ -405,7 +405,26 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
     return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>=report.provisionalWait(a)};
   }
-  async function sweep(){if(sweeping)return;sweeping=true;try{const rows=await store.scanForScoring(cursor,20,{includePrematureSpeaking:true});cursor=rows.length?rows.at(-1).data.id:'';for(const {username,data}of rows){if(!includeLegacy&&data.assessmentProfile?.mode!=='progressive-v1')continue;let a=data;if(submission.due(a,now()))a=await store.update(username,a.id,current=>{return submission.reconcile(current,now());});await ensure(username,a);}}finally{sweeping=false;}}
+  async function sweep(){
+    if(sweeping)return;
+    sweeping=true;
+    try{
+      const rows=await store.scanForScoring(cursor,20,{includePrematureSpeaking:true});
+      cursor=rows.length?rows.at(-1).data.id:'';
+      for(const {username,data} of rows){
+        if(!includeLegacy&&data.assessmentProfile?.mode!=='progressive-v1')continue;
+        try{
+          const attempt=submission.due(data,now())
+            ?await store.update(username,data.id,current=>submission.reconcile(current,now()))
+            :data;
+          await ensure(username,attempt);
+        }catch(error){
+          if(error.status!==409)console.warn('[speaking-jobs] Saved attempt recovery will retry.');
+        }
+      }
+    }finally{sweeping=false;}
+  }
+  const sweepInBackground=()=>sweep().catch(()=>console.warn('[speaking-jobs] Recovery scan will retry.'));
   function reviewReady(a,hydrated){
     const candidate=require('./speaking-mock-deadline-release').candidate(a,hydrated);
     return !submission.blocked(candidate)&&report.summarize(candidate).azure.status==='assessed';
@@ -436,7 +455,13 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
           remoteFailures:r.data.remoteFailures||[]};
         })};
     },
-    async start(){await jobs.initialise();await worker.start();await sweep();sweeper=setInterval(()=>sweep().catch(()=>console.warn('[speaking-jobs] recovery scan will resume')),15000);sweeper.unref?.();},
+    async start(){
+      await jobs.initialise();
+      await worker.start();
+      sweeper=setInterval(sweepInBackground,15000);
+      sweeper.unref?.();
+      await sweepInBackground();
+    },
     async stop(){clearInterval(sweeper);await worker.stop();},wait:worker.wait
   };return api;
 }

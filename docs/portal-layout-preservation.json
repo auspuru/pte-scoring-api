@@ -592,5 +592,12 @@
       "public/admin-azure-reassessment.js": "2c0875fa4db852a7a490a8ad854960ec9b2640df9d12fb265704d5ce1cec411f",
       "speaking-mock-reassessment.js": "5229e1ddf060c0983e6080a7c42975b11b61782fe10374c6a3d223111273eac5"
     }
+  },
+  "speakingRecoveryStartup": {
+    "scope": "Keep startup and saved Speaking Mock reads available during recovery.",
+    "files": {
+      "speaking-mock-jobs.js": "41e78d0fe148f1a4604f999ba7c3887b6704fa916d98b257396f3709a764a13c",
+      "writing-lab-store.js": "6f33b20aae356a180ce6a87a33e5e40f93671109a4283a95cb24298f36592beb"
+    }
   }
 }
