@@ -126,7 +126,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       if(contentValid(response())&&response().content.total>0){
         const traits=deliveryTraits(response(),'azure'),pronunciation=report.pearsonPronunciation(response());
         if(singleReview){
-          const coverageBlocks=()=>saved.profile?.deliveryBandPolicy!==delivery.NATURAL_PAUSES_VERSION&&
+          const coverageBlocks=()=>!delivery.contextualBands(saved.profile?.deliveryBandPolicy)&&
             response().azure?.deliveryEvidence?.fluencyCoverageHold===true;
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
             question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,

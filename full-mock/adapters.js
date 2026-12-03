@@ -67,8 +67,9 @@ function deliveryTrait(raw, key, fluencyPolicy) {
   const trait = raw?.[key];
   if (raw?.deliveryEvidence?.sufficient === false || ['unassessed','unavailable'].includes(trait?.status) ||
       !Number.isFinite(trait?.score) || trait.score < 0 || trait.score > 5) return;
-  const contextual = key === 'fluency' && (trait.fluencyPolicy === require('../speaking-delivery').NATURAL_PAUSES_VERSION ||
-    !!fluencyPolicy && trait.fluencyPolicy === fluencyPolicy);
+  const contextual = trait.version === require('../speaking-delivery').CONTEXTUAL_DELIVERY_VERSION ||
+    key === 'fluency' && (trait.fluencyPolicy === require('../speaking-delivery').NATURAL_PAUSES_VERSION ||
+      !!fluencyPolicy && trait.fluencyPolicy === fluencyPolicy);
   return { score: trait.score, ...(contextual
     ? { provider:trait.provider, version:trait.version, fluencyModel:trait.fluencyModel, azureBand:trait.azureBand,
       reason:trait.reason, ...(Number.isFinite(trait.raw)?{azureRaw:trait.raw}:{}),
