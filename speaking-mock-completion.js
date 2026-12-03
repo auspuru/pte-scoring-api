@@ -14,6 +14,7 @@ const requiredPolicy=questions=>({version:REQUIRED_VERSION,questionsHash:hash(qu
 const active=a=>[VERSION,REQUIRED_VERSION].includes(a?.assessmentProfile?.completionPolicy?.version)
  &&Array.isArray(a.questions)&&a.assessmentProfile.completionPolicy.questionsHash===hash(a.questions);
 const requiresComplete=a=>a?.assessmentProfile?.completionPolicy?.version===REQUIRED_VERSION&&active(a);
+const pendingCurrentReview=a=>Object.values(a?.deliveryReassessments||{}).some(operation=>operation?.currentRules&&['queued','running','paused','review'].includes(operation.status));
 const missingProof=(a,index)=>hash({version:VERSION,id:a.id,index,question:a.questions[index],policy:a.assessmentProfile.completionPolicy,reason:'recording-missing'});
 function omissions(a,at){const values={...a.assessment?.omissions};if(active(a)&&!requiresComplete(a))a.questions.forEach((q,index)=>{if(q.type!=='intro'&&!a.responses[index]?.recording)values[index]||={version:VERSION,proof:missingProof(a,index),at,originalResponseHash:hash(a.responses[index]||null),reason:'recording-missing'};});return values;}
 function evidence(q,r={}){return hash({question:q,recording:r.recording?.hash||null,transcript:r.transcript,transcriptionStatus:r.transcriptionStatus,content:r.content,azure:r.azure,manualDeliveryOverrides:r.manualDeliveryOverrides});}
@@ -42,4 +43,4 @@ function changes(a){return Object.values(a.deliveryReassessments||{}).filter(op=
   const traits=['content','pronunciation','fluency'].filter(key=>Number.isFinite(after[key])&&before[key]!==after[key]).map(key=>({trait:{content:'Content',pronunciation:'Pronunciation',fluency:'Oral fluency'}[key],before:Number.isFinite(before[key])?before[key]:null,after:after[key],maximum:key==='content'?require('./speaking-mock-report').contentMaximum(q):5}));
   return traits.length?[{number:item.number,label:require('./speaking-mock-report').LABELS[q.type]||'Speaking',traits}]:[];
  })})).filter(op=>op.changes.length);}
-module.exports={VERSION,REQUIRED_VERSION,policy,requiredPolicy,active,requiresComplete,omissions,evidence,receipt,validOutcome,quietOutcome,noSpeechOutcome,replacement,quiet,notes,changes};
+module.exports={VERSION,REQUIRED_VERSION,policy,requiredPolicy,active,requiresComplete,pendingCurrentReview,omissions,evidence,receipt,validOutcome,quietOutcome,noSpeechOutcome,replacement,quiet,notes,changes};

@@ -20,6 +20,13 @@ const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
   profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{})});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
+function questionJob(question,response,index,profile,patch={}){
+  return {index,recordingHash:response.recording.hash,questionHash:hash(question),diBackend:profile?.diBackend||'academy',
+    ...(question.type==='rts'?{rtsContentPolicyVersion:rtsContent.forSavedQuestion(question,profile?.rtsContentPolicyVersion).rtsContentPolicyVersion}:{}),
+    deliveryPolicy:profile?.deliveryPolicy||delivery.PREVIOUS_VERSION,
+    ...(profile?.fluencyPolicy?{fluencyPolicy:profile.fluencyPolicy}:{}),
+    ...(profile?.completionPolicy?{completionPolicy:profile.completionPolicy}:{}),patch,stages:{},version:VERSION};
+}
 function retainMarks(question,response,patch,policy){
   const marks={...patch};
   if(report.validResponseContent(question,response,policy))delete marks.content;
@@ -89,8 +96,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     }
   },{...options,...(ctx.data.instructorRetry||ctx.data.completionPolicy?.version===completion.VERSION?{maxAttempts:1}:{})});
   const jobs=createJobs({pool,directory:path.join(directory,'answer-jobs'),table:'speaking_answer_jobs',now});let cursor='',sweeping=false,sweeper;
-  const worker=createWorker({store:jobs,now,concurrency:3,onSettled:row=>publish(row.owner,row.group_id),run:async ctx=>{
-    const d=ctx.data,saved=await store.getResponse(ctx.row.owner,ctx.row.group_id,d.index);
+  async function assessQuestion(saved,ctx){
+    const d=ctx.data;
     if(!saved?.response?.recording||saved.response.recording.hash!==d.recordingHash||hash(saved.question)!==d.questionHash)return{status:'needs_attention'};
     const q=saved.question,original=saved.response,recording=original.recording;
     if(d.fluencyPolicy!==saved.profile?.fluencyPolicy)return {status:'needs_attention'};
@@ -226,7 +233,18 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     },valid:()=>!deliveryTraits(response(),'azure').missing.length}));
     await Promise.allSettled(tasks);
     return disposition(ctx.data,ready(),now);
-  }});
+  }
+  const worker=createWorker({store:jobs,now,concurrency:3,onSettled:row=>publish(row.owner,row.group_id),run:async ctx=>
+    assessQuestion(await store.getResponse(ctx.row.owner,ctx.row.group_id,ctx.data.index),ctx)});
+  async function assessCurrent({owner,id,question,recording,index,profile,checkpoint}){
+    const response={recording},data=questionJob(question,response,index,profile);
+    // Persist this explicit assessment's stages in its proposal. The normal
+    // job store and saved grades remain independent of the proposal.
+    data.instructorRetry=true;
+    const ctx={row:{owner,group_id:id},data,async save(change){change(data);await checkpoint(data);}};
+    const {status}=await assessQuestion({question,response,profile},ctx);
+    return {status,patch:data.patch,stages:data.stages};
+  }
   function canRecover(a,row,held=heldStages(row)){
     if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
       ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
@@ -308,7 +326,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
   }
 async function repair(uid,id,body={}){if(body.mode==='score-deadline')return scoreDeadline(uid,id,body);if(body.mode==='instructor-review')return reviewAction(uid,id,body);if(body.mode==='release-deadline')return releaseDeadline(uid,id,body);if(require('./mock-result-review').held(await store.get(uid,id)))throw Object.assign(Error('Use the instructor review controls for this report.'),{status:409});const {jobId,stage:stageName,stages:stageNames,operation,acknowledgeUncertain=false}=body;const row=await jobs.get(uid,jobId);if(!row||row.group_id!==id)throw Object.assign(Error('Job not found.'),{status:404});const attempt=await store.get(uid,id);if(row.data.assessmentExclusion||attempt&&report.exclusionFor(attempt,attempt.questions[row.data.index],row.data.index))throw Object.assign(Error('This question is excluded from the overall assessment.'),{status:409});const selected=stageNames||[stageName];if(!Array.isArray(selected)||!selected.length||selected.length>6||selected.some(name=>!['recording','transcription','content','azure','academy'].includes(name)))throw Object.assign(Error('Invalid repair stage.'),{status:400});if(selected.includes('academy')&&row.data.remote&&row.data.remoteFailures?.length){const remote=await academyClient.poll(row.data.remote,row.data.recordingHash);if(remote.inputReady===false){const saved=await store.getResponse(uid,id,row.data.index);await academyClient.submit({id:row.data.remote.id,requested:row.data.remoteRequest.requested,question:saved.question,recording:saved.response.recording,transcript:row.data.patch.transcript||saved.response.transcript,expected:row.data.remote});}await academyClient.retry(row.data.remote,{stages:row.data.remoteFailures.map(f=>f.stage),operation,acknowledgeUncertain});}await jobs.retry(uid,jobId,{stages:selected,operation,acknowledgeUncertain});await worker.wake();return{status:'queued',jobId};};
   async function ensure(uid,a){
-    if(!a||a.lease?.expiresAt>now())return;
+    if(!a||a.lease?.expiresAt>now()||completion.pendingCurrentReview(a))return;
     a=await resumeExhaustedReview(uid,a);
     if(require('./mock-result-review').held(a))return;
     if(a.status==='submitted'&&a.assessment?.status==='ready'){
@@ -329,15 +347,12 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const id=identity(a,i);
     if(previousJobs&&!previousJobs.has(id))continue;
     const patch={};for(const name of ['transcript','transcriptionStatus','content','gpt','azure'])if(r[name]!=null)patch[name]=r[name];
-    const row=previousJobs?.get(id)||await jobs.enqueue({id,owner:uid,groupId:a.id,inputHash:hash({recording:r.recording.hash,question:a.questions[i]}),data:{index:i,recordingHash:r.recording.hash,questionHash:hash(a.questions[i]),diBackend:a.assessmentProfile?.diBackend||'academy',
-      ...(a.questions[i].type==='rts'?{rtsContentPolicyVersion:rtsContent.forSavedQuestion(a.questions[i],a.assessmentProfile?.rtsContentPolicyVersion).rtsContentPolicyVersion}:{}),
-      deliveryPolicy:a.assessmentProfile?.deliveryPolicy||delivery.PREVIOUS_VERSION,
-      ...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),
-      ...(completion.active(a)?{completionPolicy:a.assessmentProfile.completionPolicy}:{}),patch,stages:{},version:VERSION}});
+    const profile={...a.assessmentProfile,completionPolicy:completion.active(a)?a.assessmentProfile.completionPolicy:null};
+    const row=previousJobs?.get(id)||await jobs.enqueue({id,owner:uid,groupId:a.id,inputHash:hash({recording:r.recording.hash,question:a.questions[i]}),data:questionJob(a.questions[i],r,i,profile,patch)});
     await reopenIncomplete(uid,a,row);
     await jobs.retire(uid,row.id,['gpt',...(report.validContent(a.questions[i],{...a.responses[i],...row.data.patch}.content)?['academy']:[])]);
   }await recoverHeld(uid,a);await publish(uid,a.id);await worker.wake();}
-  async function hydrate(uid,a){if(!a)return a;const result=structuredClone(a),rows=await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d.index;if(completion.replacement(a,i)||a.responses[i]?.recording?.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy)continue;
+  async function hydrate(uid,a,savedRows){if(!a)return a;const result=structuredClone(a),rows=savedRows??await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d?.index;if(!a.questions[i]||!a.responses?.[i]?.recording?.hash||completion.replacement(a,i)||a.responses[i].recording.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy)continue;
     Object.assign(result.responses[i],retainMarks(a.questions[i],result.responses[i],d.patch,d.fluencyPolicy));}
     return result;
   }
@@ -381,10 +396,10 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     });
     return api.diagnostics(uid,id);
   }
-  async function publish(uid,id){const a=await store.get(uid,id,{omitMockAudio:true});if(!a||require('./mock-result-review').held(a)||a.status!=='submitted'||a.assessment?.status==='ready'&&complete(a))return;
+  async function publish(uid,id){const a=await store.get(uid,id,{omitMockAudio:true});if(!a||require('./mock-result-review').held(a)||completion.pendingCurrentReview(a)||a.status!=='submitted'||a.assessment?.status==='ready'&&complete(a))return;
     const candidate=await hydrate(uid,a);if(!complete(candidate))return;
     let published=false;const saved=await store.update(uid,id,current=>{published=false;
-      if(current.status!=='submitted'||require('./mock-result-review').held(current)||current.assessment?.status==='ready'&&complete(current)
+      if(current.status!=='submitted'||require('./mock-result-review').held(current)||completion.pendingCurrentReview(current)||current.assessment?.status==='ready'&&complete(current)
         ||hash(current.questions)!==hash(candidate.questions)||hash(current.assessmentProfile||null)!==hash(candidate.assessmentProfile||null))return current;
       for(let i=0;i<current.questions.length;i++){
         const patch=candidate.responses[i],response=current.responses[i];
@@ -429,26 +444,44 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     const candidate=require('./speaking-mock-deadline-release').candidate(a,hydrated);
     return !submission.blocked(candidate)&&report.summarize(candidate).azure.status==='assessed';
   }
-  const api={ensure,hydrate,status,publish,jobs,recover:sweep,repair,
+  const api={ensure,hydrate,status,publish,jobs,recover:sweep,repair,assessCurrent,
     async diagnostics(uid,id){
-      const a=await store.get(uid,id,{omitMockAudio:true});if(!a)return null;
-      const rows=await jobs.list(uid,id),hydrated=await hydrate(uid,a),at=now();
-      const release=require('./speaking-mock-deadline-release').inspect(a,hydrated,rows,at);
-      const review=require('./mock-result-review').speakingPlan(a,hydrated,rows,at);
-      review.requireComplete=true;
-      if(review.canPublish&&!reviewReady(a,hydrated)){
-        review.canPublish=false;
-        review.problem||='Final results require every response to be assessed or confirmed too quiet.';
-      }
-      return {owner:uid,attemptId:id,...await status(uid,a),accountedFor:release.assessedCount+release.excludedCount,
-        assessedCount:release.assessedCount,excludedCount:release.excludedCount,inputsHash:release.inputsHash,confirmedHash:release.confirmedHash,
-        deadlineRelease:{...release,eligible:false},deadlineScore:require('./speaking-mock-deadline-score').inspect(a,hydrated,rows,at),review,
+      const saved=await store.get(uid,id,{omitMockAudio:true});if(!saved)return null;
+      const validQuestions=Array.isArray(saved.questions)&&saved.questions.every(q=>q&&typeof q.type==='string');
+      const validResponses=Array.isArray(saved.responses);
+      const a={...saved,questions:validQuestions?saved.questions:[],responses:validResponses?saved.responses:[]};
+      const storedRows=await jobs.list(uid,id),rows=storedRows.filter(row=>row?.data&&Number.isInteger(row.data.index));
+      const hydrated=await hydrate(uid,a,rows),at=now();
+      const scored=report.summarize(hydrated).azure;
+      let number=0;
+      const questions=scored.questions.map(row=>({...row,number:++number,recording:!!a.responses[row.index]?.recording?.hash}));
+      let controls={};
+      let progress={status:'delayed',ready:false,total:saved.questionCount??questions.length};
+      let recoveryNotice;
+      if(validQuestions&&validResponses&&storedRows.length===rows.length){
+        try{
+          const release=require('./speaking-mock-deadline-release').inspect(a,hydrated,rows,at);
+          const review=require('./mock-result-review').speakingPlan(a,hydrated,rows,at);
+          review.requireComplete=true;
+          if(review.canPublish&&!reviewReady(a,hydrated)){
+            review.canPublish=false;
+            review.problem||='Final results require every response to be assessed or confirmed too quiet.';
+          }
+          progress=await status(uid,a);
+          controls={inputsHash:release.inputsHash,confirmedHash:release.confirmedHash,deadlineRelease:{...release,eligible:false},
+            deadlineScore:require('./speaking-mock-deadline-score').inspect(a,hydrated,rows,at),review};
+        }catch{
+          recoveryNotice='Saved recovery evidence could not be verified. Scoring details are available for inspection.';
+        }
+      }else recoveryNotice='Part of the saved attempt or its scoring history is unavailable. Review the saved responses before retrying.';
+      return {owner:uid,attemptId:id,...progress,accountedFor:scored.assessedCount+scored.excludedCount,
+        assessedCount:scored.assessedCount,excludedCount:scored.excludedCount,questions,...controls,...(recoveryNotice?{recoveryNotice}:{}),
         jobs:rows.map(r=>{
           const q=hydrated.questions[r.data.index],response=hydrated.responses[r.data.index];
           const outcome=q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
           return {id:r.id,index:r.data.index,status:r.status,...(outcome?{outcome}:{}),
           ...(r.data.assessmentExclusion?{exclusion:{note:r.data.assessmentExclusion.note,operation:r.data.assessmentExclusion.operation}}:{}),
-          updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).map(([name,s])=>[name,
+          updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).filter(([,stage])=>stage&&typeof stage==='object').map(([name,s])=>[name,
             {status:s.status,attempts:s.attempts||0,code:s.failure||null,
               ...(Number.isFinite(s.durationMs)?{durationMs:s.durationMs}:{}),...(s.detail?{detail:s.detail}:name==='content'&&r.data.contentRejection?
               {detail:contentRejection({contentReviewIssue:r.data.contentRejection.code,scoringMode:r.data.contentRejection.mode},a.questions[r.data.index])}:{})}])),

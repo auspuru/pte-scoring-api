@@ -1,5 +1,31 @@
 'use strict';
 const test=require('node:test'),{randomUUID}=require('node:crypto'),{Pool}=require('pg'),{testDatabaseUrl}=require('./helpers/full-mock-systems'),{fixture}=require('./helpers/auth-server'),{acceptance}=require('./helpers/auth-acceptance-cases');
+test('PostgreSQL admin scoring diagnostics show every question on an older Speaking Mock',{timeout:30000},async t=>{
+ const assert=require('node:assert/strict'),{hash}=require('../scoring-jobs');
+ const base=testDatabaseUrl(process.env.FULL_MOCK_TEST_DATABASE_URL),schema='speaking_diagnostics_'+randomUUID().replaceAll('-','');
+ const pool=new Pool({connectionString:base});await pool.query('CREATE SCHEMA '+schema);
+ const connection=new URL(base);connection.searchParams.set('options','-c search_path='+schema);
+ const portal=await fixture(t,{databaseUrl:connection.toString(),afterStop:async()=>{await pool.query('DROP SCHEMA '+schema+' CASCADE');await pool.end();}});
+ const questions=require('../content/speaking-mocks').papers[0].questions;
+ const index=questions.findIndex(q=>q.type==='di'),id=randomUUID(),username='older-speaking-student',recording={mime:'audio/webm',data:'b2xkLWF1ZGlv',hash:hash(Buffer.from('old-audio'))};
+ const responses=questions.map(()=>({skipped:true,recording:null}));
+ responses[index]={recording};
+ const data={id,questions,responses,questionCount:27,status:'submitted',index:questions.length,finishedAt:10,grading:{status:'complete'},assessment:{status:'ready'}};
+ await pool.query(`INSERT INTO ${schema}.accounts(username,password_hash) VALUES($1,$2)`,[username,'offline-fixture']);
+ await pool.query(`INSERT INTO ${schema}.speaking_mock_attempts(id,username,data) VALUES($1,$2,$3)`,[id,username,data]);
+ await pool.query(`INSERT INTO ${schema}.speaking_answer_jobs(id,owner,group_id,input_hash,data,status,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+  ['legacy-job',username,id,'legacy-input',{index,recordingHash:recording.hash,questionHash:hash(questions[index]),stages:{content:null}},'needs_attention',10]);
+ const route=`/api/admin/speaking-mocks/${username}/${id}/scoring`;
+ const diagnostics=await portal.request(route,undefined,null,true);
+ assert.equal(diagnostics.status,200);
+ assert.equal(diagnostics.body.questions.length,27);
+ assert.deepEqual(diagnostics.body.questions.find(q=>q.index===index).missing,['content']);
+ assert.equal(diagnostics.body.questions.find(q=>q.index===index).recording,true);
+ assert.deepEqual(diagnostics.body.jobs[0].stages,{});
+ assert.equal((await portal.request(route)).status,403);
+ assert.equal((await portal.request(`/api/admin/speaking-mocks/different-student/${id}/scoring`,undefined,null,true)).status,404);
+ assert.deepEqual((await pool.query(`SELECT data FROM ${schema}.speaking_mock_attempts WHERE id=$1`,[id])).rows[0].data,data);
+});
 test('PostgreSQL portal restart stays ready with a saved Speaking Mock null recording',{timeout:45000},async t=>{
  const assert=require('node:assert/strict');
  const base=testDatabaseUrl(process.env.FULL_MOCK_TEST_DATABASE_URL);
