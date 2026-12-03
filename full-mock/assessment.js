@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const fluencyValidationPins = require('../content/full-mock/fluency-validation-compatible-pins.json');
 const fluencyRecoveryPins = require('../content/full-mock/fluency-recovery-compatible-pins.json');
 const naturalPausePins = require('../content/full-mock/natural-pause-compatible-pins.json');
 const speakingReplayPins = require('../content/full-mock/speaking-replay-compatible-pins.json');
@@ -174,6 +175,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, fluencyValidationPins) ?? current;
   current = previousReviewedSnapshot(current, fluencyRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, naturalPausePins) ?? current;
   current = previousReviewedSnapshot(current, speakingReplayPins) ?? current;
@@ -219,6 +221,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeFluencyValidation = previousReviewedSnapshot(current, fluencyValidationPins);
+  if (beforeFluencyValidation) return digest(saved) === digest(beforeFluencyValidation) || compatibleTransportUpgrade(saved, beforeFluencyValidation);
   const beforeFluencyRecovery = previousReviewedSnapshot(current, fluencyRecoveryPins);
   if (beforeFluencyRecovery) return digest(saved) === digest(beforeFluencyRecovery) || compatibleTransportUpgrade(saved, beforeFluencyRecovery);
   const beforeNaturalPauses = previousReviewedSnapshot(current, naturalPausePins);
