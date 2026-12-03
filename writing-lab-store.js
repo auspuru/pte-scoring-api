@@ -19,11 +19,12 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
     return ready;
   }
   const folder = uid => path.join(directory, createHash('sha256').update(uid).digest('hex'));
+  const mockResponses = "CASE WHEN jsonb_typeof(data->'responses') = 'array' THEN data->'responses' END";
   const mockResultsProjection = `jsonb_set(data, '{responses}', COALESCE((
-        SELECT jsonb_agg(CASE WHEN response ? 'recording'
+        SELECT jsonb_agg(CASE WHEN jsonb_typeof(response->'recording') = 'object'
           THEN jsonb_set(response, '{recording}', (response->'recording') - 'data')
           ELSE response END ORDER BY position)
-        FROM jsonb_array_elements(data->'responses') WITH ORDINALITY AS items(response, position)
+        FROM jsonb_array_elements(${mockResponses}) WITH ORDINALITY AS items(response, position)
       ), '[]'::jsonb))`;
   async function get(uid, id, { omitMockAudio = false } = {}) {
     await initialise();
@@ -145,7 +146,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
   async function list(uid, { omitMockAudio = false } = {}) {
     await initialise();
     const projected=omitMockAudio&&table==='speaking_mock_attempts';
-    if (pool) return (await pool.query(`SELECT ${projected?mockResultsProjection:table === 'speaking_lab_attempts' ? "data - 'recording'" : table==='speaking_mock_attempts'?"data - 'responses' - 'questions'":'data'} AS data FROM ${table} WHERE username=$1 ${table==='writing_lab_attempts'? "AND data->>'kind' IS DISTINCT FROM 'reading-swt'" : ''} ORDER BY updated_at DESC LIMIT ${table.startsWith('speaking_') ? 50 : 250}`, [uid])).rows.map(r => r.data);
+    if (pool) return (await pool.query(`SELECT ${projected?mockResultsProjection:table === 'speaking_lab_attempts' ? "data - 'recording'" : table==='speaking_mock_attempts'?"data - 'responses' - 'questions'":'data'} AS data FROM ${table} WHERE username=$1${table==='writing_lab_attempts'? " AND data->>'kind' IS DISTINCT FROM 'reading-swt'" : ''} ORDER BY updated_at DESC LIMIT ${table.startsWith('speaking_') ? 50 : 250}`, [uid])).rows.map(r => r.data);
     const dir = folder(uid), limit = table.startsWith('speaking_') ? 50 : 250;
     let files;
     try { files = await fs.readdir(dir); } catch(e) { if(e.code === 'ENOENT') return []; throw e; }
@@ -224,7 +225,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
         AND (COALESCE(data->'assessment'->>'status','')<>'ready'
           OR ($3 AND data->>'status'='submitted' AND data->'assessmentProfile' ? 'completionPolicy'
             AND data->'assessment'->'recoveryFromPublication' IS DISTINCT FROM 'true'::jsonb
-            AND EXISTS (SELECT 1 FROM jsonb_array_elements(data->'responses') AS response WHERE
+            AND EXISTS (SELECT 1 FROM jsonb_array_elements(${mockResponses}) AS response WHERE
               response->'assessmentOutcome'->>'reason' IN ('assessment-unavailable','recording-unavailable','unintelligible-audio')
               OR (response->'assessmentOutcome'->>'reason'='available' AND response->'content' @? '$.total ? (@ > 0)'
                 AND (response #>> '{azure,pronunciation,score}' IS NULL OR response #>> '{azure,fluency,score}' IS NULL))
