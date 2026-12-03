@@ -18,6 +18,8 @@ const speakingMockRepeatPins = require('../../content/full-mock/speaking-mock-re
 const singleReviewAzurePins = require('../../content/full-mock/single-review-azure-compatible-pins.json');
 const speakingReplayPins = require('../../content/full-mock/speaking-replay-compatible-pins.json');
 const practiceNextPins = require('../../content/full-mock/practice-next-compatible-pins.json');
+const releaseVerificationPins = require('../../content/full-mock/release-verification-compatible-pins.json');
+const lunaSnapshotActivationPins = require('../../content/full-mock/luna-snapshot-activation-compatible-pins.json');
 const lunaActivationPins = require('../../content/full-mock/luna-activation-compatible-pins.json');
 const lunaPreparationPins = require('../../content/full-mock/luna-transport-preparation-compatible-pins.json');
 
@@ -33,7 +35,9 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const lunaActivationBaseline = current => restoreSnapshot(current,lunaActivationPins);
+const releaseVerificationBaseline = current => restoreSnapshot(current,releaseVerificationPins);
+const lunaSnapshotActivationBaseline = current => restoreSnapshot(releaseVerificationBaseline(current),lunaSnapshotActivationPins);
+const lunaActivationBaseline = current => restoreSnapshot(lunaSnapshotActivationBaseline(current),lunaActivationPins);
 const lunaPreparationBaseline = current => restoreSnapshot(lunaActivationBaseline(current),lunaPreparationPins);
 const freshSpeakingReassessmentBaseline = current => restoreSnapshot(lunaPreparationBaseline(current),require('../../content/full-mock/fresh-speaking-reassessment-compatible-pins.json'));
 const practiceClipReplayBaseline = current => restoreSnapshot(freshSpeakingReassessmentBaseline(current),require('../../content/full-mock/practice-clip-replay-compatible-pins.json'));
@@ -85,4 +89,5 @@ function transcriptionBeforeBackgroundDeadline() {
     .replace('signal:AbortSignal.timeout(timeoutMs)','signal:AbortSignal.timeout(60000)');
 }
 
-module.exports = { pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
+  pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

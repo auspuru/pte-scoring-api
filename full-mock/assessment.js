@@ -42,16 +42,24 @@ function configuration(env = process.env, contentModel = require('../mock-conten
 function claudeConfiguration(env = process.env, contentModel = require('../mock-content-provider').MODEL) {
   return { ...configuration(env, contentModel), sst:{provider:'anthropic',model:env.CLAUDE_MODEL || 'claude-haiku-4-5-20251001'} };
 }
-function snapshot(config = configuration(), root = require('node:path').resolve(__dirname, '..'), paper = loadPaper()) {
+function validateProviderConfiguration(config) {
   const allowed = configuration({});
   if (!config || Object.keys(config).sort().join() !== Object.keys(allowed).sort().join()) throw Error('Concrete provider configuration is required.');
   for (const [name, fields] of Object.entries(allowed)) {
     if (!config[name] || Object.keys(config[name]).sort().join() !== Object.keys(fields).sort().join()
       || Object.values(config[name]).some(value => typeof value !== 'string' || !value.trim() || value.length > 200 || /sk-|Bearer\s|https?:/i.test(value))) throw Error('Only provider/model metadata belongs in an assessment snapshot.');
   }
-  return deepFreeze({ schemaVersion: 1, version: VERSION, configuration: structuredClone(config), scoringSources: scoringSnapshot(root),
-    paperHash: digest(paper), nativeMaxima: Object.fromEntries(paper.questions.map(candidate => [candidate.id, maxima(candidate.question)])),
-    weighting: structuredClone(weighting.SNAPSHOT), calibration: 'uncalibrated', official: false });
+}
+function maximaForPaper(paper) {
+  return Object.fromEntries(paper.questions.map(candidate => [candidate.id, maxima(candidate.question)]));
+}
+function buildSnapshot(config, scoringSources, paperHash, nativeMaxima) {
+  return deepFreeze({ schemaVersion: 1, version: VERSION, configuration: structuredClone(config), scoringSources,
+    paperHash, nativeMaxima, weighting: structuredClone(weighting.SNAPSHOT), calibration: 'uncalibrated', official: false });
+}
+function snapshot(config = configuration(), root = require('node:path').resolve(__dirname, '..'), paper = loadPaper()) {
+  validateProviderConfiguration(config);
+  return buildSnapshot(config, scoringSnapshot(root), digest(paper), maximaForPaper(paper));
 }
 function stateFor(value) { return { version: VERSION, snapshot: structuredClone(value), snapshotHash: digest(value), status: 'not-requested', run: 0, items: {} }; }
 // Exact production baselines may adopt these audited transport/recovery fixes.
@@ -189,8 +197,12 @@ const reassessmentPolicyPins = require('../content/full-mock/reassessment-policy
 const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
-const lunaActivationPins = require('../content/full-mock/luna-activation-compatible-pins.json');
-const lunaPreparationPins = require('../content/full-mock/luna-transport-preparation-compatible-pins.json');
+const recentSourcePins = [
+  require('../content/full-mock/release-verification-compatible-pins.json'),
+  require('../content/full-mock/luna-snapshot-activation-compatible-pins.json'),
+  require('../content/full-mock/luna-activation-compatible-pins.json'),
+  require('../content/full-mock/luna-transport-preparation-compatible-pins.json')
+];
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -202,6 +214,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  for (const pins of recentSourcePins) current = previousReviewedSnapshot(current, pins) ?? current;
   current = previousReviewedSnapshot(current, freshFullMockReassessmentPins) ?? current;
   current = previousReviewedSnapshot(current, practiceClipReplayPins) ?? current;
   current = previousReviewedSnapshot(current, reassessmentPolicyPins) ?? current;
@@ -269,10 +282,10 @@ function previousRtsSnapshot(current) {
 }
 function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
-  const beforeLunaActivation = previousReviewedSnapshot(current, lunaActivationPins);
-  if (beforeLunaActivation && (digest(saved) === digest(beforeLunaActivation) || compatibleTransportUpgrade(saved, beforeLunaActivation))) return true;
-  const beforeLunaPreparation = previousReviewedSnapshot(current, lunaPreparationPins);
-  if (beforeLunaPreparation && (digest(saved) === digest(beforeLunaPreparation) || compatibleTransportUpgrade(saved, beforeLunaPreparation))) return true;
+  for (const pins of recentSourcePins) {
+    const previous = previousReviewedSnapshot(current, pins);
+    if (previous && (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous))) return true;
+  }
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
   const beforeFreshFullMockReassessment = previousReviewedSnapshot(current, freshFullMockReassessmentPins);
@@ -1056,24 +1069,27 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   historicalAdapters = [], legacyAdapters, legacyProviderConfiguration, independentRecovery = null,
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
   const currentSnapshot = snapshot(providerConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
-  const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration).map(value => ({
-    adapters:value.adapters, providerConfiguration:value.providerConfiguration
-  }));
+  const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration);
+  const previousConfiguration = previousAdapters && previousProviderConfiguration;
+  const legacy = legacyAdapters && legacyProviderConfiguration;
+  for (const config of [previousConfiguration, legacy, ...historical.map(entry => entry.providerConfiguration)].filter(Boolean)) validateProviderConfiguration(config);
+  const { scoringSources } = currentSnapshot;
+  const preRtsSources = previousRtsSnapshot(currentSnapshot)?.scoringSources;
   // New attempts use the active paper. In-flight attempts continue against the
   // explicitly retained frozen paper, rather than adopting replacement questions.
   const trustedPapers = new Map([...papers, paper].map(value => [digest(value), value]));
   const trustedSnapshots = new Map([...trustedPapers].map(([paperHash, paperValue]) => {
-    const current = paperHash === currentSnapshot.paperHash ? currentSnapshot : snapshot(providerConfiguration, undefined, paperValue);
-    const previous = previousAdapters && previousProviderConfiguration ? snapshot(previousProviderConfiguration, undefined, paperValue) : null;
-    // A new attempt on the active paper has no historical RTS snapshot to
-    // restore. Use the current snapshot for that case; older paper hashes
-    // still require their exact verified pre-RTS projection.
-    const preRts = previousRtsSnapshot(previous ?? current)
-      ?? (paperHash === currentSnapshot.paperHash ? current : null);
+    const isActivePaper = paperHash === currentSnapshot.paperHash;
+    const nativeMaxima = isActivePaper ? currentSnapshot.nativeMaxima : maximaForPaper(paperValue);
+    const build = config => buildSnapshot(config, scoringSources, paperHash, nativeMaxima);
+    const current = isActivePaper ? currentSnapshot : build(providerConfiguration);
+    const previous = previousConfiguration ? build(previousConfiguration) : null;
+    const archived = historical.map(entry => ({ adapters:entry.adapters, snapshot:build(entry.providerConfiguration), resumeWithoutSnapshot:entry.resumeWithoutSnapshot }));
+    const resume = archived.find(entry => entry.resumeWithoutSnapshot === true)
+      ?? { snapshot:previous ?? current, adapters:previous ? previousAdapters : adapters };
+    const preRts = preRtsSources ? deepFreeze({ ...resume.snapshot, scoringSources:preRtsSources }) : null;
     return [paperHash, { current, hash: digest(current), compatibleAdapters: new Map(), preRts, preRtsHash: preRts && digest(preRts),
-      previous,
-      historical:historical.map(entry => ({adapters:entry.adapters,snapshot:snapshot(entry.providerConfiguration, undefined, paperValue)})),
-      legacy: legacyAdapters && legacyProviderConfiguration ? snapshot(legacyProviderConfiguration, undefined, paperValue) : null }];
+      preRtsAdapters:resume.adapters, previous, historical:archived, legacy:legacy ? build(legacy) : null }];
   }));
   const independent = require('./independent-recovery').createRunner({store,now,assemble,validate,assess:assessWithSnapshot,
     config:paper.module==='listening'?null:independentRecovery});
@@ -1081,7 +1097,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const saved = state.assessment, trusted = trustedSnapshots.get(state.paperHash);
     if (trusted && saved && digest(saved.snapshot) === saved.snapshotHash && saved.version === VERSION && saved.snapshot.paperHash === state.paperHash) {
       if (saved.snapshotHash === trusted.hash) return adapters;
-      if (saved.snapshotHash === trusted.preRtsHash) return trusted.previous ? previousAdapters : adapters;
+      if (saved.snapshotHash === trusted.preRtsHash) return trusted.preRtsAdapters;
       const cached = trusted.compatibleAdapters.get(saved.snapshotHash);
       if (cached) return cached;
       // Reuse a verified match for subsequent scoring stages of the same

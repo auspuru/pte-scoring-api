@@ -309,12 +309,7 @@ test('Reassessment of a retained Read Aloud uses its saved scripted Content and 
  const f=await fixture(t,async()=>assert.fail('Unexpected delivery request'),{currentPolicy:true});
  const {digest}=require('../full-mock/paper');
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
- const snapshot=structuredClone(assessment.snapshot());
- for(const name of ['fresh-speaking-reassessment','practice-clip-replay','reassessment-policy']){
-   const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
-   Object.assign(snapshot.scoringSources.files,pins.previousFiles);
-   assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
- }
+ const snapshot=require('./helpers/sst-coaching-baseline').reassessmentPolicyBaseline(assessment.snapshot());
  const saved=assessment.stateFor(snapshot);
  saved.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:saved.snapshotHash};
  const q=f.paper.questions.find(candidate=>candidate.question.type==='ra').question;

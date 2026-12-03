@@ -593,11 +593,52 @@
       "speaking-mock-reassessment.js": "5229e1ddf060c0983e6080a7c42975b11b61782fe10374c6a3d223111273eac5"
     }
   },
+  "speakingReassessmentRetries": {
+    "commits": ["3efe60a569565c8a89ea4732ca2b66c4f1e161ca", "af0913cb5bbda34e73723e8fb8509ac929c3f23c"],
+    "scope": "Record interrupted reassessment outcomes and let staff explicitly retry saved recordings awaiting provider confirmation.",
+    "files": {
+      "speaking-mock-reassessment.js": "e814f36410ad2fd534e026182a9965364b72b09145d880b268ad818d53a934bf",
+      "public/admin-azure-reassessment.js": "1831d5010c25aee93c157f763cfcc706368f4d78fc8eb4a4c0c50cc690312d53"
+    }
+  },
+  "fullMockSavedPolicyReassessment": {
+    "commit": "578502e8ffebe708e236d5d26057c82b5c4721da",
+    "scope": "Assess selected Full Mock recordings with the saved scoring policy and preview confirmed replacement marks before applying them.",
+    "files": {
+      "full-mock/assessment.js": "ccf1cfefe36acaa77d6c36f7ab394af8ad80c59537d31db4929394afbb99f6db",
+      "full-mock/delivery-reassessment.js": "8c13e80e66bcc946ffa9f0479f60d5fc6ece2f1d49b8accd81dc5a9c17c9cb6c",
+      "content/full-mock/scoring-lock.json": "7b185ded22d02b354f7e9a2fb3a1e49c48eea049471effc719add4ea15739299",
+      "public/admin-azure-reassessment.js": "2279a431f4485acadcee7d63f6baa0a5c333932cc8be5b38dda5b0f124caf16a",
+      "public/admin.html": "09b9af56ef3cea205a014fcc71d083487d0fbc1b08805b300557a39b45da5938"
+    }
+  },
+  "lunaContentActivation": {
+    "commits": ["02b43185d36e764d5e3188605a787f95d5c4f3d8", "178fc48d5b550ab4b15dd33163ccb6dc6ac3289b", "00066c63d55d809ea927f2c792ab8e659cd90bd8"],
+    "scope": "Route new content assessments to GPT-6 Luna high, keep essays on GPT-6.1 Sol medium, and resume saved Full Mocks with their recorded provider configuration.",
+    "files": {
+      "mock-content-assessment.js": "e3e576aee13c8f443194f1eedf68185afa444a78cb1cb7110af51dc17bc474ea",
+      "mock-content-provider.js": "e23609dbb4fefd0a81c99bb19161308d702803b1bc89e6883203dbe29d849712",
+      "server.js": "cb11e44454a1a1d838d729c267e36f69e89169f1eb7427362cde29bc9a9132b4",
+      "full-mock/assessment.js": "c1b1060ae228519cfd38766fdf8162c668570be2dac3011bce8b0210ea254965"
+    }
+  },
   "speakingRecoveryStartup": {
     "scope": "Keep startup, saved Speaking Mock reads, and new recording saves available during background work.",
     "files": {
       "speaking-mock-jobs.js": "41e78d0fe148f1a4604f999ba7c3887b6704fa916d98b257396f3709a764a13c",
       "writing-lab-store.js": "bfb59f053d1ea479d63be9d49000f8465938e1e4e648a5f939a7b42c2810c9ce"
+    }
+  },
+  "fullMockSavedAssessmentCompatibility": {
+    "baselineCommit": "7f02df8a5589b9afbd5bf5652b6a14b65497ced0",
+    "scope": "Restore historical Full Mock rubrics and providers after Luna activation. Reuse the verified source inventory during startup.",
+    "files": {
+      "full-mock/assessment.js": "846800f01f63e12190945e9d84adfcd14e0fbb0892cff491e445340adc4db6a2",
+      "server.js": "e389a207410a7aaa3a1af8afbdbb29b40da7bd25384f0d79252f573513e27208",
+      "content/full-mock/luna-activation-compatible-pins.json": "0ace43160e0154402d8c6edb994f4b55a3ba1d4c1c6d680999b2aa059ddf7f28",
+      "content/full-mock/luna-snapshot-activation-compatible-pins.json": "ccfe1366733bafa82ce83d57ff1ecb7d6e5f7f9fe9f3800b92a9a444df006bcf",
+      "content/full-mock/release-verification-compatible-pins.json": "3b6ed2cfc1eddb73f18aa6e5170520f47a5026fc541ccfc2ba9673b6a1a0f73e",
+      "content/full-mock/scoring-lock.json": "2449b9b234262cde3fc8b7af6b9652d3aaa7b91bc851cbf918fcee3f21f2204a"
     }
   }
 }

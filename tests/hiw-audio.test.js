@@ -338,15 +338,21 @@ test('Mock status hides sound descriptions even when Web Audio is unavailable',(
   assert(h.events.every(e=>!/background|Woodpecker|phone ring|speakers/i.test(e[2])));
 });
 
-test('Submitting six saved HIW selections after interrupted playback keeps 6/6 in the results',async()=>{
+test('A new mock scores saved HIW selections after interrupted playback and counts unanswered HIW items',async()=>{
   const h=await mockHiwClient('hiw-evidence-c2'),s=h.snapshot().session,q=s.questions[s.index];
   h.countdown();h.utterances[0].onstart();
   for(const index of q.answers)h.click({hiwWord:String(index)});
   h.utterances[0].onerror({error:'interrupted'});await h.click({action:'exam-next'});await h.click({action:'exam-confirm'});
   const saved=h.snapshot();assert.equal(saved.session.done,true);assert.equal(saved.history[0].earned,6);
-  const row=h.ctx.ReadingPractice.totals(saved.session).rows.find(row=>row.type==='hiw');assert.equal(row.earned,6);assert.equal(row.gradedPossible,6);
-  const card=h.host.innerHTML.split('data-review-question="'+encodeURIComponent(q.uid)+'"')[1].split('</article>')[0];
+  assert.equal(saved.session.completionPolicy,'complete-evidence-v1');
+  assert.deepEqual(saved.session.answers[q.uid],q.answers);
+  const row=h.ctx.ReadingPractice.totals(saved.session).rows.find(row=>row.type==='hiw');
+  assert.equal(row.earned,6);assert.equal(row.gradedPossible,12);assert.equal(row.excluded,0);
+  const cardFor = item => h.host.innerHTML.split('data-review-question="'+encodeURIComponent(item.uid)+'"')[1].split('</article>')[0];
+  const card=cardFor(q);
   assert.match(card,/6\/6 points/);assert.match(card,/Playback status:/);assert.doesNotMatch(card,/Audio item excluded/);
+  const unanswered=saved.session.questions.find(item=>item.type==='hiw'&&item.uid!==q.uid);
+  assert.match(cardFor(unanswered),/0\/6 points/);
   h.ctx.ReadingPractice.leave();
 });
 
@@ -357,7 +363,11 @@ test('Infrastructure practice warns before incomplete submission and grades six 
   let warning;
   h.ctx.portalConfirm = async message => { warning = message; return false; };
   await h.click({ action: 'submit' });
-  assert.match(warning, /unassessed/); assert.equal(h.snapshot().session.done, false);
+  assert.match(warning, /recording has not finished/);
+  assert.match(warning, /saved selections will be scored/);
+  assert.match(warning, /Audio items with no saved selections will be excluded/);
+  assert.equal(h.snapshot().session.done, false);
+  assert.deepEqual(h.snapshot().session.answers[q.uid], q.answers);
   h.countdown();
   for (let i = 0; i < h.utterances.length; i++) { h.utterances[i].onstart(); h.fire(700); h.fire(4500); h.utterances[i].onend(); }
   h.ctx.portalConfirm = async () => true; await h.click({ action: 'submit' });

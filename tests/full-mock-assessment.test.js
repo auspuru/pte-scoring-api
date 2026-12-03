@@ -487,24 +487,39 @@ function snapshotBeforeRts(current) {
 }
 
 for (const variant of ['current', 'before SWT import', 'before exam reports', 'previous', 'pre-snapshot']) test('RTS assessment and content recovery use the ' + variant + ' Full Mock policy', async t => {
-  const { stateFor } = require('../full-mock/assessment');
+  const { claudeConfiguration, snapshot, stateFor } = require('../full-mock/assessment');
+  const { LUNA_MODEL, MODEL } = require('../mock-content-provider');
   const policy = require('../situation-content-policy-developed');
   const expected = ['current', 'before SWT import', 'before exam reports'].includes(variant) ? policy.VERSION : policy.LEGACY_VERSION;
   const versions = [];
-  const f = await fixture(t, { adapters: { assess: async q => {
+  const adapter = { assess: async q => {
     if (q.type === 'rts') versions.push(q.rtsContentPolicyVersion);
     return full(q);
-  } } });
+  } };
+  const f = await fixture(t, variant === 'pre-snapshot' ? {
+    adapters: { assess: async () => assert.fail('A snapshotless attempt must retain its pre-Luna providers') },
+    providerConfiguration: configuration({}, LUNA_MODEL),
+    previousAdapters: { assess: async () => assert.fail('Snapshotless attempts retain Claude SST') },
+    previousProviderConfiguration: configuration({}),
+    historicalAdapters: [{ adapters:adapter, providerConfiguration:claudeConfiguration({}), resumeWithoutSnapshot:true }]
+  } : { adapters: adapter, ...(variant === 'current' ? { providerConfiguration: configuration({}, LUNA_MODEL) } : {}) });
+  const historical = variant === 'pre-snapshot' ? snapshot(claudeConfiguration({})) : f.engine.snapshot;
   const original = variant === 'current' ? f.engine.snapshot
     : variant === 'before SWT import' ? snapshotBeforeSwtImport(f.engine.snapshot)
-    : variant === 'before exam reports' ? snapshotBeforeExamReports(f.engine.snapshot) : snapshotBeforeRts(f.engine.snapshot);
+    : variant === 'before exam reports' ? snapshotBeforeExamReports(f.engine.snapshot) : snapshotBeforeRts(historical);
   if (variant !== 'pre-snapshot') {
     await f.store.update('alice', f.id, state => { state.assessment = stateFor(original); return state; });
+  } else {
+    assert.equal((await f.state()).assessment, undefined);
   }
   await f.engine.request('alice', f.id);
   await f.engine.drain();
   const state = await f.state();
   assert.deepEqual(state.assessment.snapshot, original);
+  if (variant === 'pre-snapshot') {
+    assert.equal(state.assessment.snapshot.configuration.speakingContent.model,MODEL);
+    assert.deepEqual(state.assessment.snapshot.configuration.sst,{provider:'anthropic',model:'claude-haiku-4-5-20251001'});
+  }
   const situations = paper.questions.filter(candidate => candidate.question.type === 'rts');
   assert.ok(situations.length);
   assert.deepEqual(versions, situations.map(() => expected));

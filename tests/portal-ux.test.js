@@ -31,7 +31,8 @@ test('Pinned browser assets and licence notices match the installed packages and
 });
 test('The reviewed practice controllers retain token ordering and the exact capture, navigation and grading sources',()=>{
  const preservation=require('../docs/portal-layout-preservation.json');
- const pins={...preservation.practiceFeedbackUpdates.files,...preservation.practiceNextUpdate.files,...preservation.singleReviewAzureUpdate.files,...preservation.speakingReplayUpdate.files};
+ const pins={...preservation.practiceFeedbackUpdates.files,...preservation.practiceNextUpdate.files,
+  ...preservation.singleReviewAzureUpdate.files,...preservation.speakingReplayUpdate.files,...preservation.completeMockCoverage.files};
  for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
   const source=fs.readFileSync(path.join(root,file),'utf8');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'),pins[file],file);

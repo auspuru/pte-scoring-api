@@ -31,11 +31,12 @@ test('Specific image corrections retain the exact original quote and supported r
 
 test('Saved DI feedback refresh preserves marks, recording and transcript and does not repeat audio or cached reviews',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'di-feedback-')),app=require('express')();app.use(require('express').json());
- let calls=0,valid=true;
+ let calls=0,transcriptions=0,audioReviews=0,valid=true;
  const q=bank.questions.find(q=>q.type==='di'&&!q.predictionSource),id=crypto.randomUUID();
  const visibleFeedback=require('../speaking-practice-image-feedback');
  const {store}=installSpeakingLab(app,{directory,verifyToken:token=>['alice','bob'].includes(token)?token:null,getAccount:async()=>({}),deliveryAssessmentAvailable:true,
-   transcribe:async()=>{throw Error('Feedback refresh must not transcribe');},assessDelivery:async()=>{throw Error('Feedback refresh must not assess audio');},
+   transcribe:async()=>{transcriptions++;throw Error('Feedback refresh must not transcribe');},
+   assessDelivery:async()=>{audioReviews++;throw Error('Feedback refresh must not assess audio');},
    callModel:async()=>{calls++;return {strength:{quote:valid?q.sample.split(' ').slice(0,12).join(' '):'not in this recording',fact:0},change:null};}});
  const audio={mime:'audio/webm',data:Buffer.alloc(200,3).toString('base64')};
  const previous={scoringMode:'ai',total:4,maximum:6,overview:'Saved content result.',strengths:[],improvements:[],coverage:[],pronunciation:{score:4,maximum:5},fluency:{score:3,maximum:5},deliveryVersion:delivery.VERSION};
@@ -46,9 +47,22 @@ test('Saved DI feedback refresh preserves marks, recording and transcript and do
  async function request(body,user='alice'){const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-session-token':user},body:JSON.stringify(body)});return {status:r.status,body:await r.json()};}
  await request({});assert.equal(calls,0,'Opening/re-submitting an assessed answer must not buy coaching implicitly');
  const denied=await request({refreshDescribeFeedback:true},'bob');assert.equal(denied.status,404);assert.equal(calls,0);
- valid=false;let response=await request({refreshDescribeFeedback:true});assert.equal(calls,1);assert.equal(response.body.result.total,4);assert.equal(response.body.result.coachingStatus,'unavailable');
- valid=true;response=await request({refreshDescribeFeedback:true});assert.equal(calls,2);assert.equal(response.body.result.coachingStatus,'assessed');assert.equal(response.body.result.coaching.version,visibleFeedback.VERSION);
+ valid=false;
+ let response=await request({refreshDescribeFeedback:true});
+ assert.equal(response.status,200);
+ assert.equal(calls,3,'Invalid coaching gets at most two automatic retries');
+ assert.equal(response.body.result.coachingStatus,'unavailable');
+ assert.equal(response.body.result.coaching,undefined);
+ for(const key of ['total','maximum','pronunciation','fluency','deliveryVersion'])assert.deepEqual(response.body.result[key],previous[key]);
+ valid=true;
+ response=await request({refreshDescribeFeedback:true});
+ assert.equal(response.status,200);
+ assert.equal(calls,4);
+ assert.equal(response.body.result.coachingStatus,'assessed');
+ assert.equal(response.body.result.coaching.version,visibleFeedback.VERSION);
  for(const key of ['total','maximum','pronunciation','fluency','deliveryVersion'])assert.deepEqual(response.body.result[key],previous[key]);
  const saved=await store.update('alice',id,a=>a);assert.deepEqual(saved.recording,audio);assert.equal(saved.transcript,q.sample);assert.equal(saved.revision,1);
- await request({refreshDescribeFeedback:true});assert.equal(calls,2,'The current saved coaching is reused');
+ await request({refreshDescribeFeedback:true});assert.equal(calls,4,'The current saved coaching is reused');
+ assert.equal(transcriptions,0);
+ assert.equal(audioReviews,0);
 });
