@@ -20,7 +20,8 @@ test('Selectable mocks have four graphs and one source-bound map or diagram, wit
   for(const q of images){assert(speaking.suppliedMockImage(q));assert(display.forQuestion(q).displayImageUrl);}
  }
  for(const p of registeredPapers({activeOnly:true})){
-  composition(p.questions.filter(c=>c.question.type==='di').map(c=>c.question));
+  const nonGraph = ['full-mock-4','full-mock-5'].includes(p.id) ? 'process' : 'map';
+  composition(p.questions.filter(c=>c.question.type==='di').map(c=>c.question), nonGraph);
   for(const c of p.questions.filter(c=>c.image)){
    const entry=display.manifest.entries[c.question.sourceId];assert.equal(c.image.sha256,entry.originalSha256);assert.equal(c.displayImage.originalSha256,c.image.sha256);assert.equal(c.displayImage.sha256,entry.displaySha256);
    assert.equal(hash(fs.readFileSync(path.join(__dirname,'..',c.displayImage.path))),entry.displaySha256);assert.equal(questionForPlayer(c).image.id,entry.displaySha256);

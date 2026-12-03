@@ -398,3 +398,21 @@ test('SWT report projects validated coaching from saved native results without e
   [...item.feedback.swt.highlights].sort((a,b)=>candidate.question.text.indexOf(a)-candidate.question.text.indexOf(b)));
  job.inputHash='stale';const stale=reports.buildReport(paper,state).items[index-1];assert.equal(stale.feedback.swt,undefined);assert(!renderer.review(stale).includes('Use a plural verb.'));
 });
+
+test('student reports and history display indices out of 90 without modifying the inputs', () => {
+  const report = reports.buildReport(paper, complete());
+  const over = { status:'complete', practiceIndex:103 };
+  const range = { status:'complete', practiceIndexRange:{ low:87, high:101 } };
+  const collapsed = { status:'complete', practiceIndexRange:{ low:92, high:99 } };
+  report.profiles = { overall:over, listening:range, reading:collapsed, speaking:over, writing:{ status:'pending' } };
+  const { document } = parseHTML(renderer.page(report));
+  assert.equal(document.querySelector('.ipr-overall strong').textContent, '90');
+  assert.deepEqual([...document.querySelectorAll('.ipr-skill strong')].map(el => el.textContent), ['87–90','90','90','Pending']);
+  const summary = reports.summary(paper, complete());
+  summary.profiles.overall = over;
+  const history = parseHTML(renderer.history([summary])).document;
+  assert.match(history.querySelector('.ipr-history-score').textContent, /^90\s+\/90$/);
+  assert.equal(over.practiceIndex, 103);
+  assert.deepEqual(range.practiceIndexRange, { low:87, high:101 });
+  assert.deepEqual(collapsed.practiceIndexRange, { low:92, high:99 });
+});

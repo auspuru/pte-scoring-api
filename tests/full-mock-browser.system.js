@@ -75,7 +75,7 @@ async function answer(page, q) {
   for (const value of values) await clickControl(page, q.type === 'hiw' ? '[data-fm="highlight"][data-index="' + value + '"]' : '[data-fm-choice="' + value + '"]');
   return q.type === 'hiw' ? values : [...values].sort((a, b) => a - b);
 }
-for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loadPaper('full-mock-2')],[true,loadPaper('full-mock-3')],[false,require('../listening-mock/papers').registeredPapers()[0]],[true,require('../listening-mock/papers').registeredPapers()[2]]]) test('Chrome ' + paper.id + ' ' + (mobile ? 'mobile emulation' : 'desktop') + ': native recording, every form, refresh recovery and submitted report', { timeout:240000 }, async t => {
+for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loadPaper('full-mock-2')],[true,loadPaper('full-mock-3')],[false,loadPaper('full-mock-4')],[true,loadPaper('full-mock-5')],[false,require('../listening-mock/papers').registeredPapers()[0]],[true,require('../listening-mock/papers').registeredPapers()[2]]]) test('Chrome ' + paper.id + ' ' + (mobile ? 'mobile emulation' : 'desktop') + ': native recording, every form, refresh recovery and submitted report', { timeout:240000 }, async t => {
   const listening=paper.module==='listening',count=paper.questions.length;
   const f = await fixture(t, mobile, paper), { page } = f;
   let expectedIndex = 0;

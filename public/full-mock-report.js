@@ -30,9 +30,11 @@
   function indexLabel(profile) {
     if (profile?.status === 'unavailable') return 'Unavailable';
     if (profile?.status !== 'complete') return 'Pending';
-    if (profile.practiceIndex != null) return String(profile.practiceIndex);
+    if (Number.isFinite(profile.practiceIndex)) return String(Math.min(profile.practiceIndex, 90));
     const range = profile.practiceIndexRange;
-    return range ? range.low === range.high ? String(range.low) : range.low + '–' + range.high : 'Pending';
+    if (!Number.isFinite(range?.low) || !Number.isFinite(range.high)) return 'Pending';
+    const low = Math.min(range.low, 90), high = Math.min(range.high, 90);
+    return low === high ? String(low) : low + '–' + high;
   }
   function history(rows,options={}) {
     return rows.length ? '<div class="ipr-history-grid">'+rows.map(row=>layout.historyCard({title:row.title,at:row.submittedAt||row.createdAt,status:row.status==='active'?'In progress':row.ready?'Evaluated':'Assessing',score:row.status==='submitted'?indexLabel(row.module==='listening'?row.profiles?.listening:row.profiles?.overall):null,detail:row.status==='active'?row.completedCount+'/'+row.expectedCount+' questions completed':duration(row.durationSeconds),actions:'<button type="button" class="portal-button" data-fm="resume" data-id="'+esc(row.id)+'" data-status="'+esc(row.status)+'">'+(row.status==='active'?'Continue':'Score report')+'</button>'+(row.status==='submitted'?'<button type="button" class="portal-button" data-fm="resume" data-id="'+esc(row.id)+'" data-status="submitted" data-mock-target="full-'+esc(row.id)+'" data-mock-open="answers">Answers</button>':'')})).join('')+'</div>' : '<p>No saved '+(options.module==='listening'?'Listening mock':'full-mock')+' attempts yet.</p>';

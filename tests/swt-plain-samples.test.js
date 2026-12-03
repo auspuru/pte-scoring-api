@@ -30,7 +30,12 @@ test('Every audited exact SWT passage has a short one-sentence teaching sample',
   }
   for (const paper of papers) {
     for (const {question} of require('../' + paper.file).questions.filter(entry => entry.question.type === 'swt')) {
-      assert.ok(plainSwtSample(question.text), paper.file + ' · ' + question.title);
+      const original = ['full-mock-4', 'full-mock-5'].includes(paper.id);
+      const sample = original ? question.sample : plainSwtSample(question.text);
+      assert.ok(sample, paper.file + ' · ' + question.title);
+      const { score, count } = formFor(sample);
+      assert.equal(score, 1, sample);
+      assert.ok(count >= 25 && count <= 50, sample);
     }
   }
 });
