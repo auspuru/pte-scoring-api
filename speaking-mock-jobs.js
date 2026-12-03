@@ -126,6 +126,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       if(contentValid(response())&&response().content.total>0){
         const traits=deliveryTraits(response(),'azure'),pronunciation=report.pearsonPronunciation(response());
         if(singleReview){
+          const coverageBlocks=()=>saved.profile?.deliveryBandPolicy!==delivery.NATURAL_PAUSES_VERSION&&
+            response().azure?.deliveryEvidence?.fluencyCoverageHold===true;
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
             question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
             bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
@@ -134,9 +136,9 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
             now,accept:(data,value)=>{
               if(value)Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
             },
-            valid:()=>ready()||response().azure?.deliveryEvidence?.fluencyCoverageHold===true
+            valid:()=>ready()||coverageBlocks()
           });
-          if(!ready()&&response().azure?.deliveryEvidence?.fluencyCoverageHold===true)return {status:'needs_attention'};
+          if(!ready()&&coverageBlocks())return {status:'needs_attention'};
           return disposition(ctx.data,ready(),now);
         }
         if(traits.fluency===null){

@@ -135,7 +135,7 @@ async function transcribeRecording(recording,{apiKey=process.env.OPENAI_API_KEY,
   const data=await response.json();if(typeof data.text!=='string'||data.text.length>6000)throw fail('The transcript could not be read. Enter your spoken words manually.',503);
   return data.text;
 }
-function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,transcriptionAvailable=!!process.env.OPENAI_API_KEY,assessDelivery=delivery.assessRecording,reviewFluency,gradePearsonContent=pearsonContent.grade,deliveryAssessmentAvailable=delivery.isConfigured(),azureComparisonAvailable=delivery.isConfigured(),narratePrompt=createPromptNarrator(path.join(directory||'data','rts-practice-prompts'))}) {
+function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,transcriptionAvailable=!!process.env.OPENAI_API_KEY,assessDelivery=delivery.assessRecording,retryFluency=delivery.retryContextualFluency,reviewFluency,gradePearsonContent=pearsonContent.grade,deliveryAssessmentAvailable=delivery.isConfigured(),azureComparisonAvailable=delivery.isConfigured(),narratePrompt=createPromptNarrator(path.join(directory||'data','rts-practice-prompts'))}) {
   approvedAudio.install(app);
   const store=createStore(pool,directory,{table:'speaking_lab_attempts'}),router=express.Router();
   const azureJobs=new Map();
@@ -234,7 +234,11 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           let azure=cached;
           const needsDelivery=!azure||(azure.deliveryEvidence?.sufficient!==false&&!azure.deliveryEvidence?.fluencyCoverageHold
             &&(!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency')));
-          if(needsDelivery&&deliveryAssessmentAvailable){
+          const retryOnlyFluency=azure?.deliveryEvidence?.sufficient===true&&azureTrait(azure,'pronunciation')&&
+            !azureTrait(azure,'fluency')&&(a.deliveryBandPolicy===delivery.NATURAL_PAUSES_VERSION||azure.deliveryEvidence.fluencyCoverageHold);
+          if(retryOnlyFluency){
+            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q})).catch(()=>null))||azure;
+          }else if(needsDelivery&&deliveryAssessmentAvailable){
             const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION};
             // Azure can use the confirmed transcript for its reference, including on long recordings.
             const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(()=>null));

@@ -166,13 +166,13 @@ and marks.
 
 New Speaking Practice, Speaking Mock and Full Mock attempts use a single GPT
 audio review for content and the transcript. Azure Speech supplies pronunciation
-and a preliminary fluency band from the same saved recording. When the Azure
-band is below 5 and speech is assessable, a contextual audio review determines
-the fluency mark. A deduction requires timestamped evidence of recurring
+and a preliminary fluency band from the same saved recording. When Azure suggests a deduction or cannot confirm fluency despite sufficient
+speech, a contextual review of the complete recording determines the mark. A deduction requires timestamped evidence of recurring
 disruptions or a sustained breakdown that affects the flow. Natural boundaries
 and brief, smoothly recovered slips can earn 5. If the contextual review cannot
 confirm a band, fluency is unavailable and any confirmed companion marks remain
-available. The existing zero-content gate and Azure coverage hold still apply.
+available. A retry reviews the saved audio for missing fluency while retaining
+verified pronunciation. The existing zero-content gate still applies.
 
 Praat can include timestamped quiet intervals and the recording's pitch span
 as playback cues. These measurements do not affect the mark. Earlier attempts

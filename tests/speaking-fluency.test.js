@@ -265,11 +265,11 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
   const recurring = {...twoBreaks,sustainedDisruption:false,evidence:[disruption,{...disruption,start:13,end:14.1}]};
   const sustained = {...recurring,evidence:[{...disruption,end:9,event:'disruption'}],sustainedDisruption:true};
   let reviews = 0;
-  const run = (review, {bandPolicy=delivery.NATURAL_PAUSES_VERSION, fluency=86}={}) => delivery.assessRecording(audio,{
+  const run = (review, {bandPolicy=delivery.NATURAL_PAUSES_VERSION, fluency=86,recognizedSeconds=18}={}) => delivery.assessRecording(audio,{
     question:{type:'rts',text:'Call a classmate to find your new classroom.'},
     transcript:'The other students moved to another classroom. So I wanted to check where the new classroom is.',
     apiKey:'fake',endpoint:'https://example.invalid/stt',bandPolicy,acousticEvidence:true,
-    request:async()=>({ok:true,json:async()=>({Duration:180000000,NBest:[{PronunciationAssessment:{AccuracyScore:98,FluencyScore:fluency}}]})}),
+    request:async()=>({ok:true,json:async()=>({Duration:recognizedSeconds*1e7,NBest:[{PronunciationAssessment:{AccuracyScore:98,FluencyScore:fluency}}]})}),
     reviewNaturalPauses:(original,seconds,item)=>scorer.reviewNaturalPauses(original,seconds,item,{apiKey:'fake',request:async(url,options)=>{
       reviews++;
       const body=JSON.parse(options.body);
@@ -296,5 +296,37 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
   }
   assert.equal((await run(null,{bandPolicy:delivery.STRICT_VERSION})).fluency.score,3);
   assert.equal((await run(null,{fluency:98})).fluency.score,5);
-  assert.equal(reviews,6);
+  const recoveredCoverage=await run(top,{fluency:98,recognizedSeconds:9});
+  assert.equal(recoveredCoverage.fluency.score,5);
+  assert.equal(recoveredCoverage.deliveryEvidence.azureRecognizedFraction,9/21);
+  assert.equal(recoveredCoverage.deliveryEvidence.fluencyCoverageHold,undefined);
+  assert.deepEqual(recoveredCoverage.deliveryFailureTraits,[]);
+  assert.equal((await run(top,{fluency:null})).fluency.score,5);
+  assert.equal((await run(top,{bandPolicy:delivery.STRICT_VERSION,fluency:98,recognizedSeconds:9})).fluency.score,null);
+  assert.equal(reviews,8);
+});
+
+test('saved fluency retry reuses confirmed Azure marks without rerunning Azure', async () => {
+  const delivery=require('../speaking-delivery');
+  const wav=delivery.pcmWav(Buffer.alloc(32000*30));
+  const recording={mime:'audio/wav',data:wav.toString('base64'),hash:'same-recording'};
+  const cached={recordingHash:recording.hash,deliveryVersion:delivery.STRICT_VERSION,
+    deliveryEvidence:{sufficient:true,fluencyCoverageHold:true},deliveryFailureTraits:['fluency'],
+    pronunciation:{score:5,raw:98},fluency:{score:null,raw:96},status:'assessed'};
+  const options={question:{type:'ra'},reviewNaturalPauses:async(audio,seconds)=>{
+    assert.equal(seconds,30);
+    assert.deepEqual(delivery.pcmData(audio),delivery.pcmData(wav));
+    return {...high,model:'fixture'};
+  }};
+  const result=await delivery.retryContextualFluency(recording,cached,options);
+  assert.equal(result.fluency.score,5);
+  assert.equal(result.fluency.azureBand,5);
+  assert.deepEqual(result.pronunciation,cached.pronunciation);
+  assert.equal(result.deliveryEvidence.fluencyCoverageHold,undefined);
+  assert.equal(cached.fluency.score,null);
+  assert.deepEqual(result.deliveryFailureTraits,[]);
+  const unavailable=await delivery.retryContextualFluency(recording,cached,{...options,reviewNaturalPauses:async()=>null});
+  assert.equal(unavailable.fluency.score,null);
+  assert.equal(unavailable.deliveryEvidence.fluencyCoverageHold,true);
+  assert.strictEqual(await delivery.retryContextualFluency({...recording,hash:'different'},cached,options),cached);
 });
