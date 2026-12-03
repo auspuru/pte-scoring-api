@@ -776,16 +776,15 @@
     const type=emptyFeedback?.type||attempt.kind, testId=emptyFeedback?.testId||attempt.testId, feedback=!!emptyFeedback||attempt.status==='submitted';
     const questions=practiceQueue(type,testId),index=questions.findIndex(q=>q.id===testId),target=questions[index+direction];
     if(index<0||!target)return;
-    if(feedback){
-      const saved=(studio?studio.recordsFor(listeningHistory,target.id):listeningHistory.filter(a=>a.testId===target.id)).find(a=>a.status==='submitted');
-      if(practiceContext)practiceContext.selectedId=target.id;
-      if(saved)return openFeedback(saved.id,target.id,button,++navigationSerial,type);
-      navigationSerial++;return showEmptyFeedback(type,target.id);
-    }
     const serial=++navigationSerial;moving=true;button.disabled=true;clearTimeout(saveTimer);stopAudio();writeDraft();
-    try {await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');
-      const history=await api('/attempts'),saved=studio?.latest(history,target.id)||history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
+    try {
+      if(!feedback){await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');}
+      const submitted=feedback&&listeningHistory.find(a=>a.testId===target.id&&a.status==='submitted');
+      const history=submitted?listeningHistory:await api('/attempts');
       if(serial!==navigationSerial||!workspaceVisible)return;
+      const records=studio?studio.recordsFor(history,target.id):history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
+      const saved=(feedback&&records.find(a=>a.status==='submitted'))||records[0];
+      if(feedback&&practiceContext)practiceContext.selectedId=target.id;
       clearInterval(timer);if(saved?.status==='submitted')await openFeedback(saved.id,target.id,button,serial,type);else if(saved)await resume(saved.id,button,serial);else await start(target.id,button,serial);
     }catch(e){if(serial===navigationSerial && workspaceVisible)notify(e.message);}finally{moving=false;if(button.isConnected)button.disabled=false;}
   }
@@ -1198,7 +1197,7 @@
       b.textContent=selected?'★':'☆';b.setAttribute('aria-pressed',String(selected));return;
     }
     if(b.dataset.libraryPage!==undefined){libraryPage=Math.max(0,Number(b.dataset.libraryPage));rememberContext(view);if(studio)renderPracticeCards();else return hub(view);return;}
-    if(b.dataset.practiceMove!==undefined)return movePractice(Number(b.dataset.practiceMove),b);
+    if(b.dataset.practiceMove!==undefined&&!(e.detail>1))return movePractice(Number(b.dataset.practiceMove),b);
     if(b.dataset.portal) { writeDraft();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before leaving.');return;}if(saveConflict)return;stopAudio();return returnToPortal(b.dataset.portal); }
     if(b.dataset.tab){writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before leaving.');return;}if(saveConflict)return;return hub(b.dataset.tab);}
     if(b.dataset.start) return studio?openPracticeId(b.dataset.start,b):start(b.dataset.start,b);

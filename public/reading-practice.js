@@ -587,8 +587,16 @@
       const items=practiceLibraries().find(l=>l.id===type)?.questions||[];
       const queue=studio.selectedQueue(items,context?.queue,uid,'uid');
       const index=queue.findIndex(q=>q.uid===uid),target=index<0?null:queue[index+Number(d.move)];
-      if(target)return openPracticeReview(target.uid,completedRecords(target.uid)[0],context);
-      return;
+      if(!target||starting)return;
+      const submitted=completedRecords(target.uid)[0];
+      if(submitted)return openPracticeReview(target.uid,submitted,context);
+      if((pendingPracticeSave||state.session&&!state.session.done)&&!persist())return renderPracticeReview({focus:false});
+      speaker?.unlock();
+      const targetContext={...context,selectedUid:target.uid};
+      const draft=questionRecords(target.uid).find(record=>!record.done);
+      if(draft)return showRequested({attemptId:draft.id,practiceUid:target.uid,context:targetContext});
+      practiceReview=null;libraryView=targetContext;
+      return start('practice',target.uid);
     }
     if(d.readingResume){
       const draft=questionRecords(uid).find(record=>record.id===d.readingResume&&!record.done);

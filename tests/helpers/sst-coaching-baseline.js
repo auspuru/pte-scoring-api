@@ -16,6 +16,7 @@ const legacyReportPins = require('../../content/full-mock/legacy-report-compatib
 const imageFeedbackPins = require('../../content/full-mock/practice-image-feedback-compatible-pins.json');
 const speakingMockRepeatPins = require('../../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../../content/full-mock/single-review-azure-compatible-pins.json');
+const practiceNextPins = require('../../content/full-mock/practice-next-compatible-pins.json');
 
 const summaryHighlightsPins = require('../../content/full-mock/summary-highlights-compatible-pins.json');
 
@@ -30,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
 }
 
 const singleReviewAzureBaseline = current => restoreSnapshot(current, singleReviewAzurePins);
-const speakingMockRepeatBaseline = current => restoreSnapshot(singleReviewAzureBaseline(current), speakingMockRepeatPins);
+const practiceNextBaseline = current => restoreSnapshot(singleReviewAzureBaseline(current), practiceNextPins);
+const speakingMockRepeatBaseline = current => restoreSnapshot(practiceNextBaseline(current), speakingMockRepeatPins);
 const imageFeedbackBaseline = current => restoreSnapshot(speakingMockRepeatBaseline(current), imageFeedbackPins);
 const legacyReportBaseline = current => restoreSnapshot(imageFeedbackBaseline(current), legacyReportPins);
 const practiceQuestionFirstBaseline = current => restoreSnapshot(legacyReportBaseline(current), practiceQuestionFirstPins);
@@ -46,4 +48,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { singleReviewAzureBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

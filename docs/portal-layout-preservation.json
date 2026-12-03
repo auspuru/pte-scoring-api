@@ -306,19 +306,30 @@
       "content/full-mock/scoring-lock.json": "7f38f3ba7224c275f1f057fee6fdd63fc6689d4bd198b1e19708f09de6c3ea4a"
     }
   },
+  "practiceNextUpdate": {
+    "scope": "Adjacent standalone practice questions open directly or resume saved work. Native grading and exact Full Mock compatibility stay pinned.",
+    "files": {
+      "full-mock/assessment.js": "c1cb2719ee30fb105b889543f5a1f553e566a0967e44c597c2d207fd1489e468",
+      "content/full-mock/scoring-lock.json": "b95ac0dd4bbf2e7047fa3c96b934cd6ea21beb6b4ea31050130668a8020e3c01",
+      "public/practice-writing-workspace.js": "365b1cf24a695452ea624cc5a88157d352cb7fbe8cfd75109da4f71972e146e1",
+      "public/reading-practice.js": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f",
+      "public/speaking-practice.js": "d133d79fba078886a998ec6f290ead63bdcb7a1175a93ae147241c877db1bcfe",
+      "public/writing-lab-client.js": "9196ac010f18bba6ef57b3dda85c76caa240c195e2c93da6a7f0e8e80d14821f"
+    }
+  },
   "singleReviewAzureUpdate": {
     "scope": "Single-review Speaking and Essay assessment, stricter Azure fluency with Praat feedback, and exact historical Full Mock compatibility.",
     "files": {
-      "content/full-mock/scoring-lock.json": "61c5109177f04ffb2466873f693327569e2c0a4c989a20c7da28a3be516897a1",
+      "content/full-mock/scoring-lock.json": "03d0b77d02471d3e0270ef421278d4339e09f086727a920844c3782bc476c266",
       "essay-assessment-service.js": "5ac2f999c988ea141f6c5fc912bc991c065107a5cdf4cc45959a64f63c7c2e15",
       "essay-feedback-handler.js": "052beb9241e1a517d1039df4b1af1bb8504fdb52cf37354a65a3755414095456",
       "essay-grading.js": "2763bed7e38d75236375bcdd87b797574d74930a5e8379fc61105f936c27fa75",
       "full-mock/adapters.js": "d9af84afbbdbeec6d0fc25e8b725540678b9b2fa57b93ff6ce40121bca9151d0",
-      "full-mock/assessment.js": "1916cdac94092caa97d0a350a117de320cb86a9257edb20f61ae22fa95a4f086",
+      "full-mock/assessment.js": "d59cf6a80e592346976cac2f2c21ae1c8cbc9c644ee040c9efb9669badbf4882",
       "full-mock/report.js": "a407212e83103f10e84904bfdb09c031ad743ad4bb4ed60c2495977d524589d4",
       "full-mock/rubrics.js": "958e09b1ac83ed32339c611519e1ef460af2158eb000c29690c85437faf414af",
       "public/speaking-mock-client.js": "314b61b8d7ec230e54d5520c3f96fdd2820f33f3b21f86ad7204f607500360d4",
-      "public/speaking-practice.js": "c2ac68124edaced5565df187b44aa18272b08adca667502aee854a8cada63315",
+      "public/speaking-practice.js": "e8db19697f6ef55539ddd678c5e5b4d797f0a63df321da6df22393bcff6a2f03",
       "scoring-jobs.js": "0eb8698519a0a99e35ce7c82c0f68aca70d2f92b6f7f773a60ef97587713ab71",
       "speaking-content-recovery.js": "578c78ee230d80e073c163cda8113baec2531eebbd39a55d3574aac3a7bed8d6",
       "speaking-delivery.js": "4efa2c958adcda3eb6eeac513fdc201d269828b04791220b9e8d4005a139952e",

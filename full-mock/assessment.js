@@ -159,6 +159,7 @@ const legacyReportPins = require('../content/full-mock/legacy-report-compatible-
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
+const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 function previousReviewedSnapshot(current, pins) {
   if (!Object.entries(pins.currentFiles).every(([name, sha]) => current.scoringSources.files[name]?.sha256 === sha)) return null;
   const sources = structuredClone(current.scoringSources);
@@ -171,6 +172,7 @@ function previousReviewedSnapshot(current, pins) {
 }
 function previousRtsSnapshot(current) {
   current = previousReviewedSnapshot(current, singleReviewAzurePins) ?? current;
+  current = previousReviewedSnapshot(current, practiceNextPins) ?? current;
   current = previousReviewedSnapshot(current, speakingMockRepeatPins) ?? current;
   current = previousReviewedSnapshot(current, imageFeedbackPins) ?? current;
   current = previousReviewedSnapshot(current, legacyReportPins) ?? current;
@@ -213,6 +215,9 @@ function compatibleTransportUpgrade(saved, current) {
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
   const beforeSingleReviewAzure = previousReviewedSnapshot(current, singleReviewAzurePins);
   if (beforeSingleReviewAzure) return digest(saved) === digest(beforeSingleReviewAzure) || compatibleTransportUpgrade(saved, beforeSingleReviewAzure);
+  // Standalone Reading navigation shares a pinned source file with the native scorer.
+  const beforePracticeNext = previousReviewedSnapshot(current, practiceNextPins);
+  if (beforePracticeNext) return digest(saved) === digest(beforePracticeNext) || compatibleTransportUpgrade(saved, beforePracticeNext);
   const beforeSpeakingMockRepeat = previousReviewedSnapshot(current, speakingMockRepeatPins);
   if (beforeSpeakingMockRepeat) return digest(saved) === digest(beforeSpeakingMockRepeat) || compatibleTransportUpgrade(saved, beforeSpeakingMockRepeat);
   const beforeImageFeedback = previousReviewedSnapshot(current, imageFeedbackPins);

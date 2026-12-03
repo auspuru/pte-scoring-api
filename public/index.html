@@ -105,9 +105,9 @@
 <script src="/essay-guidance-data.js?v=sha256-95750f33bfcc" defer></script>
 <script src="/essay-guidance.js?v=sha256-d5e99fac567d" defer></script>
 <script src="/speaking-sample.js?v=sha256-09e1869d5173" defer></script>
-<script src="index.min.js?v=source-sha256-67ece8cf5030" defer></script>
+<script src="index.min.js?v=source-sha256-f8955e27449f" defer></script>
 <script src="/swt-new-question.js?v=sha256-b620ba5e8cbc" defer></script>
-<script src="/practice-writing-workspace.js?v=sha256-a977a7f5caf1" defer></script>
+<script src="/practice-writing-workspace.js?v=sha256-365b1cf24a69" defer></script>
 
 <link rel="stylesheet" href="portal-polish.css?v=1">
 <link rel="stylesheet" href="/question-navigation.css?v=sha256-845066578044">
@@ -568,9 +568,9 @@
           </div>
           <nav id="swtQuestionNavigation" aria-label="Practice questions">
             <div class="swt-pager">
-              <button type="button" class="nav-arrow" id="navPrev" onclick="prevPassage()" aria-label="Previous passage">← Back</button>
+              <button type="button" class="nav-arrow" id="navPrev" onclick="if(event.detail&lt;=1)prevPassage()" aria-label="Previous passage">← Back</button>
               <span>Question <strong class="nav-label" id="navCurrent">01</strong> <span class="swt-muted">of <span id="navTotal">10</span></span></span>
-              <button type="button" class="nav-arrow" id="navNext" onclick="nextPassage()" aria-label="Next passage">Next →</button>
+              <button type="button" class="nav-arrow" id="navNext" onclick="if(event.detail&lt;=1)nextPassage()" aria-label="Next passage">Next →</button>
             </div>
           </nav>
           <div class="practice-grid" id="swtPracticeGrid">

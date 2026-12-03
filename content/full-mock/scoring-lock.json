@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "0014bb53b3ded8f0be3de9df1c607444da7bd2ee",
-  "checkedAt": "2026-12-02",
+  "baseCommit": "a11369aba07d9cd06c51ebd0497c353742332638",
+  "checkedAt": "2026-12-03",
   "scope": "Single-review Speaking and Essay assessment, stricter Azure fluency with Praat feedback, and exact historical Full Mock compatibility.",
   "snapshot": {
     "schemaVersion": 1,
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "1916cdac94092caa97d0a350a117de320cb86a9257edb20f61ae22fa95a4f086",
+        "sha256": "d59cf6a80e592346976cac2f2c21ae1c8cbc9c644ee040c9efb9669badbf4882",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -213,7 +213,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "980610f8997e239afb0102d8e588f58f6993a10fa8943a8ef7003ae90af5a713",
+        "sha256": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f",
         "version": null
       },
       "public/writing-lab-report.js": {

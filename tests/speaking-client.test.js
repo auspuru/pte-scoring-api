@@ -647,6 +647,7 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
    recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},
    result:{total:4,maximum:6,overview:'Keep the expected word order.',strengths:[],improvements:[],scoringMode:'ai'}});
  }
+ const getUserMedia=h.env.navigator.mediaDevices.getUserMedia;
  let microphoneRequests=0;h.env.navigator.mediaDevices.getUserMedia=async()=>{microphoneRequests++;throw Error('Unexpected capture');};
  await h.controller.open('rs');
  const list=h.nodes.get('speaking-library-list').innerHTML;
@@ -658,12 +659,15 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
  assert.doesNotMatch(history,/Brisbane|<time|1970/);
  await h.click({speakingFeedback:'older',speakingFeedbackQuestion:questionId});
  assert.match(h.host.innerHTML,/Earlier saved words/);assert.doesNotMatch(h.host.innerHTML,/Latest saved words/);
- await h.click({speakingMove:'1'});
- assert.match(h.host.innerHTML,/No submitted response is available for this question in timed practice/);
- assert.equal(h.nodes.has('speaking-clock'),false);
- assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);assert.equal(h.attempts.size,2);
  assert.deepEqual(h.requests.filter(r=>r.url.endsWith('?review=1')).map(r=>r.url.split('/').at(-1)),['latest?review=1','older?review=1']);
- assert(h.requests.every(r=>!r.body));h.controller.reset();
+ assert(h.requests.every(r=>!r.body));assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);
+ h.env.navigator.mediaDevices.getUserMedia=getUserMedia;
+ await h.click({speakingMove:'1'});
+ const next=[...h.attempts.values()].at(-1);
+ assert.equal(next.questionId,'rs-2');assert.equal(next.practiceMode,'timed');assert.equal(h.attempts.size,3);
+ assert.equal(h.nodes.get('speaking-phase').textContent,'Audio starts in');
+ assert.doesNotMatch(h.host.innerHTML,/Practice feedback/);
+ assert.equal(h.attempts.get('older').transcript,'Earlier saved words');h.controller.reset();
 });
 
 test('An authenticated saved situation prompt loads only after a student chooses the audio control',async()=>{

@@ -348,17 +348,14 @@
       if(index<0||!target)return;
       navigationPending=true;refreshControls();const user=owner;
       try {
-        if(reviewQuestionId){
-          const ticket=serial;await loadHistory();if(!valid(ticket,user))return;
-          filters().selectedId=target.id;
-          const saved=questionRecords(target.id).find(completed);
-          return saved?await resume(saved.id,{capture:false,feedback:true,questionId:target.id}):showNoFeedback(target.id);
-        }
-        if(!await prepareNavigation()||identity()!==user||owner!==user)return;
+        const reviewing=!!reviewQuestionId;
+        if(!reviewing&&(!await prepareNavigation()||identity()!==user||owner!==user))return;
         if(cueType(activeType))startCue.unlock();
-        const ticket=serial,history=await loadHistory();if(!valid(ticket,user))return;
-        const saved=history.filter(a=>a.questionId===target.id&&matchingMode(a)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
-        if(saved)await resume(saved.id);else await start(target.id);
+        const ticket=serial;await loadHistory();if(!valid(ticket,user))return;
+        const records=questionRecords(target.id);
+        const saved=(reviewing&&records.find(completed))||records[0];
+        if(reviewing)filters().selectedId=target.id;
+        if(saved)await resume(saved.id,{capture:!completed(saved),questionId:target.id});else await start(target.id);
       }catch(e){message(e.message);}finally{navigationPending=false;refreshControls();}
     }
     function repeatSentenceComparison(q, result) {
@@ -887,7 +884,7 @@
       if(d.speakingMode&&!attempt&&['timed','untimed'].includes(d.speakingMode)){practiceMode=d.speakingMode;try{env.localStorage.setItem('ipt-speaking-mode:'+owner,practiceMode);}catch{}const opened=library();host.querySelector('.practice-timed-switch')?.focus({preventScroll:true});return opened;}
       if(d.speakingPage!==undefined&&!attempt){filters().page=Number(d.speakingPage)||0;renderLibraryList();return;}
       if(d.speakingAction==='clear-filters'&&!attempt){libraryFilters.delete(activeType);return library();}
-      if(d.speakingMove!==undefined)return moveQuestion(Number(d.speakingMove));
+      if(d.speakingMove!==undefined&&!(e.detail>1))return moveQuestion(Number(d.speakingMove));
       if(d.speakingQuestion){
         if(!attempt&&!reviewQuestionId)rememberQuestionList(d.speakingQuestion,'practise');
         return openSelectedQuestion(d.speakingQuestion,{fresh:true});
