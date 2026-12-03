@@ -24,7 +24,19 @@ test('PostgreSQL admin scoring diagnostics show every question on an older Speak
  assert.deepEqual(diagnostics.body.jobs[0].stages,{});
  assert.equal((await portal.request(route)).status,403);
  assert.equal((await portal.request(`/api/admin/speaking-mocks/different-student/${id}/scoring`,undefined,null,true)).status,404);
- assert.deepEqual((await pool.query(`SELECT data FROM ${schema}.speaking_mock_attempts WHERE id=$1`,[id])).rows[0].data,data);
+ const earlier={...data,submission:{version:1,state:'complete',missing:{}}};
+ await pool.query(`UPDATE ${schema}.speaking_mock_attempts SET data=$2 WHERE id=$1`,[id,earlier]);
+ const legacy=await portal.request(route,undefined,null,true);
+ assert.equal(legacy.status,200);
+ assert.equal(legacy.body.questions.length,27);
+ assert.match(legacy.body.recoveryNotice,/saved scoring evidence is unavailable/);
+ const recordingRoute=route.replace('/scoring','/recordings');
+ const inventory=await portal.request(recordingRoute,undefined,null,true);
+ assert.deepEqual(inventory.body,{owner:username,attemptId:id,recordings:[{index,number:index,type:'di'}]});
+ const audio=await fetch(portal.base+recordingRoute+'/'+index,{headers:{'x-admin-key':'isolated-auth-test-admin'}});
+ assert.equal(audio.status,200);
+ assert.deepEqual(Buffer.from(await audio.arrayBuffer()),Buffer.from('old-audio'));
+ assert.deepEqual((await pool.query(`SELECT data FROM ${schema}.speaking_mock_attempts WHERE id=$1`,[id])).rows[0].data,earlier);
 });
 test('PostgreSQL portal restart stays ready with a saved Speaking Mock null recording',{timeout:45000},async t=>{
  const assert=require('node:assert/strict');

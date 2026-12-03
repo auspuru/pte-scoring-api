@@ -32,6 +32,18 @@ test('Speaking diagnostics include older submitted questions without job receipt
  assert.equal(await f.service.progressive.diagnostics('different-student',f.id),null);
 });
 
+test('Retained Speaking marks remain visible if the job history cannot be read',async t=>{
+ const f=await fixture(t,{policy:false});
+ const initial=await f.store.get(f.owner,f.id);
+ f.service.progressive.jobs.list=async()=>{throw Error('Synthetic job read failure');};
+ const saved=await f.service.progressive.diagnostics(f.owner,f.id);
+ assert.equal(saved.questions.length,27);
+ assert.equal(saved.questions.find(q=>q.index===f.index).content,initial.responses[f.index].content.total);
+ assert.match(saved.recoveryNotice,/job details could not be loaded/);
+ assert.equal(saved.review,undefined);
+ assert.deepEqual(await f.store.get(f.owner,f.id),initial);
+});
+
 async function gradingFixture(t){
  const contentCalls=[],deliveryCalls=[];let transcriptions=0;
  const f=await fixture(t,{policy:false,

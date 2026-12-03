@@ -665,17 +665,28 @@
       "public/admin.html": "2bd73711b9d8f1758441cf0c50c2c11cd8dc6811abcdc0e77b1094f346637630"
     }
   },
+  "speakingRecordingAccess": {
+    "scope": "Keep saved Speaking Mock recordings and retained question diagnostics accessible during a partial read failure.",
+    "files": {
+      "public/admin-mock-recovery.js": "cd2c9e4a0cca524a26bdc2f4a2e1a29777c1e851138889614d1bf4c332347d35",
+      "public/admin.html": "eb43541c4927b9addef6d192ae41ff75130fd5840ebf25a81cf1a501fdadaec2",
+      "speaking-mock.js": "5f2fccec93ad24d75eaaee011f186c2a9dfa2d27b8a4439dadf7939acfb30a39",
+      "speaking-mock-completion.js": "7f9723a4528b9b76aaefd3744bafb5c67d8b104a117f42059c32055672e3701b",
+      "speaking-mock-jobs.js": "22de45fea36bbebeec6d9a6952a299a24b4a9e051812109227a3944aff39eb7b",
+      "writing-lab-store.js": "f85970e3fd984b07b1ce69aeecb8ae41f30e6472fdd826a46f3936a08bfc0df4"
+    }
+  },
   "speakingRecordingSave": {
     "scope": "Return PostgreSQL connections to the pool before waiting for assessment providers.",
     "files": {
-      "writing-lab-store.js": "f3870acceb3a11de99d1d9d231872de847f87a0213f287ed63e1a553de77ad27"
+      "writing-lab-store.js": "7c8451d4cac1ba0273a15452973d4c36172fbbf99cbe2e6459b5d2265d90016d"
     }
   },
   "fullMockCurrentReassessmentControls": {
     "scope": "Allow staff to choose the scoring policy for saved Full Mock recordings and review proposed marks before publication.",
     "files": {
       "public/admin-azure-reassessment.js": "2052c36e2e1acbba155b1dfe67402b61cc2497e2ffc6a3e3e228b85cdc195611",
-      "public/admin.html": "29bf0e6b8b420f2d662255ac65cbc630deff1b29c18990cc7677ca7cd34cf187"
+      "public/admin.html": "d99e1a9f6917cde096e45e1d37e1dfa32d5e19f945406aba4a458ec5a0d0a195"
     }
   }
 }

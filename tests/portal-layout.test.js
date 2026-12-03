@@ -31,6 +31,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.speakingRecoveryStartup.files,
   ...preservation.fullMockSavedAssessmentCompatibility.files,
   ...preservation.speakingCurrentScoring.files,
+  ...preservation.speakingRecordingAccess.files,
   ...preservation.speakingRecordingSave.files,
   ...preservation.fullMockCurrentReassessmentControls.files
  };
