@@ -115,7 +115,6 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
   const reviewImageFeedback=imageFeedback.createReviewer(callModel);
   const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
-  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,gradePearsonContent,assessAzure,now,...deliveryReassessment});let deliverySweep;
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
@@ -123,6 +122,8 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
+  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,gradePearsonContent,assessAzure,now,
+    currentProfile:(uid,questions)=>profile(uid,questions).assessmentProfile,assessCurrent:progressive.assessCurrent,...deliveryReassessment});let deliverySweep;
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved mock is safe; please retry.'}));
   if(requireAdmin){const admin=express.Router();admin.use(requireAdmin,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
     admin.get('/:username/attempts',wrap(async(req,res)=>{if(!await getAccount(req.params.username))throw fail('Account not found.',404);res.json({owner:req.params.username,attempts:(await store.list(req.params.username,{omitMockAudio:true})).filter(a=>a.status==='submitted').map(a=>({id:a.id,paperId:a.paperId,submittedAt:a.finishedAt||a.startedAt}))});}));
@@ -180,7 +181,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     let claimed=false;
     let a=await store.update(uid,id,a=>{
       claimed=false;
-      if(require('./mock-result-review').held(a)||submission.blocked(a)||a.status!=='submitted'||!['pending','processing'].includes(a.grading?.status))return a;
+      if(require('./mock-result-review').held(a)||completion.pendingCurrentReview(a)||submission.blocked(a)||a.status!=='submitted'||!['pending','processing'].includes(a.grading?.status))return a;
       if(a.lease&&a.lease.expiresAt>now())return a;
       claimed=true;a.lease={owner:instance,expiresAt:now()+120000};a.grading={status:'processing'};return a;
     });
