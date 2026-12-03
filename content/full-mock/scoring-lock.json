@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "0799e700b0462fc8fc675f876b857e759147636bc4ef70b2c619062266a2a6d0",
+        "sha256": "2a8ad86d8638344e7ed091308dc8d97bc2f274fabb3e2cb0208fc62b466f8583",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -269,7 +269,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "32a6553ce7b6763f72dc092941594b5e3cb1ababb66816ee3b9c7905b157f3c2",
+        "sha256": "e5839baa6a6d33abdf9ccfa0f8259fdafd91f6bf21915302848c64b356f92dcf",
         "version": null
       },
       "speaking-pearson-content.js": {
