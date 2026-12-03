@@ -28,7 +28,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   }
   function check(state,paper) {
     validate(state);
-    if(state.status!=='submitted'||digest(paper)!==state.paperHash||require('../mock-result-review').held(state)||state.assessment.status==='processing'||state.assessment.lease?.expiresAt>now())throw fail('A submitted, settled Full Mock attempt is required.',409);
+    if(state.status!=='submitted'||digest(paper)!==state.paperHash||require('../mock-result-review').held(state)||state.assessment.status==='processing'||state.assessment.lease?.expiresAt>now()||state.assessment.independentRecovery?.status==='running')throw fail('A submitted, settled Full Mock attempt is required.',409);
     aggregate(paper,state);
   }
   function activateEarlier(state,paper){
@@ -54,10 +54,22 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
       if(contextual){
         const row=report.items[index], missing=row?.unavailableTraits;
         const stage=job?.stages?.delivery;
-        return recoverDelivery&&TYPES.has(candidate.question.type)&&missing?.length&&segments.length===1&&
+        const type=candidate.question.type,previous=row?.scores||{content:job?.stages?.content?.status==='complete'?content?.total??null:null,pronunciation:null,fluency:null};
+        if(recoverDelivery&&TYPES.has(type)&&missing?.length&&segments.length===1&&
           stage?.status==='partial'&&!stage.uncertain&&!stage.recoveryBlocked&&stage.audioQuality!=='insufficient-speech'&&
-          !Object.values(job.stages).some(receipt=>receipt?.uncertain||receipt?.recoveryBlocked||receipt?.status==='running')
-          ? [{id:candidate.id,number:index+1,type:candidate.question.type,previous:row.scores,segment:segments[0].id,missing}] : [];
+          !Object.values(job.stages).some(receipt=>receipt?.uncertain||receipt?.recoveryBlocked||receipt?.status==='running'))
+          return [{id:candidate.id,number:index+1,type,previous,segment:segments[0].id,missing}];
+        // A settled report may also receive an explicitly requested NEW
+        // assessment of its original recording. This uses the saved native
+        // scorer, never the Azure-only replacement route.
+        const failedReason=job?.result?.reason||job?.reason;
+        const recoverableExclusion=excluded&&['assessment-unavailable','instructor-review-unavailable'].includes(row.exclusion?.reason)&&
+          ['content-unavailable','delivery-unavailable','transcription-unavailable','assessment-unavailable'].includes(failedReason);
+        const validInput=response?.sealed&&job?.inputHash===require('./aggregation').inputHash(response)&&job.snapshotHash===state.assessment.snapshotHash;
+        return recoverDelivery&&report.ready&&validInput&&(TYPES.has(type)||type==='asq')&&
+          segments.length===1&&segments[0].finished&&!segments[0].lateActivation&&
+          (row?.status==='assessed'||recoverableExclusion)
+          ? [{id:candidate.id,number:index+1,type,previous,segment:segments[0].id,fresh:true}] : [];
       }
       const recoverable=excluded&&job?.status==='failed'&&job.inputHash===require('./aggregation').inputHash(response)&&job.snapshotHash===state.assessment.snapshotHash
         &&job.stages?.transcription?.status==='complete'&&typeof job.stages.transcription.value==='string'&&!!job.stages.transcription.value.trim()
@@ -72,6 +84,10 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   }
   function replace(state,op,paper) {
     const job=state.assessment.items[op.questionId];
+    if(op.freshResult){
+      job.status='assessed';job.result=structuredClone(op.freshResult);job.stages=structuredClone(op.freshStages);
+      delete job.reason;delete job.uncertain;delete job.recoveryBlocked;return;
+    }
     if(op.contextualResult){
       job.result=structuredClone(op.contextualResult);
       job.stages.delivery=structuredClone(op.contextualDelivery);
@@ -99,7 +115,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   // original exclusion and its publication evidence without weakening review
   // validation for any unrelated question or stage.
   function applyReplacement(state,items,{operation,at,paper}={}) {
-    if(items.some(item=>!item.contextualResult))assertAzureReplacementAllowed(state);
+    if(items.some(item=>!item.contextualResult&&!item.freshResult))assertAzureReplacementAllowed(state);
     const policy=require('../mock-result-review'),review=state.instructorReview;
     const published=review?.version===policy.VERSION&&review.status==='published';
     let before;
@@ -109,7 +125,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
     }
     for(const item of items)replace(state,item,paper);
     if(!published)return null;
-    const ids=items.map(item=>item.questionId),inScope=key=>ids.some(id=>key===id||key===id+':delivery'||key.startsWith(id+':delivery:')||items.some(item=>item.questionId===id&&item.preparedResult&&(key===id+':content'||key===id+':transcription')));
+    const ids=items.map(item=>item.questionId),inScope=key=>ids.some(id=>key===id||key===id+':delivery'||key.startsWith(id+':delivery:')||items.some(item=>item.questionId===id&&(item.freshResult&&key.startsWith(id+':')||item.preparedResult&&(key===id+':content'||key===id+':transcription'))));
     const current=policy.confirmed(state,'full'),after=structuredClone(before);
     for(const key of Object.keys(after))if(inScope(key))delete after[key];
     for(const [key,value] of Object.entries(current))if(inScope(key))after[key]=value;
@@ -128,10 +144,10 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   function view(owner,id,record) {
     return {owner,attemptId:id,paperId:record.paper.id,paperVersion:record.paper.version,evidenceHash:fingerprint(record.state),profiles:aggregate(record.paper,record.state).profiles,questions:eligible(record.paper,record.state),operations:Object.fromEntries(Object.entries(record.state.deliveryReassessments||{}).map(([id,op])=>{const value=structuredClone(op);if(op.batch){value.completedCount=op.items.filter(item=>item.status==='complete').length;value.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;}if(['review','partial'].includes(op.status)&&op.evidenceHash===fingerprint(record.state)){try{const proposed=structuredClone(record.state),items=op.batch?op.items.filter(item=>item.status==='complete'):[op];applyReplacement(proposed,items,{paper:record.paper});const preview=aggregate(record.paper,proposed);value.proposedProfiles=preview.profiles;value.proposalIssues=[...preview.items.filter(item=>!['assessed','excluded'].includes(item.status)).map(item=>({id:item.id,number:record.paper.questions.findIndex(candidate=>candidate.id===item.id)+1,type:item.type,status:item.status})),...selectedIssues(record.paper,preview,items)];value.proposalReady=preview.ready&&value.proposalIssues.length===0;if(preview.ready&&value.proposalIssues.length)value.proposalError='A confirmed selected recording would remain excluded. Its replacement was not published.';}catch(error){value.proposalReady=false;value.proposalError=error.status?error.message:'The proposed report could not be verified. Original marks are retained.';}}return [id,value];}))};
   }
-  async function inspect(owner,id){const record=await read(owner,id);for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.contextual=requiresContextualFluency(record.state);value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id)||value.provider.ready===false&&!q.needsContent&&!q.missing}));return value;}
-  function blocked(state,questionId) {
-    const job=state.assessment?.items?.[questionId];if(job?.result?.partialDelivery&&job.stages?.delivery?.uncertain)return true;
-    if(['failed','pending'].includes(job?.status)&&Object.values(job.stages||{}).some(stage=>stage?.uncertain||stage?.status==='running'))return true;
+  async function inspect(owner,id){const record=await read(owner,id);for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.contextual=requiresContextualFluency(record.state);value.engine='full';value.fullFresh=value.contextual&&typeof recoverDelivery==='function';value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id,q.fresh)||value.provider.ready===false&&!q.needsContent&&!q.missing&&!q.fresh}));return value;}
+  function blocked(state,questionId,fresh=false) {
+    const job=state.assessment?.items?.[questionId];if(!fresh&&job?.result?.partialDelivery&&job.stages?.delivery?.uncertain)return true;
+    if(!fresh&&['failed','pending'].includes(job?.status)&&Object.values(job.stages||{}).some(stage=>stage?.uncertain||stage?.status==='running'))return true;
     return Object.values(state.deliveryReassessments||{}).some(op=>op.batch
       ? op.items.some(item=>item.questionId===questionId&&((['running','confirmation-pending'].includes(item.status)||item.status==='queued'&&['queued','running','paused'].includes(op.status))||['review','partial'].includes(op.status)&&item.status==='complete'&&op.evidenceHash===fingerprint(state)||op.status==='published'&&item.deliveryUncertain))
       : op.questionId===questionId&&(['running','confirmation-pending'].includes(op.status)||op.status==='review'&&op.evidenceHash===fingerprint(state)));
@@ -151,7 +167,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(op.items.some(item=>item.status==='running'))return state;
         const item=op.items.find(item=>item.status==='queued');
         if(!item){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();return state;}
-        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+(item.missing?60:10)*60*1000;op.status='running';claimed=structuredClone(item);return state;
+        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+(item.missing||item.fresh?60:10)*60*1000;op.status='running';claimed=structuredClone(item);return state;
       });
       if(!claimed){
         const saved=await store.get(owner,id),op=saved?.state.deliveryReassessments?.[operation];
@@ -161,11 +177,35 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         }
         return;
       }
-      let result,audio,sent=false,error,preparedResult,preparedStages,deliveryUncertain=false,deliveryMessage,contextualResult,contextualDelivery;
+      let result,audio,sent=false,error,preparedResult,preparedStages,deliveryUncertain=false,deliveryMessage,contextualResult,contextualDelivery,freshResult,freshStages;
       const contentOnly=()=>({version:'content-only',contentOnly:true,pronunciation:{score:preparedResult?.scores?.pronunciation??null,raw:null},fluency:{score:preparedResult?.scores?.fluency??null,raw:null}});
       try{
         const candidate=record.paper.questions.find(q=>q.id===claimed.questionId),number=record.paper.questions.indexOf(candidate)+1;
         audio=await recordingBytes(owner,id,record.state.responses[number],claimed.segment,store.getChunk);
+        if(claimed.fresh){
+          const decoded=await assemble(owner,id,candidate.question,record.state.responses[number],{getChunk:store.getChunk});
+          if(decoded.status!=='ready')throw Object.assign(Error('The original recording could not be verified.'),{providerStarted:false});
+          const expectedRecording=claimed.previous.result?.recordingHash;
+          if(expectedRecording&&decoded.recording.hash!==expectedRecording)throw Object.assign(Error('The saved recording changed.'),{providerStarted:false});
+          const checkpoint=async stages=>store.update(owner,id,state=>{
+            const op=state.deliveryReassessments[operation],item=op?.items.find(row=>row.questionId===claimed.questionId);
+            if(!op||fingerprint(state)!==op.evidenceHash||item?.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.',409);
+            item.freshStages=structuredClone(stages);item.leaseExpiresAt=now()+60*60*1000;return state;
+          });
+          sent=true;
+          const value=await recoverDelivery(record.state,candidate.question,record.state.responses[number],{recording:decoded.recording,previous:{},checkpoint});
+          const {stages={},...native}=value,limits=require('./adapters').maxima(candidate.question);
+          const uncertain=Object.values(stages).some(stage=>stage?.uncertain||stage?.status==='running');
+          const verified=native.version===require('./adapters').VERSION&&require('./aggregation').nativeValid(native,limits)&&
+            (candidate.question.type==='asq'||native.gated||stages.content?.status==='complete'&&stages.content.value?.total===native.scores.content&&
+             ['pronunciation','fluency'].every(key=>stages.delivery?.traits?.[key]?.score===native.scores[key]));
+          if(!verified||uncertain){
+            const outcome='The fresh assessment did not verify all required marks. Original marks are retained.';
+            throw Object.assign(Error(outcome),{displayOutcome:outcome,providerStarted:false,uncertain});
+          }
+          freshResult=native;freshStages=stages;
+          result={version:'saved-policy-fresh',content:{score:native.scores.content},pronunciation:{score:native.scores.pronunciation??null},fluency:{score:native.scores.fluency??null}};
+        }
         if(claimed.missing){
           const decoded=await assemble(owner,id,candidate.question,record.state.responses[number],{getChunk:store.getChunk});
           if(decoded.status!=='ready')throw Object.assign(Error('The recording could not be prepared.'),{providerStarted:false});
@@ -230,14 +270,14 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(!result){await store.update(owner,id,state=>{const op=state.deliveryReassessments[operation];if(fingerprint(state)!==op.evidenceHash)throw fail('Saved inputs changed before sending.',409);const item=op.items.find(item=>item.questionId===claimed.questionId);item.providerStartedAt=now();return state;});
           sent=true;result=await assess({mime:audio.mime,data:audio.bytes.toString('base64')});
           if(rebandCurrent)result=delivery.reband(result,{questionType:candidate.question.type,bandPolicy:delivery.VERSION});}
-        if(!result?.version||!result.contentOnly&&!contextualResult&&!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
+        if(!result?.version||!result.contentOnly&&!contextualResult&&!freshResult&&!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
       }catch(caught){if(preparedResult&&!preparedResult.gated&&caught.status!==409){result=contentOnly();deliveryUncertain=sent&&caught.providerStarted!==false;deliveryMessage='Content assessment confirmed. Azure delivery marks were unavailable.';}else error=caught;}
       await store.update(owner,id,state=>{
         const op=state.deliveryReassessments[operation],item=op.items.find(item=>item.questionId===claimed.questionId);
         if(!['running','confirmation-pending'].includes(item.status)||item.startedAt!==claimed.startedAt)throw fail('Reassessment operation changed.',409);
         if(['published','discarded','stale'].includes(op.status)){if(result){item.lateResult=result;item.lateCompletedAt=now();}return state;}
         if(error){const uncertain=error.uncertain===true||sent&&error.providerStarted!==false;item.status=uncertain?'confirmation-pending':'failed';item.message=error.displayOutcome||(uncertain?'The assessment did not return a confirmed result. This recording will not be sent again automatically; its original marks are retained.':'The saved recording could not be assessed. Its original marks are retained. Check recording availability and provider configuration.');}
-        else{item.status='complete';item.result=result;item.recordingHash=require('./store').hash(audio.bytes);if(contextualResult){item.contextualResult=contextualResult;item.contextualDelivery=contextualDelivery;}if(preparedResult){item.preparedResult=preparedResult;item.preparedStages=preparedStages;}if(deliveryMessage){item.message=deliveryMessage;item.deliveryUncertain=deliveryUncertain;}}
+        else{item.status='complete';item.result=result;item.recordingHash=require('./store').hash(audio.bytes);if(contextualResult){item.contextualResult=contextualResult;item.contextualDelivery=contextualDelivery;}if(freshResult){item.freshResult=freshResult;item.freshStages=freshStages;}if(preparedResult){item.preparedResult=preparedResult;item.preparedStages=preparedStages;}if(deliveryMessage){item.message=deliveryMessage;item.deliveryUncertain=deliveryUncertain;}}
         item.completedAt=now();
         if(!op.items.some(item=>['queued','running'].includes(item.status))){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();}
         return state;
@@ -251,20 +291,21 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
     const available=eligible(record.paper,record.state),previous=record.state.deliveryReassessments?.[operation];
     if(previous){if(!previous.batch||body.all===true&&!previous.all||body.all!==true&&digest(previous.questionIds)!==digest(body.questionIds)||!!previous.autoPublish!==(body.autoPublish===true))throw fail('Operation belongs to another selection.',409);return inspect(owner,id);}
     if(requiresContextualFluency(record.state)&&!available.length)assertAzureReplacementAllowed(record.state);
-    const questionIds=body.all===true?available.filter(q=>!blocked(record.state,q.id)).map(q=>q.id):body.questionIds;
+    const questionIds=body.all===true?available.filter(q=>!blocked(record.state,q.id,q.fresh)).map(q=>q.id):body.questionIds;
     if(!Array.isArray(questionIds)||!questionIds.length||questionIds.length>65||new Set(questionIds).size!==questionIds.length||questionIds.some(id=>typeof id!=='string'))throw fail('Select at least one available saved speaking recording.',400);
-    const configured=providerConfiguration();if(!configured.ready&&!questionIds.some(id=>available.some(q=>q.id===id&&(q.needsContent||q.missing))))throw fail(configured.message,409);
+    const configured=providerConfiguration();if(!configured.ready&&!questionIds.some(id=>available.some(q=>q.id===id&&(q.needsContent||q.missing||q.fresh))))throw fail(configured.message,409);
     await store.update(owner,id,state=>{
       check(state,record.paper);state.deliveryReassessments||={};const old=state.deliveryReassessments[operation];
       if(old){if(!old.batch||digest(old.questionIds)!==digest(questionIds))throw fail('Operation belongs to another selection.',409);return state;}
       if(fingerprint(state)!==evidenceHash)throw fail('Saved evidence changed. Reload the attempt before sending.',409);
       if(Object.values(state.deliveryReassessments).some(op=>(op.batch&&['queued','running','paused','review','partial'].includes(op.status)||!op.batch&&op.status==='review')&&op.evidenceHash===evidenceHash))throw fail('Finish or discard the current reassessment before starting another batch.',409);
       const rows=eligible(record.paper,state);
-      if(questionIds.some(id=>!rows.some(q=>q.id===id)||blocked(state,id)))throw fail('A selected recording is unavailable or has an earlier unconfirmed request. Refresh its status.',409);
+      if(questionIds.some(id=>!rows.some(q=>q.id===id&&!blocked(state,id,q.fresh))))throw fail('A selected recording is unavailable or has an earlier unconfirmed request. Refresh its status.',409);
+      if(questionIds.some(id=>rows.find(q=>q.id===id).fresh)&&(body.confirmFresh!==true||body.autoPublish===true))throw fail('Confirm fresh assessment of the selected recordings, then review the replacement scores before publishing.',400);
       const needsEarlierPublication=!aggregate(record.paper,state).ready||!require('./aggregation').availableMarks(state)&&questionIds.some(id=>rows.find(q=>q.id===id).needsContent);
       if(needsEarlierPublication&&body.autoPublish!==true)throw fail('Use the current admin recording controls to reassess and publish this earlier attempt.');
       const earlierPublication=needsEarlierPublication?activateEarlier(state,record.paper):null;
-      state.deliveryReassessments[operation]={batch:true,all:body.all===true,autoPublish:body.autoPublish===true,questionIds:[...questionIds],evidenceHash:fingerprint(state),status:'queued',at:now(),...(earlierPublication?{earlierPublication}:{}),items:questionIds.map(questionId=>{const row=rows.find(q=>q.id===questionId);return{questionId,number:row.number,type:row.type,segment:row.segment,status:'queued',previous:structuredClone(state.assessment.items[questionId]),previousScores:structuredClone(row.previous),...(row.missing?{missing:row.missing}:{}),...(row.needsContent?{needsContent:true,inputHash:require('./aggregation').inputHash(state.responses[row.number]),contentStages:row.sameInput?structuredClone(state.assessment.items[questionId].stages||{}):{}}:{})};})};return state;
+      state.deliveryReassessments[operation]={batch:true,all:body.all===true,autoPublish:body.autoPublish===true,questionIds:[...questionIds],evidenceHash:fingerprint(state),status:'queued',at:now(),...(earlierPublication?{earlierPublication}:{}),items:questionIds.map(questionId=>{const row=rows.find(q=>q.id===questionId);return{questionId,number:row.number,type:row.type,segment:row.segment,status:'queued',previous:structuredClone(state.assessment.items[questionId]),previousScores:structuredClone(row.previous),...(row.missing?{missing:row.missing}:{}),...(row.fresh?{fresh:true}:{}),...(row.needsContent?{needsContent:true,inputHash:require('./aggregation').inputHash(state.responses[row.number]),contentStages:row.sameInput?structuredClone(state.assessment.items[questionId].stages||{}):{}}:{})};})};return state;
     });
     schedule(owner,id,operation);return inspect(owner,id);
   }
