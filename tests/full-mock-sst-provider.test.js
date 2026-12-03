@@ -74,7 +74,7 @@ test('Saved Luna, Sol and Claude snapshots keep their original adapters after re
   const validate=snapshot=>engine.validate({paperHash:snapshot.paperHash,
     assessment:{version:assessment.VERSION,snapshot,snapshotHash:digest(snapshot)}});
   const paper=require('../full-mock/paper').loadPaper();
-  const session=require('../full-mock/session').create(require('node:crypto').randomUUID(),paper,1000,{assessmentSnapshot:engine.snapshotFor(paper)});
+  const session=require('../full-mock/session').create(require('node:crypto').randomUUID(),paper,1000,{preview:true,assessmentSnapshot:engine.snapshotFor(paper)});
   assert.deepEqual(session.assessment.snapshot,engine.snapshot);
   assert.equal(session.assessment.snapshot.configuration.speakingContent.model,provider.LUNA_MODEL);
   assert.equal(engine.validate(session),current);
