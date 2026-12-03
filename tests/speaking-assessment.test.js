@@ -30,7 +30,7 @@ test('Speaking API returns 202 for background review and keeps private playback 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-api-')),express=require('express'),app=express();app.use(express.json());
  let release,calls=0;const gate=new Promise(r=>release=r),q=require('../content/speaking-bank').questions.find(q=>q.type==='ra');
  const pearson=require('../speaking-pearson-content');
- let azureCalls=0;
+ let azureCalls=0,fluencyRetries=0;
  const lab=require('../speaking-lab').installSpeakingLab(app,{directory:dir,verifyToken:t=>['alice','bob'].includes(t)?t:null,getAccount:async()=>({}),
   gradePearsonContent:async(question,recording,options)=>{calls++;assert.equal(options.singleReview,true);await gate;
    return {version:pearson.SINGLE_REVIEW_VERSION,recordingHash:recording.hash,total:2,maximum:pearson.hasRubric(question.type)?require('../speaking-scoring').tokens(q.text).length:0,
@@ -38,7 +38,12 @@ test('Speaking API returns 202 for background review and keeps private playback 
   },deliveryAssessmentAvailable:true,assessDelivery:async(recording,options)=>{
    azureCalls++;assert.equal(options.transcript,q.text);
    if(azureCalls===1)throw Error('Synthetic Azure outage');
-   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:null},
+    deliveryEvidence:{sufficient:true,fluencyCoverageHold:true},deliveryFailureTraits:['fluency']};
+  },retryFluency:async(recording,cached,{question})=>{
+   fluencyRetries++;assert.equal(question.id,q.id);assert.equal(recording.hash,cached.recordingHash);
+   assert.equal(cached.deliveryEvidence.fluencyCoverageHold,true);
+   return {...cached,fluency:{score:5},deliveryEvidence:{sufficient:true},deliveryFailureTraits:[]};
   }});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  t.after(async()=>{release();await lab.waitForAssessments();await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
@@ -54,8 +59,13 @@ test('Speaking API returns 202 for background review and keeps private playback 
  assert.equal(done.result.total,2);assert.equal(done.result.pronunciation,null);
  await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
  const retried=await (await request('/attempts/'+id)).json();
- assert.deepEqual([retried.result.pronunciation.score,retried.result.fluency.score],[4,3]);
- assert.equal(calls,1);assert.equal(azureCalls,2);
+ assert.equal(retried.result.pronunciation.score,4);assert.equal(retried.result.fluency,null);
+ await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
+ const recovered=await (await request('/attempts/'+id)).json();
+ assert.deepEqual([recovered.result.total,recovered.result.pronunciation.score,recovered.result.fluency.score],[2,4,5]);
+ assert.equal(calls,1);assert.equal(azureCalls,2);assert.equal(fluencyRetries,1);
+ await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
+ assert.equal(fluencyRetries,1);
 });
 
 test('Speaking Practice submits an RTS transcript to the OpenAI content grader and saves its confirmed result', async t => {

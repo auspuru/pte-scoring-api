@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "3d212000c8ed7cf45dfc7255a447ad790cccbee1",
+  "baseCommit": "a354d5def00c6ff8d35b7c71b3f6be2959edb7fd",
   "checkedAt": "2026-12-03",
-  "scope": "Contextual Oral Fluency review before an Azure deduction for new Speaking attempts. Existing native scoring policies remain pinned to their saved snapshots.",
+  "scope": "Recover missing contextual fluency from complete recordings while preserving confirmed scores and frozen attempt profiles.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "8ae26452bfcb557c03288021c31f51227f75fd020d4bb5d997fedd573788ef6a",
+        "sha256": "f72000abeebebfdfbe9acf3a5147922ffbcc10a53a31d40fc264c7bcca8b742f",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -241,11 +241,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "e91373ec02118f317b05bb5a23ba37be29df392559fffe8c21e70c7359f6543a",
+        "sha256": "4b0c3e2066ee1fd63616d463acb670947e5df18d7131007d600d3eee846e5a80",
         "version": "azure-delivery-contextual-fluency-v1"
       },
       "speaking-fluency.js": {
-        "sha256": "b46687d0050de810a7b020e45497e712bb5bb8255e725a79bd6d1acd9c924367",
+        "sha256": "b9540a33840cd2ef3d719307d4444cb9b04468dd0d796299fd46e8c1c7af28b0",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "b8fa36081009ba15dd827116347f84ad3d017b276671127c0fc1effd4271d1b3",
+        "sha256": "dafdc8a695909daa74d9b992f8da40e74e16895fadbd96bb2b3da607666c8ac4",
         "version": null
       },
       "speaking-pearson-content.js": {
