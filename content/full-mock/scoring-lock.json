@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "2c225f6cdbd7899046042316a0b24406b72e55c2",
-  "checkedAt": "2026-12-03",
+  "baseCommit": "af0913cb5bbda34e73723e8fb8509ac929c3f23c",
+  "checkedAt": "2026-12-04",
   "scope": "Clarify the published Pearson pronunciation descriptors and require repeated mispronunciations to be reassessed below band 4 when they make more than a few words unclear.",
   "snapshot": {
     "schemaVersion": 1,
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "bcf13427eb1af75280f64221eedffab6ab3098c21c750f1024ea01f9924a9032",
+        "sha256": "ccf1cfefe36acaa77d6c36f7ab394af8ad80c59537d31db4929394afbb99f6db",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -148,7 +148,7 @@
         "version": null
       },
       "full-mock/delivery-reassessment.js": {
-        "sha256": "cbbe6b1a235718f33b266f311ed44d222aec41c85a71e442d060551c6c075759",
+        "sha256": "8c13e80e66bcc946ffa9f0479f60d5fc6ece2f1d49b8accd81dc5a9c17c9cb6c",
         "version": null
       },
       "full-mock/exclusions.js": {
