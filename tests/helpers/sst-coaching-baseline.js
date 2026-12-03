@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const rtsPracticeBandBaseline = current => restoreSnapshot(current,require('../../content/full-mock/rts-practice-bands-compatible-pins.json'));
+const pearsonPronunciationGuideBaseline = current => restoreSnapshot(current,require('../../content/full-mock/pearson-pronunciation-guide-compatible-pins.json'));
+const rtsPracticeBandBaseline = current => restoreSnapshot(pearsonPronunciationGuideBaseline(current),require('../../content/full-mock/rts-practice-bands-compatible-pins.json'));
 const sharedDeliveryReplayBaseline = current => restoreSnapshot(rtsPracticeBandBaseline(current),require('../../content/full-mock/shared-delivery-replay-compatible-pins.json'));
 const rtsPracticeScoringBaseline = current => restoreSnapshot(sharedDeliveryReplayBaseline(current),require('../../content/full-mock/rts-practice-scoring-compatible-pins.json'));
 const deliveryTraitRecoveryBaseline = current => restoreSnapshot(restoreSnapshot(restoreSnapshot(rtsPracticeScoringBaseline(current),require('../../content/full-mock/delivery-reassessment-deadline-compatible-pins.json')),require('../../content/full-mock/contextual-reassessment-compatible-pins.json')),require('../../content/full-mock/delivery-trait-recovery-compatible-pins.json'));
@@ -77,4 +78,4 @@ function transcriptionBeforeBackgroundDeadline() {
     .replace('signal:AbortSignal.timeout(timeoutMs)','signal:AbortSignal.timeout(60000)');
 }
 
-module.exports = { sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

@@ -63,13 +63,14 @@ test('Question selection preserves native graders, models, weights and timing; f
   const deliveryTraitRevisions = require('../content/full-mock/delivery-trait-recovery-compatible-pins.json').currentFiles;
   const contextualReassessmentRevisions = require('../content/full-mock/contextual-reassessment-compatible-pins.json').currentFiles;
   const rtsPracticeBandRevisions = require('../content/full-mock/rts-practice-bands-compatible-pins.json').currentFiles;
+  const pearsonPronunciationGuideRevisions = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json').currentFiles;
   const sharedDeliveryReplayRevisions = require('../content/full-mock/shared-delivery-replay-compatible-pins.json').currentFiles;
   const rtsPracticeScoringRevisions = require('../content/full-mock/rts-practice-scoring-compatible-pins.json').currentFiles;
   const deliveryDeadlineRevisions = require('../content/full-mock/delivery-reassessment-deadline-compatible-pins.json').currentFiles;
   const reportRecoveryRevisions = require('../content/full-mock/report-recovery-compatible-pins.json').currentFiles;
   const deliveryActivationRevisions = require('../content/full-mock/delivery-v2-activation-compatible-pins.json').currentFiles;
   const speakingVersionRevisions = require('../content/full-mock/speaking-version-compatible-pins.json').currentFiles;
-  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions,...savedReceiptRevisions,...deliveryTraitRevisions,...contextualReassessmentRevisions,...deliveryDeadlineRevisions,...rtsPracticeScoringRevisions,...sharedDeliveryReplayRevisions,...rtsPracticeBandRevisions})) {
+  for (const [file, sha256] of Object.entries({...imageFeedbackRevisions,...speakingMockRepeatRevisions,...practiceNextRevisions,...singleReviewAzureRevisions,...speakingReplayRevisions,...naturalPauseRevisions,...fluencyRecoveryRevisions,...fluencyValidationRevisions,...allFluencyReviewRevisions,...contextualDeliveryRevisions,...combinedDeliveryRevisions,...speakingVersionRevisions,...deliveryActivationRevisions,...reportRecoveryRevisions,...completeCoverageRevisions,...historicalRecoveryRevisions,...independentRecoveryRevisions,...backgroundDeadlineRevisions,...rateLimitRevisions,...savedReceiptRevisions,...deliveryTraitRevisions,...contextualReassessmentRevisions,...deliveryDeadlineRevisions,...rtsPracticeScoringRevisions,...sharedDeliveryReplayRevisions,...rtsPracticeBandRevisions,...pearsonPronunciationGuideRevisions})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }

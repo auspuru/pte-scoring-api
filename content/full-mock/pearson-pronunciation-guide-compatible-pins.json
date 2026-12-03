@@ -1,0 +1,17 @@
+{
+  "previousDigest": "c865d22d19cb1dd5db000142b4d29f5716b6cbddb08d77f2350a2dcc5ad2e3fb",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "7581fe654486bafa649129c5c104ae6bfb14a695ec52c9fdaa7b91ad4f4ab11f",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-fluency.js": {
+      "sha256": "7541c24c55002879c3cbce0d58090e6c6eed2fb57af9a8b99f704e0f546cda63",
+      "version": "contextual-fluency-v4"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "c5a12f166d0f96d27720647f178748d50a134b8fb62178d314c1dd7af2493a1c",
+    "speaking-fluency.js": "b3f1d817731b7c94bb9dde3dd22f13cbca6e4331080248adf44f404fc9e27f04"
+  }
+}
