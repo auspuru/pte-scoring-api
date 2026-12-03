@@ -1,0 +1,19 @@
+name: Targeted Full Mock reassessment regression
+on:
+  push:
+    branches: ["verify/full-mock-fresh-reassessment"]
+permissions:
+  contents: read
+jobs:
+  reassessment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check public/admin-azure-reassessment.js && node --check full-mock/delivery-reassessment.js && node --check full-mock/assessment.js
+      - run: node --test --test-reporter=tap tests/full-mock-delivery-reassessment.test.js tests/full-mock-predictions.test.js
