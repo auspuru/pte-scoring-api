@@ -115,7 +115,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
   const reviewImageFeedback=imageFeedback.createReviewer(callModel);
   const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
-  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,now,...deliveryReassessment});let deliverySweep;
+  const deliveryReview=require('./speaking-mock-reassessment').create({store,jobStore:progressive.jobs,transcribe,callModel,quietRecording,reviewFluency,gradePearsonContent,assessAzure,now,...deliveryReassessment});let deliverySweep;
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});

@@ -17,11 +17,12 @@ function originalAzureRaw(a,index){
 }
 const fingerprint=a=>hash({id:a.id,questions:a.questions,profile:a.assessmentProfile,responses:a.responses.map(metadata),exclusions:a.assessmentExclusions,review:a.instructorReview,submission:a.submission});
 const profiles=a=>({speaking:{practiceIndex:report.summarize(a).azure.overallScore}});
-function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=(q,text)=>require('./speaking-scoring').grade(q,text,callModel,{academyDescribeImage:true}),
+function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonContent,assessAzure,gradeContent=(q,text)=>require('./speaking-scoring').grade(q,text,callModel,{academyDescribeImage:true}),
  assess=continuous.assessRecording,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording,quietRecording=completion.quiet,now=Date.now}={}){
  const running=new Map();let recovering=false;
- function check(a){if(!a)throw fail('Speaking mock attempt not found.',404);if(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION||fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy))throw fail('This attempt uses the Pearson audio review. Use the saved assessment repair controls for this attempt.');const summary=report.summarize(a).azure;if(a.status!=='submitted'||a.submission?.state==='finalizing'||require('./mock-result-review').held(a)||a.lease?.expiresAt>now()||!summary.coverageValid||!summary.supported)throw fail('A submitted, settled Speaking mock attempt is required.');}
- async function read(owner,id){const a=await store.get(owner,id,{omitMockAudio:true});check(a);const rows=jobStore?await jobStore.list(owner,id):[];if(rows.some(row=>['pending','running','retry_wait'].includes(row.status)))throw fail('Assessment work is active. Refresh when it has settled.');return {a,rows};}
+ function check(a,{inventory=false}={}){if(!a)throw fail('Speaking mock attempt not found.',404);if(a.status!=='submitted')throw fail('A submitted Speaking mock attempt is required.');if(inventory)return;const reason=inventoryRestriction(a);if(reason)throw fail(reason);}
+ function inventoryRestriction(a){const summary=report.summarize(a).azure;if(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION)return 'This attempt uses the historical Pearson audio review. Recordings can be inspected, but this reassessment engine cannot safely rescore them.';if(fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&!assessAzure)return 'The current Azure assessor is unavailable. Recordings can be inspected but cannot be sent.';const review=require('./mock-result-review');if(a.submission?.state==='finalizing'||a.lease?.expiresAt>now()||!summary.coverageValid||!summary.supported)return 'Assessment is not settled. Saved recordings are listed but cannot be sent from this panel yet.';if(review.held(a)){if(!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy))return 'The historical instructor review is still held. Saved recordings are listed but cannot be sent from this panel yet.';try{review.verify(a,'speaking');}catch(error){return error.message;}}return null;}
+ async function read(owner,id,{inventory=false}={}){const a=await store.get(owner,id,{omitMockAudio:true});check(a,{inventory});const rows=jobStore?await jobStore.list(owner,id):[];const active=rows.some(row=>['pending','running','retry_wait'].includes(row.status));if(active&&!inventory)throw fail('Assessment work is active. Refresh when it has settled.');return {a,rows,restriction:inventoryRestriction(a)||(active?'Assessment work is active. Refresh when it has settled.':null)};}
  function settled(q,r,index,rows){const value=metadata(r),row=rows.find(row=>row.data.index===index&&row.data.recordingHash===r?.recording?.hash&&row.data.questionHash===hash(q)),patch=row?.data.patch||{};
   if(!report.validContent(q,value.content)&&report.validContent(q,patch.content))value.content=structuredClone(patch.content);
   if(!value.transcript?.trim()&&patch.transcriptionStatus==='assessed'&&typeof patch.transcript==='string'){value.transcript=patch.transcript;value.transcriptionStatus='assessed';}
@@ -45,37 +46,38 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
  function blocked(a,index,rows){return rows.some(row=>row.data.index===index&&row.data.recordingHash===a.responses[index]?.recording?.hash&&Object.values(row.data.stages||{}).some(s=>s.status==='calling'||s.failure==='uncertain_provider_outcome'))
   ||Object.values(a.deliveryReassessments||{}).some(op=>op.items?.some(item=>item.index===index&&(['running','confirmation-pending'].includes(item.status)||['queued','running','paused','review','partial'].includes(op.status)&&['queued','complete'].includes(item.status)&&op.evidenceHash===fingerprint(a)))||op.status==='published'&&op.items?.some(item=>item.index===index&&item.deliveryUncertain));}
  function eligible(a,rows){return a.questions.flatMap((q,index)=>{
-  const r=a.responses[index],marks=report.questionResult(a,q,r,index,'azure');if(q.type==='intro'||!report.WEIGHTS[q.type]||!r?.recording?.hash||r.content?.total===0&&!marks.excluded)return [];
+  const r=a.responses[index],marks=report.questionResult(a,q,r,index,'azure');if(q.type==='intro'||!report.WEIGHTS[q.type]||!r?.recording?.hash||r.content?.total===0&&!marks.excluded&&!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy))return [];
   const savedEvidence=completion.replacement(a,index)?metadata(r):settled(q,r,index,rows),valid=report.validContent(q,savedEvidence.content),previous={content:marks.excluded?null:marks.content,pronunciation:marks.excluded?null:marks.pronunciation,fluency:marks.excluded?null:marks.fluency};
-  return [{id:q.id,number:a.questions.slice(0,index+1).filter(q=>q.type!=='intro').length,index,type:q.type,previous,needsContent:!valid,restore:!!marks.excluded||marks.total===null,savedRawAvailable:!!originalAzureRaw(a,index),savedEvidence,blocked:blocked(a,index,rows)}];
+  return [{id:q.id,number:a.questions.slice(0,index+1).filter(q=>q.type!=='intro').length,index,type:q.type,previous,needsContent:!valid,restore:!!marks.excluded||marks.total===null,savedRawAvailable:!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&!!originalAzureRaw(a,index),savedEvidence,blocked:blocked(a,index,rows)}];
  });}
  function apply(a,op){
   const review=require('./mock-result-review'),ledger=a.instructorReview,published=ledger?.status==='published';
   if(published&&!review.publicationValid(a,'speaking'))throw fail('The earlier instructor publication cannot be verified. Original marks are retained.');
-  const beforeLedger=published?structuredClone(ledger.confirmed):null;
+  const held=review.held(a);if(held)review.verify(a,'speaking');const beforeLedger=published||held?structuredClone(ledger.confirmed):null;
   op.status='published';op.publishedAt=now();
   const complete=op.items.filter(item=>item.status==='complete');
   for(const item of complete){const r=a.responses[item.index],q=a.questions[item.index];if(hash(metadata(r))!==hash(item.previous))throw fail('Previous marks changed. Reload the saved attempt.');
    Object.assign(r,structuredClone(item.proposed));if(!item.result.contentOnly&&r.manualDeliveryOverrides)delete r.manualDeliveryOverrides.azure;
-   r.assessmentOutcome=completion.receipt(q,r,'available',now());item.appliedHash=completion.evidence(q,r);r.deliveryReplacement={operation:op.operation,evidenceHash:item.appliedHash};
+   r.assessmentOutcome=completion.receipt(q,r,item.result.noSpeech||'available',now());item.appliedHash=completion.evidence(q,r);r.deliveryReplacement={operation:op.operation,evidenceHash:item.appliedHash};
   }
-  if(published){const next=review.confirmed(a,'speaking'),scope=new Set(complete.flatMap(item=>['content','pronunciation','fluency'].map(key=>item.index+':'+key)));
+  if(published||held){const next=review.confirmed(a,'speaking'),scope=new Set(complete.flatMap(item=>['content','pronunciation','fluency'].map(key=>item.index+':'+key)));
    for(const key of scope){delete ledger.confirmed[key];if(next[key])ledger.confirmed[key]=next[key];}
-   if(!review.publicationValid(a,'speaking'))throw fail('The earlier instructor publication could not be preserved.');
+   if(published&&!review.publicationValid(a,'speaking'))throw fail('The earlier instructor publication could not be preserved.');if(held)review.verify(a,'speaking');
    op.instructorReviewAmendment={beforeConfirmed:beforeLedger,afterConfirmed:structuredClone(ledger.confirmed)};
   }
   const after=report.summarize(a).azure,invalid=complete.filter(item=>{const row=after.questions.find(row=>row.index===item.index);return !row||row.excluded||row.total===null;});
   if(invalid.length)throw fail('Confirmed recordings would remain excluded or unassessed: '+invalid.map(item=>'Q'+item.number).join(', ')+'. Original marks are retained.');
-  if(after.status!=='assessed')throw fail('The replacement report could not be verified. Original marks are retained.');
+  if(after.status!=='assessed'&&!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy))throw fail('The replacement report could not be verified. Original marks are retained.');
   for(const item of complete){const row=after.questions.find(row=>row.index===item.index);item.publishedScores={content:row.content,pronunciation:row.pronunciation,fluency:row.fluency};}
-  a.grading={status:'complete'};a.assessment={...a.assessment,status:'ready'};return after;
+  if(held&&after.status==='assessed'){a.instructorReviewHistory||={};a.instructorReviewHistory[ledger.operation]={...structuredClone(ledger),resolvedByReassessment:op.operation,resolvedAt:now()};delete a.instructorReview;}
+  a.grading={status:after.status==='assessed'?'complete':'pending'};a.assessment={...a.assessment,status:after.status==='assessed'?'ready':'processing'};return after;
  }
- function view(owner,a,rows){const provider=providerConfiguration();return {owner,attemptId:a.id,paperId:a.paperId,paperVersion:a.version||'saved',engine:'speaking',evidenceHash:fingerprint(a),profiles:profiles(a),provider,questions:eligible(a,rows).map(({savedEvidence,...q})=>({...q,blocked:q.blocked||provider.ready===false&&!q.savedRawAvailable&&!q.needsContent&&!q.restore})),operations:Object.fromEntries(Object.entries(a.deliveryReassessments||{}).map(([id,operation])=>{
+ function view(owner,a,rows,restriction=null){const provider=providerConfiguration();const selectable=new Map(eligible(a,rows).map(q=>[q.index,q]));const recordingInventory=a.questions.flatMap((q,index)=>{const r=a.responses[index];if(q.type==='intro'||!r?.recording?.hash)return [];const entry=selectable.get(index),marks=report.questionResult(a,q,r,index,'azure');return [{id:q.id,number:a.questions.slice(0,index+1).filter(q=>q.type!=='intro').length,type:q.type,assessmentStatus:marks.status,selectable:!!entry&&!entry.blocked&&!restriction&&!(provider.ready===false&&!entry.savedRawAvailable&&!entry.needsContent&&!entry.restore)}];});return {owner,recordingInventory,restriction,currentPolicy:!!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy),attemptId:a.id,paperId:a.paperId,paperVersion:a.version||'saved',engine:'speaking',evidenceHash:fingerprint(a),profiles:profiles(a),provider,questions:eligible(a,rows).map(({savedEvidence,...q})=>({...q,blocked:!!restriction||q.blocked||provider.ready===false&&!q.savedRawAvailable&&!q.needsContent&&!q.restore})),operations:Object.fromEntries(Object.entries(a.deliveryReassessments||{}).map(([id,operation])=>{
   const op=structuredClone(operation);op.completedCount=op.items.filter(item=>item.status==='complete').length;op.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;
   if(['review','partial'].includes(op.status)&&op.evidenceHash===fingerprint(a)&&op.completedCount){try{const copy=structuredClone(a),proposal=copy.deliveryReassessments[id];apply(copy,proposal);op.proposedProfiles=profiles(copy);op.proposalReady=true;}catch(error){op.proposalReady=false;op.proposalError=error.status?error.message:'The proposed report could not be verified.';}}
   return [id,op];
  }))};}
- async function inspect(owner,id){const {a,rows}=await read(owner,id);for(const [key,op] of Object.entries(a.deliveryReassessments||{}))if(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)&&op.items.some(item=>item.status==='complete'))schedule(owner,id,key);return view(owner,a,rows);}
+ async function inspect(owner,id){const {a,rows,restriction}=await read(owner,id,{inventory:true});if(!restriction)for(const [key,op] of Object.entries(a.deliveryReassessments||{}))if(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)&&op.items.some(item=>item.status==='complete'))schedule(owner,id,key);return view(owner,a,rows,restriction);}
  function schedule(owner,id,operation){const key=owner+':'+id+':'+operation;if(running.has(key))return;const task=work(owner,id,operation).catch(async()=>{await store.update(owner,id,a=>{const op=a?.deliveryReassessments?.[operation];if(op&&['queued','running'].includes(op.status)){op.status='paused';op.message='Processing paused. Completed receipts are saved. Refresh status to resume unsent recordings.';}return a;}).catch(()=>{});}).finally(()=>running.delete(key));running.set(key,task);}
  async function work(owner,id,operation){while(true){let claimed;await store.update(owner,id,a=>{check(a);const op=a.deliveryReassessments?.[operation];claimed=null;if(!op||!['queued','running','paused'].includes(op.status))return a;
    if(op.evidenceHash!==fingerprint(a)){op.status='stale';op.message='Saved inputs or scores changed. No replacement was published.';return a;}
@@ -91,7 +93,35 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
   try{const saved=await store.getResponse(owner,id,claimed.index),q=saved?.question,r=saved?.response,recording=r?.recording;
    if(!recording||hash(metadata(r))!==hash(claimed.previous)||hash(q)!==claimed.questionHash||!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime))throw fail('The saved recording changed or is unavailable.');
    const bytes=Buffer.from(recording.data||'','base64');if(!bytes.length||bytes.length>12*1024*1024||hash(bytes)!==recording.hash)throw fail('The saved recording could not be verified.');
-   proposed={};const evidence=claimed.savedEvidence||{};if(!r.transcript?.trim()&&evidence.transcriptionStatus==='assessed'){proposed.transcript=evidence.transcript;proposed.transcriptionStatus='assessed';}if(!report.validContent(q,r.content)&&report.validContent(q,evidence.content))proposed.content=evidence.content;if(!r.azure&&evidence.azure)proposed.azure=evidence.azure;
+   proposed={};const singleReview=fluency.contentVersionFor(saved.profile?.fluencyPolicy);
+   if(singleReview){
+    // Reassess from original audio under the attempt's pinned content and Azure policy.
+    // Do not reband legacy raw marks or adopt the available-marks publication policy.
+    const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion),timeoutMs=require('./mock-recovery-policy').BACKGROUND_REQUEST_MS;
+    const validContent=content=>report.validResponseContent(q,{content,recording},saved.profile.fluencyPolicy);
+    const noSpeech=reason=>({version:'native-no-speech',noSpeech:reason,pronunciation:{score:0},fluency:{score:0}});
+    if(await quietRecording(recording)){result=noSpeech('quiet-audio');}
+    else{
+      let content;
+      if(saved.profile?.completionPolicy?.version===completion.REQUIRED_VERSION&&['ra','rs'].includes(q.type)){
+        const transcript=await paid('transcription',()=>transcribe(recording,{timeoutMs}),v=>typeof v==='string'&&v.length<=6000);
+        const scoring=require('./speaking-scoring'),text=scoring.tokens(transcript).length?transcript.trim():'';
+        proposed.transcript=text;proposed.transcriptionStatus='assessed';
+        if(!text)result=noSpeech('unintelligible-audio');
+        else{const mark=scoring.exact(q,text,{requireMeaningfulRepeat:true});content={...mark,transcript:text,version:singleReview,status:'assessed',scoringMode:'deterministic-transcript',contentStatus:'assessed',recordingHash:recording.hash,contentReview:{method:'blind-transcript-exact',marks:[mark.total]}};if(!validContent(content))throw fail('Content could not be verified.');}
+      }else content=await paid('content',()=>require('./speaking-mock-jobs').reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{singleReview,timeoutMs}),validContent);
+      if(content){proposed.content=content;proposed.transcript=content.transcript;proposed.transcriptionStatus='assessed';
+        if(content.total===0)result={version:'native-content-gate',pronunciation:{score:0},fluency:{score:0}};
+        else{if(!providerConfiguration().ready)throw fail('Azure delivery is unavailable.');await saveStage('azure',{status:'calling',at:now()});sent=true;
+          const azureResult=await assessAzure(recording,{question:q,transcript:content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs,bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION});
+          proposed.azure={...azureResult,status:'assessed',recordingHash:recording.hash,assessedAt:now()};
+          const candidate={...r,...proposed,manualDeliveryOverrides:undefined};
+          const marks=report.questionResult({assessmentProfile:saved.profile,status:'submitted'},q,candidate,claimed.index,'azure');
+          if(marks.total===null)throw fail('Azure delivery was not confirmed.');result={version:azureResult.version||'azure-current-policy',pronunciation:{score:marks.pronunciation},fluency:{score:marks.fluency}};await saveStage('azure',{status:'ready',at:now()});
+        }
+      }
+    }
+   }else{const evidence=claimed.savedEvidence||{};if(!r.transcript?.trim()&&evidence.transcriptionStatus==='assessed'){proposed.transcript=evidence.transcript;proposed.transcriptionStatus='assessed';}if(!report.validContent(q,r.content)&&report.validContent(q,evidence.content))proposed.content=evidence.content;if(!r.azure&&evidence.azure)proposed.azure=evidence.azure;
    let text=proposed.transcript||r.transcript||'';let content=proposed.content||r.content;
    if(!report.validContent(q,content)){
     if(!text.trim()){if(await quietRecording(recording))throw fail('The recording is too quiet to assess.');text=await paid('transcription',()=>transcribe(recording),v=>typeof v==='string'&&!!v.trim());proposed.transcript=text;proposed.transcriptionStatus='assessed';}
@@ -113,20 +143,21 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradeContent=
    }catch(caught){deliveryUncertain=sent&&caught.providerStarted!==false;if(!claimed.needsContent&&!claimed.restore)throw caught;
     const traits=report.deliveryTraits(r,'azure',saved.profile?.fluencyPolicy);result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});
    }
+   }
   }catch(caught){error=caught;}
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;
-   if(error){item.status=sent&&error.providerStarted!==false||error.uncertain?'confirmation-pending':'failed';item.message='This recording did not receive a confirmed reassessment. Its previous result is retained.';}
+   if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';item.message='This recording did not receive a confirmed reassessment. Its previous result is retained.';}
    else{item.status='complete';item.result=result;item.proposed=proposed;item.deliveryUncertain=deliveryUncertain;}
    item.completedAt=now();if(!op.items.some(item=>['queued','running'].includes(item.status)))op.status=op.items.every(item=>item.status==='complete')?'review':'partial';return a;});
  }}
  async function send(owner,id,body){const {operation,evidenceHash}=body;if(!/^[a-zA-Z0-9:-]{8,100}$/.test(operation||''))throw fail('A stable reassessment operation is required.',400);const {a,rows}=await read(owner,id);
   const prior=a.deliveryReassessments?.[operation];if(prior){if(!!prior.all!==(body.all===true)||!body.all&&hash(prior.questionIds)!==hash(body.questionIds)||!!prior.autoPublish!==(body.autoPublish===true))throw fail('This operation belongs to another selection.');return inspect(owner,id);}
   const available=eligible(a,rows),ids=body.all?available.filter(q=>!q.blocked).map(q=>q.id):body.questionIds;
-  if(!Array.isArray(ids)||!ids.length||ids.length>27||new Set(ids).size!==ids.length||ids.some(id=>!available.some(q=>q.id===id&&!q.blocked)))throw fail('Select available saved recordings.',400);
+  if(!Array.isArray(ids)||!ids.length||ids.length>available.length||new Set(ids).size!==ids.length||ids.some(id=>!available.some(q=>q.id===id&&!q.blocked)))throw fail('Select available saved recordings.',400);
   const config=providerConfiguration();if(!config.ready&&!ids.every(id=>{const q=available.find(q=>q.id===id);return q.savedRawAvailable||q.needsContent||q.restore;}))throw fail(config.message||'Azure Speech is unavailable.');
   await store.update(owner,id,current=>{check(current);current.deliveryReassessments||={};const previous=current.deliveryReassessments[operation];if(previous){if(hash(previous.questionIds)!==hash(ids)||!!previous.autoPublish!==(body.autoPublish===true))throw fail('This operation belongs to another selection.');return current;}if(fingerprint(current)!==evidenceHash)throw fail('Saved evidence changed. Inspect this attempt again.');
    if(Object.values(current.deliveryReassessments).some(op=>['queued','running','paused','review','partial'].includes(op.status)))throw fail('Finish or discard the current reassessment first.');
-   const needsEarlierPublication=report.summarize(current).azure.status!=='assessed'||!completion.active(current)&&ids.some(id=>{const q=available.find(q=>q.id===id);return q.needsContent||q.restore;});
+   const needsEarlierPublication=!fluency.contentVersionFor(current.assessmentProfile?.fluencyPolicy)&&(report.summarize(current).azure.status!=='assessed'||!completion.active(current)&&ids.some(id=>{const q=available.find(q=>q.id===id);return q.needsContent||q.restore;}));
    if(needsEarlierPublication&&body.autoPublish!==true)throw fail('Use the current admin recording controls to reassess and publish this earlier attempt.');
    const earlierPublication=needsEarlierPublication?activateEarlier(current,rows):null;
    current.deliveryReassessments[operation]={operation,owner,batch:true,all:body.all===true,autoPublish:body.autoPublish===true,status:'queued',at:now(),questionIds:[...ids],evidenceHash:fingerprint(current),...(earlierPublication?{earlierPublication}:{}),items:ids.map(id=>{const q=available.find(q=>q.id===id);return {questionId:id,index:q.index,number:q.number,type:q.type,needsContent:q.needsContent,restore:q.restore,savedEvidence:q.savedEvidence,questionHash:hash(current.questions[q.index]),previous:metadata(current.responses[q.index]),previousScores:q.previous,status:'queued'};})};return current;});schedule(owner,id,operation);return inspect(owner,id);
