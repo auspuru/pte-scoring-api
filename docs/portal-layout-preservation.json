@@ -616,8 +616,8 @@
   "speakingRecordingAccess": {
     "scope": "Keep saved Speaking Mock recordings and retained question diagnostics accessible during a partial read failure.",
     "files": {
-      "public/admin-mock-recovery.js": "aa1ca9f2b14e0e3c09cfa897bb40ca50cda37bd5770619f5b981c587f9268cbe",
-      "public/admin.html": "1af52cf1700fbe3ebaa241c57922aea067e88e800946c09d5b7b4ca455845d45",
+      "public/admin-mock-recovery.js": "cd2c9e4a0cca524a26bdc2f4a2e1a29777c1e851138889614d1bf4c332347d35",
+      "public/admin.html": "eb43541c4927b9addef6d192ae41ff75130fd5840ebf25a81cf1a501fdadaec2",
       "speaking-mock.js": "5f2fccec93ad24d75eaaee011f186c2a9dfa2d27b8a4439dadf7939acfb30a39",
       "speaking-mock-completion.js": "7f9723a4528b9b76aaefd3744bafb5c67d8b104a117f42059c32055672e3701b",
       "speaking-mock-jobs.js": "22de45fea36bbebeec6d9a6952a299a24b4a9e051812109227a3944aff39eb7b",

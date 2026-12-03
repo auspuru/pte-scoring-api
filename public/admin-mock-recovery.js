@@ -53,7 +53,7 @@
     function lock(value){
       busy=value;input.disabled=value;
       if(value){
-        host.querySelectorAll('button:not(:disabled), [data-mock-select]:not(:disabled)').forEach(control=>{if(media?.contains(control))return;control.disabled=true;disabledByLock.add(control);});
+        host.querySelectorAll('button:not(:disabled), [data-mock-select]:not(:disabled), input[type=checkbox]:not(:disabled)').forEach(control=>{if(media?.contains(control))return;control.disabled=true;disabledByLock.add(control);});
       }else{
         for(const button of disabledByLock)button.disabled=false;
         disabledByLock.clear();
@@ -122,7 +122,7 @@
       if(azureReview&&selected&&await azureReview.act(event,{host:details,diagnostic:diagnostic||selected,delivery,operations:deliveryOperations,operationId,
         request:(suffix,body)=>request(path(selected.attemptId)+'/delivery'+suffix,body),
         commit:async(value,published)=>{if(!current(ticket,value.attemptId))return;delivery=value;if(published){try{const updated=await request(path(value.attemptId));if(current(ticket,value.attemptId)&&updated.owner===username&&updated.attemptId===value.attemptId)diagnostic=updated;}catch{if(current(ticket,value.attemptId))diagnostic=null;}}if(current(ticket,value.attemptId))paint();},
-        lock:value=>{if(current(ticket,selected.attemptId)){lock(value);if(!value)paint();}},notice:value=>{if(current(ticket,selected.attemptId))notice.textContent=value;}}))return;
+        lock:value=>{if(current(ticket,selected.attemptId))lock(value);},notice:value=>{if(current(ticket,selected.attemptId))notice.textContent=value;}}))return;
       if(event.target.closest('[data-mock-zero-publish]')){
         if(!diagnostic?.deadlineScore?.eligible)return;
         const before=diagnostic,plan=before.deadlineScore,note=details.querySelector('[data-mock-zero-note]').value.trim();
