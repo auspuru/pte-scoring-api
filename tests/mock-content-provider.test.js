@@ -112,3 +112,32 @@ test('Plain text generation accepts a completed text response and rejects empty 
   assert.throws(()=>provider.response(output(' '),original,{plainText:true}),{code:'MOCK_CONTENT_OUTPUT'});
   assert.throws(()=>provider.response({status:'completed',output:[{type:'message',status:'completed',content:[{type:'refusal'}]}]},original,{plainText:true}),{code:'MOCK_CONTENT_REFUSAL'});
 });
+
+test('Explicit Luna transport enforces high effort, logs actual token counts and leaves the historical Sol default unchanged',async()=>{
+ const logs=[];
+ const transport=provider.createProvider({apiKey:'test',model:provider.LUNA_MODEL,onAssessment:value=>logs.push(value),fetch:async(url,options)=>{
+   const body=JSON.parse(options.body);
+   assert.equal(body.model,'gpt-6-luna');
+   assert.equal(body.reasoning.effort,'high');
+   assert.equal(body.store,false);
+   return {ok:true,json:async()=>({...message({content:4}),usage:{input_tokens:5000,input_tokens_details:{cached_tokens:2000},output_tokens:3000,output_tokens_details:{reasoning_tokens:2000}}})};
+ }});
+ assert.deepEqual(transport.configuration,{provider:'openai',model:'gpt-6-luna'});
+ const result=await transport.call({messages:[{role:'user',content:'Assess.'}]},{task:'sst'});
+ assert.equal(result.model,'gpt-6-luna');
+ assert.deepEqual(Object.fromEntries(Object.entries(logs[0]).filter(([key])=>key.endsWith('Tokens'))),{inputTokens:5000,cachedInputTokens:2000,outputTokens:3000,reasoningTokens:2000});
+ assert.equal(provider.configuration().model,'gpt-6.1-sol');
+ assert.equal(provider.request({messages:[]},{model:provider.LUNA_MODEL}).reasoning.effort,'high');
+ assert.equal(provider.request({messages:[]}).reasoning.effort,'medium');
+ for(const effort of ['low','medium','xhigh','max'])assert.throws(()=>provider.createProvider({model:provider.LUNA_MODEL,reasoningEffort:effort}),{code:'MOCK_CONTENT_CONFIG'});
+ assert.throws(()=>provider.createProvider({model:'unknown'}),{code:'MOCK_CONTENT_CONFIG'});
+});
+
+test('Luna content service uses its own model for SST rather than the essay model',async()=>{
+ const service=createMockContentAssessment({model:provider.LUNA_MODEL,apiKey:'test',fetch:async(url,options)=>{
+   const body=JSON.parse(options.body);assert.equal(body.model,'gpt-6-luna');assert.equal(body.reasoning.effort,'high');
+   return {ok:true,json:async()=>message({content:4,explanation:'Connected ideas.'})};
+ }});
+ assert.equal(service.configuration.model,'gpt-6-luna');
+ assert.deepEqual(await service.writing('Assess SST.'),{content:4,explanation:'Connected ideas.'});
+});

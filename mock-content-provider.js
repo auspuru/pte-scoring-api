@@ -5,7 +5,12 @@ const {openAiLimitDetails}=require('./mock-recovery-policy');
 // a failed request never silently falls back to another model or provider.
 const MODEL = 'gpt-6.1-sol';
 const REASONING_EFFORT = 'medium';
-const configuration = () => ({ provider:'openai', model:MODEL });
+const LUNA_MODEL = 'gpt-6-luna';
+const LUNA_REASONING_EFFORT = 'high';
+const configuration = (model=MODEL) => ({ provider:'openai', model });
+function validateModel(model, reasoningEffort) {
+  if (![MODEL,LUNA_MODEL].includes(model) || !['low','medium','high','xhigh','max'].includes(reasoningEffort) || (model===LUNA_MODEL && reasoningEffort!==LUNA_REASONING_EFFORT)) throw invalid('MOCK_CONTENT_CONFIG');
+}
 const invalid = code => Object.assign(Error('Mock content assessment could not finish.'), { code });
 
 function wireSchema(schema) {
@@ -25,10 +30,11 @@ function wireSchema(schema) {
   return visit(schema);
 }
 
-function request(original, {plainText = false} = {}) {
+function request(original, {plainText = false, model=MODEL, reasoningEffort=model===LUNA_MODEL?LUNA_REASONING_EFFORT:REASONING_EFFORT} = {}) {
+  validateModel(model, reasoningEffort);
   const tools = original.tools || [];
   if (tools.length > 1 || tools.some(tool => !tool.name || !tool.input_schema)) throw invalid('MOCK_CONTENT_SCHEMA');
-  return { model:MODEL, store:false, reasoning:{ effort:REASONING_EFFORT },
+  return { model, store:false, reasoning:{ effort:reasoningEffort },
     max_output_tokens:Math.max(6000, original.max_tokens || 0),
     input:original.messages,
     ...(original.system ? { instructions:original.system } : {}),
@@ -39,7 +45,7 @@ function request(original, {plainText = false} = {}) {
     } : plainText ? {} : { text:{ format:{ type:'json_object' } } }) };
 }
 
-function response(value, original, {plainText = false} = {}) {
+function response(value, original, {plainText = false, model=MODEL} = {}) {
   if (value?.status === 'incomplete') throw invalid('MOCK_CONTENT_TRUNCATED');
   if (value?.status !== 'completed' || !Array.isArray(value.output)) throw invalid('MOCK_CONTENT_OUTPUT');
   const messages = value.output.filter(item => item.type === 'message');
@@ -51,35 +57,42 @@ function response(value, original, {plainText = false} = {}) {
     let input;
     try { input = JSON.parse(calls[0].arguments); } catch { throw invalid('MOCK_CONTENT_OUTPUT'); }
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid('MOCK_CONTENT_OUTPUT');
-    return { model:MODEL, stop_reason:'tool_use', content:[{ type:'tool_use', name:tool.name, input }] };
+    return { model, stop_reason:'tool_use', content:[{ type:'tool_use', name:tool.name, input }] };
   }
   if (calls.length) throw invalid('MOCK_CONTENT_OUTPUT');
   const text = messages.flatMap(item => item.content || []).filter(item => item.type === 'output_text').map(item => item.text).join('');
-  if (plainText && text.trim()) return { model:MODEL, stop_reason:'end_turn', content:[{ type:'text', text }] };
+  if (plainText && text.trim()) return { model, stop_reason:'end_turn', content:[{ type:'text', text }] };
   let object;
   try { object = JSON.parse(text); } catch { throw invalid('MOCK_CONTENT_OUTPUT'); }
   if (!object || typeof object !== 'object' || Array.isArray(object)) throw invalid('MOCK_CONTENT_OUTPUT');
-  return { model:MODEL, stop_reason:'end_turn', content:[{ type:'text', text }] };
+  return { model, stop_reason:'end_turn', content:[{ type:'text', text }] };
 }
 
-function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, onAssessment=()=>{} }={}) {
+function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, onAssessment=()=>{}, model=MODEL, reasoningEffort=model===LUNA_MODEL?LUNA_REASONING_EFFORT:REASONING_EFFORT }={}) {
+  validateModel(model,reasoningEffort);
   async function call(original, { timeoutMs=90000, signal, task='content', plainText=false }={}) {
     if (!apiKey) throw invalid('MOCK_CONTENT_UNAVAILABLE');
     const timeout = AbortSignal.timeout(timeoutMs);
     const started = Date.now();
     const result = await send('https://api.openai.com/v1/responses', { method:'POST',
       headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json' },
-      body:JSON.stringify(request(original,{plainText})), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
+      body:JSON.stringify(request(original,{plainText,model,reasoningEffort})), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
     if (!result.ok) {
       // Provider bodies can echo input or secrets. Never log or expose them.
       const details=result.status===429?await openAiLimitDetails(result):{};
       if(result.status!==429)await result.body?.cancel();
       throw Object.assign(invalid('MOCK_CONTENT_HTTP'), { status:result.status, retryable:![400,401,403,404].includes(result.status), ...details });
     }
-    const parsed = response(await result.json(), original, {plainText});
-    onAssessment({ event:'assessed', provider:'openai', model:MODEL, task, durationMs:Date.now()-started });
+    const value = await result.json();
+    const parsed = response(value, original, {plainText,model});
+    const usage=value.usage;
+    const tokens=usage ? Object.fromEntries(Object.entries({
+      inputTokens:usage.input_tokens, cachedInputTokens:usage.input_tokens_details?.cached_tokens,
+      outputTokens:usage.output_tokens, reasoningTokens:usage.output_tokens_details?.reasoning_tokens
+    }).filter(([,n])=>Number.isInteger(n)&&n>=0)) : {};
+    onAssessment({ event:'assessed', provider:'openai', model, reasoningEffort, task, durationMs:Date.now()-started, ...tokens });
     return parsed;
   }
-  return { call, configuration:configuration() };
+  return { call, configuration:configuration(model) };
 }
-module.exports = { MODEL, REASONING_EFFORT, configuration, wireSchema, request, response, createProvider };
+module.exports = { MODEL, LUNA_MODEL, REASONING_EFFORT, LUNA_REASONING_EFFORT, configuration, wireSchema, request, response, createProvider };
