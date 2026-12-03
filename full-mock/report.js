@@ -135,13 +135,14 @@ function swtReportReference(q, scored, snapshotVersion) {
   return SWT_REPORT_REFERENCES[hash(JSON.stringify([q.text, q.keyPoints, q.sample]))] || null;
 }
 
-function reasonFor(job, trusted, recovering = false) {
+function reasonFor(job, trusted, recovering = false, automatic = false) {
   if (!trusted) return { code:'not-assessed', label:'Assessment pending', action:'Your saved response has not received a verified assessment.' };
   const code = job.result?.reason || job.reason || 'not-assessed';
   if (['late-recording','interrupted-recording','recording-integrity','recording-decode','recording-duration'].includes(code)) return { code, label:'Recording needs recovery', action:'Keep the original recording device online so pending audio can finish uploading. A score needs a usable recording; the saved evidence is retained.' };
-  if (['recording-not-ready','missing-recording'].includes(code)) return { code, label:'Recording pending', action:'Keep the recording device online and retry pending saves. Missing audio is not scored as zero.' };
+  if (['recording-not-ready','missing-recording'].includes(code)) return { code, label:'Recording pending', action:automatic?'Keep the original device online so the upload can finish. Assessment continues once the recording is saved.':'Keep the recording device online and retry pending saves. Missing audio is not scored as zero.' };
   if(job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain))return{code:'assessment-confirmation-pending',label:'Assessment confirmation pending',action:'Your response is saved. The earlier assessment request must be confirmed before it can be repeated.'};
   if (job.status === 'failed' && recovering) return {code:'assessment-pending',label:'Assessment pending',action:'Your response is saved. Feedback is being prepared automatically.'};
+  if (job.status === 'failed' && automatic) return {code:'assessment-on-hold',label:'Assessment on hold',action:'The response is saved. Assessment is on hold until the issue can be resolved.'};
   if (job.status === 'failed') return { code:'assessment-unavailable', label:'Assessment interrupted', action:'Retry assessment to request the incomplete stages again. Completed stages are retained.' };
   return { code:'not-assessed', label:'Assessment pending', action:'This item is waiting for a verified assessment.' };
 }
@@ -174,9 +175,9 @@ function hasImageFeedback(question, job, marks) {
   return marks?.status === 'assessed' && Number.isInteger(marks.scores.content) && job?.stages?.content?.status === 'complete'
     && imageFeedback.available(question, transcriptFor(job));
 }
-function feedbackFor(q, response, job, marks, trusted, recovering) {
+function feedbackFor(q, response, job, marks, trusted, recovering, automatic) {
   if (marks.status === 'excluded') return { overview:marks.exclusion.note + ' This question is excluded from the score calculation; the original recording is retained.', criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
-  if (marks.status !== 'assessed') return { overview:reasonFor(job, trusted, recovering).action, criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
+  if (marks.status !== 'assessed') return { overview:reasonFor(job, trusted, recovering, automatic).action, criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
   const result = job.result, di = q.type === 'di';
   const savedContent = job.stages?.content?.status === 'complete' ? job.stages.content.value || {} : {};
   const content = di ? {} : savedContent;
@@ -287,9 +288,9 @@ function buildReport(paper, state, at = Date.now()) {
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
-      assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled'),
+      assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
       feedback:{
-        ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled'),
+        ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
         ...(trusted && !publicationHeld && hasImageFeedback(q, job, marks) ? {imageFeedbackAvailable:true} : {}),
         ...(q.type === 'sst' ? { sstCoverage:sstReportFeedback(q, response, marks.status === 'assessed' && trusted ? job.result.native?.sstCoverage ?? job.result.sstCoverage : null) } : {})
       }, practice:{ path:'#/' + GUIDANCE[q.type][0], instruction:GUIDANCE[q.type][1] } };
@@ -308,8 +309,10 @@ function buildReport(paper, state, at = Date.now()) {
   const priorities = impactFeedback.priorities.map(point => ({ ...point, earned:result.groups[point.type].earned,
     possible:result.groups[point.type].possible, path:'#/' + GUIDANCE[point.type][0] }));
   const assessmentStatus = statusFor(state, result);
-  return { ...result, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
-    retryAvailable:!require('../mock-result-review').held(state)&&!Object.values(state.assessment?.items||{}).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)) && !result.ready && assessmentStatus !== 'processing' && assessmentStatus !== 'version-mismatch' && items.some(item => item.status !== 'assessed' && item.assessment.label !== 'Recording needs recovery'),
+  const {needsAllQuestions,recoveringExclusions}=require('./aggregation');
+  const automaticAssessment=needsAllQuestions(state)||recoveringExclusions(state);
+  return { ...result, automaticAssessment, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
+    retryAvailable:!automaticAssessment&&!require('../mock-result-review').held(state)&&!Object.values(state.assessment?.items||{}).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)) && !result.ready && assessmentStatus !== 'processing' && assessmentStatus !== 'version-mismatch' && items.some(item => item.status !== 'assessed' && item.assessment.label !== 'Recording needs recovery'),
     recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state), groups, items, priorities, impactFeedback,
     interpretation:{ label:'Provisional', calibration:'Not yet calibrated', description:'These are IPT practice indices out of 90. They are not official Pearson scores or predictions of an exam result.',
       overall:'Overall is calculated directly from task contributions, independently of the four skill indices. Its range preserves three weights published as <1%; it is not an exam-score confidence interval.',

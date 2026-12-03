@@ -69,6 +69,8 @@ function speakingPlan(a,hydrated,rows,at){
    retryable:stages.length>0,jobId:job?.id,stages};});
  const busy=a.status!=='submitted'||a.lease?.expiresAt>at||rows.some(activeRow)||a.submission?.state==='finalizing';
  const plan=common(next,'speaking',{...report,ready:report.status==='assessed',items},unresolved,!!busy,hash({attempt:metadata(a),rows}));
+ if(require('./speaking-mock-completion').requiresComplete(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
+  problem:unresolved.length?'This report is waiting for all responses to be scored. Saved marks and answers are retained.':null};
  if(rows.some(row=>!a.questions[row.data.index]||row.data.recordingHash!==a.responses[row.data.index]?.recording?.hash||row.data.questionHash!==hash(a.questions[row.data.index])))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,integrityIssue:true,problem:'Saved assessment inputs do not match the retained question or recording. Input recovery is required.'};
  return plan;
 }
@@ -86,6 +88,8 @@ function fullPlan(a,paper,at){
  }
  const busy=a.status!=='submitted'||a.assessment.status==='processing'||a.assessment.lease?.expiresAt>at;
  const plan=common(a,'full',result,unresolved,!!busy,hash({attempt:metadata(a)}));
+ if(require('./full-mock/aggregation').needsAllQuestions(a)||require('./full-mock/aggregation').recoveringExclusions(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
+  problem:unresolved.length?'This report is waiting for all responses to be scored. Saved marks and answers are retained.':null};
  if(unresolved.some(row=>{const job=a.assessment.items[row.id],response=a.responses[row.index+1];return !response?.sealed||job&&(job.inputHash!==require('./full-mock/aggregation').inputHash(response)||job.snapshotHash!==a.assessment.snapshotHash||job.status==='assessed');}))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,integrityIssue:true,problem:'Saved assessment inputs or native results could not be verified. Input recovery is required.'};
  return plan;
 }
@@ -107,6 +111,7 @@ function publication(a,kind,plan,body,at){
 }
 function applySpeaking(a,hydrated,rows,body,at){
  const plan=speakingPlan(a,hydrated,rows,at),next=require('./speaking-mock-deadline-release').candidate(a,hydrated);
+ if(require('./speaking-mock-completion').requiresComplete(a))throw fail('This mock uses automatic scoring for every question.');
  for(const round of next.instructorReview?.rounds||[])if(round.targets.every(t=>{const row=rows.find(r=>r.id===t.jobId);return row?.data.repairs?.some(r=>r.operation===t.operation)&&!activeRow(row);}))round.completedAt||=at;
  if(body.action==='analyse'){
   begin(next,'speaking',plan,body,at);const r=next.instructorReview;

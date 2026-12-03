@@ -11,6 +11,51 @@ const adapters = require('../full-mock/adapters');
 const paper = loadPaper(), native = q => adapters.result(q, adapters.maxima(q));
 const make = (id, at) => session.create(id, paper, at, { preview:true });
 
+test('PostgreSQL: competing workers recover a historical exclusion once and preserve unverifiable audio',async t=>{
+  const db=await database(t),stores=[createStore({pool:db.first}),createStore({pool:db.pool()})];
+  await Promise.all(stores.map(store=>store.initialise()));
+  const {COMPLETION_POLICY,inputHash}=require('../full-mock/aggregation');
+  const exclusions=require('../full-mock/exclusions');
+  const speech=paper.questions.find(row=>row.question.type==='sgd');
+  const essay=paper.questions.find(row=>row.question.type==='essay');
+  const targets=[speech,essay],calls=[];
+  const engines=stores.map(store=>createEngine({store,now:()=>3000,adapters:{assess:async question=>{
+    calls.push(question.type);
+    return native(question);
+  }}}));
+  db.onClose(()=>Promise.all(engines.map(engine=>engine.stop())));
+  const id=randomUUID();
+  await stores[0].create('alice',id,paper,make,1000);
+  await stores[0].update('alice',id,state=>{
+    session.end(state,paper,2000);
+    const assessment=state.assessment=require('../full-mock/assessment').stateFor(engines[0].snapshot);
+    assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:assessment.snapshotHash};
+    for(const [index,row] of paper.questions.entries()){
+      const response=state.responses[index+1],target=targets.includes(row);
+      if(row===speech)response.segments=[{id:randomUUID(),mime:'audio/webm',finished:true,chunkCount:1,chunks:{0:{stored:true,bytes:100,sha256:'a'.repeat(64)}}}];
+      if(row===essay)response.answer=['A saved response to assess.'];
+      const stage=row===speech?'content':'writing';
+      assessment.items[row.id]={inputHash:inputHash(response),snapshotHash:assessment.snapshotHash,status:target?'failed':'assessed',
+        ...(target?{reason:stage+'-unavailable',stages:{[stage]:{status:'failed',failureCode:429,uncertain:false}}}:{result:native(row.question)})};
+    }
+    assert.equal(exclusions.releaseAvailable(state,paper,2000),true);
+    assessment.status='complete';
+    return state;
+  });
+  const before=(await stores[0].get('alice',id)).state;
+  assert.deepEqual(await stores[1].assessmentQueue(3000),[{uid:'alice',id,status:'recover-exclusions'}]);
+  await Promise.all(engines.map(engine=>engine.recover()));
+  await Promise.all(engines.map(engine=>engine.drain()));
+  const after=(await stores[1].get('alice',id)).state, report=await engines[1].results('alice',id);
+  assert.equal(report.ready,true);
+  assert.equal(report.assessedCount,64);
+  assert.equal(report.excludedCount,1);
+  assert.deepEqual(calls,['essay']);
+  assert.deepEqual(after.assessment.exclusions[speech.id],before.assessment.exclusions[speech.id]);
+  assert.deepEqual(after.responses,before.responses);
+  assert.deepEqual(await stores[1].assessmentQueue(3000),[]);
+});
+
 test('PostgreSQL: competing instructor reviews retain a two-retry cap across pools and wait for manual publication',async t=>{
  const db=await database(t),stores=[createStore({pool:db.first}),createStore({pool:db.pool()})];await Promise.all(stores.map(s=>s.initialise()));
  let calls=0;const options={paper,now:()=>3000,assemble:async()=>({status:'ready',recording:{}}),adapters:{assess:async()=>{calls++;await new Promise(r=>setImmediate(r));return{status:'failed',reason:'delivery-unavailable'};}}};

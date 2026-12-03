@@ -12,13 +12,13 @@ const VERSION = 'full-mock-adapters-2026-10-29.2';
 const SPOKEN = new Set(['ra','rs','di','rl','asq','sgd','rts']);
 // The assembly path creates canonical 16-bit mono WAV. Only classify an almost
 // silent signal; unknown formats and merely short responses are not silence.
-function quietRecording(recording) {
+function quietRecording(recording, peak=32) {
   if (recording?.mime!=='audio/wav' || typeof recording.data!=='string') return false;
   const wav=Buffer.from(recording.data,'base64');
   if(wav.length<46||wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE'||wav.toString('ascii',12,16)!=='fmt '
     ||wav.readUInt16LE(20)!==1||wav.readUInt16LE(22)!==1||wav.readUInt16LE(34)!==16||wav.toString('ascii',36,40)!=='data')return false;
   const size=wav.readUInt32LE(40);if(size<2||size%2||size+44!==wav.length)return false;
-  for(let offset=44;offset<wav.length;offset+=2)if(Math.abs(wav.readInt16LE(offset))>32)return false;
+  for(let offset=44;offset<wav.length;offset+=2)if(Math.abs(wav.readInt16LE(offset))>peak)return false;
   return true;
 }
 function maxima(q) {
@@ -89,7 +89,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy, savedDelivery } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, contentOnly = false, fluencyPolicy, savedDelivery } = {}) {
     const stages = structuredClone(previous);
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
     async function stage(name, call, verify = value => value != null) {
@@ -108,8 +108,16 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
     }
     if (!response?.sealed) return failed('response-not-sealed');
     if (SPOKEN.has(q.type)) {
+      const allQuestions=completionPolicy===require('./aggregation').ALL_QUESTIONS_POLICY;
       const segments = response.segments.filter(value => !value.cancelled && value.chunkCount !== 0);
-      if (!segments.length && ['skipped','finished-early'].includes(response.reason) && completionPolicy !== require('./aggregation').COMPLETION_POLICY) return { ...zero(q, 'Explicitly unanswered'), stages };
+      const explicitlyBlank=allQuestions
+        ? response.reason==='skipped'||response.reason==='finished-early'&&response.sealedAt<response.permit?.responseAt
+        : ['skipped','finished-early'].includes(response.reason);
+      if (!segments.length && explicitlyBlank && completionPolicy !== require('./aggregation').COMPLETION_POLICY) return { ...zero(q, 'Explicitly unanswered'), stages };
+      if(allQuestions && !segments.length && response.segments.some(segment=>segment.finished && segment.chunkCount===0 && !segment.cancelled)) {
+        return {...zero(q,'The saved recording contains no audio.'),stages};
+      }
+      if(allQuestions && quietRecording(recording,0)) return {...zero(q,'The saved recording is silent.'),stages};
       if (!recording) return { status: 'pending', version: VERSION, reason: 'recording-not-ready', stages };
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
       const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);
@@ -118,32 +126,35 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         stages.transcription={status:'failed',attemptedRun:run,uncertain:false,failureCode:'quiet_audio'};
         return failed('transcription-unavailable');
       }
-      const transcript = strict || singleReview ? null : await stage('transcription', async () => {
+      const scriptedContent=allQuestions && ['ra','rs'].includes(q.type);
+      const transcript = (strict || singleReview) && !scriptedContent ? null : await stage('transcription', async () => {
         const value = await transcribe(recording);
         // A successful recogniser response containing no words is audio evidence,
         // unlike a network, account or malformed-provider-response failure.
         if (typeof value === 'string' && !value.trim()) throw Object.assign(Error('No intelligible speech was recognised.'), { code:'unintelligible_audio' });
         return value;
       }, value => typeof value === 'string' && !!value.trim());
-      if (!strict && !singleReview && !transcript) return failed('transcription-unavailable');
+      if ((scriptedContent || !strict && !singleReview) && !transcript) return failed('transcription-unavailable');
       if (q.type === 'asq') {
         const marked = asq.scoreTranscript(q, transcript);
         return { ...result(q, marked.scores, { nativeVersion: marked.version }), stages };
       }
       const contentModel = q.type === 'di' && stages.content?.status === 'failed' && typeof speakingContentModel === 'function'
         ? (prompt, context) => speakingContentModel(prompt, { ...context, recoveryReview: true }) : speakingContentModel;
-      const content = await stage('content', () => singleReview ? gradePearsonContent(q, recording, {singleReview})
-        : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
+      const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview})
+        : strict ? gradePearsonContent(q, recording) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);
+      const content = scriptedContent ? await stage('content',async()=>({...speech.exact(q,transcript,{requireMeaningfulRepeat:true}),transcript}))
+        : await stage('content', () => reviewedContent(), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
         && value.maximum === maxima(q).content && !value.score_provisional && !value.needs_semantic_review
         && (strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview}) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
-      if (!content || (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
-      if (content.total === 0) return { ...zero(q, 'Native Content gate'), stages };
+      if (!content || !scriptedContent && (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
+      if (content.total === 0) return { ...zero(q, scriptedContent&&content.zeroReason||'Native Content gate'), stages };
       if (contentOnly) {
         const limits=maxima(q);
         return {status:'assessed',version:VERSION,scores:{content:content.total,pronunciation:null,fluency:null},maxima:limits,
           total:content.total,maximum:limits.content,unavailableTraits:['pronunciation','fluency'],partialDelivery:completionPolicy,nativeVersion:content.version,stages};
       }
-      if (strict) {
+      if (strict && !scriptedContent) {
         const fluency = await stage('contextualFluency', () => contextualFluency.apply(recording, {fluency:{}},
           {question:q,transcript:content.transcript,review:reviewFluency,policyVersion:fluencyPolicy}),
         value => value?.fluency?.fluencyPolicy === fluencyPolicy && value.fluency.status === 'scored' &&
@@ -161,11 +172,17 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         await checkpoint(stages);
       } else if (stages.delivery?.status !== 'complete' && stages.delivery?.attemptedRun !== run) {
         const traits = { ...(stages.delivery?.traits || {}) }; let raw, error;
-        stages.delivery = { status: 'running', attemptedRun: run, traits, uncertain: true };
+        const chunks=allQuestions?stages.delivery?.chunks||{}:null;
+        const previousReview=allQuestions?stages.delivery?.review:undefined;
+        stages.delivery = {status:'running',attemptedRun:run,traits,uncertain:true,...(chunks?{chunks}:{}),
+          ...(previousReview?{review:previousReview}:{})};
         await checkpoint(stages);
         try {
-          raw = singleReview
-            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true, bandPolicy:savedDelivery??require('../speaking-delivery').STRICT_VERSION })
+          raw = singleReview || scriptedContent
+            ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true,
+              ...(allQuestions?{reviewShortSpeech:true,chunkCache:chunks,previousReview,
+                checkpointChunk:async (hash,value)=>{chunks[hash]={...chunks[hash],...value};await checkpoint(stages);}
+              }:{}), bandPolicy:savedDelivery??require('../speaking-delivery').STRICT_VERSION })
             : legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy })
             : require('../speaking-delivery').reband(await assessDelivery(recording), { questionType:q.type, bandPolicy:deliveryPolicy });
@@ -178,11 +195,12 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           const trait = deliveryTrait(raw,key,fluencyPolicy);
           if (trait) traits[key] = trait;
         }
-        stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : false, ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:{}) };
+        const review=allQuestions&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
+        stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : false, ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:{}) };
         await checkpoint(stages);
       }
       if (stages.delivery?.status !== 'complete') {
-        if (completionPolicy !== require('./aggregation').COMPLETION_POLICY) return failed('delivery-unavailable');
+        if (requireCompleteResult || completionPolicy !== require('./aggregation').COMPLETION_POLICY) return failed('delivery-unavailable');
         const traits = stages.delivery?.traits || {}, unavailableTraits = ['pronunciation','fluency'].filter(key => traits[key] == null);
         const limits = maxima(q), scores = {content:content.total, pronunciation:traits.pronunciation?.score ?? null, fluency:traits.fluency?.score ?? null};
         const included = Object.keys(limits).filter(key => scores[key] != null);

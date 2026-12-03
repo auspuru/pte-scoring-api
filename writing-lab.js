@@ -160,7 +160,7 @@ function reviewedResults(attempt) {
       }
       return result;
     })
-    : attempt.results;
+    : attempt.kind === 'mock' ? attempt.results.map((result,index)=>report.needsReview(result,attempt.questions[index])?null:result) : attempt.results;
 }
 function present(a) {
   const {assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
@@ -184,16 +184,17 @@ function present(a) {
       ...(q.type === 'sst' ? {sstIdeas:sstIdeas(q),sstHighlights:sstHighlights(q)} : {}) } : {}) }));
   return result;
 }
-function installWritingLab(app, { pool, directory, verifyToken, getAccount, callModel, historicalSstModel = callModel, essayGrader = null, swtGrader = null, mockGraders = null, overallGrader = null, onMockError = async()=>{}, speakingAllowed = require('./speaking-access').allowed, now = Date.now }) {
+function installWritingLab(app, { pool, directory, verifyToken, getAccount, callModel, historicalSstModel = callModel, essayGrader = null, swtGrader = null, mockGraders = null, readingPassage = null, loadReadingProgress = null, overallGrader = null, onMockError = async()=>{}, speakingAllowed = require('./speaking-access').allowed, now = Date.now }) {
   approvedAudio.install(app);
   const router = express.Router(), store = createStore(pool, directory), pending = new Map();
   randomPractice.install(app,{writingStore:store,verifyToken,getAccount,speakingAllowed});
   const reviewer = overall.createReviewer({ store, callModel:overallGrader, now });
   const retryableSwt = (result,question) => !!(swtGrader && question?.type === 'swt' && result
     && (result.score_provisional === true || result.needs_semantic_review === true));
-  const retryableResult = (result,question,attempt) => (attempt?.kind==='mock' && !!result && (result.score_provisional===true || result.needs_semantic_review===true)) || retryableSwt(result,question)
-    || (attempt.kind === 'sst' && result?.sstCoveragePending === true) || pendingSstPractice(attempt,result) || (report.isWritingMock(attempt) && report.needsReview(result,question));
-  const recovery = require('./writing-lab-recovery').createRecovery({store,now,isConfirmed:(a,i)=>!!a.results[i]&&!retryableResult(a.results[i],a.questions[i],a)});
+  const {persistent,createRecovery}=require('./writing-lab-recovery');
+  const retryableResult = (result,question,attempt) => (persistent(attempt) && report.needsReview(result,question)) || retryableSwt(result,question)
+    || (attempt.kind === 'sst' && result?.sstCoveragePending === true) || pendingSstPractice(attempt,result);
+  const recovery = createRecovery({store,now,isConfirmed:(a,i)=>!!a.results[i]&&!retryableResult(a.results[i],a.questions[i],a)});
   const sstReassessment = require('./writing-lab-sst-reassessment').createRunner({store,now,
     model:process.env.CLAUDE_MODEL||'claude-haiku-4-5-20251001',
     score:(question,answer)=>scoring.grade(question,answer,historicalSstModel,{sstCoaching:false,sstVocabularyAccuracy:false}),
@@ -230,26 +231,33 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           let result = current.results[index];
           if (retryableResult(result,current.questions[index],current)) result = null;
           if (!result) {
-            if(current.kind==='mock'||current.kind==='sst'){
+            if(persistent(current)||current.kind==='sst'){
               receipt=await recovery.claim(uid,a.id,index);
               if(!receipt){const saved=await store.get(uid,a.id);if(saved?.results[index]&&!retryableResult(saved.results[index],saved.questions[index],saved))return resolve(saved.results[index]);throw Object.assign(Error('Assessment will continue automatically.'),{status:503,retryable:false});}
             }
             const question = current.questions[index];
-            const graders = current.kind === 'mock' && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
+            const graders = persistent(current) && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
             if (question.type === 'essay' && graders.essayGrader) {
               const unified = await graders.essayGrader.grade(question.text, current.answers[index], '9', {feedbackV3:require('./essay-feedback-rollout').enabledFor(uid),includeSample:false,singleReview:true});
+              if(!Number.isInteger(unified?.scores?.total)||unified.scores.total<0||unified.scores.total>ESSAY_MAXIMUM)
+                throw Object.assign(Error('Essay assessment returned no verified score.'),{code:'validation'});
               result = {
                 ...require('./public/essay-feedback').scope(unified,{attemptId:a.id+'_'+index}),
                 version: unified.scoring_version || essayPolicy.VERSION,
                 assessmentType: 'Unified essay practice assessment',
                 maxima: { ...essayPolicy.MAXIMA },
-                total: Number(unified.scores?.total || 0),
+                total: unified.scores.total,
                 maximum: ESSAY_MAXIMUM,
                 gated: unified.scoreGate?.status && unified.scoreGate.status !== 'valid',
                 reasons: unified.scoreGate?.reason ? [unified.scoreGate.reason] : []
               };
             } else if (question.type === 'swt' && graders.swtGrader) {
-              result = await scoring.gradeUnifiedSwt(question,current.answers[index],graders.swtGrader);
+              let providerFailure;
+              result = await scoring.gradeUnifiedSwt(question,current.answers[index],async (...args)=>{
+                try{return await graders.swtGrader(...args);}
+                catch(error){providerFailure=error;throw error;}
+              });
+              if(persistent(current)&&providerFailure&&retryableResult(result,question,current))throw providerFailure;
             } else if (current.kind === 'sst') {
               assessmentStarted = performance.now();
               result = await scoring.grade(question,current.answers[index],prompt=>callModel(prompt,{sstPractice:true}),
@@ -259,7 +267,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
                 result = { ...confirmed, ...(result.sstCoverage ? {sstCoverage:result.sstCoverage} : {}) };
               }
             } else {
-              result = await scoring.grade(question, current.answers[index], question.type==='sst' ? callModel : graders.callModel);
+              result = await scoring.grade(question, current.answers[index], question.type==='sst' ? callModel : graders.callModel,{propagateProviderErrors:persistent(current)});
             }
           }
           if (a.kind === 'sst' && pendingSstPractice(a,result))
@@ -304,11 +312,13 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     a.questions.forEach((q, index) => {
       const key = uid + ':' + a.id + ':' + index;
       const saved=a.assessmentRecovery?.[index];
-      if(saved&&(['held','exhausted'].includes(saved.status)||saved.nextAt>now()||saved.status==='calling'&&saved.expiresAt>now()))return;
-      if (a.completed[index] && (!a.results[index] || a.results[index].score_provisional===true || a.results[index].needs_semantic_review===true || a.results[index].sstCoveragePending===true) && now() - (failedAt.get(key) || -Infinity) > 30000)
+      if(saved&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
+        ||saved.nextAt>now()||saved.status==='calling'&&saved.expiresAt>now()))return;
+      if (a.completed[index] && (!a.results[index] || retryableResult(a.results[index],q,a)) && now() - (failedAt.get(key) || -Infinity) > 30000)
         assess(uid, a, index).catch(error => { if(a.kind!=='sst')console.warn('[writing-lab] background assessment', error.message); });
     });
   }
+  const readingMockSwt=require('./reading-mock-swt-recovery').createReadingMockSwtRecovery({store,assessSubmitted,getPassage:readingPassage,now});
   const route = fn => async (req,res) => { try { await fn(req,res); } catch(e) {
     console.warn('[writing-lab]', e.status || 503, e.message);
     res.status(e.status || 503).json({ error:e.status ? e.message : 'This action could not be completed. Your saved answers are safe. Please retry.',
@@ -354,6 +364,16 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     message:{error:'Please wait a minute before requesting more scores.'}}));
   router.post('/attempts/:id/overall-feedback', rateLimit({windowMs:60000,max:3,keyGenerator:req=>req.labUser,standardHeaders:true,legacyHeaders:false,
     message:{error:'Please wait a minute before requesting more overall feedback.'}}));
+  router.get('/reading-mocks/:id/assessment',route(async(req,res)=>{
+    const {id}=req.params,owner=req.labUser;
+    const receipt=await readingMockSwt.view(owner,id);
+    if(!receipt)throw bad('Reading attempt not found.',404);
+    if(receipt.results.length<2&&loadReadingProgress){
+      const saved=await loadReadingProgress(owner);
+      await readingMockSwt.enqueue(owner,saved,{version:3,patches:[{id}]});
+    }
+    res.set('Cache-Control','no-store').json(receipt);
+  }));
   router.get('/attempts', route(async(req,res) => {
     const all = await store.list(req.labUser);
     const entries = [];
@@ -513,7 +533,9 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         improvements:practiceFeedback.transcriptIdeas
       });
     }
-    res.json(await assess(req.labUser, a, index));
+    const result=await assess(req.labUser,a,index);
+    if(persistent(a)&&retryableResult(result,a.questions[index],a))throw bad('Assessment is continuing in the background.',503);
+    res.json(result);
   }));
   router.post('/attempts/:id/overall-feedback', route(async(req,res) => {
     const a = await store.get(req.labUser,req.params.id);
@@ -539,6 +561,6 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     })().finally(()=>{recoveryTask=null;});return recoveryTask;
   }
   const waitForJobs=async()=>{await Promise.allSettled([...pending.values()]);await reviewer.wait();};
-  return { store, recover, waitForJobs, async start(){if(recoveryTimer)return;stopped=false;recoveryTimer=setInterval(()=>recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.')),15000);recoveryTimer.unref?.();await recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.'));}, async stop(){stopped=true;clearInterval(recoveryTimer);recoveryTimer=null;await recoveryTask?.catch(()=>{});await waitForJobs();} };
+  return { store, recover, waitForJobs, enqueueReadingMockSwt:readingMockSwt.enqueue, async start(){if(recoveryTimer)return;stopped=false;recoveryTimer=setInterval(()=>recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.')),15000);recoveryTimer.unref?.();await recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.'));}, async stop(){stopped=true;clearInterval(recoveryTimer);recoveryTimer=null;await recoveryTask?.catch(()=>{});await waitForJobs();} };
 }
 module.exports = { installWritingLab, advance, reconcile, present, predictionMocks, individualQuestions };

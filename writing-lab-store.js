@@ -145,7 +145,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
   async function list(uid, { omitMockAudio = false } = {}) {
     await initialise();
     const projected=omitMockAudio&&table==='speaking_mock_attempts';
-    if (pool) return (await pool.query(`SELECT ${projected?mockResultsProjection:table === 'speaking_lab_attempts' ? "data - 'recording'" : table==='speaking_mock_attempts'?"data - 'responses' - 'questions'":'data'} AS data FROM ${table} WHERE username=$1 ORDER BY updated_at DESC LIMIT ${table.startsWith('speaking_') ? 50 : 250}`, [uid])).rows.map(r => r.data);
+    if (pool) return (await pool.query(`SELECT ${projected?mockResultsProjection:table === 'speaking_lab_attempts' ? "data - 'recording'" : table==='speaking_mock_attempts'?"data - 'responses' - 'questions'":'data'} AS data FROM ${table} WHERE username=$1 ${table==='writing_lab_attempts'? "AND data->>'kind' IS DISTINCT FROM 'reading-swt'" : ''} ORDER BY updated_at DESC LIMIT ${table.startsWith('speaking_') ? 50 : 250}`, [uid])).rows.map(r => r.data);
     const dir = folder(uid), limit = table.startsWith('speaking_') ? 50 : 250;
     let files;
     try { files = await fs.readdir(dir); } catch(e) { if(e.code === 'ENOENT') return []; throw e; }
@@ -160,12 +160,16 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
         if (e.code === 'ENOENT') return null;
         throw e;
       }
-    }))).filter(Boolean).sort((a,b) => b.mtimeMs-a.mtimeMs).slice(0,limit);
-    const entries = await Promise.all(metadata.map(async ({ file }) => {
-      try { return JSON.parse(await fs.readFile(path.join(dir,file),'utf8')); }
-      catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-    }));
-    const values=entries.filter(Boolean);
+    }))).filter(Boolean).sort((a,b) => b.mtimeMs-a.mtimeMs);
+    const values=[];
+    for(let start=0;start<metadata.length&&values.length<limit;start+=limit){
+      const entries=await Promise.all(metadata.slice(start,start+limit).map(async({file})=>{
+        try{return JSON.parse(await fs.readFile(path.join(dir,file),'utf8'));}
+        catch(e){if(e.code==='ENOENT')return null;throw e;}
+      }));
+      values.push(...entries.filter(entry=>entry&&(table!=='writing_lab_attempts'||entry.kind!=='reading-swt')));
+    }
+    if(values.length>limit)values.length=limit;
     if(projected)for(const value of values)for(const response of value.responses||[])if(response?.recording)delete response.recording.data;
     return values;
   }
@@ -180,7 +184,19 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
     if(table==='writing_lab_attempts'){
       if(pool)return(await pool.query(`SELECT username,data FROM writing_lab_attempts WHERE id::text>$1 AND (
         (data->>'kind'='mock' AND data->>'status' IN ('active','submitted')
-          AND CASE WHEN jsonb_typeof(data->'startedAt')='number' THEN (data->>'startedAt')::numeric ELSE 0 END >= $3)
+          AND (CASE WHEN jsonb_typeof(data->'startedAt')='number' THEN (data->>'startedAt')::numeric ELSE 0 END >= $3
+            OR data->>'status'='submitted' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(data->'questions') WITH ORDINALITY AS q(question,position)
+              LEFT JOIN LATERAL (SELECT data->'results'->((q.position-1)::int) AS result) r ON true
+              WHERE jsonb_typeof(r.result) IS DISTINCT FROM 'object'
+                OR r.result @> '{"score_provisional":true}' OR r.result @> '{"needs_semantic_review":true}'
+                OR jsonb_typeof(r.result->'total') IS DISTINCT FROM 'number'
+            )))
+        OR (data->>'kind'='reading-swt' AND (
+          jsonb_typeof(data->'results'->0) IS DISTINCT FROM 'object'
+          OR data->'results'->0 @> '{"score_provisional":true}'
+          OR data->'results'->0 @> '{"needs_semantic_review":true}'
+        ))
         OR (data->>'kind'='sst' AND data->>'status'='submitted' AND (
           jsonb_typeof(data->'results'->0) IS DISTINCT FROM 'object'
           OR data->'results'->0 @> '{"score_provisional":true}'
@@ -194,7 +210,11 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
         const pendingSst=a.kind==='sst'&&a.status==='submitted'
           && (!result||result.score_provisional===true||result.needs_semantic_review===true||result.sstCoveragePending===true)
           && (!a.practiceFeedback || !['held','exhausted'].includes(a.assessmentRecovery?.[0]?.status));
-        if((recoverableMock&&Number(a.startedAt||0)>=since)||pendingSst)rows.push({username:uid,data:a});}}
+        const unfinishedMock=recoverableMock&&a.status==='submitted'&&a.questions?.some((q,i)=>{
+          const score=a.results?.[i];
+          return !score || require('./public/writing-lab-report').needsReview(score,q);
+        });
+        if((recoverableMock&&Number(a.startedAt||0)>=since)||unfinishedMock||a.kind==='reading-swt'&&(!result||require('./public/writing-lab-report').needsReview(result,a.questions[0]))||pendingSst)rows.push({username:uid,data:a});}}
       return rows.sort((a,b)=>a.data.id.localeCompare(b.data.id)).slice(0,limit);
     }
     if(table!=='speaking_mock_attempts')return[];

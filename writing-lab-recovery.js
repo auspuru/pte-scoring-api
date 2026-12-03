@@ -1,6 +1,12 @@
 'use strict';
-const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{retryState}=require('./mock-recovery-policy');
+const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELAYS,retryState}=require('./mock-recovery-policy');
 const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a.completed[i]});
+const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
+function assessmentRetry(a,error,attempts,at){
+  const state=retryState(error,attempts,at);
+  if(!persistent(a)||state.blocked||state.status!=='exhausted')return state;
+  return {...state,status:'retry_wait',nextAt:at+DELAYS.at(-1)};
+}
 const unavailable=()=>Object.assign(Error('This saved response is awaiting background assessment.'),{status:503,retryable:false});
 function createRecovery({store,now=Date.now,isConfirmed}) {
   async function claim(uid,id,index){
@@ -15,7 +21,8 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
           if(prior.expiresAt<=now())a.assessmentRecovery[index]={...prior,status:'held',uncertain:true,code:'uncertain_provider_outcome'};
           return a;
         }
-        if(['held','exhausted'].includes(prior.status)||prior.nextAt>now())return a;
+        if(prior.status==='held'||prior.nextAt>now()||
+          prior.status==='exhausted'&&(!persistent(a)||prior.blocked))return a;
       }
       receipt={lease,fingerprint,attempts:prior?.fingerprint===fingerprint?(prior.attempts||0)+1:1};
       a.assessmentRecovery[index]={...receipt,status:'calling',startedAt:now(),expiresAt:now()+(a.kind==='mock'&&a.questions[index]?.type==='essay'?300000:a.kind==='sst'?240000:180000)};return a;
@@ -27,7 +34,7 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
       const state=a?.assessmentRecovery?.[index];
       if(state?.lease!==receipt.lease||input(a,index)!==receipt.fingerprint)throw unavailable();
       if(!isConfirmed(a,index))a.results[index]=result;
-      a.assessmentRecovery[index]=isConfirmed(a,index)?{...receipt,status:'complete',completedAt:now()}:{...receipt,...retryState({code:'validation'},receipt.attempts,now())};
+      a.assessmentRecovery[index]=isConfirmed(a,index)?{...receipt,status:'complete',completedAt:now()}:{...receipt,...assessmentRetry(a,{code:'validation'},receipt.attempts,now())};
       return a;
     });
   }
@@ -36,10 +43,10 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
     // An essay budget can expire after a paid request has been dispatched.
     const failure=error?.code==='ESSAY_ASSESSMENT_TIMEOUT'?{code:error.code,uncertain:true}:error;
     await store.update(uid,id,a=>{
-      if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&input(a,index)===receipt.fingerprint&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...retryState(failure,receipt.attempts,now())};
+      if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&input(a,index)===receipt.fingerprint&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...assessmentRetry(a,failure,receipt.attempts,now())};
       return a;
     });
   }
   return{claim,save,fail};
 }
-module.exports={createRecovery,input};
+module.exports={createRecovery,input,persistent};

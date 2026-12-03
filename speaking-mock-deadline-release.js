@@ -11,7 +11,8 @@ function candidate(a,hydrated){
   if(!report.validResponseContent(q,r,policy)&&report.validResponseContent(q,h,policy))r.content=structuredClone(h.content);
   const old=report.deliveryTraits(r,'azure',policy);
   if(old.missing.length&&h.azure){const fresh=structuredClone(h.azure);for(const key of ['pronunciation','fluency'])if(old[key]!==null&&r.azure?.[key])fresh[key]=structuredClone(r.azure[key]);r.azure=fresh;}
-  if(completion.quietOutcome(q,h)&&h.assessmentOutcome.evidenceHash===completion.evidence(q,r))r.assessmentOutcome=structuredClone(h.assessmentOutcome);
+  const terminalSpeech=completion.requiresComplete(a)?completion.noSpeechOutcome(q,h):completion.quietOutcome(q,h);
+  if(terminalSpeech&&h.assessmentOutcome.evidenceHash===completion.evidence(q,r))r.assessmentOutcome=structuredClone(h.assessmentOutcome);
  }
  return next;
 }

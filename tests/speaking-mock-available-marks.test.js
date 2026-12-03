@@ -79,6 +79,95 @@ test('Pending delivery retains the independently confirmed Azure companion trait
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];r.azure={status:'assessed',recordingHash:r.recording.hash,pronunciation:{score:4},fluency:{status:'unavailable'}};r.assessmentOutcome=completion.receipt(a.questions[f.index],r,'available',1234);return a;});
  const a=await f.store.get(f.owner,f.id),row=report.summarize(a).azure.questions.find(q=>q.index===f.index);assert.equal(row.pronunciation,4);assert.equal(row.fluency,null);assert.equal(row.maximum,16);assert.equal(row.total,null);assert.deepEqual(row.missing,['fluency']);
 });
+test('New Speaking results stay pending beyond the provisional threshold and recover delivery without replacing a mark',async t=>{
+ let at=1000000,calls=0;
+ const f=await fixture(t,{now:()=>at,assessAzure:async()=>{
+  if(++calls===1)throw Object.assign(Error('Temporarily unavailable'),{status:503});
+  return {pronunciation:{score:2},fluency:{score:3}};
+ }});
+ const before=await f.store.update(f.owner,f.id,a=>{
+  a.assessmentProfile.completionPolicy=completion.requiredPolicy(a.questions);
+  a.assessment.status='processing';a.grading.status='pending';
+  a.responses[f.index].azure.pronunciation.score=4;delete a.responses[f.index].azure.fluency;
+  return a;
+ });
+ await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const pending=await f.store.get(f.owner,f.id),[job]=await f.service.progressive.jobs.list(f.owner,f.id);
+ assert.equal(job.status,'retry_wait');assert.equal(job.data.stages.azure.failure,503);
+ assert.equal(report.provisionalReport(pending,at),null);
+ assert.equal(report.summarize(pending,{provisional:true}).azure.overallScore,null);
+ assert.equal(present(pending).speakingReport,null);
+ assert.equal(pending.assessmentExclusions,undefined);
+ assert.equal(pending.responses[f.index].azure.pronunciation.score,4);
+ at=job.run_after;await f.service.progressive.recover();await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure;
+ assert.equal(calls,2);assert.equal(saved.assessment.status,'ready');assert.equal(summary.status,'assessed');
+ assert.equal(summary.excludedCount,0);assert.equal(summary.assessedCount,27);
+ assert.equal(saved.responses[f.index].azure.pronunciation.score,4);
+ assert.equal(saved.responses[f.index].azure.fluency.score,3);
+ assert.deepEqual(saved.responses[f.index].content,before.responses[f.index].content);
+});
+for(const reason of ['quiet-audio','unintelligible-audio'])test('New Speaking results count confirmed '+reason+' as zero within the full denominator',async t=>{
+ const f=await fixture(t,{quietRecording:async()=>reason==='quiet-audio',transcribe:async()=>'',
+  assessAzure:async()=>assert.fail('A verified empty answer needs no delivery review')});
+ const before=await f.store.update(f.owner,f.id,a=>{
+  a.assessmentProfile.completionPolicy=completion.requiredPolicy(a.questions);
+  a.assessment.status='processing';a.grading.status='pending';
+  a.responses[f.index]={recording:a.responses[f.index].recording};return a;
+ });
+ await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure;
+ const row=summary.questions.find(row=>row.index===f.index);
+ assert.equal(saved.assessment.status,'ready');assert.equal(saved.responses[f.index].assessmentOutcome.reason,reason);
+ assert.equal(summary.excludedCount,0);assert.equal(summary.assessedCount,27);
+ assert.equal(row.total,0);assert.equal(row.maximum,16);
+ assert.equal(present(saved).responses[f.index].unanswered.reason,'no-speech');
+});
+test('New Speaking results retry unreadable audio and never turn a preparation failure into a mark',async t=>{
+ let at=1000000,probes=0;
+ const f=await fixture(t,{now:()=>at,quietRecording:async()=>{
+  if(++probes===1)throw Error('Temporary audio preparation failure');
+  return true;
+ },transcribe:async()=>assert.fail('Only verified quiet audio was received')});
+ const before=await f.store.update(f.owner,f.id,a=>{
+  a.assessmentProfile.completionPolicy=completion.requiredPolicy(a.questions);
+  a.assessment.status='processing';a.grading.status='pending';
+  a.responses[f.index]={recording:a.responses[f.index].recording};return a;
+ });
+ await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const pending=await f.store.get(f.owner,f.id),[job]=await f.service.progressive.jobs.list(f.owner,f.id);
+ assert.equal(job.status,'retry_wait');assert.equal(job.data.stages.recording.status,'retry_wait');
+ assert.equal(pending.responses[f.index].assessmentOutcome,undefined);
+ assert.equal(report.summarize(pending).azure.questions.find(q=>q.index===f.index).total,null);
+ at=job.run_after;await f.service.progressive.recover();await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure;
+ assert.equal(probes,2);assert.equal(summary.status,'assessed');assert.equal(summary.excludedCount,0);
+ assert.equal(summary.questions.find(q=>q.index===f.index).total,0);
+});
+for(const type of ['ra','rs'])test('New Speaking '+type+' content uses blind transcription and exact scoring without a semantic review',async t=>{
+ let calls=0,heard;
+ const f=await fixture(t,{transcribe:async(...args)=>{
+  assert.equal(args.length,1);assert.deepEqual(args[0],f.recording);calls++;return heard;
+ },gradePearsonContent:async()=>assert.fail('Exact wording does not need a semantic review'),
+  assessAzure:async(_audio,{transcript})=>{
+   assert.equal(transcript,heard);
+   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+  }});
+ const index=f.questions.findIndex(q=>q.type===type),question=f.questions[index];
+ heard=question.text.trim().split(/\s+/).slice(0,-1).join(' ');
+ const before=await f.store.update(f.owner,f.id,a=>{
+  a.assessmentProfile.completionPolicy=completion.requiredPolicy(a.questions);
+  a.assessmentProfile.fluencyPolicy=require('../speaking-fluency').AZURE_CONTENT_V2;
+  a.assessment.status='processing';a.grading.status='pending';
+  a.responses=a.questions.map(()=>({skipped:true}));a.responses[index]={recording:f.recording};return a;
+ });
+ await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure,content=saved.responses[index].content;
+ assert.equal(calls,1);assert.equal(summary.status,'assessed');assert.equal(summary.excludedCount,0);
+ assert.equal(content.total,require('../speaking-scoring').exact(question,heard).total);
+ assert(content.total<content.maximum);assert.equal(content.contentReview.method,'blind-transcript-exact');
+ assert.equal(saved.responses[index].azure.fluency.score,3);
+});
 for(const kind of ['missing','quiet','unreadable'])test('Speaking '+kind+' recordings respect the quiet-only exclusion rule',async t=>{
  let calls=0;const f=await fixture(t,{quietRecording:async()=>{if(kind==='unreadable')throw Error('Decode failed');return true;},transcribe:async()=>{calls++;return 'Should not be transcribed';}});
  await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];delete r.content;delete r.transcript;delete r.transcriptionStatus;delete r.azure;if(kind==='missing')delete r.recording;a.assessment.status='processing';a.grading.status='pending';return a;});

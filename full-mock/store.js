@@ -198,8 +198,13 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
   }
   async function assessmentQueue(at = Date.now()) {
     await initialise();
-    if (pool) return (await pool.query(`SELECT username,state->>'id' AS id,state->'assessment'->>'status' AS status
+    if (pool) return (await pool.query(`SELECT username,state->>'id' AS id,
+      CASE WHEN state#>>'{assessment,status}'='complete' THEN 'recover-exclusions' ELSE state#>>'{assessment,status}' END AS status
       FROM full_mock_attempts WHERE state->>'status'='submitted' AND (
+        (state#>>'{assessment,status}'='complete' AND state#>'{assessment,excludedRecovery}' IS NULL
+          AND state->'instructorReview' IS NULL AND (paper->>'module') IS DISTINCT FROM 'listening'
+          AND EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(state#>'{assessment,exclusions}')='object' THEN state#>'{assessment,exclusions}' ELSE '{}'::jsonb END) e
+            WHERE e.value->>'version'=$3 AND e.value->>'reason'='assessment-unavailable')) OR
         state->'assessment'->>'status'='not-requested' OR
         (state->'assessment'->>'status'='processing' AND
           CASE WHEN jsonb_typeof(state#>'{assessment,lease,expiresAt}')='number' THEN (state#>>'{assessment,lease,expiresAt}')::numeric ELSE 0 END <= $1) OR (
@@ -210,7 +215,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
               (state#>>'{assessment,recovery,finalQuestionReview,version}') IS DISTINCT FROM $2)
             OR EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
               WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording'))))
-      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
+      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
     const rows = [];
     for (const dir of await fs.readdir(directory, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;
@@ -226,6 +231,8 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
         const exhausted=assessment?.recovery?.status==='exhausted'&&assessment.recovery.finalQuestionReview?.version!==require('./exclusions').AUTOMATIC_VERSION;
         if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted)))
           rows.push({ uid:index.value.owner, id, status:assessment.status });
+        else if(saved?.value&&require('./exclusions').pendingExcludedRecovery(saved.value))
+          rows.push({uid:index.value.owner,id,status:'recover-exclusions'});
       }
     }
     return rows.slice(0, 100);

@@ -216,9 +216,16 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       const q=attemptQuestion(a);
       const singleReview=contentVersionFor(a);
       if(singleReview){
+        delete a.practiceReviewBlocked;
+        const unavailable=stage=>error=>{
+          const reason=require('./mock-recovery-policy').failure(error);
+          if(reason.blocked)a.practiceReviewBlocked=true;
+          console.warn('[speaking-practice-review]',JSON.stringify({task:q.type,stage,code:reason.code,uncertain:reason.uncertain}));
+          return null;
+        };
         const singleReviewOptions={singleReview};
         const previous=confirmedRecordingContent(a)?a.result:null;
-        const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(()=>null));
+        const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(unavailable('content')));
         const cached=savedAzureDelivery(a);
         if(!pearsonContent.confirmed(reviewed,a.recording,singleReviewOptions)){
           a.result={version:singleReview,total:null,scoringMode:'unavailable',
@@ -239,11 +246,11 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
             delivery.contextualPronunciation(azure.deliveryVersion)&&(missingFluency||missingPronunciation)||
             missingFluency&&!missingPronunciation&&(delivery.contextualBands(a.deliveryBandPolicy)||azure.deliveryEvidence.fluencyCoverageHold));
           if(retryContext){
-            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q})).catch(()=>null))||azure;
+            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q})).catch(unavailable('delivery-review')))||azure;
           }else if(needsDelivery&&deliveryAssessmentAvailable){
             const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION};
             // Azure can use the confirmed transcript for its reference, including on long recordings.
-            const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(()=>null));
+            const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(unavailable('azure')));
             if(assessed?.deliveryProvider==='azure-speech-pronunciation'){
               const next=snapshot(assessed,a.recording.hash);
               if(azure?.deliveryEvidence?.sufficient!==false&&next.deliveryEvidence?.sufficient!==false){
@@ -256,10 +263,11 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
               }
               const ready=value=>['pronunciation','fluency'].filter(trait=>azureTrait(value,trait)).length;
               if(!azure||ready(next)>=ready(azure))azure=next;
+              if(ready(next)<2)console.info('[speaking-practice-review]',JSON.stringify({task:q.type,stage:'delivery',code:next.deliveryEvidence?.sufficient===false?'insufficient-speech':'partial-review'}));
             }
           }
           result={...result,deliveryComparisons:{azure:azure||{status:'unavailable',recordingHash:a.recording.hash}}};
-          if(q.type==='di'&&!previous)result={...result,...await imageCoaching(q,result,result.transcript)};
+          if(q.type==='di'&&result.coaching?.version!==practiceImageFeedback.VERSION)result={...result,...await imageCoaching(q,result,result.transcript)};
         }
         a.result=result;
         return a;
@@ -325,7 +333,19 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     });
     queueAzure(uid,a);return a;
   }
-  practiceAssessments=require('./speaking-practice-assessment').createPracticeAssessment({store,assess:assessAttempt});
+  function needsPracticeRetry(a,{refreshDescribeFeedback}){
+    if(!a?.recording || a.practiceReviewBlocked)return false;
+    const grade=a.result;
+    if(refreshDescribeFeedback)return grade?.coachingStatus==='unavailable';
+    if(!contentVersionFor(a))return false;
+    if(!confirmedRecordingContent(a))return true;
+    if(grade.total===0)return false;
+    const azure=savedAzureDelivery(a);
+    return (deliveryAssessmentAvailable && azure?.deliveryEvidence?.sufficient!==false &&
+      (!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency'))) ||
+      (attemptQuestion(a).type==='di' && grade.coachingStatus==='unavailable');
+  }
+  practiceAssessments=require('./speaking-practice-assessment').createPracticeAssessment({store,assess:assessAttempt,needsRetry:needsPracticeRetry});
   router.post('/attempts/:id/submit',limiter,wrap(async(req,res)=>{
     const job=practiceAssessments.request(req.speakingUser,req.params.id,{refreshDescribeFeedback:req.body?.refreshDescribeFeedback===true});
     if(req.body?.background===true){res.status(202).json(present(await job.pending));return;}

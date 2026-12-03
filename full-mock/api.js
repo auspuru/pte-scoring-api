@@ -95,7 +95,7 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     if (!selected) throw fail('Unknown full mock.', 400);
     if (!available(req.fullMock, selected)) throw fail('This full mock is not available for student attempts yet.', 403);
     if (req.body?.checks?.microphone !== true || req.body?.checks?.playback !== true) throw fail('Complete the microphone and playback checks first.', 400);
-    const make = (id, at) => session.create(id, selected, at, { preview: selected.status !== 'released' && req.fullMock.preview, assessmentSnapshot: assessor?.snapshotFor(selected), sectionTransitions, availableMarks:true });
+    const make = (id, at) => session.create(id, selected, at, { preview: selected.status !== 'released' && req.fullMock.preview, assessmentSnapshot: assessor?.snapshotFor(selected), sectionTransitions, allQuestions:true });
     let record = await store.create(req.fullMock.uid, req.body.id, selected, make, now());
     record = await read(req.fullMock.uid, record.state.id, req.fullMock);
     if (record.state.status === 'submitted' && record.state.id !== req.body.id) record = await store.create(req.fullMock.uid, req.body.id, selected, make, now());

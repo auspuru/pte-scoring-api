@@ -239,3 +239,30 @@ for(const azureAvailable of [true,false])test('An earlier pending Full Mock reco
  for(const q of f.paper.questions)if(q.id!==f.q.id)assert.deepEqual(after.assessment.items[q.id],before.assessment.items[q.id]);
  assert.equal(after.assessment.items[f.q.id].result.scores.content,4);assert.equal(after.assessment.items[f.q.id].result.scores.pronunciation,azureAvailable?3:4);if(!azureAvailable)assert.deepEqual(after.assessment.items[f.q.id].stages.delivery.traits.pronunciation,before.assessment.items[f.q.id].stages.delivery.traits.pronunciation);
 });
+
+test('Complete-coverage Full Mock scores RS locally, awards a verified blank zero and keeps a lost recording pending',async()=>{
+ const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
+ const delivery=require('../speaking-delivery'),fluency=require('../speaking-fluency');
+ const question={type:'rs',text:'The library is open and the offices are closed.'};
+ const response={sealed:true,reason:'submitted',segments:[{finished:true,chunkCount:1}]};
+ let heard='the am is are',transcriptions=0,deliveries=0;
+ assert.equal(require('../speaking-scoring').exact(question,heard).total,1);
+ const service=adapters.createAdapters({
+  transcribe:async()=>{transcriptions++;return heard;},
+  gradePearsonContent:async()=>assert.fail('RS Content is deterministic after blind transcription.'),
+  assessLegacyDelivery:async(_,options)=>{deliveries++;assert.equal(options.reviewShortSpeech,true);
+   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+  }
+ });
+ const options={completionPolicy:ALL_QUESTIONS_POLICY,fluencyPolicy:fluency.AZURE_CONTENT_VERSION,savedDelivery:delivery.EVIDENCE_DELIVERY_V2};
+ const recording={mime:'audio/wav',data:Buffer.from('synthetic response').toString('base64')};
+ const skip=await service.assess(question,{...response,reason:'skipped',segments:[]},options);
+ assert.equal(skip.total,0);assert.equal(transcriptions,0);
+ assert.equal((await service.assess(question,{...response,segments:[]},options)).status,'pending');
+ const unrelated=await service.assess(question,response,{...options,recording});
+ assert.deepEqual(unrelated.scores,{content:0,pronunciation:0,fluency:0});assert.equal(deliveries,0);
+ assert.match(unrelated.reason,/common function words/);
+ heard=question.text;
+ const full=await service.assess(question,response,{...options,recording});
+ assert.deepEqual(full.scores,{content:3,pronunciation:4,fluency:3});assert.equal(transcriptions,2);assert.equal(deliveries,1);
+});

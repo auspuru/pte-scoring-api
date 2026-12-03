@@ -803,38 +803,36 @@
         '<h3>Focus on next</h3><ol>'+points(feedback.nextSteps)+'</ol><details><summary>Review of all '+feedback.questionCount+' questions'+(feedback.unansweredCount?' · '+feedback.unansweredCount+' unanswered':'')+'</summary>'+feedback.coverage.map(q=>'<div><h3><a href="#review-'+q.index+'">Q'+(q.index+1)+'. '+esc(q.title)+'</a>'+(q.status==='unanswered'?' · Unanswered':'')+'</h3><p>'+esc(q.observation)+'</p>'+(q.quote?'<blockquote>'+esc(q.quote)+'</blockquote>':'')+'</div>').join('')+'</details>';
     } else {
       const unavailable=feedback?.status==='unavailable';
-      content='<p class="muted" role="status">'+(unavailable?'Overall feedback is delayed. Your answers are saved; recovery continues automatically when possible.':'Preparing feedback for the complete mock, including every submitted or unanswered question…')+'</p>'+((unavailable||overallPollCount>=36)?'<button class="secondary" id="retry-overall-feedback">'+(unavailable?'Retry overall feedback':'Check feedback again')+'</button>':'');
+      content='<p class="muted" role="status">'+(unavailable?'Overall feedback is delayed. Your answers are saved; recovery continues automatically when possible.':'Preparing feedback for the complete mock, including every submitted or unanswered question…')+'</p>';
     }
     return '<article class="review-card overall-feedback" aria-labelledby="writing-overall-title"><h2 id="writing-overall-title">Overall writing feedback</h2>'+content+'</article>';
   }
   function bindOverall() {
     clearTimeout(overallTimer);
-    document.getElementById('retry-overall-feedback')?.addEventListener('click',()=>refreshOverall(true));
     if(attempt?.kind!=='mock' || attempt.status!=='submitted' || (report.summarize(attempt.questions,attempt.results,attempt).complete && (!writingOverview() || attempt.overallFeedback?.status==='complete')))return;
     if(overallPollId!==attempt.id){overallPollId=attempt.id;overallPollCount=0;}
-    overallTimer=setTimeout(()=>refreshOverall(false),overallPollCount<36?5000:30000);
+    overallTimer=setTimeout(refreshOverall,overallPollCount<36?5000:30000);
   }
-  async function refreshOverall(retry) {
+  async function refreshOverall() {
     if(!workspaceVisible || attempt?.kind!=='mock' || attempt.status!=='submitted' || overallPending.has(attempt.id))return;
     const id=attempt.id, serial=navigationSerial, ownerToken=token();
     overallPending.add(id); overallPollCount++;
-    const button=document.getElementById('retry-overall-feedback');if(button)button.disabled=true;
     try {
-      const value=await api('/attempts/'+id+(retry?'/overall-feedback':''),retry?{}:undefined);
+      const value=await api('/attempts/'+id);
       if(attempt?.id!==id || navigationSerial!==serial || token()!==ownerToken || !workspaceVisible)return;
-      const validResults=!retry&&Array.isArray(value.results)&&value.results.length===attempt.questions.length;
+      const validResults=Array.isArray(value.results)&&value.results.length===attempt.questions.length;
       const changed=validResults&&JSON.stringify(attempt.results)!==JSON.stringify(value.results);
       if(validResults)attempt.results=value.results;
-      attempt.overallFeedback=retry?value:value.overallFeedback;
+      attempt.overallFeedback=value.overallFeedback;
       if(changed)renderResults();
-      if(retry)overallPollCount=0;
     } catch(e) {
       if(attempt?.id===id && navigationSerial===serial && token()===ownerToken)attempt.overallFeedback={status:'unavailable'};
     } finally {
       overallPending.delete(id);
       if(attempt?.id===id && navigationSerial===serial && workspaceVisible) {
         const target=document.getElementById('overall-feedback');
-        if(target){target.innerHTML=overallHTML();bindOverall();}
+        if(target)target.innerHTML=overallHTML();
+        bindOverall();
         const impactTarget=document.getElementById('score-impact-feedback');
         if(impactTarget)impactTarget.innerHTML=scoreFeedbackHTML();
       }
@@ -903,9 +901,14 @@
     root.innerHTML=studio&&listeningOnly?studioWrap((attempt.kind==='mock'?'':practiceNavigation())+resultsHTML+practiceHistory(),attempt.questions[0].type,attempt.kind==='mock'):resultsHTML;bindStudioLibrary();
     questionChanged();
     const overallTarget=document.getElementById('overall-feedback');
-    if(overallTarget){overallTarget.innerHTML=overallHTML();bindOverall();}
-    if(attempt.kind==='mock'&&!scored){const status=document.getElementById('scoring-status');if(status)status.textContent='Preparing your results. Your answers are saved and assessment continues automatically. You may leave and return later.';}
-    else if(attempt.kind==='sst'&&(!scored||attempt.results[0]?.sstCoveragePending)) watchPracticeAssessment();
+    if(overallTarget)overallTarget.innerHTML=overallHTML();
+    if(attempt.kind==='mock'){
+      bindOverall();
+      const status=document.getElementById('scoring-status');
+      if(status&&!scored)status.textContent='Preparing your results. Your answers are saved and assessment continues automatically. You may leave and return later.';
+      return;
+    }
+    if(attempt.kind==='sst'&&(!scored||attempt.results[0]?.sstCoveragePending)) watchPracticeAssessment();
     else if(attempt.questions.some((q,i)=>retryableAssessment(i)) && !grading.has(attempt.id)) {
       const status=document.getElementById('scoring-status');
       if(status) status.innerHTML='Some assessments need review. <button class="secondary" id="retry-scores">Request a complete assessment</button>';
@@ -1062,7 +1065,7 @@
       '<details><summary>Review '+(listening?'recording, transcript and key points':'question and key points')+'</summary>'+(listening?'<audio controls src="'+esc(q.audioUrl)+'" preload="none"></audio>':'')+'<div class="response">'+esc(q.text)+'</div>'+((q.keyPoints||[]).length?'<ul>'+(q.keyPoints||[]).map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+'</details><details><summary>'+(dictation?'View correct sentence':'View sample '+(q.type==='essay'?'essay':'summary'))+'</summary>'+(dictation?'':'')+'<div class="response sample">'+esc(q.sample)+'</div><p class="muted">'+count(q.sample)+' words</p></details></article>';
   }
   async function scoreRemaining() {
-    if(!attempt || grading.has(attempt.id)) return;
+    if(!attempt || attempt.kind==='mock' || grading.has(attempt.id)) return;
     const id=attempt.id, questionCount=attempt.questions.length;
     grading.add(id); let failed=false;
     try {

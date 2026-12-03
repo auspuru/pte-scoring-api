@@ -3585,7 +3585,11 @@ app.get('/api/sync/:userId', requireSyncAuth, async (req, res) => {
 // C3: now requires a valid session token matching :userId.
 app.post('/api/sync/:userId', requireSyncAuth, async (req, res) => {
   try {
-    const result = await StorageAPI.setUserData(canonicalUserId(req.params.userId), req.body, { compact: req.get('x-sync-response') === 'delta' });
+    const uid = canonicalUserId(req.params.userId);
+    const result = await StorageAPI.setUserData(uid, req.body, { compact: req.get('x-sync-response') === 'delta' });
+    if (req.body?.readingProgress && result.progress?.readingProgress) {
+      await writingLab.enqueueReadingMockSwt(uid,result.progress.readingProgress,req.body.readingProgress);
+    }
     res.json(req.get('x-sync-response') === 'delta' ? compactSyncPushResponse(req.body, result) : result);
   }
   catch (e) { res.status(500).json({ error: 'Sync push failed' }); }
@@ -6620,6 +6624,8 @@ const writingLab = require('./writing-lab').installWritingLab(app, {
   essayGrader,
   swtGrader: (question,text) => judgeWrittenSummary(text,question.text,{}),
   mockGraders:{callModel:mockContent.writing,swtGrader:mockContent.swt,essayGrader:mockContent.essay},
+  readingPassage:id=>PassageAPI.getById(id),
+  loadReadingProgress:async uid=>(await StorageAPI.getUserData(uid))?.readingProgress,
   overallGrader:mockContent.overall,
   callModel: scoreSpokenSummary,
   historicalSstModel: writingContentModel

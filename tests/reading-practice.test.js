@@ -710,7 +710,7 @@ test('Integrated practice gives each SWT 10 minutes and Reading a shared 25 minu
  goToAudio(h);active=snapshot(h).session;const deadline=active.deadline;
  const readyAt=active.audioStates[active.questions[active.index].uid].readyAt;clock.set(readyAt);h.timers.at(-1)();const utterance=audio.utterances.at(-1);utterance.onstart();
  clock.set(deadline);h.timers.at(-1)();utterance.onend();
- const finished=snapshot(h);assert.equal(finished.session.done,true);assert.equal(finished.session.completionReason,'timeout');assert.equal(finished.session.finishedAt,deadline);assert.equal(finished.history.length,1);assert.equal(finished.history[0].excluded,4);
+ const finished=snapshot(h);assert.equal(finished.session.done,true);assert.equal(finished.session.completionReason,'timeout');assert.equal(finished.session.finishedAt,deadline);assert.equal(finished.history.length,1);assert.equal(finished.history[0].excluded,0);
  h.timers.at(-1)();h.host.onchange({target:{dataset:{choice:'0'}}});h.host.oninput({target:{dataset:{swtResponse:''},value:'Too late'}});
  assert.deepEqual(snapshot(h),finished);assert.match(h.host.innerHTML,/submitted automatically/);
 });
@@ -762,7 +762,7 @@ test('Feedback controls filter in place and keep passages visible without alteri
  const {h}=await mixedClient();while(!snapshot(h).session.done)nextQuestion(h);
  const before=snapshot(h),nodes=mountReviewNodes(h,before.session);
  h.click({reviewFilter:'unanswered'});
- assert.equal([...nodes.questions.values()].filter(node=>!node.hidden).length,before.session.questions.length-4);
+ assert.equal([...nodes.questions.values()].filter(node=>!node.hidden).length,before.session.questions.length);
  assert.equal(nodes.filters.find(node=>node.dataset.reviewFilter==='unanswered').attributes['aria-pressed'],'true');
  h.host.onchange({target:{dataset:{reviewTask:''},value:'swt'}});
  assert.equal([...nodes.questions.values()].filter(node=>!node.hidden).length,2);assert.equal(nodes.singles['[data-review-task]'].value,'swt');assert.equal(nodes.counts.find(node=>node.dataset.filterCount==='all').textContent,'2');
@@ -779,12 +779,12 @@ test('A completed SWT assessment updates the review while preserving filters, so
  h.host.oninput({target:{dataset:{swtResponse:''},value:'My saved summary.'}});while(!snapshot(h).session.done)nextQuestion(h);await flush();
  const before=snapshot(h),nodes=mountReviewNodes(h,before.session),swt=before.session.questions[0];
  h.click({reviewFilter:'unassessed'});
- const pendingCount=[...nodes.questions.values()].filter(node=>!node.hidden).length;assert.equal(pendingCount,5);
+ const pendingCount=[...nodes.questions.values()].filter(node=>!node.hidden).length;assert.equal(pendingCount,1);
  h.ctx.requestSwtGrade=async()=>confirmedGrade;await h.click({action:'retry-swt',reviewUid:swt.uid});
  assert.equal(h.host.innerHTML,nodes.originalHTML);assert.equal(nodes.filters.find(node=>node.dataset.reviewFilter==='unassessed').attributes['aria-pressed'],'true');
- assert.equal([...nodes.questions.values()].filter(node=>!node.hidden).length,4);assert(nodes.contexts.every(node=>!node.hidden));
+ assert.equal([...nodes.questions.values()].filter(node=>!node.hidden).length,0);assert(nodes.contexts.every(node=>!node.hidden));
  assert.match(nodes.questions.get(encodeURIComponent(swt.uid)).outerHTML,/8\/9 SWT points/);
- assert.match(nodes.singles['[data-review-overview]'].innerHTML,/4<\/strong> unassessed/);
+ assert.match(nodes.singles['[data-review-overview]'].innerHTML,/0<\/strong> unassessed/);
  for(const q of before.session.questions.filter(q=>['hcs','hiw'].includes(q.type)))assert.equal(nodes.questions.get(encodeURIComponent(q.uid)).outerHTML,undefined);
  assert.deepEqual(snapshot(h).session.answers,before.session.answers);assert.equal(snapshot(h).history.length,1);assert.equal(snapshot(h).history[0].pending,0);
 });
@@ -1174,4 +1174,34 @@ test('Reading Resume draft uses the selected menu filter after practising anothe
  await h.ctx.ReadingPractice.open({libraryId:'dropdown'});await h.click({practiceUid:first.uid});const id=snapshot(h).session.id;
  await h.ctx.ReadingPractice.open({libraryId:'mcma'});await h.click({practiceUid:other.uid});await h.ctx.ReadingPractice.open({libraryId:'dropdown'});h.host.oninput({target:{dataset:{librarySearch:''},value:first.title}});
  await h.click({readingResume:id});assert.equal(snapshot(h).session.id,id);assert.deepEqual(snapshot(h).session.practiceContext.queue,[first.uid]);assert.match(h.host.innerHTML,/data-move="1" disabled/);
+});
+
+test('An authenticated mixed Reading submission polls the saved SWT job without a browser grading request', async()=>{
+ const h=client(),clock=clockFor(h);
+ const {hash}=require('../scoring-jobs');
+ h.ctx.passages=swtPassages;h.ctx.sessionToken='fixture-session';h.ctx.TextEncoder=TextEncoder;h.ctx.crypto=require('node:crypto').webcrypto;
+ h.ctx.AccountProgress=require('../public/account-progress');h.ctx.requestSwtGrade=()=>assert.fail('The browser does not request a paid grade.');
+ let ready=false,polls=0;
+ h.ctx.fetch=async url=>{
+  if(!url.includes('/reading-mocks/'))return {ok:true,json:async()=>bank};
+  polls++;
+  const s=h.ctx.AccountProgress.unpackReading(snapshot(h)).session,q=s.questions[0];
+  const input=hash({answer:s.answers[q.uid][0],passage:q.passage});
+  return {ok:true,json:async()=>({status:'accepted',results:ready?[{uid:q.uid,input,result:confirmedGrade}]:[]})};
+ };
+ await h.ctx.ReadingPractice.open();await h.click({start:'full'});
+ h.host.oninput({target:{dataset:{swtResponse:''},value:'A sealed summary for grading.'}});
+ while(!h.ctx.AccountProgress.unpackReading(snapshot(h)).session.done)nextQuestion(h);
+ await flush();
+ assert.equal(polls,1);
+ const waiting=h.ctx.AccountProgress.unpackReading(snapshot(h)).history[0];
+ assert.equal(waiting.pending,1);assert.equal(waiting.percent,null);assert.equal(waiting.excluded,0);
+ assert.match(h.host.innerHTML,/Assessment continues in the background/);
+ assert.doesNotMatch(h.host.innerHTML,/Retry SWT assessment/);
+ ready=true;clock.add(5000);h.timers.at(-1)();
+ for (let i=0;i<10&&h.ctx.AccountProgress.unpackReading(snapshot(h)).history[0].pending;i++) await new Promise(resolve=>setTimeout(resolve,10));
+ const complete=h.ctx.AccountProgress.unpackReading(snapshot(h)).history[0];
+ assert.equal(complete.pending,0);
+ assert.equal(complete.assessments[complete.questions[0].uid].result.raw_score,8);
+ assert.match(h.host.innerHTML,/8\/9 SWT points/);
 });

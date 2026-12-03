@@ -94,6 +94,7 @@ test('Practice DI uses visible image evidence on scoring and feedback-only refre
   const rejected=await request(map+'/submit',{refreshDescribeFeedback:true});
   assert.equal(rejected.result.coachingStatus,'unavailable');
   assert.equal(rejected.result.coaching,undefined);
+  assert.equal(coachingReviews,4,'A rejected feedback request gets two automatic repairs.');
   invalidCoaching=false;
   const refreshed=await request(map+'/submit',{refreshDescribeFeedback:true});
   assert.equal(refreshed.result.coachingStatus,'assessed');
@@ -104,7 +105,7 @@ test('Practice DI uses visible image evidence on scoring and feedback-only refre
   assert.deepEqual((await service.store.get('fixture',mapIdSaved)).recording,recording);
   await request(map+'/submit',{refreshDescribeFeedback:true});
   assert.equal(audioReviews,1);
-  assert.equal(coachingReviews,3);
+  assert.equal(coachingReviews,5);
 });
 
 test('Every DI bank reference and frozen mock image supports visible-evidence feedback',async()=>{

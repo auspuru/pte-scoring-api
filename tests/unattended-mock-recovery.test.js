@@ -49,6 +49,44 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ const completeCoveragePins=require('../content/full-mock/complete-mock-recovery-compatible-pins.json');
+ project('completionPolicy, requireCompleteResult=false, deliveryPolicy,','completionPolicy, deliveryPolicy,');
+ project("if (requireCompleteResult || completionPolicy !== require('./aggregation').COMPLETION_POLICY)", "if (completionPolicy !== require('./aggregation').COMPLETION_POLICY)");
+ project('quietRecording(recording, peak=32)','quietRecording(recording)');
+ project('Math.abs(wav.readInt16LE(offset))>peak','Math.abs(wav.readInt16LE(offset))>32');
+ project("      const allQuestions=completionPolicy===require('./aggregation').ALL_QUESTIONS_POLICY;\n");
+ project(`      const explicitlyBlank=allQuestions
+        ? response.reason==='skipped'||response.reason==='finished-early'&&response.sealedAt<response.permit?.responseAt
+        : ['skipped','finished-early'].includes(response.reason);
+`);
+ project('!segments.length && explicitlyBlank', "!segments.length && ['skipped','finished-early'].includes(response.reason)");
+ project(`      if(allQuestions && !segments.length && response.segments.some(segment=>segment.finished && segment.chunkCount===0 && !segment.cancelled)) {
+        return {...zero(q,'The saved recording contains no audio.'),stages};
+      }
+      if(allQuestions && quietRecording(recording,0)) return {...zero(q,'The saved recording is silent.'),stages};
+`);
+ project("      const scriptedContent=allQuestions && ['ra','rs'].includes(q.type);\n");
+ project('const transcript = (strict || singleReview) && !scriptedContent ? null','const transcript = strict || singleReview ? null');
+ project('if ((scriptedContent || !strict && !singleReview) && !transcript)','if (!strict && !singleReview && !transcript)');
+ project('const reviewedContent = () => singleReview ?', "const content = await stage('content', () => singleReview ?");
+ project(`describeImagePolicy);
+      const content = scriptedContent ? await stage('content',async()=>({...speech.exact(q,transcript),transcript}))
+        : await stage('content', () => reviewedContent(), value =>`, 'describeImagePolicy), value =>');
+ project("if (!content || !scriptedContent && (strict || singleReview)", "if (!content || (strict || singleReview)");
+ project('if (strict && !scriptedContent) {','if (strict) {');
+ project(`        const chunks=allQuestions?stages.delivery?.chunks||{}:null;
+        const previousReview=allQuestions?stages.delivery?.review:undefined;
+        stages.delivery = {status:'running',attemptedRun:run,traits,uncertain:true,...(chunks?{chunks}:{}),
+          ...(previousReview?{review:previousReview}:{})};`,
+  "        stages.delivery = { status: 'running', attemptedRun: run, traits, uncertain: true };");
+ project('raw = singleReview || scriptedContent','raw = singleReview');
+ project(`acousticEvidence:true,
+              ...(allQuestions?{reviewShortSpeech:true,chunkCache:chunks,previousReview,
+                checkpointChunk:async (hash,value)=>{chunks[hash]={...chunks[hash],...value};await checkpoint(stages);}
+              }:{}), bandPolicy:`, 'acousticEvidence:true, bandPolicy:');
+ project("        const review=allQuestions&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;\n");
+ project('traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error','traits, uncertain: error');
+ assert.equal(sha(source),completeCoveragePins.previousFiles['full-mock/adapters.js'].sha256);
  const recoveryPins=require('../content/full-mock/report-recovery-compatible-pins.json');
  project('|| (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})',
    '|| singleReview && !pearsonContent.confirmed(content, recording, {singleReview})');
@@ -424,4 +462,32 @@ test('Full Mock failure checkpoints retain auth and uncertainty evidence without
  }
  const provisional={score_provisional:true,total:8,maximum:12};
  assert.equal(require('../public/writing-lab-report').summarize([{type:'sst'}],[provisional],{kind:'mock',module:'listening'}).complete,false);
+});
+
+test('A submitted essay with an invalid provider receipt stays pending and recovers after the original retry horizon',async t=>{
+ const {directory,store}=await setup(t),a=saved();
+ let at=Date.now(),calls=0;
+ const app=express(),worker=require('../writing-lab').installWritingLab(app,{directory,now:()=>at,verifyToken:()=>null,getAccount:async()=>({}),
+  essayGrader:{grade:async()=>++calls===1?{}:{scores:{total:20}}}
+ });
+ await store.update('alice',a.id,()=>a);
+ await worker.recover();await worker.waitForJobs();
+ const before=await store.get('alice',a.id);
+ assert.equal(calls,1);
+ assert.equal(before.results[0],null);
+ assert.equal(before.assessmentRecovery[0].code,'validation');
+ assert.equal(require('../writing-lab').present(before).report.score90,null);
+ await store.update('alice',a.id,state=>{
+  state.assessmentRecovery[0].attempts=policy.DELAYS.length;
+  state.assessmentRecovery[0].status='exhausted';
+  delete state.assessmentRecovery[0].nextAt;
+  return state;
+ });
+ at+=20*86400000;
+ await worker.recover();await worker.waitForJobs();
+ const after=await store.get('alice',a.id);
+ assert.equal(calls,2);
+ assert.equal(after.results[0].total,20);
+ assert.equal(after.assessmentRecovery[0].status,'complete');
+ assert.deepEqual(after.answers,a.answers);
 });

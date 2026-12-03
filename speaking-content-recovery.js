@@ -1,8 +1,12 @@
 'use strict';
 const crypto=require('node:crypto'),bank=require('./content/speaking-bank'),scoring=require('./speaking-scoring');
 const rtsContent=require('./situation-content-policy-developed');
-const {QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION}=require('./speaking-fluency');
+const {QUICK_RECOVERY_VERSION,contentVersionFor}=require('./speaking-fluency');
 const confirmed=r=>Number.isFinite(r?.total)&&r.scoringMode!=='local'&&r.contentStatus!=='unavailable'&&!r.score_provisional&&!r.needs_semantic_review;
+const usesSavedRecordingReview=a=>{
+ const policy=a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy;
+ return policy===QUICK_RECOVERY_VERSION||!!contentVersionFor(policy);
+};
 const deliveryKeys=['pronunciation','fluency','deliveryVersion','deliveryEvidence','deliveryStatus','deliveryAssessment','deliveryProvider','deliveryModel','deliveryObservation','deliveryComparisons','deliveryRubricVersion','deliveryCalibration','deliveryFailureTraits','deliveryComparisonHistory','deliveryRequestedModel'];
 async function recoverLatest(options){
  if(options.kind==='full-mock-writing')return require('./full-mock/writing-reassessment').run(options);
@@ -21,7 +25,7 @@ async function recoverLatest(options){
  if(!chosen)throw Error('The requested submitted attempt was not found.');
  const store=chosen.kind===0?practiceStore:mockStore,claim=crypto.randomUUID();let claimed=false;
  let saved=await store.update(username,chosen.id,a=>{claimed=false;
-  if([QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION].includes(a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy))
+  if(usesSavedRecordingReview(a))
    throw Error('Use the saved recording review to recover this Speaking score.');
   if(a.contentRecovery?.operation===operation)return a;claimed=true;a.contentRecovery={operation,claim,status:'processing',startedAt:now()};return a;});
  if(!claimed){logger.info('[speaking-content-recovery]',JSON.stringify({operation,attemptId:chosen.id,status:'already-run'}));return saved.contentRecovery;}
@@ -85,7 +89,7 @@ async function recoverRecent(options){
    ||!Number.isFinite(startedAfter)||!Number.isFinite(startedBefore)||startedBefore<startedAfter
    ||!Number.isInteger(limit)||limit<1||limit>50)throw Error('Invalid historical content repair scope.');
  const lists=await Promise.all([practiceStore.list(username),mockStore.list(username)]);
- const selected=lists.flatMap((rows,i)=>rows.filter(a=>a.status==='submitted'&&a.startedAt>=startedAfter&&a.startedAt<=startedBefore
+ const selected=lists.flatMap((rows,i)=>rows.filter(a=>a.status==='submitted'&&!usesSavedRecordingReview(a)&&a.startedAt>=startedAfter&&a.startedAt<=startedBefore
    &&(i===1||questionTypes.includes(bank.questions.find(q=>q.id===a.questionId)?.type)))
    .map(a=>({id:a.id,kind:i===0?'practice':'mock',startedAt:a.startedAt}))).sort((a,b)=>b.startedAt-a.startedAt);
  const report={operation,username,questionTypes,candidates:selected.length,inspected:0,reviewed:0,recovered:0,unavailable:0};

@@ -33,12 +33,14 @@
       return { ...q, uid: set.id + ':' + q.id, reasoning: set.reasoning[q.id] || {} };
     }));
   }
-  function report(questions, answers, assessments = {}, audioStates = {}) {
+  const COMPLETE_EVIDENCE='complete-evidence-v1';
+  const completeEvidence=session=>session?.completionPolicy===COMPLETE_EVIDENCE;
+  function report(questions, answers, assessments = {}, audioStates = {}, countUnanswered = false) {
     return Object.entries(taskLabels).map(([type, label]) => {
       const items = questions.filter(q => q.type === type);
       const points = items.map(q => {
         const p = score(q, answers[q.uid], assessments[q.uid]);
-        return review.audioExcluded(q,answers[q.uid],audioStates[q.uid]) ? { ...p, earned: 0, excluded: true } : p;
+        return !countUnanswered && review.audioExcluded(q,answers[q.uid],audioStates[q.uid]) ? { ...p, earned: 0, excluded: true } : p;
       });
       return { type, label, count: items.length, earned: points.reduce((n,p)=>n+p.earned,0), possible: points.reduce((n,p)=>n+p.possible,0),
         gradedPossible: points.reduce((n,p)=>n+(p.pending || p.excluded ? 0 : p.possible),0),
@@ -46,10 +48,11 @@
     }).filter(row => row.count);
   }
   function totals(session) {
-    const rows = report(session.questions, session.answers, session.assessments, session.audioStates);
+    const rows = report(session.questions, session.answers, session.assessments, session.audioStates, completeEvidence(session));
     const sum = key => rows.reduce((n,r)=>n+r[key],0);
     const earned = sum('earned'), possible = sum('gradedPossible');
-    return { rows, earned, possible, pending: sum('pending'), excluded: sum('excluded'), percent: possible ? Math.round(earned/possible*100) : null };
+    const pending=sum('pending');
+    return { rows, earned, possible, pending, excluded: sum('excluded'), percent: possible && (!completeEvidence(session)||!pending) ? Math.round(earned/possible*100) : null };
   }
   function refreshSavedResults(reading=state) {
     let changed=false;
@@ -116,11 +119,13 @@
   const isReadingPracticeMockId = id => /^reading-practice-mock-(?:[1-9]|1[0-5])$/.test(String(id || ''));
   let reviewView = { id: null, filter: 'all', type: 'all' };
   const pendingGrades = new Map();
+  let nextSwtPollAt=0;
   const initialState = () => ({ session: null, history: [], drafts: [], practiceResults: {} });
   let lastSnapshot = null;
   let cloudStatus = null;
   const progressSync = () => globalThis.AccountProgress;
   function identity() { return typeof currentUserId !== 'undefined' ? String(currentUserId).trim().toLowerCase() : ''; }
+  const durableSwt = session => completeEvidence(session) && !!progressSync() && !!authToken() && !!globalThis.crypto?.subtle;
   function authToken() { return typeof sessionToken !== 'undefined' ? sessionToken : null; }
   function readProgress(uid) {
     // Account hydration can recover cloud data even when the native cache is
@@ -201,7 +206,7 @@
     document.removeEventListener?.('visibilitychange', visibilityChanged);
     clearInterval(interval); interval = null; generation++; owner = ''; state = null; selectedWord = ''; activeSince = 0;
     lastSnapshot = null;
-    starting = false; pendingGrades.clear(); cancelAudio(); setExamMode(false); selectedParagraph = {}; examNotice = null;
+    starting = false; pendingGrades.clear(); nextSwtPollAt=0; cancelAudio(); setExamMode(false); selectedParagraph = {}; examNotice = null;
     requestSerial++; libraryView=null; practiceReview=null; pendingPracticeSave=''; focusedQuestion=''; reviewView={id:null,filter:'all',type:'all'};
     if (host) host.replaceChildren();
   }
@@ -388,6 +393,7 @@
       timing.initialise(session, plan.stages, startedAt);
       if (state.session && !state.session.done) state.drafts = [state.session, ...(state.drafts || []).filter(s => s.id !== state.session.id)];
       state.session = session;
+      if(!practiceUid)session.completionPolicy=COMPLETE_EVIDENCE;
       if(practiceUid){
         session.practiceUid=practiceUid;
         // Historical HCS/HIW use the earlier Reading player and its fixed audio
@@ -416,7 +422,7 @@
     recent.sort((a,b)=>(Number(b.r.finishedAt)||0)-(Number(a.r.finishedAt)||0));
     const drafts=(state.drafts||[]).map((r,i)=>({r,i})).filter(({r})=>!r.practiceUid&&!r.done);
     const current=state.session&&!state.session.practiceUid&&!state.session.done?state.session:null;
-    const resultRow=({r,i},position)=>`<li class="reading-attempt-row ${position===0?'reading-attempt-latest':''}" data-saved-mock="${escape(r.id)}"><div class="reading-attempt-copy"><span class="reading-attempt-status">${position===0?'Latest completed mock':'Completed'}</span><h3>${escape(r.name)}</h3><p>Completed ${escape(date(r.finishedAt))}</p><p>${r.questions.length} questions${r.pending?' · Assessment pending':''}</p></div><div class="reading-attempt-result"><strong>${r.earned}/${r.possible}</strong><span>graded points</span><button class="portal-button" ${i===null?'data-action="resume"':`data-history="${i}"`} aria-label="View result: ${escape(r.name)}, ${escape(date(r.finishedAt))}">View result →</button></div></li>`;
+    const resultRow=({r,i},position)=>`<li class="reading-attempt-row ${position===0?'reading-attempt-latest':''}" data-saved-mock="${escape(r.id)}"><div class="reading-attempt-copy"><span class="reading-attempt-status">${completeEvidence(r)&&r.pending?'Assessing':position===0?'Latest completed mock':'Completed'}</span><h3>${escape(r.name)}</h3><p>Completed ${escape(date(r.finishedAt))}</p><p>${r.questions.length} questions${r.pending?' · Assessment pending':''}</p></div><div class="reading-attempt-result"><strong>${completeEvidence(r)&&r.pending?'Pending':r.earned+'/'+r.possible}</strong><span>${completeEvidence(r)&&r.pending?'Assessment in progress':'graded points'}</span><button class="portal-button" ${i===null?'data-action="resume"':`data-history="${i}"`} aria-label="View result: ${escape(r.name)}, ${escape(date(r.finishedAt))}">View result →</button></div></li>`;
     host.innerHTML=`<button class="portal-button" data-action="mock-home">← Mock Tests</button><div class="reading-home-heading"><div><h2>Reading mock attempts</h2><p>Completed mocks are listed newest first. Open a result to see your answers and feedback.</p></div><div class="reading-sound-inline"><button class="portal-button" data-action="soundcheck"><span aria-hidden="true">♫</span> Check sound</button><span data-sound-status role="status"></span></div></div>
       <p data-start-status role="status" aria-live="polite"></p>
       <section class="reading-attempt-section" aria-labelledby="reading-completed-title"><h3 id="reading-completed-title">Completed mocks <span>(${recent.length})</span></h3><p class="reading-attempt-timezone">Dates and times are shown in Brisbane time (AEST).</p>${recent.length?`<ul class="reading-attempt-list" data-reading-recent-results>${recent.map(resultRow).join('')}</ul>`:'<p>No completed mocks yet. Your results will appear here after submission.</p>'}</section>
@@ -760,7 +766,7 @@
       const traits = assessment?.result?.trait_scores;
       return `<section class="reading-explanation"><h3>${p.pending?'SWT grade pending':p.earned+'/'+p.possible+' SWT points'}</h3>${p.pending?`<p>${escape(assessment?.message || 'Your response is saved.')}</p><button class="portal-button" data-action="retry-swt" ${assessment?.status==='working'?'disabled':''}>${assessment?.status==='working'?'IPT Brisbane AI is analysing…':'Retry SWT grading'}</button>`:traits?`<p>Content ${traits.content} · Form ${traits.form} · Grammar ${traits.grammar} · Vocabulary ${traits.vocabulary}</p>`:'<p>No summary was submitted.</p>'}${q.sampleResponse?`<details><summary>Example summary</summary><p>${escape(q.sampleResponse)}</p></details>`:''}</section>`;
     }
-    const excluded=review.audioExcluded(q,a,state.session.audioStates?.[q.uid]);
+    const excluded=!completeEvidence(state.session)&&review.audioExcluded(q,a,state.session.audioStates?.[q.uid]);
     const actual=['mcsa','hcs'].includes(q.type)?[q.answer]:q.answers;
     const display=value=>['mcma','mcsa','hcs'].includes(q.type)?mock.choiceText(q,value):q.type==='reorder'?q.items.find(i=>i.key===value)?.text:q.type==='hiw'?`Word ${value+1}: ${q.corrections.find(c=>c.index===value).written} → ${q.corrections.find(c=>c.index===value).spoken}`:value;
     return `<section class="reading-explanation"><h3>${excluded?'Audio item excluded':(p.earned===p.possible?'Well done':'Review this answer')+' · '+p.earned+'/'+p.possible}</h3>${excluded?'<p>Audio did not complete before submission. This item is excluded from your graded total. You can replay it for review.</p>':''}<ol>${actual.map((correct,i)=>`<li><strong>${q.type==='dropdown'||q.type==='wordbank'?'Blank '+(i+1)+': ':''}${escape(display(correct))}</strong></li>`).join('')}</ol><p>${escape(info.correct||'Compare your response with the answer above, then reread the surrounding passage for the supporting meaning.')}</p>${info.options?`<details><summary>Why other options do not fit</summary><ul>${Object.entries(info.options).map(([option,reason])=>`<li><strong>${escape(option)}:</strong> ${escape(reason)}</li>`).join('')}</ul></details>`:''}${review.blankFeedback(q)}${q.audioText?`<details><summary>Audio transcript</summary><p>${escape(q.audioText)}</p></details>`:''}</section>`;
@@ -794,8 +800,10 @@
     if(reviewView.id!==s.id)reviewView={id:s.id,filter:'all',type:'all'};
     const model=review.models(s,score),pending=model.filter(item=>item.points.pending);
     const retryable=pending.some(item=>s.assessments[item.q.uid]?.status!=='working');
-    const retry=pending.length?'<button class="portal-button" data-action="retry-all-swt" '+(retryable?'':'disabled')+'>'+(retryable?'Retry pending SWT assessments':'Assessing SWT responses…')+'</button>':'';
-    const question=item=>review.question(item.q,s.answers[item.q.uid],s.assessments[item.q.uid],displayAudioState(s.audioStates[item.q.uid],exam.isExam(s)),item.points,item.index,s.questions.length,taskLabels[item.q.type],reviewView);
+    const retry=durableSwt(s)&&pending.length
+      ?'<p role="status">Your summaries are saved. Assessment continues in the background.</p>'
+      :pending.length?'<button class="portal-button" data-action="retry-all-swt" '+(retryable?'':'disabled')+'>'+(retryable?'Retry pending SWT assessments':'Assessing SWT responses…')+'</button>':'';
+    const question=item=>review.question(item.q,s.answers[item.q.uid],s.assessments[item.q.uid],displayAudioState(s.audioStates[item.q.uid],exam.isExam(s)),item.points,item.index,s.questions.length,taskLabels[item.q.type],{...reviewView,automatic:durableSwt(s),countUnanswered:completeEvidence(s)});
     const existing=host.querySelector('[data-review-session="'+encodeURIComponent(s.id)+'"]');
     if(existing){
       // Keep filters, scroll and audio controls in place as SWT assessments arrive.
@@ -830,7 +838,8 @@
   function tick() {
     if (!owner || identity()!==owner) return reset();
     if(practiceReview){if(state.session&&!state.session.practiceUid&&!state.session.done)expireSession();return;}
-    if (!state?.session || state.session.done) return;
+    if (!state?.session) return;
+    if(state.session.done){void pollDurableSwt(state.session);return;}
     recordTime();
     if(expireSession()) return;
     const timer=host.querySelector('[data-timer]'); if(timer)timer.textContent=timerText();
@@ -855,7 +864,8 @@
     if(s.practiceUid)pendingPracticeSave=s.id;
     syncHistory(s); persist(); renderTimerUpdate();
     if(s.practiceUid&&typeof window!=='undefined'&&typeof window.CustomEvent==='function')window.dispatchEvent(new window.CustomEvent('pte:attempt-completed',{detail:{engine:'reading',questionId:s.practiceUid}}));
-    s.questions.filter(q=>q.type==='swt'&&String(s.answers[q.uid]?.[0]||'').trim()).forEach(q=>gradeSwt(q));
+    if(durableSwt(s)){nextSwtPollAt=0;void pollDurableSwt(s);}
+    else s.questions.filter(q=>q.type==='swt'&&String(s.answers[q.uid]?.[0]||'').trim()).forEach(q=>gradeSwt(q));
   }
   function syncHistory(s) {
     if(!s.done)return;
@@ -870,8 +880,40 @@
     if(!s||s.done||!exam.isExam(s))return;
     s.questions.slice(0,s.index).filter(q=>q.type==='swt'&&(!s.assessments[q.uid]||s.assessments[q.uid].interrupted)).forEach(q=>gradeSwt(q));
   }
+  async function pollDurableSwt(s) {
+    if(!durableSwt(s)||!s.done||host.hidden||document.hidden||Date.now()<nextSwtPollAt)return;
+    const questions=s.questions.filter(q=>q.type==='swt'&&mock.scoreExtra(q,s.answers[q.uid],s.assessments[q.uid]).pending);
+    if(!questions.length)return;
+    const id=s.id,key='durable:'+id,ticket=generation,uid=owner,token=authToken();
+    if(pendingGrades.has(key))return;
+    nextSwtPollAt=Date.now()+5000;
+    const live=()=>generation===ticket&&owner===uid&&identity()===uid&&authToken()===token&&state.session?.id===id;
+    const job={};pendingGrades.set(key,job);
+    try{
+      const api=(typeof API_URL!=='undefined'?API_URL:'')+'/api/writing-lab/reading-mocks/'+encodeURIComponent(id)+'/assessment';
+      const response=await fetch(api,{headers:{'x-session-token':token},signal:AbortSignal.timeout(15000),cache:'no-store'});
+      if(!response.ok||!live())return;
+      const receipt=await response.json();
+      if(receipt?.status!=='accepted'||!Array.isArray(receipt.results))return;
+      let changed=false;
+      for(const q of questions){
+        const row=receipt.results.find(item=>item.uid===q.uid);
+        if(!row||mock.scoreExtra(q,s.answers[q.uid],{result:row.result}).pending)continue;
+        const input=JSON.stringify({answer:s.answers[q.uid][0],passage:q.passage});
+        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+        const fingerprint=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+        if(!live())return;
+        if(row.input!==fingerprint)continue;
+        s.assessments[q.uid]={status:'complete',result:row.result};
+        changed=true;
+      }
+      if(changed){syncHistory(s);persist();if(viewingQuestion)renderSession();else if(!practiceReview)renderHomeView();}
+    }catch{/* Poll again on the next interval or when the report is reopened. */}
+    finally{if(pendingGrades.get(key)===job)pendingGrades.delete(key);}
+  }
   async function gradeSwt(q) {
     const s=state.session;
+    if(durableSwt(s))return pollDurableSwt(s);
     const jobKey=s?.id+':'+q.uid;
     const index=s?.questions.findIndex(item=>item.uid===q.uid);
     const submitted=s&&(s.done||exam.isExam(s)&&index>=0&&index<s.index);
@@ -1145,7 +1187,8 @@
     if(d.action==='submit'){
       if(awaitingPracticeResponse(s))return;
       const unfinished=s.questions.filter(item=>mock.isAudio(item)&&s.audioStates[item.uid]?.status!=='complete').length;
-      const message=unfinished ? unfinished+' recording'+(unfinished===1?' has':'s have')+' not finished. Your saved selections will be scored; unanswered audio items will remain unassessed. Keep listening or finish and review?' : 'Finish this reading session and show the answers?';
+      const audioScoring=completeEvidence(s)?'Unanswered audio items will receive zero marks.':'Audio items with no saved selections will be excluded.';
+      const message=unfinished ? unfinished+' recording'+(unfinished===1?' has':'s have')+' not finished. Your saved selections will be scored. '+audioScoring+' Keep listening or finish and review?' : 'Finish this reading session and show the answers?';
       const accepted=!unfinished || await (typeof globalThis.portalConfirm==='function'
         ? globalThis.portalConfirm(message,{title:'Finish reading session',confirmLabel:'Finish and review'})
         : Promise.resolve(true));

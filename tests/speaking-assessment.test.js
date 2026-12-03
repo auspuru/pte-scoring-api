@@ -67,12 +67,7 @@ for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
  assert.equal((await (await request('/attempts/'+id+'/recording')).arrayBuffer()).byteLength,200);
  assert.equal((await request('/attempts/'+id+'/recording',undefined,'bob')).status,404);
  release();await lab.waitForAssessments();const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');
- assert.equal(done.result.total,2);assert.equal(done.result.pronunciation,null);
- await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
- const retried=await (await request('/attempts/'+id)).json();
- assert.equal(retried.result.pronunciation.score,4);assert.equal(retried.result.fluency,null);
- await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
- const recovered=await (await request('/attempts/'+id)).json();
+ const recovered=done;
  assert.deepEqual([recovered.result.total,recovered.result.pronunciation.score,recovered.result.fluency.score],[2,4,5]);
  assert.equal(calls,1);assert.equal(azureCalls,2);assert.equal(fluencyRetries,1);
  await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();

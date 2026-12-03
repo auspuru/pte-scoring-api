@@ -373,7 +373,7 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
@@ -381,6 +381,10 @@ async function assessRecording(recording,{
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
   const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
+  if(contextual&&recording.hash&&previousReview?.recordingHash===recording.hash&&
+      previousReview.deliveryVersion===bandPolicy&&previousReview.deliveryEvidence?.sufficient===true){
+    return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewNaturalPauses,{missingOnly:true});
+  }
   const combineEvidence=evidenceDelivery(bandPolicy);
   const acoustic = acousticEvidence||combineEvidence ? Promise.resolve().then(()=>
     require('./speaking-praat').replayEvidence(fullWav,wavSeconds(fullWav),{maxPauses:combineEvidence?4:2})).catch(()=>[]) : [];
@@ -396,8 +400,16 @@ async function assessRecording(recording,{
       try{reference=String(await transcribe({mime:WAV_MIME,data:wav.toString('base64')})).trim();}catch{}
     }
     if(!reference&&confirmedWords.length){
-      const remaining=confirmedWords.length-fallbackCursor,parts=chunks.length-i,take=Math.max(1,Math.ceil(remaining/parts));
-      reference=confirmedWords.slice(fallbackCursor,fallbackCursor+take).join(' ');fallbackCursor+=take;
+      // Partition by chunk index for complete-mock review. A cached Azure
+      // chunk must not change the text supplied for a later uncached chunk.
+      if(reviewShortSpeech){
+        const from=Math.floor(i*confirmedWords.length/chunks.length);
+        const to=Math.floor((i+1)*confirmedWords.length/chunks.length);
+        reference=confirmedWords.slice(from,to).join(' ');
+      }else{
+        const remaining=confirmedWords.length-fallbackCursor,parts=chunks.length-i,take=Math.max(1,Math.ceil(remaining/parts));
+        reference=confirmedWords.slice(fallbackCursor,fallbackCursor+take).join(' ');fallbackCursor+=take;
+      }
     }
     if(!reference)continue;
     await checkpointChunk(chunkHash,{transcript:reference});
@@ -407,7 +419,10 @@ async function assessRecording(recording,{
     assessed.offset=offset;
     results.push(assessed);
   }
-  const result=aggregate(results,{evidence:deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent}),bandPolicy,questionType:question?.type});
+  const evidence=deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent});
+  const shortSpeechReview=reviewShortSpeech&&contextual&&confirmedWords.length>0&&totalSeconds>0&&!evidence.sufficient;
+  const result=aggregate(results,{evidence,bandPolicy,questionType:question?.type});
+  if(shortSpeechReview)result.deliveryEvidence={...result.deliveryEvidence,shortSpeechReview:true};
   const observations=await acoustic;
   if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
     const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds);
@@ -430,7 +445,7 @@ async function assessRecording(recording,{
       result.deliveryEvidence.fluencyCoverageHold=true;
     }
   }
-  if(combineEvidence&&result.deliveryEvidence.sufficient){
+  if(combineEvidence&&(result.deliveryEvidence.sufficient||shortSpeechReview)){
     // These cues are tied to the converted recording and kept for a missing-trait retry.
     // Keep the raw band and coverage separate from the spoken-phrase judgment.
     result.reviewEvidence={
@@ -445,8 +460,10 @@ async function assessRecording(recording,{
     };
     result.fluency.evidence=observations;
   }
-  return contextual&&result.deliveryEvidence.sufficient
-    ? confirmContextualDelivery(fullWav,result,question,reviewNaturalPauses) : result;
+  if (!contextual || (!result.deliveryEvidence.sufficient && !shortSpeechReview)) return result;
+  const reviewed=await confirmContextualDelivery(fullWav,result,question,reviewNaturalPauses);
+  if(shortSpeechReview)reviewed.deliveryEvidence.sufficient=['pronunciation','fluency'].some(trait=>Number.isInteger(reviewed[trait]?.score));
+  return reviewed;
 }
 
 async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses,{missingOnly=false}={}) {

@@ -1,0 +1,60 @@
+'use strict';
+
+const {hash}=require('./scoring-jobs');
+const {unpackReading}=require('./public/account-progress');
+const {MemoryStore}=require('express-rate-limit');
+const POLICY='complete-evidence-v1';
+const validSessionId=id=>typeof id==='string'&&/^[a-z0-9-]{5,80}$/i.test(id);
+const key=(owner,id,index)=>hash({kind:'reading-mock-swt',owner,id,index})
+  .slice(0,32).replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+
+function createReadingMockSwtRecovery({store,assessSubmitted,getPassage,now=Date.now}){
+  const submissions=new MemoryStore();
+  submissions.init({windowMs:60000});
+  async function enqueue(owner,progress,changed) {
+    if(typeof getPassage!=='function')return;
+    const records=unpackReading(progress);
+    const sessions=new Map([...records.history,records.session].filter(Boolean).map(s=>[s.id,s]));
+    const changedIds=changed?.version===3&&Array.isArray(changed.patches)?new Set(changed.patches.map(patch=>patch?.id)):null;
+    for(const session of sessions.values()){
+      if(changedIds&&!changedIds.has(session.id))continue;
+      if(session.completionPolicy!==POLICY||session.done!==true||session.practiceUid||!validSessionId(session.id))continue;
+      const swt=session.questions.filter(q=>q.type==='swt');
+      if(swt.length!==2||new Set(swt.map(q=>q.uid)).size!==2)continue;
+      for(const [index,q] of swt.entries()){
+        const answer=session.answers[q.uid]?.[0];
+        if(!Number.isSafeInteger(Number(q.passageId))||Number(q.passageId)<1||typeof answer!=='string'||!answer.trim()||answer.length>4000||q.uid!=='mixed:swt:'+q.passageId)continue;
+        const id=key(owner,session.id,index);
+        const saved=await store.get(owner,id);
+        if(saved)continue;
+        const source=await getPassage(q.passageId);
+        if(!source||String(source.id)!==String(q.passageId)||source.text!==q.passage)continue;
+        // Reading sync is also an authenticated entry point to paid grading.
+        const {totalHits}=await submissions.increment(owner);
+        if(totalHits>20)return;
+        const at=now(),question={id:q.passageId,type:'swt',text:source.text,keyPoints:source.keyElements,title:source.title};
+        const attempt=await store.update(owner,id,current=>current||{
+          id,kind:'reading-swt',module:'reading',status:'submitted',startedAt:at,finishedAt:at,
+          readingSessionId:session.id,readingQuestionUid:q.uid,questions:[question],answers:[answer],completed:[{at}],results:[null]
+        });
+        assessSubmitted(owner,attempt);
+      }
+    }
+  }
+  async function view(owner,id){
+    if(!validSessionId(id))return null;
+    const result=[];
+    for(const index of [0,1]){
+      const attempt=await store.get(owner,key(owner,id,index)), score=attempt?.results[0];
+      if(attempt?.kind!=='reading-swt'||!score||require('./public/writing-lab-report').needsReview(score,attempt.questions[0]))continue;
+      result.push({uid:attempt.readingQuestionUid,input:hash({answer:attempt.answers[0],passage:attempt.questions[0].text}),result:{
+        raw_score:score.total,max_raw_score:score.maximum,trait_scores:score.scores,
+        content_details:{summary_assessment:score.summary_assessment,notes:score.feedback?.content},
+        form_reason:score.gated?score.reasons?.join(' '):undefined
+      }});
+    }
+    return {status:'accepted',results:result};
+  }
+  return {enqueue,view};
+}
+module.exports={POLICY,createReadingMockSwtRecovery};

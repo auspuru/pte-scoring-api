@@ -5,6 +5,7 @@ const describeFeedback = require('./describe-image-feedback');
 const spokenSummary = require('./spoken-summary-policy');
 const situationPolicy = require('./situation-content-policy-developed');
 const tokens = text => String(text || '').toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) || [];
+const repeatFunctionWords = new Set('a an the am is are was were be been being do does did have has had can could may might must shall should will would i me my you your he him his she her it its we us our they them their this that these those in on at of by to for from with as and or but if so not'.split(' '));
 function align(expected, actual) {
   const a = tokens(expected), b = tokens(actual), width = b.length + 1;
   const d = new Uint16Array((a.length + 1) * width);
@@ -37,14 +38,17 @@ function repeatAlignment(expected, actual) {
   return result;
 }
 function base(maximum) { return {version:VERSION,maximum,assessment:'Content-only practice estimate',pronunciation:null,fluency:null,deliveryStatus:'Teacher review — not assessed by AI',source:require('./content/speaking-bank').source}; }
-function exact(q,text) {
+function exact(q,text,{requireMeaningfulRepeat=false}={}) {
   const r=q.type==='rs'?repeatAlignment(q.text,text):align(q.text,text);
   const earned=Math.max(0,r.words-r.errors),matched=r.changes.filter(c=>c.kind==='correct').length;
   // "Almost nothing" is operationalised conservatively as 0–1 matched words.
-  const total=q.type==='ra'?earned:r.errors===0?3:matched<=1?0:matched/r.words>=.5?2:1;
+  const onlyFunctionWords=q.type==='rs'&&requireMeaningfulRepeat&&matched>0&&r.errors>0&&
+    r.changes.every(change=>change.kind!=='correct'||repeatFunctionWords.has(change.expected));
+  const total=q.type==='ra'?earned:r.errors===0?3:matched<=1||onlyFunctionWords?0:matched/r.words>=.5?2:1;
   const mistakes=r.changes.filter(c=>c.kind!=='correct');
   return {...base(q.type==='ra'?r.words:3),total,
-    overview:mistakes.length?`${matched} of ${r.words} reference words were matched in sequence. Check the highlighted differences against your recording.`:'All reference words were reproduced in order in the confirmed transcript.',
+    ...(onlyFunctionWords?{zeroReason:'Only common function words matched the reference sentence.'}:{}),
+    overview:onlyFunctionWords?'Only common function words matched. Repeat the main words and ideas from the sentence.':mistakes.length?`${matched} of ${r.words} reference words were matched in sequence. Check the highlighted differences against your recording.`:'All reference words were reproduced in order in the confirmed transcript.',
     strengths:matched?[`${matched} reference words are present in the expected sequence.`]:[],
     improvements:mistakes.length?['Listen back and verify the transcript first; speech recognition can omit or replace words.','Practise the highlighted phrase, then repeat the complete passage or sentence.']:['Keep reproducing the exact wording. Ask your teacher to review the recording for pronunciation and fluency.'],
     changes:r.changes, matched, errors:r.errors,

@@ -5,6 +5,16 @@ const defaults = require('./profiles');
 const { validExclusion } = require('./exclusions');
 const VERSION = 'full-mock-aggregation-2026-10-29.1';
 const COMPLETION_POLICY = 'full-mock-available-marks-2026-11-06.1';
+const ALL_QUESTIONS_POLICY = 'full-mock-all-questions-v1';
+function needsAllQuestions(state) {
+  const assessment=state.assessment;
+  return assessment?.completionPolicy?.version===ALL_QUESTIONS_POLICY &&
+    assessment.completionPolicy.snapshotHash===assessment.snapshotHash;
+}
+function recoveringExclusions(state) {
+  const a=state.assessment, recovery=a?.excludedRecovery;
+  return recovery?.status==='reopened'&&recovery.snapshotHash===a.snapshotHash;
+}
 function availableMarks(state) {
   return state.assessment?.completionPolicy?.version === COMPLETION_POLICY
     && state.assessment.completionPolicy.snapshotHash === state.assessment.snapshotHash;
@@ -103,7 +113,12 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
       practiceIndexRange: { low: Math.floor(index(interval.low) + 1e-9), high: Math.ceil(index(interval.high) - 1e-9) } }];
   }));
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
-  if(publicationHeld)for(const profile of Object.values(profiles))Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
+  const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid)||
+    recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid);
+  if(publicationHeld||hideIncomplete)for(const profile of Object.values(profiles)){
+    Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
+    if(hideIncomplete){delete profile.weightedFraction;delete profile.weightedFractionRange;delete profile.low;delete profile.high;}
+  }
   return { version: VERSION, assessmentVersion: state.assessment?.version || null, snapshotHash: state.assessment?.snapshotHash || null,
     paperHash: state.paperHash, assessmentType: 'Provisional IPT practice assessment', calibrated: false, official: false,
     ready: !publicationHeld && rows.length === 65 && rows.every(row => row.valid || row.excluded) && Object.values(groups).every(group => group.complete),
@@ -115,4 +130,4 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
 function aggregateByPaper(paper,state,options){
   return paper.module==='listening'?require('../listening-mock/aggregation').aggregate(paper,state,options):aggregate(paper,state,options);
 }
-module.exports = { VERSION, COMPLETION_POLICY, availableMarks, inputHash, nativeValid, partialValid, bounds, aggregate:aggregateByPaper };
+module.exports = { VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, aggregate:aggregateByPaper };

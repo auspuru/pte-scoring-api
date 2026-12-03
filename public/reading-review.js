@@ -15,7 +15,7 @@
   function models(session, scorer) {
     return session.questions.map((q,index)=>{
       const answer=Array.isArray(session.answers[q.uid])?session.answers[q.uid]:[], points=scorer(q,answer,session.assessments?.[q.uid]);
-      const excluded=audioExcluded(q,answer,session.audioStates?.[q.uid]);
+      const excluded=session.completionPolicy!=='complete-evidence-v1'&&audioExcluded(q,answer,session.audioStates?.[q.uid]);
       const answered=hasAnswer(answer);
       const status=points.pending?'pending':excluded?'excluded':!answered?'unanswered':points.earned===points.possible?'correct':'review';
       return {q,index,points,status};
@@ -39,7 +39,7 @@
     const improve=model.filter(item=>['review','unanswered'].includes(item.status)).length;
     const grading=session.questions.some(q=>session.assessments?.[q.uid]?.status==='working');
     const accuracy=total.percent==null?'—':total.percent+'%';
-    return '<section class="reading-card reading-report reading-review-overview"><div class="reading-review-hero"><div class="reading-score-orbit" style="--accuracy:'+(total.percent||0)+'%"><div><strong>'+accuracy+'</strong><span>Accuracy</span></div></div><div class="reading-review-headline"><p class="portal-eyebrow">IPT Brisbane · Session complete</p><h2>Exam results</h2><p>'+total.earned+'/'+total.possible+' graded points · '+Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' minutes elapsed</p>'
+    return '<section class="reading-card reading-report reading-review-overview"><div class="reading-review-hero"><div class="reading-score-orbit" style="--accuracy:'+(total.percent||0)+'%"><div><strong>'+accuracy+'</strong><span>Accuracy</span></div></div><div class="reading-review-headline"><p class="portal-eyebrow">IPT Brisbane · '+(total.pending?'Assessing responses':'Session complete')+'</p><h2>Exam results</h2><p>'+(total.pending?'Assessment in progress':total.earned+'/'+total.possible+' graded points')+' · '+Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' minutes elapsed</p>'
       + (session.completionReason==='timeout'?'<p role="status">Time is up. Your saved answers were submitted automatically.</p>':'')
       + '<div class="reading-result-stats"><span><strong>'+correct+'</strong> correct</span><span><strong>'+improve+'</strong> to improve</span><span><strong>'+(total.pending+total.excluded)+'</strong> unassessed</span></div>'
       + (improve?'<button class="portal-button" data-review-filter="review">Focus on improvements <span aria-hidden="true">↓</span></button>':'')+'</div></div>'
@@ -52,7 +52,7 @@
   function overview(session,total,labels,model,view) {
     const original=legacyOverview(session,total,labels,model,view);
     if(session.practiceUid)return original;
-    const ready=!total.pending&&total.percent!=null,value=total.percent;
+    const ready=!total.pending&&total.percent!=null,value=ready?total.percent:null;
     const feedback='<p class="ipr-empty">Open an answer to compare your response with its explanation.</p>';
     const groups=total.rows.map(row=>({type:row.type,count:row.count-row.excluded,marked:row.count-row.excluded-row.pending,total:row.earned,maximum:row.gradedPossible,complete:!row.pending,status:row.excluded===row.count?'unavailable':undefined}));
     const impactGroups=groups.filter(g=>g.count>0).map(g=>({...g,label:labels[g.type]||g.type,earned:g.total,possible:g.maximum,complete:g.complete&&g.marked===g.count}));
@@ -109,13 +109,13 @@
       +(note?.meaning?'<h4>Meaning</h4>'+paragraph(note.meaning):'')+'</div>'
       +(options.length?'<div class="reading-word-options"><h4>Wrong Options</h4><ul>'+options.map(([word,reason])=>'<li><strong>'+escape(word)+':</strong> '+escape(reason)+'</li>').join('')+'</ul></div>':'')+'</div>';
   }
-  function swtFeedback(q, answer, assessment, points) {
+  function swtFeedback(q, answer, assessment, points, automatic) {
     const data = assessment?.result, traits = data?.trait_scores;
     const working = assessment?.status === 'working';
     let html = '<h3>' + (points.pending ? 'SWT assessment pending' : points.earned + '/9 SWT points') + '</h3>';
     if (points.pending) {
       html += paragraph(assessment?.message || 'Your summary is saved. A complete assessment is not available yet; the other answers are ready to review.')
-        + '<button class="portal-button" data-action="retry-swt" data-review-uid="' + escape(q.uid) + '" ' + (working?'disabled':'') + '>' + (working?'IPT Brisbane AI is analysing…':'Retry SWT assessment') + '</button>';
+        + (automatic?'':'<button class="portal-button" data-action="retry-swt" data-review-uid="' + escape(q.uid) + '" ' + (working?'disabled':'') + '>' + (working?'IPT Brisbane AI is analysing…':'Retry SWT assessment') + '</button>');
     } else if (!String(answer[0] || '').trim()) html += paragraph('No summary was submitted.');
     else if (data) {
       if (traits) html += table(['Content', 'Form', 'Grammar', 'Vocabulary'], [[traits.content + '/4', traits.form + '/1', traits.grammar + '/2', traits.vocabulary + '/2']]);
@@ -138,7 +138,7 @@
   }
   function question(q, answer, assessment, audioState, points, index, total, label, options = {}) {
     const a = Array.isArray(answer) ? answer : [];
-    const excluded = audioExcluded(q,a,audioState);
+    const excluded = !options.countUnanswered&&audioExcluded(q,a,audioState);
     const interrupted = ['hcs','hiw'].includes(q.type) && audioState?.status !== 'complete';
     const inline=['dropdown','wordbank'].includes(q.type)&&Boolean(q.passage);
     let response = '', context = '', feedback = '';
@@ -146,7 +146,7 @@
     if (q.prompt) context += paragraph(q.prompt);
     if (q.type === 'swt') {
       response = '<h3>Your summary</h3>' + paragraph(a[0] || 'Not answered');
-      feedback = swtFeedback(q, a, assessment, points);
+      feedback = swtFeedback(q, a, assessment, points, options.automatic);
     } else {
       if (inline) response='<section class="reading-word-feedback" id="'+escape('reading-blank-feedback-'+encodeURIComponent(q.uid))+'" data-review-blank-feedback aria-label="Word feedback" hidden></section><span class="reading-review-sr-only" data-review-blank-status role="status" aria-live="polite"></span>';
       else if (['dropdown','wordbank'].includes(q.type)) response = '<div class="reading-blank-review">'+q.answers.map((correct,i)=>{
@@ -181,7 +181,7 @@
     const outcome=points.pending?'pending':excluded?'excluded':!hasAnswer(a)?'unanswered':points.earned===points.possible?'correct':'review';
     const outcomeLabel={pending:'Awaiting assessment',excluded:'Audio incomplete',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[outcome];
     const article='<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'">';
-    const playbackStatus=(interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : 'Playback was incomplete. Your saved selections have been scored and included in the graded total.') : '')
+    const playbackStatus=(interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : hasAnswer(a) ? 'Playback was incomplete. Your saved selections have been scored and included in the graded total.' : 'Playback was incomplete and no answer was submitted. This question scored zero.') : '')
       + (interrupted && audioState?.message ? '<p class="reading-note"><strong>Playback status:</strong> ' + escape(audioState.message) + '</p>' : '');
     if(options.singlePractice){
       const answers=inline?context+response:'<h3>Your response and correct answer</h3>'+response;

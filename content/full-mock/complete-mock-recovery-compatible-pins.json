@@ -1,0 +1,77 @@
+{
+  "previousDigest": "df5a9959b537dd2807ecd28a1bc889005a9d371431c830cf410b0f424f47e0ed",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "96a1a2f7e805387381da65e26f9a98db7dbaeed6b2610d9981b2612bf0610cfe",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/aggregation.js": {
+      "sha256": "dabf2c37fca7a424500cb6e216524073d1483447871ef109b3e71e6b703a264d",
+      "version": "full-mock-aggregation-2026-10-29.1"
+    },
+    "full-mock/api.js": {
+      "sha256": "c4eaab076af71507401559cc136677691cc98fc53b4398fdbbd5a7f4a13e80b2",
+      "version": null
+    },
+    "full-mock/assessment.js": {
+      "sha256": "405810044033f8fada30b31f7ab1e89d7cfc0afff6fc379654a647832b62830e",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/exclusions.js": {
+      "sha256": "3a70e0787993d29adcf0a5069a64fe1d76fa025d198c191db93c7af3639115af",
+      "version": null
+    },
+    "full-mock/report.js": {
+      "sha256": "ef2c80812476131325d20dd97fde9e35517f0b778402f5072c2ac03307a2ec64",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/session.js": {
+      "sha256": "f45a5c4919e60f496298d8d687836ac090d6a0b99891d9323a3f43fc60fffed5",
+      "version": "full-mock-session-2026-10-29.2"
+    },
+    "full-mock/store.js": {
+      "sha256": "c9be0d9aad6d36e9ec0167c416785299a65bfd8529fe43d6f43d3a1192852711",
+      "version": null
+    },
+    "mock-result-review.js": {
+      "sha256": "6b129f42dfebb0b46fb0f99d582398540ea1b96c3c0a37f1c459fc3841581878",
+      "version": null
+    },
+    "public/reading-practice.js": {
+      "sha256": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f",
+      "version": null
+    },
+    "server.js": {
+      "sha256": "7a6230fa4d84096a513495c962428485b1df08eec5e799195a5cc0cfe44ca14a",
+      "version": null
+    },
+    "speaking-delivery.js": {
+      "sha256": "2fb0196f53dc7dc95e2cc651dda2a02ce902d74b842626f63544d2f0000fba3f",
+      "version": "azure-praat-contextual-delivery-v2"
+    },
+    "speaking-lab.js": {
+      "sha256": "602a5588c80ee18a406f692b7f3497726ac06dcc21f553b98494d6bb6be59dc2",
+      "version": null
+    },
+    "speaking-scoring.js": {
+      "sha256": "8b991e93e95a3831d97226d654e9cc12a1018a41c71746fe206ace17a3fb08c2",
+      "version": "speaking-content-2026-10-25.2"
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "6a67086b012b1cd7230cd30f34efe1d607631f69187d25a8374b1cfb9bc30ce4",
+    "full-mock/aggregation.js": "9469d2af726cd9081bac9b6b3185b74421e1421834cc3398ff8dcf584fd5d15c",
+    "full-mock/api.js": "d1d66fbc6fbcb9d2876d56a31bfdea06760636922f267543326c9b171b2e13a9",
+    "full-mock/assessment.js": "10d5c6e5b7c394cb2d8cbcffa1fcc109f0a9a7056a54bbaf3a33bf71225f10e4",
+    "full-mock/exclusions.js": "58efe1096f148f6eab3d4f318c51e67bb5d7f342378a21b5ad3519923aa9256d",
+    "full-mock/report.js": "650743dd03072d345ead410e05fe7b6cf43981f05dfa788f23f8cf984bfa224c",
+    "full-mock/session.js": "90707ddb629b0ca8a461e9348cb8da9006703e2359ebb5a33b291cceba376898",
+    "full-mock/store.js": "43eff33dfae9e0148db557d0b18292d2442b6fa699058316a41851b5c7df694e",
+    "mock-result-review.js": "381974833b6c1ca526b5e72785a7dbc2840a69b45b8983f6927726c898d84a53",
+    "public/reading-practice.js": "1d048e108c3961ded0d49dea155bce2290f181213be5ef3cf922c854d006711a",
+    "server.js": "1ad69ef1001a310aa80fb9c850dd91df7114fe2e836440fc87524a8716165ed8",
+    "speaking-delivery.js": "4444bf506936fa759a65fc239ecfbd5bd17c6e6d774fb9ebdefe01d42915296c",
+    "speaking-lab.js": "65c24ed6b66ae5b9180da59a084c376e19ce1c5c93cbb72a0d697f1d03f7af89",
+    "speaking-scoring.js": "436a782518ceb549daf6db3424ce06291b4488258d0a320b20e9a5aede2658b9"
+  }
+}

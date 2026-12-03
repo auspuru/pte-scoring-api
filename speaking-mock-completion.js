@@ -1,6 +1,7 @@
 'use strict';
 const {hash}=require('./scoring-jobs');
 const VERSION='speaking-available-marks-2026-11-06.1';
+const REQUIRED_VERSION='speaking-complete-results-v1';
 const notes={
  'recording-missing':'No recording was available when this report was prepared. This question does not contribute to the score.',
  'quiet-audio':'The recording was too quiet to assess. This question does not contribute to the score.',
@@ -9,13 +10,20 @@ const notes={
  'assessment-unavailable':'The assessment was unavailable when this report was prepared. The saved response is retained and this question does not contribute to the score.'
 };
 const policy=questions=>({version:VERSION,questionsHash:hash(questions)});
-const active=a=>a?.assessmentProfile?.completionPolicy?.version===VERSION&&Array.isArray(a.questions)&&a.assessmentProfile.completionPolicy.questionsHash===hash(a.questions);
+const requiredPolicy=questions=>({version:REQUIRED_VERSION,questionsHash:hash(questions)});
+const active=a=>[VERSION,REQUIRED_VERSION].includes(a?.assessmentProfile?.completionPolicy?.version)
+ &&Array.isArray(a.questions)&&a.assessmentProfile.completionPolicy.questionsHash===hash(a.questions);
+const requiresComplete=a=>a?.assessmentProfile?.completionPolicy?.version===REQUIRED_VERSION&&active(a);
 const missingProof=(a,index)=>hash({version:VERSION,id:a.id,index,question:a.questions[index],policy:a.assessmentProfile.completionPolicy,reason:'recording-missing'});
-function omissions(a,at){const values={...a.assessment?.omissions};if(active(a))a.questions.forEach((q,index)=>{if(q.type!=='intro'&&!a.responses[index]?.recording)values[index]||={version:VERSION,proof:missingProof(a,index),at,originalResponseHash:hash(a.responses[index]||null),reason:'recording-missing'};});return values;}
+function omissions(a,at){const values={...a.assessment?.omissions};if(active(a)&&!requiresComplete(a))a.questions.forEach((q,index)=>{if(q.type!=='intro'&&!a.responses[index]?.recording)values[index]||={version:VERSION,proof:missingProof(a,index),at,originalResponseHash:hash(a.responses[index]||null),reason:'recording-missing'};});return values;}
 function evidence(q,r={}){return hash({question:q,recording:r.recording?.hash||null,transcript:r.transcript,transcriptionStatus:r.transcriptionStatus,content:r.content,azure:r.azure,manualDeliveryOverrides:r.manualDeliveryOverrides});}
 function receipt(q,r,reason,at){return {version:VERSION,evidenceHash:evidence(q,r),reason,at};}
 function validOutcome(q,r){const value=r?.assessmentOutcome;return !!(value?.version===VERSION&&value.evidenceHash===evidence(q,r)&&Number.isFinite(value.at)&&['available',...Object.keys(notes)].includes(value.reason));}
 function quietOutcome(q,r){return !!r?.recording?.hash&&r.assessmentOutcome?.reason==='quiet-audio'&&validOutcome(q,r);}
+function noSpeechOutcome(q,r){
+ return quietOutcome(q,r)||!!r?.recording?.hash&&r.assessmentOutcome?.reason==='unintelligible-audio'
+  &&r.transcriptionStatus==='assessed'&&typeof r.transcript==='string'&&!r.transcript.trim()&&validOutcome(q,r);
+}
 function replacement(a,index){
  const r=a.responses?.[index],proof=r?.deliveryReplacement,op=a.deliveryReassessments?.[proof?.operation];
  const item=op?.items?.find(row=>row.index===index);
@@ -34,4 +42,4 @@ function changes(a){return Object.values(a.deliveryReassessments||{}).filter(op=
   const traits=['content','pronunciation','fluency'].filter(key=>Number.isFinite(after[key])&&before[key]!==after[key]).map(key=>({trait:{content:'Content',pronunciation:'Pronunciation',fluency:'Oral fluency'}[key],before:Number.isFinite(before[key])?before[key]:null,after:after[key],maximum:key==='content'?require('./speaking-mock-report').contentMaximum(q):5}));
   return traits.length?[{number:item.number,label:require('./speaking-mock-report').LABELS[q.type]||'Speaking',traits}]:[];
  })})).filter(op=>op.changes.length);}
-module.exports={VERSION,policy,active,omissions,evidence,receipt,validOutcome,quietOutcome,replacement,quiet,notes,changes};
+module.exports={VERSION,REQUIRED_VERSION,policy,requiredPolicy,active,requiresComplete,omissions,evidence,receipt,validOutcome,quietOutcome,noSpeechOutcome,replacement,quiet,notes,changes};

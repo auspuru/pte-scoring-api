@@ -32,6 +32,20 @@ test('Historical recovery is limited to the named user, task types and fixed tim
  await recoverRecent(options);assert.equal(calls,2,'Restart must not repeat provider calls.');
  await assert.rejects(recoverRecent({...options,startedBefore:undefined}),/Invalid historical/);
 });
+test('Historical recovery leaves versioned saved-recording attempts to their own scorer',async t=>{
+ const s=await setup(t),policies=require('../speaking-fluency');
+ for(const policy of [policies.QUICK_RECOVERY_VERSION,policies.AZURE_CONTENT_VERSION,policies.AZURE_CONTENT_V2,policies.AZURE_CONTENT_V3]){
+  const mock=id(),original={id:mock,status:'submitted',startedAt:10,assessmentProfile:{fluencyPolicy:policy},questions:[q],
+   responses:[{recording:{hash:'saved'},transcript:text,content:pending()}]};
+  await s.mockStore.update(uid,mock,()=>original);
+  const options={...s,kind:'mock',attemptId:mock,callModel:async()=>assert.fail('Provider must not be called')};
+  await assert.rejects(recoverLatest(options),/Use the saved recording review/);
+  assert.deepEqual(await s.mockStore.get(uid,mock),original);
+ }
+ const report=await recoverRecent({...s,questionTypes:['rl'],startedAfter:1,startedBefore:20,
+  callModel:async()=>assert.fail('Versioned attempts are omitted from the historical batch')});
+ assert.equal(report.candidates,0);assert.equal(report.reviewed,0);
+});
 test('Mock repair fills only missing content, retaining recordings, both providers and the whole-test assessment',async t=>{
  const s=await setup(t),mock=id(),overall={overallScore:80},providers={gpt:{pronunciation:{score:4}},azure:{fluency:{score:5}}};
  await s.mockStore.update(uid,mock,()=>({id:mock,status:'submitted',startedAt:10,questions:[{type:'intro'},q,q],overall,responses:[null,{recording:{hash:'one'},transcript:text,content:pending(),...providers},{recording:{hash:'two'},transcript:text,content:{total:0,scoringMode:'ai'},...providers}]}));

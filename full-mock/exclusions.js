@@ -15,6 +15,7 @@ const automaticOperation = (state,candidate,response,job) => 'automatic-final:'+
 const unclearOperation = (state,candidate,response,job) => 'unclear-audio:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
 const responseIdentity = response => digest({token:response.token,sealed:response.sealed,reason:response.reason,answer:response.answer});
 function validExclusion(state, candidate, response, job) {
+  if(require('./aggregation').needsAllQuestions(state))return false;
   const value = state.assessment?.exclusions?.[candidate.id];
   if (value?.version === AVAILABLE_VERSION) return !!(require('./aggregation').availableMarks(state)
     && response?.sealed && job && value.responseIdentity === responseIdentity(response) && value.snapshotHash === state.assessment.snapshotHash
@@ -61,6 +62,38 @@ function retryableUnavailable(state, candidate, response, job) {
     && delivery.audioQuality!=='insufficient-speech';
   return (stages.some(stage=>stage?.status==='failed' && String(stage.failureCode)==='429')||writingFallback||reviewedPartial)
     && stages.every(stage=>stage && stage.status!=='running' && !stage.uncertain && !stage.recoveryBlocked);
+}
+// Only reopen exclusions the portal created for a definite, retryable
+// failure. Confirmed marks, instructor exclusions and media holds stay intact.
+function pendingExcludedRecovery(state) {
+  const a=state.assessment;
+  return state.status==='submitted'&&a?.status==='complete'&&!a.excludedRecovery&&
+    !state.instructorReview&&!state.paperId?.startsWith('listening-mock-')&&
+    Object.values(a.exclusions||{}).some(row=>row.version===AVAILABLE_VERSION&&row.reason==='assessment-unavailable');
+}
+function recoverableExcludedQuestions(state,paper) {
+  if(!pendingExcludedRecovery(state)||paper.module==='listening')return [];
+  const a=state.assessment;
+  return paper.questions.filter((candidate,index)=>{
+    const id=candidate.id,response=state.responses[index+1],job=a.items[id],exclusion=a.exclusions[id];
+    if(exclusion?.version!==AVAILABLE_VERSION||exclusion.reason!=='assessment-unavailable'||
+        job?.status!=='failed'||job.uncertain||job.recoveryBlocked||!validExclusion(state,candidate,response,job)||
+        exclusion.inputHash!==inputHash(response)||job.inputHash!==exclusion.inputHash||job.snapshotHash!==a.snapshotHash)return false;
+    const type=candidate.question.type,reason=job.result?.reason||job.reason;
+    const stageName=failedStage[reason];
+    const stage=job.stages?.[stageName];
+    const confirmedRateLimit=Object.values(job.stages||{}).some(value=>value?.status==='failed'&&String(value.failureCode)==='429'&&value.uncertain===false);
+    if(!(confirmedRateLimit&&retryableUnavailable(state,candidate,response,job)) &&
+        (stage?.status!=='failed'||stage.uncertain!==false||stage.recoveryBlocked||
+          !['validation','unverified_review',429,500,502,503,504].includes(
+            /^[0-9]+$/.test(String(stage.failureCode))?Number(stage.failureCode):stage.failureCode)))return false;
+    if(Object.values(job.stages||{}).some(s=>!s||s.uncertain||s.recoveryBlocked||
+        s.status==='running'||(s.failureCode!=null&&require('../mock-recovery-policy').failure({status:s.failureCode}).blocked)))return false;
+    if(!spoken.has(type))return ['swt','essay','sst'].includes(type)&&typeof response.answer?.[0]==='string'&&!!response.answer[0].trim();
+    const segments=(response.segments||[]).filter(segment=>!segment.cancelled&&segment.chunkCount!==0);
+    return segments.length===1&&segments.every(segment=>segment.finished&&!segment.lateActivation&&segment.chunkCount>0&&
+      Object.keys(segment.chunks||{}).length===segment.chunkCount&&Object.values(segment.chunks).every(chunk=>chunk?.stored));
+  }).map(candidate=>candidate.id);
 }
 // Record the exact assessment and input at publication. Later audio uploads are
 // retained but cannot silently change this report; an explicit reassessment can.
@@ -270,4 +303,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, validExclusion, retryableUnavailable, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };

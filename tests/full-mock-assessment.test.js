@@ -1052,3 +1052,119 @@ for (const [change, baseline] of [['Practice Next', 'practiceNextBaseline'], ['S
   assert.equal((await f.engine.results('alice',f.id)).ready,true);
   assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
+
+test('Complete-coverage submission stays pending across repeated provider failures and publishes automatically after recovery',async t=>{
+ const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
+ const {DELAYS}=require('../mock-recovery-policy');
+ const target=paper.questions.find(row=>row.question.type==='essay').question.id;
+ let at=1000,online=false,requests=0;
+ const f=await fixture(t,{now:()=>at,adapters:{assess:async q=>{
+   if(q.id!==target)return full(q);
+   requests++;
+   return online?full(q):{status:'failed',reason:'writing-unavailable',stages:{writing:{status:'failed',failureCode:429,uncertain:false}}};
+ }}});
+ await f.store.update('alice',f.id,a=>{a.assessment=require('../full-mock/assessment').stateFor(f.engine.snapshot);
+   a.assessment.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};return a;});
+ await f.engine.request('alice',f.id);await f.engine.drain();
+ const before=await f.state();
+ for(let round=0;round<=DELAYS.length;round++){
+   const current=await f.state();
+   const report=await f.engine.results('alice',f.id);
+   assert.equal(report.assessedCount,64);assert.equal(report.excludedCount,0);assert.equal(report.ready,false);
+   assert.ok(Object.values(report.profiles).every(profile=>profile.practiceIndex===null&&profile.practiceIndexRange===null));
+   assert.equal(current.assessment.recovery.status,'scheduled');
+   at=current.assessment.recovery.nextAt;
+   await f.engine.recover();await f.engine.drain();
+ }
+ online=true;at=(await f.state()).assessment.recovery.nextAt;
+ await f.engine.recover();await f.engine.drain();
+ const final=await f.engine.results('alice',f.id),after=await f.state();
+ assert.equal(final.ready,true);assert.equal(final.assessedCount,65);assert.equal(final.excludedCount,0);
+ assert.equal(requests,DELAYS.length+3);
+ assert.deepEqual(after.responses,before.responses);
+ for(const [id,item] of Object.entries(before.assessment.items))if(item.status==='assessed')assert.deepEqual(after.assessment.items[id],item);
+});
+
+test('A previously published Full Mock automatically recovers an excluded SGD and Essay while retaining the 63 verified marks',async t=>{
+ const {COMPLETION_POLICY}=require('../full-mock/aggregation');
+ const exclusions=require('../full-mock/exclusions');
+ const targets=paper.questions.filter(row=>['sgd','essay'].includes(row.question.type))
+  .filter((row,i,list)=>list.findIndex(other=>other.question.type===row.question.type)===i);
+ const feedback={sgd:'Explain where the speakers disagreed.',essay:'Use a specific example to support your main claim.'};
+ const recovered=q=>adapters.result(q,adapters.maxima(q),{native:{feedback:{content:feedback[q.type]}}});
+ const calls=[];
+ let at=1000;
+ const f=await fixture(t,{now:()=>at,assemble:async()=>({status:'ready',recording:{mime:'audio/wav',data:'fixture'}}),
+  adapters:{assess:async(q,_response,options)=>{
+   assert.equal(options.requireCompleteResult,true);
+   assert.equal(options.completionPolicy,COMPLETION_POLICY);
+   assert.ok(targets.some(row=>row.question.id===q.id),'Verified questions must be reused');
+   const stageName=q.type==='essay'?'writing':'content';
+   assert.equal(options.previous[stageName].failureCode,429);
+   calls.push(q.id);
+   return q.type==='essay'
+     ? {status:'failed',reason:'writing-unavailable',stages:options.previous}
+     : recovered(q);
+  }}});
+ const previous=require('./helpers/sst-coaching-baseline').completeCoverageBaseline(f.engine.snapshot);
+ await f.store.update('alice',f.id,state=>{
+  state.assessment=require('../full-mock/assessment').stateFor(previous);
+  const assessment=state.assessment;
+  assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:assessment.snapshotHash};
+  for(const [i,candidate] of paper.questions.entries()){
+   const response=state.responses[i+1],q=candidate.question;
+   const target=targets.includes(candidate);
+   if(target&&q.type==='sgd')response.segments=[{id:'saved-audio',mime:'audio/wav',finished:true,chunkCount:1,chunks:{0:{stored:true}}}];
+   if(target&&q.type==='essay')response.answer=['The saved essay has material to assess.'];
+   const failure=q.type==='essay'?'writing':'content';
+   assessment.items[candidate.id]={status:target?'failed':'assessed',inputHash:require('../full-mock/aggregation').inputHash(response),snapshotHash:assessment.snapshotHash,
+     ...(target?{reason:failure+'-unavailable',stages:{[failure]:{status:'failed',failureCode:429,uncertain:false}}}:{result:full(q)})};
+  }
+  assert.equal(exclusions.releaseAvailable(state,paper,at),true);
+  assessment.status='complete';
+  return state;
+ });
+ const before=await f.state();
+ assert.deepEqual(exclusions.recoverableExcludedQuestions(before,paper),targets.map(q=>q.id));
+ const unsafe=structuredClone(before),target=targets[0];
+ const job=unsafe.assessment.items[target.id];
+ Object.values(job.stages)[0].uncertain=true;
+ delete unsafe.assessment.exclusions[target.id];
+ assert.equal(exclusions.releaseAvailable(unsafe,paper,at),true);
+ assert.equal(exclusions.recoverableExcludedQuestions(unsafe,paper).includes(target.id),false);
+ const generic=structuredClone(before),genericJob=generic.assessment.items[target.id];
+ genericJob.stages.content.failureCode='provider';
+ delete generic.assessment.exclusions[target.id];
+ assert.equal(exclusions.releaseAvailable(generic,paper,at),true);
+ assert.equal(exclusions.recoverableExcludedQuestions(generic,paper).includes(target.id),false);
+ assert.equal((await f.engine.results('alice',f.id)).assessedCount,63);
+ await f.engine.recover();await f.engine.drain();
+ const pending=await f.state(),pendingReport=await f.engine.results('alice',f.id);
+ assert.equal(pendingReport.ready,false);
+ assert.equal(pendingReport.assessedCount,64);
+ assert.equal(pendingReport.excludedCount,0);
+ assert.equal(pendingReport.profiles.overall.practiceIndexRange,null);
+ assert.equal(pending.assessment.excludedRecovery.status,'reopened');
+ assert.deepEqual(pending.assessment.excludedRecovery.priorExclusions,before.assessment.exclusions);
+ assert.deepEqual(pending.assessment.snapshot,before.assessment.snapshot);
+ await f.engine.stop();
+ const restarted=createEngine({store:f.store,now:()=>at,adapters:{assess:async q=>{
+  assert.equal(q.type,'essay');calls.push(q.id);return recovered(q);
+ }}});
+ f.engines.push(restarted);
+ at=pending.assessment.recovery.nextAt;
+ await restarted.recover();await restarted.drain();
+ const after=await f.state(),final=require('../full-mock/report').buildReport(paper,after);
+ assert.equal(final.ready,true);
+ assert.equal(final.assessedCount,65);
+ assert.equal(final.excludedCount,0);
+ for(const target of targets){
+  const item=final.items[paper.questions.indexOf(target)];
+  assert.equal(item.feedback.criteria.find(criterion=>criterion.key==='content').feedback,feedback[item.type]);
+ }
+ assert.equal(after.assessment.excludedRecovery.status,'published');
+ assert.deepEqual(after.responses,before.responses);
+ for(const [id,item] of Object.entries(before.assessment.items))if(item.status==='assessed')assert.deepEqual(after.assessment.items[id],item);
+ await restarted.recover();await restarted.drain();
+ assert.equal(calls.length,3);
+});

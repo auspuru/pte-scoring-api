@@ -2,7 +2,7 @@
 
 // Saving is acknowledged separately from the potentially long assessment.
 // The saved snapshot also lets polling/playback read while the grader works.
-function createPracticeAssessment({ store, assess, now = Date.now }) {
+function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDelays=[1000,3000], now = Date.now }) {
   const jobs = new Map();
   const key = (uid, id) => uid + ':' + id;
   const missing = () => Object.assign(Error('Attempt not found.'), { status: 404 });
@@ -16,7 +16,14 @@ function createPracticeAssessment({ store, assess, now = Date.now }) {
     });
     const job = { pending, work: null };
     jobs.set(name, job);
-    job.work = pending.then(() => assess(uid, id, options)).then(() => store.update(uid, id, a => {
+    job.work = pending.then(async () => {
+      let attempt = await assess(uid,id,options);
+      for (const delay of retryDelays) {
+        if (!needsRetry(attempt,options)) break;
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        attempt = await assess(uid,id,options);
+      }
+    }).then(() => store.update(uid, id, a => {
       if (!a) throw missing();
       a.assessment = { ...a.assessment, status: 'complete', finishedAt: now() };
       return a;

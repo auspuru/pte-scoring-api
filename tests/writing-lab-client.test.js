@@ -693,11 +693,13 @@ test('Overall feedback refresh preserves individual results and ignores response
  assert.equal(h.hooks.current().id,'other-attempt');assert.equal(h.hooks.current().overallFeedback.status,'processing');
 });
 
-test('Unavailable writing overview offers a separate retry without rerunning individual grades',async()=>{
+test('A pending writing mock reports progress and only reads its saved assessment',async()=>{
  const h=harness(),a=attempt();a.status='submitted';a.module='writing';a.overallFeedback={status:'unavailable'};h.hooks.set(a);
- assert.match(h.hooks.overallHTML(),/Retry overall feedback/);
- h.context.reply={status:'processing'};await h.hooks.refreshOverall(true);
- assert.match(h.requests.at(-1).url,/\/overall-feedback$/);assert.deepEqual(h.requests.at(-1).body,{});
+ assert.match(h.hooks.overallHTML(),/recovery continues automatically/);
+ assert.doesNotMatch(h.hooks.overallHTML(),/Retry overall feedback/);
+ h.hooks.renderResults();assert.doesNotMatch(h.nodes.get('lab').innerHTML,/Retry assessment|Request a complete assessment/);
+ h.context.reply={...a,overallFeedback:{status:'processing'}};await h.hooks.refreshOverall();
+ assert.match(h.requests.at(-1).url,/\/attempts\/test-id$/);assert.equal((h.requests.at(-1).method ?? 'GET'),'GET');
  assert.equal(h.requests.filter(r=>r.url.includes('/score/')).length,0);
 });
 

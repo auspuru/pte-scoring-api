@@ -582,3 +582,37 @@ test('delivery v2 logs a rejected Pronunciation repair and keeps a valid unasses
     assert.equal(result.pronunciation?.status,candidate.status==='unassessed'?'unassessed':undefined);
   }
 });
+
+test('Complete mock delivery can review a short spoken response without fabricating a mark',async()=>{
+ const delivery=require('../speaking-delivery');
+ const bytes=delivery.pcmWav(Buffer.alloc(16000));
+ const recording={mime:'audio/wav',data:bytes.toString('base64'),hash:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+ const question={type:'rs',text:'Please close the library door.'};
+ let calls=0;
+ const options={question,transcript:'close the door',bandPolicy:delivery.EVIDENCE_DELIVERY_V2,
+  apiKey:'fixture',endpoint:'https://example.invalid',contentIndependent:true,
+  request:async()=>({ok:true,json:async()=>({Duration:5000000,NBest:[{AccuracyScore:91,FluencyScore:88}]})}),
+  reviewNaturalPauses:async(_audio,_time,_q,_options)=>{calls++;return {
+    score:3,reason:'The short phrase was broken.',coaching:'Connect the final words.',evidence:[],
+    pronunciation:{score:4,reason:'The words remained intelligible.',evidence:[]}
+  };}
+ };
+ const original=await delivery.assessRecording(recording,options);
+ assert.equal(calls,0);assert.equal(original.deliveryEvidence.sufficient,false);
+ const marked=await delivery.assessRecording(recording,{...options,reviewShortSpeech:true});
+ assert.equal(calls,1);assert.equal(marked.deliveryEvidence.shortSpeechReview,true);
+ assert.deepEqual([marked.pronunciation.score,marked.fluency.score],[4,3]);
+ const resumed=await delivery.assessRecording(recording,{...options,reviewShortSpeech:true,
+  previousReview:{...marked,recordingHash:recording.hash,fluency:{...marked.fluency,score:null}},
+  request:async()=>assert.fail('Do not request Azure again for a saved review'),
+  reviewNaturalPauses:async(_audio,_time,_q,{includePronunciation,includeFluency})=>{
+    assert.equal(includePronunciation,false);assert.equal(includeFluency,true);
+    return {score:3,reason:'The phrase was broken.',evidence:[]};
+  }
+ });
+ assert.deepEqual(resumed.pronunciation,marked.pronunciation);
+ assert.equal(resumed.fluency.score,3);
+ const unavailable=await delivery.assessRecording(recording,{...options,reviewShortSpeech:true,reviewNaturalPauses:async()=>null});
+ assert.equal(unavailable.deliveryEvidence.sufficient,false);
+ assert.deepEqual([unavailable.pronunciation.score,unavailable.fluency.score],[null,null]);
+});

@@ -97,8 +97,11 @@ function questionResult(a,q,response,index,provider){
   if(legacyUnreached)return {...base,status:'unanswered',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   if(!response?.recording&&!response?.transcript?.trim()&&response?.skipped===true&&!pendingRecording)
     return {...base,status:'unanswered',unansweredNote:'This question was skipped. It counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
-  if(provider==='azure'&&response?.assessmentOutcome?.reason==='quiet-audio'&&completion.active(a)&&completion.quietOutcome(q,response))
-    return {...base,status:'excluded',excluded:true,exclusion:{reason:'quiet-audio',note:completion.notes['quiet-audio']},missing:[]};
+  if(provider==='azure'&&completion.noSpeechOutcome(q,response)){
+    if(completion.requiresComplete(a))return {...base,status:'unanswered',unansweredReason:'no-speech',unansweredNote:'The recording contained no intelligible speech. This response counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
+    if(completion.active(a)&&response.assessmentOutcome.reason==='quiet-audio')
+      return {...base,status:'excluded',excluded:true,exclusion:{reason:'quiet-audio',note:completion.notes['quiet-audio']},missing:[]};
+  }
   if(!response?.recording)return {...base,status:'pending',missing:['recording']};
   const policy=a.assessmentProfile?.fluencyPolicy;
   if(!validResponseContent(q,response,policy))return {...base,status:'pending',missing:['content']};
@@ -114,6 +117,8 @@ function questionResult(a,q,response,index,provider){
     total:traits.missing.length?null:content+traits.pronunciation+traits.fluency};
 }
 function providerReport(a,provider,{provisional=false}={}){
+  const requireAll=completion.requiresComplete(a);
+  provisional=provisional&&!requireAll;
   const rows=a.questions.flatMap((q,index)=>q.type==='intro'?[]:[questionResult(a,q,a.responses?.[index],index,provider)]);
   const included=rows.filter(r=>!r.excluded),excluded=rows.filter(r=>r.excluded);
   const pending=included.filter(r=>r.total===null);
@@ -138,7 +143,8 @@ function providerReport(a,provider,{provisional=false}={}){
   });
   const weightTotal=byType.reduce((n,g)=>n+g.weight,0);
   for(const group of byType)group.normalizedWeight=weightTotal?100*group.weight/weightTotal:0;
-  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))&&!pending.length;
+  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))
+    &&(!requireAll||!excluded.length)&&!pending.length;
   const available=provisional&&supported&&coverageValid&&pending.length>0&&counted.some(r=>r.status!=='unanswered');
   const ratio=(complete||available)&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
@@ -167,7 +173,7 @@ function provisionalWait(a){
     !require('./mock-result-review').held(a) ? FAST_PROVISIONAL_AFTER_MS : PROVISIONAL_AFTER_MS;
 }
 function dueForProvisional(a,now){
-  return a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=provisionalWait(a)
+  return !completion.requiresComplete(a)&&a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=provisionalWait(a)
     &&!require('./speaking-mock-submission').blocked(a);
 }
 function provisionalReport(a,now,{awaitingPublication=false}={}){

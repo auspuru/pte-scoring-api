@@ -31,6 +31,7 @@ function reconcile(a,now=Date.now()){
   return submission.reconcile(a,now,timing);
 }
 const imageFeedback = require('./mock-image-feedback');
+const completion = require('./speaking-mock-completion');
 
 function pearsonContentForStudent(content){
   const {total,maximum,overview,strengths,improvements,quote,changes}=content;
@@ -45,6 +46,7 @@ function provisionalStatus(report){
   return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount};
 }
 function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}={}){
+  if(completion.requiresComplete(a))provisional=null;
   if(!provisional&&require('./mock-result-review').held(a)){
     const summary=speakingReport.summarize(a).azure;
     return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,
@@ -99,9 +101,9 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
         ...(provisional&&result.status==='pending'?{pendingAssessment:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
         ...(exclusion?{exclusion:{reason:exclusion.reason,note:exclusion.note}}:{}),
-        ...(result.status==='unanswered'?{unanswered:{reason:result.deadlineUnattempted?'deadline-unattempted':'skipped',note:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.'}}:{}),
+        ...(result.status==='unanswered'?{unanswered:{reason:result.unansweredReason||(result.deadlineUnattempted?'deadline-unattempted':'skipped'),note:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.'}}:{}),
         ...(result.status==='insufficient-speech'?{deliveryOutcome:{status:result.status,note:result.deliveryNote}}:{}),
-        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':'Attempt every question to earn credit.']}:exclusion?null:savedContent||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
+        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':result.unansweredReason==='no-speech'?'Check your microphone and speak during the recording window.':'Attempt every question to earn credit.']}:exclusion?null:savedContent||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
     })}:{})};
 }
 function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,
@@ -117,10 +119,9 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.EVIDENCE_DELIVERY_V2,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_VERSION,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.EVIDENCE_DELIVERY_V2,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
-    ...((backgroundEnabled||!gradeResponse)?{completionPolicy:require('./speaking-mock-completion').policy(questions)}:{}),
-    ...(backgroundEnabled?{mode:'progressive-v1',owner:uid,
+    ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved mock is safe; please retry.'}));
   if(requireAdmin){const admin=express.Router();admin.use(requireAdmin,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
