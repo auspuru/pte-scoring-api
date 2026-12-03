@@ -190,15 +190,17 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         await checkpoint(stages);
       } else if (stages.delivery?.status !== 'complete' && stages.delivery?.attemptedRun !== run) {
         const traits = { ...(stages.delivery?.traits || {}) }; let raw, error;
-        const chunks=allQuestions?stages.delivery?.chunks||{}:null;
-        const previousReview=allQuestions?stages.delivery?.review:undefined;
+        const cacheDelivery = allQuestions || backgroundAssessment;
+        const chunks=cacheDelivery?stages.delivery?.chunks||{}:null;
+        const previousReview=cacheDelivery?stages.delivery?.review:undefined;
         stages.delivery = {status:'running',attemptedRun:run,traits,uncertain:true,...(chunks?{chunks}:{}),
           ...(previousReview?{review:previousReview}:{})};
         await checkpoint(stages);
         try {
           raw = singleReview || scriptedContent
             ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true,...budget,
-              ...(allQuestions?{reviewShortSpeech:true,chunkCache:chunks,previousReview,
+              ...(allQuestions?{reviewShortSpeech:true}:{}),
+              ...(cacheDelivery?{chunkCache:chunks,previousReview,
                 checkpointChunk:async (hash,value)=>{chunks[hash]={...chunks[hash],...value};await checkpoint(stages);}
               }:{}), bandPolicy:savedDelivery??require('../speaking-delivery').STRICT_VERSION })
             : legacyDelivery
@@ -213,7 +215,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           const trait = deliveryTrait(raw,key,fluencyPolicy);
           if (trait) traits[key] = trait;
         }
-        const review=allQuestions&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
+        const review=cacheDelivery&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
         stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : false, ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:{}) };
         await checkpoint(stages);
       }

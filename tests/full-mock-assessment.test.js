@@ -26,6 +26,9 @@ for (const [fluencyPolicy,contentVersion,savedDelivery] of [
   const recording={mime:'audio/wav',data:'saved-recording',hash:'fixture-audio'};
   const response={sealed:true,segments:[{chunkCount:1}]},question={type:'rs',text:'spoken answer'};
   let contentCalls=0,azureCalls=0;
+  const missing=contentVersion===SINGLE_REVIEW_V2?'fluency':'pronunciation';
+  const confirmed=missing==='fluency'?'pronunciation':'fluency';
+  const scores={pronunciation:4,fluency:3};
   const service=adapters.createAdapters({
     transcribe:()=>assert.fail('Content reviewer supplies the transcript'),
     reviewFluency:()=>assert.fail('Azure supplies fluency'),
@@ -35,13 +38,17 @@ for (const [fluencyPolicy,contentVersion,savedDelivery] of [
     },
     assessLegacyDelivery:async(a,options)=>{
       assert.equal(a,recording);assert.equal(options.transcript,question.text);assert.equal(options.bandPolicy,savedDelivery);
-      if(++azureCalls===1)return null;
-      return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+      if(++azureCalls===1)return {deliveryProvider:'azure-speech-pronunciation',
+        deliveryEvidence:{sufficient:true},reviewEvidence:{azure:{},praat:[]},[confirmed]:{score:scores[confirmed]}};
+      assert.equal(options.previousReview.recordingHash,recording.hash);
+      assert.equal(options.previousReview[confirmed].score,scores[confirmed]);
+      return {deliveryProvider:'azure-speech-pronunciation',[missing]:{score:scores[missing]}};
     }
   });
-  const options={recording,fluencyPolicy,savedDelivery};
+  const options={recording,fluencyPolicy,savedDelivery,backgroundAssessment:true};
   const pending=await service.assess(question,response,options);
   assert.equal(pending.reason,'delivery-unavailable');
+  assert.equal(pending.stages.delivery.traits[confirmed].score,scores[confirmed]);
   const ready=await service.assess(question,response,{...options,previous:pending.stages,run:2});
   assert.deepEqual(ready.scores,{content:3,pronunciation:4,fluency:3});
   const mismatched=structuredClone(pending.stages);

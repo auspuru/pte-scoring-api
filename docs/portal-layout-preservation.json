@@ -543,5 +543,14 @@
       "public/admin-full-mock-recovery.js": "6318e29e01ce397873e657a1d56a5f6e032b9160728a02702d570424195a830e",
       "public/admin.html": "72444d3234001c5591084c06a1c6d9beb4e5e8f658c37fd0cbc8473409da6564"
     }
+  },
+  "deliveryTraitRecovery": {
+    "scope": "Reuse saved delivery evidence when recovering an unverified speaking trait.",
+    "files": {
+      "content/full-mock/delivery-trait-recovery-compatible-pins.json": "c7d038e10dc9e49b5d3796cfc0f91543a9ad6cfd2cd11a81b010e3d021e4e678",
+      "content/full-mock/scoring-lock.json": "2bfb54ad80d2565eebfa5f4d6e27f7691756d9a8b07b2457d0154d78a31decfa",
+      "full-mock/adapters.js": "a8490d87ff41bd0a98edd69fdd784230d40214de88ff8344034e4339febb34af",
+      "full-mock/assessment.js": "911ccc8b88566c882fb5efbcc0510f0e487d5ecf8ca33adeb71fe90121411d2c"
+    }
   }
 }
