@@ -305,5 +305,16 @@
       "speaking-mock-jobs.js": "b494de8c103a6156f3d281f3335d6e749804050d1d068c9b23fdf3f1a4257a13",
       "content/full-mock/scoring-lock.json": "7f38f3ba7224c275f1f057fee6fdd63fc6689d4bd198b1e19708f09de6c3ea4a"
     }
+  },
+  "practiceNextUpdate": {
+    "scope": "Adjacent standalone practice questions open directly or resume saved work. Native grading and exact Full Mock compatibility stay pinned.",
+    "files": {
+      "full-mock/assessment.js": "c1cb2719ee30fb105b889543f5a1f553e566a0967e44c597c2d207fd1489e468",
+      "content/full-mock/scoring-lock.json": "b95ac0dd4bbf2e7047fa3c96b934cd6ea21beb6b4ea31050130668a8020e3c01",
+      "public/practice-writing-workspace.js": "365b1cf24a695452ea624cc5a88157d352cb7fbe8cfd75109da4f71972e146e1",
+      "public/reading-practice.js": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f",
+      "public/speaking-practice.js": "d133d79fba078886a998ec6f290ead63bdcb7a1175a93ae147241c877db1bcfe",
+      "public/writing-lab-client.js": "9196ac010f18bba6ef57b3dda85c76caa240c195e2c93da6a7f0e8e80d14821f"
+    }
   }
 }

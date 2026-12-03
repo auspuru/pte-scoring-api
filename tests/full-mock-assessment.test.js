@@ -1002,10 +1002,9 @@ test('Listening integration retains exact previous Full Mock snapshots and succe
 });
 
 
-test('Speaking Mock Repeat Sentence alignment preserves the exact previous Full Mock snapshot',async t=>{
+for (const [change, baseline] of [['Practice Next', 'practiceNextBaseline'], ['Speaking Mock Repeat Sentence alignment', 'speakingMockRepeatBaseline']]) test(change+' preserves the exact previous Full Mock snapshot',async t=>{
   const f=await fixture(t,{adapters:{assess:async q=>full(q)}});
-  const {speakingMockRepeatBaseline}=require('./helpers/sst-coaching-baseline');
-  const original=speakingMockRepeatBaseline(f.engine.snapshot);
+  const original=require('./helpers/sst-coaching-baseline')[baseline](f.engine.snapshot);
   await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
   await f.engine.request('alice',f.id);await f.engine.drain();
   assert.equal((await f.engine.results('alice',f.id)).ready,true);

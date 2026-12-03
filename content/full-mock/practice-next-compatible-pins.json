@@ -1,0 +1,17 @@
+{
+  "previousDigest": "7ae94fd308895037710a02c633bb7fffaf3311c535761e833cc1639168f5325e",
+  "currentFiles": {
+    "full-mock/assessment.js": "c1cb2719ee30fb105b889543f5a1f553e566a0967e44c597c2d207fd1489e468",
+    "public/reading-practice.js": "ae055174ca91ea1e7192f9d7d7cc9197220df5aaa1a3b69c775d2d42731cc49f"
+  },
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "69ce5b985630960a2590a2268733d1328243bb022518e95629cb08a055774e6a",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "public/reading-practice.js": {
+      "sha256": "980610f8997e239afb0102d8e588f58f6993a10fa8943a8ef7003ae90af5a713",
+      "version": null
+    }
+  }
+}
