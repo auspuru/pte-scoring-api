@@ -22,7 +22,7 @@ function runtimeContext(root = ROOT, paper = loadPaper()) {
     'public/essay-guidance-data.js','public/essay-guidance.js','public/essay-guidance.css','tests/essay-guidance.test.js',
     'public/portal-layout.js','public/portal-layout.css','tests/portal-layout-browser.system.js','tests/practice-loading-browser.system.js',
     'approved-audio.js','content/approved-audio-20261104.json','writing-lab-audio.js','public/practice-catalogue.js',
-    'full-mock/validation.js','scripts/verify-release.js','scripts/verify-full-mock-systems.js','tests/full-mock-browser.system.js','tests/full-mock-postgres.system.js','tests/helpers/full-mock-systems.js']) frontend[file] = hash(fs.readFileSync(path.join(root, file)));
+    'full-mock/validation.js','scripts/verify-release.js','scripts/verify-full-mock-systems.js','tests/full-mock-browser.system.js','tests/full-mock-postgres.system.js','tests/speaking-practice-postgres.system.js','tests/helpers/full-mock-systems.js']) frontend[file] = hash(fs.readFileSync(path.join(root, file)));
   return { paperHash:digest(paper), runtimeHash:digest({ source, frontend }) };
 }
 function compare(dataset, context = benchmarkContext()) {

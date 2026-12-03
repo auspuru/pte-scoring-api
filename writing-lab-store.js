@@ -47,83 +47,84 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
     await initialise();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw Object.assign(Error('Invalid attempt.'), { status: 400 });
     if (pool) {
-      const perfStart = Date.now(), perf = { conflicts: 0 };
-      const connectAt = Date.now();
-      const client = await pool.connect();
-      perf.connectMs = Date.now() - connectAt;
-      try {
-        const maxAttempts = 4;
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-          let phase = Date.now();
-          const { rows } = await client.query(
-            `SELECT username, data, xmin::text AS version FROM ${table} WHERE id=$1`,
-            [id]
-          );
-          perf.readMs = (perf.readMs || 0) + (Date.now() - phase);
+      const perfStart = Date.now(), perf = { conflicts: 0, connectMs: 0, readMs: 0, writeMs: 0 };
+      // Each statement autocommits. Release its connection before running a
+      // transform that may wait for scoring providers or issue other queries.
+      const query = async (metric, sql, params) => {
+        const connectAt = Date.now();
+        const client = await pool.connect();
+        const queryAt = Date.now();
+        perf.connectMs += queryAt - connectAt;
+        try {
+          return await client.query(sql, params);
+        } finally {
+          perf[metric] += Date.now() - queryAt;
+          client.release();
+        }
+      };
+      const maxAttempts = 4;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const { rows } = await query('readMs',
+          `SELECT username, data, xmin::text AS version FROM ${table} WHERE id=$1`,
+          [id]
+        );
 
-          if (!rows.length) {
-            phase = Date.now();
-            const value = await fn(null);
-            perf.transformMs = (perf.transformMs || 0) + (Date.now() - phase);
-            if (!value) return value;
-
-            phase = Date.now();
-            const created = await client.query(
-              `INSERT INTO ${table}(id,username,data) VALUES($1,$2,$3)
-               ON CONFLICT(id) DO NOTHING
-               RETURNING xmin::text AS version`,
-              [id, uid, JSON.stringify(value)]
-            );
-            perf.writeMs = (perf.writeMs || 0) + (Date.now() - phase);
-            if (created.rows.length) {
-              perf.created = true;
-              perf.attempts = attempt + 1;
-              perf.totalMs = Date.now() - perfStart;
-              if (perf.totalMs >= 300) console.info('[attempt-store-perf]', JSON.stringify({ namespace, ...perf }));
-              return value;
-            }
-            perf.conflicts++;
-            continue;
-          }
-
-          if (rows[0].username !== uid) throw Object.assign(Error('Attempt not found.'), { status: 404 });
-          const version = String(rows[0].version || '');
-          const beforeJson = JSON.stringify(rows[0].data);
-
-          phase = Date.now();
-          const value = await fn(rows[0].data);
+        if (!rows.length) {
+          const phase = Date.now();
+          const value = await fn(null);
           perf.transformMs = (perf.transformMs || 0) + (Date.now() - phase);
           if (!value) return value;
 
-          const nextJson = JSON.stringify(value);
-          if (nextJson === beforeJson) {
-            perf.attempts = attempt + 1;
-            perf.totalMs = Date.now() - perfStart;
-            if (perf.totalMs >= 300) console.info('[attempt-store-perf]', JSON.stringify({ namespace, ...perf }));
-            return value;
-          }
-
-          phase = Date.now();
-          const updated = await client.query(
-            `UPDATE ${table}
-               SET data=$3, updated_at=NOW()
-               WHERE id=$1 AND username=$2 AND xmin::text=$4
-               RETURNING xmin::text AS version`,
-            [id, uid, nextJson, version]
+          const created = await query('writeMs',
+            `INSERT INTO ${table}(id,username,data) VALUES($1,$2,$3)
+             ON CONFLICT(id) DO NOTHING
+             RETURNING xmin::text AS version`,
+            [id, uid, JSON.stringify(value)]
           );
-          perf.writeMs = (perf.writeMs || 0) + (Date.now() - phase);
-          if (updated.rows.length) {
+          if (created.rows.length) {
+            perf.created = true;
             perf.attempts = attempt + 1;
             perf.totalMs = Date.now() - perfStart;
             if (perf.totalMs >= 300) console.info('[attempt-store-perf]', JSON.stringify({ namespace, ...perf }));
             return value;
           }
           perf.conflicts++;
+          continue;
         }
-        throw Object.assign(Error('Attempt changed while saving. Please retry.'), { status: 503 });
-      } finally {
-        client.release();
+
+        if (rows[0].username !== uid) throw Object.assign(Error('Attempt not found.'), { status: 404 });
+        const version = String(rows[0].version || '');
+        const beforeJson = JSON.stringify(rows[0].data);
+
+        const phase = Date.now();
+        const value = await fn(rows[0].data);
+        perf.transformMs = (perf.transformMs || 0) + (Date.now() - phase);
+        if (!value) return value;
+
+        const nextJson = JSON.stringify(value);
+        if (nextJson === beforeJson) {
+          perf.attempts = attempt + 1;
+          perf.totalMs = Date.now() - perfStart;
+          if (perf.totalMs >= 300) console.info('[attempt-store-perf]', JSON.stringify({ namespace, ...perf }));
+          return value;
+        }
+
+        const updated = await query('writeMs',
+          `UPDATE ${table}
+             SET data=$3, updated_at=NOW()
+             WHERE id=$1 AND username=$2 AND xmin::text=$4
+             RETURNING xmin::text AS version`,
+          [id, uid, nextJson, version]
+        );
+        if (updated.rows.length) {
+          perf.attempts = attempt + 1;
+          perf.totalMs = Date.now() - perfStart;
+          if (perf.totalMs >= 300) console.info('[attempt-store-perf]', JSON.stringify({ namespace, ...perf }));
+          return value;
+        }
+        perf.conflicts++;
       }
+      throw Object.assign(Error('Attempt changed while saving. Please retry.'), { status: 503 });
     }
     const key = uid + ':' + id, previous = locks.get(key) || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {

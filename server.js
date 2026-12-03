@@ -6586,6 +6586,11 @@ const legacyMockAdapters = require('./full-mock/adapters').createAdapters({ spea
   swtGrader:(question,text,options)=>judgeContentWithClaude(text,question.text,{},30000,options),
   essayGrader:createEssayGrader(createEssayProvider({anthropic})) });
 const assessmentConfig = require('./full-mock/assessment');
+const previousClaudeSstPolicy = {
+  adapters:previousClaudeSstAdapters,
+  providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL),
+  resumeWithoutSnapshot:true
+};
 const fullMock = require('./full-mock/api').installFullMock(app, {
   requireAdmin,
   imageFeedbackModel:mockContent.speaking,
@@ -6600,7 +6605,7 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
     independentRecovery:process.env.NODE_ENV==='test'?null:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
-    historicalAdapters:[{adapters:previousClaudeSstAdapters,providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL)}],
+    historicalAdapters:[previousClaudeSstPolicy],
     // Attempts frozen before the model change keep their concrete providers.
     // Their successful stages are never repeated or relabelled as GPT grades.
     legacyAdapters:legacyMockAdapters,
@@ -6620,7 +6625,7 @@ const listeningMock=require('./full-mock/api').installFullMock(app,{
     adapters:openaiMockAdapters,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
-    historicalAdapters:[{adapters:previousClaudeSstAdapters,providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL)}],
+    historicalAdapters:[previousClaudeSstPolicy],
     legacyAdapters:legacyMockAdapters,
     legacyProviderConfiguration:assessmentConfig.legacyConfiguration(),
     providerConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.LUNA_MODEL)

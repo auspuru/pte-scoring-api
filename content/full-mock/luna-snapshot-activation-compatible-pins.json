@@ -1,0 +1,12 @@
+{
+  "previousDigest": "f387dd901af4e8d1d7636b87e86ef06766ce5641b931b10fafa6ffe8589503d6",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "b8379afa2c4ab26a83fb2a6618c243a21c8883c17d5ee19036b0d28d07cee677",
+      "version": "full-mock-assessment-2026-10-29.1"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "c1b1060ae228519cfd38766fdf8162c668570be2dac3011bce8b0210ea254965"
+  }
+}

@@ -187,7 +187,19 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
   await page.click('[data-mock-tab="analysis"]');
   await page.waitForSelector('[data-mock-panel="analysis"]:not([hidden])');
   await f.service.assessor.drain(); const result = await f.service.assessor.results('alice', attemptId), saved = await f.state();
-  assert.equal(seen.size, listening?12:22); assert.equal(result.ready, true); assert.equal(result.items.length,count); assert.equal(result.assessedCount,listening?34:35); assert.equal(result.excludedCount,listening?0:30); if(listening)assert.equal(result.profiles.listening.practiceIndex,90);else assert.equal(result.profiles.overall.practiceIndex,null);
+  assert.equal(seen.size, listening?12:22);
+  assert.equal(require('../full-mock/aggregation').needsAllQuestions(saved), true);
+  assert.equal(result.ready, true);
+  assert.equal(result.items.length, count);
+  assert.equal(result.assessedCount, count);
+  assert.equal(result.excludedCount, 0);
+  if (listening) assert.equal(result.profiles.listening.practiceIndex, 90);
+  else {
+    assert.equal(result.profiles.overall.practiceIndex, null);
+    const skipped = result.items.filter((item, index) => saved.responses[index+1].reason === 'skipped');
+    assert.equal(skipped.length, 30);
+    assert(skipped.every(item => item.status === 'assessed' && item.total === 0 && item.maximum > 0), 'Deliberately skipped speaking questions count with zero marks and their original maxima');
+  }
   for (const [index, response] of expected) assert.deepEqual(saved.responses[index].answer, response, 'Saved answer for Q' + index);
   assert.deepEqual(f.unexpectedDialogs, []);
   if(listening)assert.equal(saved.responses.slice(1,20).filter(r=>r.segments.some(s=>s.finished&&s.chunkCount>0)).length,19);

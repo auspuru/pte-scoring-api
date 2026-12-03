@@ -3,6 +3,86 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {create}=require('../full-mock/delivery-reassessment'),{loadPaper}=require('../full-mock/paper'),session=require('../full-mock/session'),assessment=require('../full-mock/assessment'),adapters=require('../full-mock/adapters'),{inputHash,aggregate}=require('../full-mock/aggregation');
 const {fixture,secondRecording}=require('./helpers/delivery-reassessment-fixture');
 const result={version:'synthetic-continuous',pronunciation:{score:3,raw:60},fluency:{score:2,raw:40}};
+test('Staff can use current rules for an older Full Mock and publish only its selected recording', async t => {
+ const f=await fixture(t,async()=>assert.fail('Azure-only scoring must not run'));
+ const {digest}=require('../full-mock/paper'), {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
+ const recording={mime:'audio/wav',data:f.bytes.toString('base64'),hash:require('../full-mock/store').hash(f.bytes)};
+ await f.store.update(f.owner,f.id,state=>{
+  state.assessment.items[f.q.id].result=adapters.zero(f.q.question,'Previous Content gate');
+  return state;
+ });
+ const original=(await f.store.get(f.owner,f.id)).state;
+ let calls=0;
+ const fail=async()=>assert.fail('The saved scoring adapter must not run');
+ const scores={content:4,pronunciation:3,fluency:2};
+ const engine=assessment.createEngine({store:f.store,
+  providerConfiguration:assessment.configuration({},require('../mock-content-provider').LUNA_MODEL),
+  previousProviderConfiguration:assessment.configuration({}),previousAdapters:{assess:fail},
+  adapters:{assess:async(question,response,options)=>{
+   calls++;
+   assert.equal(question.id,f.q.question.id);
+   assert.deepEqual(response,original.responses[f.number]);
+   assert.deepEqual(options.recording,recording);
+   assert.equal(options.completionPolicy,ALL_QUESTIONS_POLICY);
+   assert.equal(options.requireCompleteResult,true);
+   const stages={content:{status:'complete',value:{total:4}},delivery:{status:'complete',traits:{pronunciation:{score:3},fluency:{score:2}}}};
+   await options.checkpoint(stages);
+   return {...adapters.result(question,scores),stages};
+  }}
+ });
+ const controller=create({store:f.store,validate:engine.validate,reassessCurrent:engine.reassessCurrent,currentSnapshotFor:engine.snapshotFor,
+  assess:fail,recoverDelivery:fail,assemble:async()=>({status:'ready',recording})});
+ await assert.rejects(controller.inspect('another-student',f.id),{status:404});
+ const view=await controller.inspect(f.owner,f.id);
+ assert.deepEqual(view.currentPolicyQuestions.map(row=>row.id),[f.q.id]);
+ const operation='delivery:current-full-mock-test';
+ const body={operation,policy:'current',questionIds:[f.q.id],evidenceHash:view.evidenceHash};
+ await assert.rejects(controller.send(f.owner,f.id,body),{status:400});
+ await assert.rejects(controller.send(f.owner,f.id,{...body,confirmFresh:true,autoPublish:true}),{status:400});
+ await controller.send(f.owner,f.id,{...body,confirmFresh:true});await controller.drain();
+ const review=(await controller.inspect(f.owner,f.id)).operations[operation];
+ assert.equal(review.status,'review');assert.equal(review.policy,'current');
+ assert.equal(review.policySnapshotHash,digest(engine.snapshotFor(f.paper)));
+ assert.equal(review.proposalReady,true);
+ assert.deepEqual((await f.store.get(f.owner,f.id)).state.assessment,original.assessment);
+ await assert.rejects(controller.send(f.owner,f.id,{...body,policy:'saved',confirmFresh:true}),{status:409});
+ await controller.send(f.owner,f.id,{...body,confirmFresh:true});
+ await assert.rejects(controller.publish(f.owner,f.id,{operation}),{status:400});
+ await controller.publish(f.owner,f.id,{operation,confirmPublish:true});
+ assert.equal(calls,1);
+ const after=(await f.store.get(f.owner,f.id)).state;
+ assert.deepEqual(after.responses,original.responses);
+ assert.deepEqual(after.assessment.snapshot,original.assessment.snapshot);
+ assert.deepEqual(after.assessment.items[f.q.id].result.scores,scores);
+ assert.deepEqual(after.assessment.items[f.q.id].scoringReassessment,{policy:'current',snapshotHash:review.policySnapshotHash});
+ assert.deepEqual(after.deliveryReassessments[operation].items[0].previous,original.assessment.items[f.q.id]);
+ for(const [id,job] of Object.entries(original.assessment.items)) if(id!==f.q.id) assert.deepEqual(after.assessment.items[id],job);
+});
+
+test('Restarted current-policy work keeps original marks if its bound scorer changed', async t => {
+ const f=await fixture(t,async()=>assert.fail('No provider call is expected'));
+ const engine=assessment.createEngine({store:f.store});
+ const previous=(await f.store.get(f.owner,f.id)).state;
+ const segment=previous.responses[f.number].segments[0].id;
+ const operation='delivery:current-restart-test', policySnapshotHash='a'.repeat(64);
+ await f.store.update(f.owner,f.id,state=>{
+  state.deliveryReassessments={ [operation]:{
+   policy:'current',policySnapshotHash,batch:true,status:'queued',autoPublish:false,
+   evidenceHash:require('../full-mock/delivery-reassessment').fingerprint(state),
+   items:[{questionId:f.q.id,segment,status:'queued',fresh:true,policySnapshotHash,previous:previous.assessment.items[f.q.id]}]
+  } };
+  return state;
+ });
+ const worker=create({store:f.store,validate:engine.validate,currentSnapshotFor:engine.snapshotFor,
+  reassessCurrent:async()=>assert.fail('A changed policy must not call the provider')});
+ await worker.recover();await worker.drain();
+ const saved=(await f.store.get(f.owner,f.id)).state;
+ assert.equal(saved.deliveryReassessments[operation].status,'partial');
+ assert.match(saved.deliveryReassessments[operation].items[0].message,/scoring policy changed/i);
+ assert.deepEqual(saved.assessment,previous.assessment);
+ assert.deepEqual(saved.responses,previous.responses);
+});
+
 test('New Full Mock attempts cannot replace contextual Fluency with an Azure-only reassessment',async t=>{
  let calls=0;
  const f=await fixture(t,async()=>{calls++;return result;},{currentPolicy:true});
@@ -309,12 +389,7 @@ test('Reassessment of a retained Read Aloud uses its saved scripted Content and 
  const f=await fixture(t,async()=>assert.fail('Unexpected delivery request'),{currentPolicy:true});
  const {digest}=require('../full-mock/paper');
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
- const snapshot=structuredClone(assessment.snapshot());
- for(const name of ['fresh-speaking-reassessment','practice-clip-replay','reassessment-policy']){
-   const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
-   Object.assign(snapshot.scoringSources.files,pins.previousFiles);
-   assert.equal(digest(snapshot.scoringSources),pins.previousDigest);
- }
+ const snapshot=require('./helpers/sst-coaching-baseline').reassessmentPolicyBaseline(assessment.snapshot());
  const saved=assessment.stateFor(snapshot);
  saved.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:saved.snapshotHash};
  const q=f.paper.questions.find(candidate=>candidate.question.type==='ra').question;

@@ -14,7 +14,7 @@ test('Luna activation selects high-reasoning content while Essay and Azure remai
   assert.equal(luna.delivery.provider,'azure-speech-pronunciation');
 });
 
-test('New Full Mocks freeze Claude for SST while the last GPT snapshot keeps its original adapter',()=>{
+test('A Claude SST release keeps its adapter alongside the earlier GPT snapshot',()=>{
   assert.deepEqual(assessment.claudeConfiguration({}).sst,{provider:'anthropic',model:'claude-haiku-4-5-20251001'});
   assert.deepEqual(assessment.configuration({}).sst,{provider:'openai',model:'gpt-6.1-sol'});
   const current={},previous={};
@@ -63,8 +63,9 @@ test('New mock SST uses OpenAI while in-progress Claude SST uses the frozen adap
   assert.throws(()=>validate(frozen),/different assessment version/);
 });
 
-test('Luna activation keeps Sol and older Claude snapshots on their original adapters',()=>{
-  const current={},sol={},claudeSst={},legacy={},pins=require('../content/full-mock/luna-activation-compatible-pins.json');
+test('Saved Luna, Sol and Claude snapshots keep their original adapters after release verification',()=>{
+  const current={},sol={},claudeSst={},legacy={};
+  const { releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline }=require('./helpers/sst-coaching-baseline');
   const engine=assessment.createEngine({store:{},adapters:current,
     providerConfiguration:assessment.configuration({},provider.LUNA_MODEL),
     previousAdapters:sol,previousProviderConfiguration:assessment.configuration({},provider.MODEL),
@@ -72,14 +73,18 @@ test('Luna activation keeps Sol and older Claude snapshots on their original ada
     legacyAdapters:legacy,legacyProviderConfiguration:assessment.legacyConfiguration({})});
   const validate=snapshot=>engine.validate({paperHash:snapshot.paperHash,
     assessment:{version:assessment.VERSION,snapshot,snapshotHash:digest(snapshot)}});
-  const oldSources=snapshot=>{
-    const copy=structuredClone(snapshot);
-    for(const [name,entry] of Object.entries(pins.previousFiles)) copy.scoringSources.files[name]=structuredClone(entry);
-    assert.equal(digest(copy.scoringSources),pins.previousDigest);
-    return copy;
-  };
-  assert.equal(validate(engine.snapshot),current);
-  assert.equal(validate(oldSources(assessment.snapshot(assessment.configuration({},provider.MODEL)))),sol);
-  assert.equal(validate(oldSources(assessment.snapshot(assessment.claudeConfiguration({},provider.MODEL)))),claudeSst);
-  assert.equal(validate(oldSources(assessment.snapshot(assessment.legacyConfiguration({})))),legacy);
+  const paper=require('../full-mock/paper').loadPaper();
+  const session=require('../full-mock/session').create(require('node:crypto').randomUUID(),paper,1000,{preview:true,assessmentSnapshot:engine.snapshotFor(paper)});
+  assert.deepEqual(session.assessment.snapshot,engine.snapshot);
+  assert.equal(session.assessment.snapshot.configuration.speakingContent.model,provider.LUNA_MODEL);
+  assert.equal(engine.validate(session),current);
+  assert.equal(validate(releaseVerificationBaseline(engine.snapshot)),current);
+  assert.equal(validate(lunaSnapshotActivationBaseline(engine.snapshot)),current);
+  assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.configuration({},provider.MODEL)))),sol);
+  assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.claudeConfiguration({},provider.MODEL)))),claudeSst);
+  assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.legacyConfiguration({})))),legacy);
+
+  const altered=releaseVerificationBaseline(engine.snapshot);
+  altered.scoringSources.files['full-mock/adapters.js'].sha256='0'.repeat(64);
+  assert.throws(()=>validate(altered),{status:409});
 });

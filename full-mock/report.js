@@ -253,7 +253,7 @@ function scoreChanges(paper,state) {
     const changes=entries.flatMap(item=>{
       const index=paper.questions.findIndex(candidate=>candidate.id===item.questionId);if(index<0)return [];
       const before=item.previousScores||item.previous?.result?.scores||{},after=item.publishedScores||{pronunciation:item.result?.pronunciation?.score,fluency:item.result?.fluency?.score};
-      const keys=item.needsContent?['content','pronunciation','fluency']:['pronunciation','fluency'];
+      const keys=item.needsContent||item.freshResult?['content','pronunciation','fluency']:['pronunciation','fluency'];
       const traits=keys.filter(key=>Number.isFinite(after[key])&&before[key]!==after[key]).map(key=>({trait:LABELS[key],before:Number.isFinite(before[key])?before[key]:null,after:after[key],maximum:state.assessment.snapshot.nativeMaxima?.[item.questionId]?.[key]||5}));
       return traits.length?[{number:index+1,label:TASKS.find(task=>task.type===paper.questions[index].question.type)?.label||'Speaking',traits}]:[];
     });
