@@ -4,8 +4,8 @@ const {loadPaper,registeredPapers,digest,validatePaper}=require('../full-mock/pa
 const {duplicates}=require('../full-mock/audit'),adapters=require('../full-mock/adapters'),assessment=require('../full-mock/assessment'),session=require('../full-mock/session');
 const {createStore}=require('../full-mock/store'),{installFullMock}=require('../full-mock/api');
 const active=registeredPapers({activeOnly:true});
-test('Three independently frozen full papers have complete keys/media, clocks and unique stimuli',()=>{
- assert.deepEqual(active.map(p=>p.id),['full-mock-1','full-mock-2','full-mock-3']);
+test('Five independently frozen full papers have complete keys/media, clocks and unique stimuli',()=>{
+ assert.deepEqual(active.map(p=>p.id),['full-mock-1','full-mock-2','full-mock-3','full-mock-4','full-mock-5']);
  assert.equal(digest(loadPaper('full-mock-1',1)),'f1dfe1045d4c657ed3a03c428ca3953f91dc706ff53281598b697a7ce84de173');
  assert.equal(digest(loadPaper('full-mock-1',2)),'c76c0ea41112ed9d3b2ec12782fb05c6c26c0f9a4ed323ed26bde715cff0bbf2');
  const bank=require('../content/speaking-bank');
@@ -16,13 +16,35 @@ test('Three independently frozen full papers have complete keys/media, clocks an
   for(const c of p.questions){const q=c.question;
    if(c.image){const source=bank.questions.find(s=>s.id===q.sourceId);assert(source.predictionSource.suppliedFile);assert.equal(c.image.sha256,source.imageReference.source.sha256);assert.deepEqual(q.facts,source.facts);assert.deepEqual(q.sample,source.sample);}
    if(q.type==='sgd'){assert.equal(c.audio.entry.narrationIncluded,true);assert.equal(new Set(Object.values(c.audio.entry.speakerVoices)).size,3);assert.equal(new Set(c.audio.entry.voices).size,3);}
-   if(['ra','rs'].includes(q.type))assert(q.contentOrigin.adaptation);
+   if(['ra','rs'].includes(q.type)){
+    if(['full-mock-2','full-mock-3'].includes(p.id))assert(q.contentOrigin.adaptation);
+    else assert.equal(q.text,bank.questions.find(source=>source.id===q.sourceId).text);
+   }
    if(['dropdown','mcma','reorder','wordbank','mcsa','lmcma','lfi','hcs','lmcsa','smw','hiw','wfd'].includes(q.type)){
     const answer=q.type==='wfd'?[q.text]:q.answers||[q.answer];const grade=adapters.objective(q,answer);assert.equal(grade.total,grade.maximum,c.id);
    }
   }
  }
- for(const [id,v]of [['full-mock-4',1],['full-mock-2',99],['../full-mock-1',2],['full-mock-2','1']])assert.throws(()=>loadPaper(id,v),/Unknown frozen/);
+ for(const [id,v]of [['full-mock-6',1],['full-mock-2',99],['../full-mock-1',2],['full-mock-2','1']])assert.throws(()=>loadPaper(id,v),/Unknown frozen/);
+});
+test('Full Mocks 4 and 5 use distinct non-essay stimuli and preserve fixed media',()=>{
+ const previous=registeredPapers().filter(p=>!['full-mock-4','full-mock-5'].includes(p.id)).flatMap(p=>p.questions);
+ const norm=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const visitedSources=new Set(previous.map(c=>c.question.sourceId).filter(Boolean));
+ const visitedTexts=new Set(previous.map(c=>norm(c.question.text||c.question.passage)).filter(Boolean));
+ const visitedAudio=new Set(previous.map(c=>c.audio?.entry.audioSha256).filter(Boolean));
+ const visitedImages=new Set(previous.map(c=>c.image?.sha256).filter(Boolean));
+ for(const paper of active.slice(3))for(const c of paper.questions){
+  const q=c.question;
+  if(q.type==='essay')continue;
+  const text=norm(q.text||q.passage),audio=c.audio?.entry.audioSha256,image=c.image?.sha256;
+  for(const [set,value] of [[visitedSources,q.sourceId],[visitedTexts,text],[visitedAudio,audio],[visitedImages,image]]){
+   if(!value)continue;
+   assert(!set.has(value),c.id+' uses an existing stimulus');
+   set.add(value);
+  }
+  if(q.type==='smw')assert.equal(c.audio.entry.endCue,true);
+ }
 });
 async function fixture(t){
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-mock-registry-')),app=express();app.use(express.json());
@@ -70,7 +92,7 @@ test('Catalogue/start/resume/history keep selected papers, native maxima, owners
   await f.service.assessor?.drain?.();
   const report=await f.request('/attempts/'+started.body.id+'/report');assert.equal(report.body.title,paper.title);
  }
- const rows=(await f.request('/attempts')).body;assert.equal(rows.length,3);assert.deepEqual(new Set(rows.map(r=>r.paperId)),new Set(active.map(p=>p.id)));
+ const rows=(await f.request('/attempts')).body;assert.equal(rows.length,active.length);assert.deepEqual(new Set(rows.map(r=>r.paperId)),new Set(active.map(p=>p.id)));
  const other=await f.start('full-mock-3','bob');assert.equal(other.body.paperId,'full-mock-3');assert.notEqual(other.body.id,first.body.id);
 });
 for(const paper of registeredPapers())test('Assessment/recovery trusts canonical '+paper.id+' v'+paper.version+' and retains confirmed marks',async t=>{

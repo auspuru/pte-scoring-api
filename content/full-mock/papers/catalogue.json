@@ -187,12 +187,36 @@
       "scoredQuestionCount": 65,
       "taskTypeCount": 22,
       "file": "content/full-mock/papers/full-mock-3.v5.json"
+    },
+    {
+      "id": "full-mock-4",
+      "version": 1,
+      "sha256": "4ce83b292cc20c3f9e470cc6dc23dc3d78ce158c8bcb41932e307797e1849c01",
+      "title": "IPT Brisbane — Full Mock 4",
+      "status": "frozen-draft",
+      "available": false,
+      "scoredQuestionCount": 65,
+      "taskTypeCount": 22,
+      "file": "content/full-mock/papers/full-mock-4.v1.json"
+    },
+    {
+      "id": "full-mock-5",
+      "version": 1,
+      "sha256": "5fba4d0a6c6d4ba9a86904b603ee14b762f8251eb653edc737dab0c2b67cb532",
+      "title": "IPT Brisbane — Full Mock 5",
+      "status": "frozen-draft",
+      "available": false,
+      "scoredQuestionCount": 65,
+      "taskTypeCount": 22,
+      "file": "content/full-mock/papers/full-mock-5.v1.json"
     }
   ],
   "activeVersion": 6,
   "activeVersions": {
     "full-mock-1": 6,
     "full-mock-2": 6,
-    "full-mock-3": 5
+    "full-mock-3": 5,
+    "full-mock-4": 1,
+    "full-mock-5": 1
   }
 }

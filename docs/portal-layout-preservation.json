@@ -366,5 +366,11 @@
       "feedback": "991e0538810176ee8659d77e981ccfbdb775816cf317994051fa68a8abce218a",
       "loadPlayback": "5e69ad56e2ab6d6235267f1cc427db2c7547727cd0851a9a697b6bcb797fff66"
     }
+  },
+  "fullMockScoreDisplayUpdate": {
+    "scope": "Cap student-facing Full Mock indices at 90 in the overview and history.",
+    "files": {
+      "public/full-mock-report.js": "b56b9ba3c5b90b2f5baf3039dbc736616fe10c5cafc23db36b57f5a5d799380f"
+    }
   }
 }
