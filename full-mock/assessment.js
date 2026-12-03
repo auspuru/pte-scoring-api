@@ -159,6 +159,7 @@ const legacyReportPins = require('../content/full-mock/legacy-report-compatible-
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
 const rtsPracticeBandPins = require('../content/full-mock/rts-practice-bands-compatible-pins.json');
+const sharedDeliveryReplayPins = require('../content/full-mock/shared-delivery-replay-compatible-pins.json');
 const rtsPracticeScoringPins = require('../content/full-mock/rts-practice-scoring-compatible-pins.json');
 const deliveryDeadlinePins = require('../content/full-mock/delivery-reassessment-deadline-compatible-pins.json');
 const contextualReassessmentPins = require('../content/full-mock/contextual-reassessment-compatible-pins.json');
@@ -193,6 +194,7 @@ function previousReviewedSnapshot(current, pins) {
 }
 function previousRtsSnapshot(current) {
   current = previousReviewedSnapshot(current, rtsPracticeBandPins) ?? current;
+  current = previousReviewedSnapshot(current, sharedDeliveryReplayPins) ?? current;
   current = previousReviewedSnapshot(current, rtsPracticeScoringPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryDeadlinePins) ?? current;
   current = previousReviewedSnapshot(current, contextualReassessmentPins) ?? current;
@@ -255,9 +257,12 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
-  // The RTS practice policy changes neither Full Mock scoring nor transcription.
+  // Older papers retain their saved delivery version under the shared scorer.
   const beforeRtsPracticeBands = previousReviewedSnapshot(current, rtsPracticeBandPins);
   if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands);
+  const beforeSharedDeliveryReplay = previousReviewedSnapshot(current, sharedDeliveryReplayPins);
+  if (beforeSharedDeliveryReplay) return digest(saved) === digest(beforeSharedDeliveryReplay) || compatibleTransportUpgrade(saved, beforeSharedDeliveryReplay);
+  // The RTS practice policy changes neither Full Mock scoring nor transcription.
   const beforeRtsPracticeScoring = previousReviewedSnapshot(current, rtsPracticeScoringPins);
   if (beforeRtsPracticeScoring) return digest(saved) === digest(beforeRtsPracticeScoring) || compatibleTransportUpgrade(saved, beforeRtsPracticeScoring);
   const beforeDeliveryDeadline = previousReviewedSnapshot(current, deliveryDeadlinePins);

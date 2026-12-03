@@ -616,3 +616,63 @@ test('Complete mock delivery can review a short spoken response without fabricat
  assert.equal(unavailable.deliveryEvidence.sufficient,false);
  assert.deepEqual([unavailable.pronunciation.score,unavailable.fluency.score],[null,null]);
 });
+
+test('shared delivery independently replays disputed Pronunciation 5s across all six tasks', async t => {
+  const {EVIDENCE_DELIVERY_V3}=require('../speaking-delivery');
+  t.mock.method(console,'warn',()=>{});
+  const clear={status:'scored',score:5,pattern:'clear',overallImpact:'none',
+    reason:'The words are clear.',nextStep:'Keep the clear stress.',
+    evidence:[{kind:'strength',phrase:'opening hours',start:1,end:2,observation:'Clear stress.',impact:''}]};
+  const difficult={...clear,score:4,pattern:'recurring_difficulty',overallImpact:'noticeable',
+    reason:'Recurring vowel issues make isolated words harder to understand.',
+    evidence:[1,5].map(start=>({kind:'score-impact',start,end:start+1,phrase:'opening',
+      observation:'A vowel obscures the word.',impact:'The listener needs context to identify it.'}))};
+  const fluency={score:5,flowImpact:'connected',reason:'The phrases flow.',coaching:'Keep grouping phrases.',
+    sustainedDisruption:false,evidence:[]};
+  for (const [type,replay,expected] of [
+    ['ra',difficult,4],['rs',clear,5],['di',difficult,4],['rl',clear,5],['sgd',difficult,4],['rts',null,undefined]
+  ]) {
+    const calls=[];
+    const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type},{
+      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V3,includePronunciation:true,
+      reviewEvidence:{azure:{accuracy:98,words:[{word:'opening',start:1,end:2,accuracy:65,errorType:'Mispronunciation'}]}},
+      measure:async()=>({pauses:[{start:2,end:4}]}),
+      request:async(_url,options)=>{
+        const body=JSON.parse(options.body), name=body.tool_choice.function.name;
+        calls.push(name);
+        if(name==='record_contextual_pronunciation'){
+          assert.match(body.messages[0].content,/independent pronunciation judgment/);
+          if(!replay)return {ok:false,status:503};
+        }else{
+          assert.match(body.messages[0].content,/one or two seconds with no deduction/);
+        }
+        const value=name==='record_contextual_delivery'?{pronunciation:clear,fluency}
+          :name==='record_contextual_pronunciation'?replay:fluency;
+        return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+      }
+    });
+    assert.deepEqual(calls,['record_contextual_delivery','record_contextual_pronunciation','record_contextual_fluency'],type);
+    assert.equal(result.pronunciation?.score,expected,type);
+    assert.equal(result.score,5,type);
+  }
+});
+
+test('shared Fluency replay can confirm recurring interruptions beyond a single acoustic lead',async()=>{
+  const {EVIDENCE_DELIVERY_V3}=require('../speaking-delivery');
+  const connected={score:5,reason:'The phrases flow.',coaching:'Keep grouping phrases.',sustainedDisruption:false,evidence:[]};
+  const disrupted={...connected,score:3,reason:'Repeated interruptions leave parts of phrases hanging.',
+    evidence:[1,6].map(start=>({kind:'score-impact',event:'restart',quickRecovery:false,start,end:start+.5,
+      phrase:'opening hours',observation:'The speaker stops mid-phrase and starts again.',
+      impact:'The listener has to wait for the rest of each phrase.'}))};
+  const replies=[connected,disrupted,disrupted];
+  const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rts'},{
+    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V3,measure:async()=>({pauses:[{start:2,end:4}]}),
+    request:async()=>{
+      const value=replies.shift();
+      return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
+    }
+  });
+  assert.equal(result.score,3);
+  assert.equal(result.secondReview.corroboratingScore,3);
+  assert.equal(replies.length,0);
+});

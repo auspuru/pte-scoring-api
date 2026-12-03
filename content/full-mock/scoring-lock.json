@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c91c900f87de3df0e5ab8d0cb7ac2438f0cac3f7",
+  "baseCommit": "b56bbfdde6f78569bf2d53587bd930915cf469c2",
   "checkedAt": "2026-12-03",
-  "scope": "Extend background assessment deadlines, bound retries and show scoped, read-only provider receipts to staff.",
+  "scope": "Shared contextual pronunciation and oral fluency replay policy for new speaking assessments, with exact compatibility for saved Full Mock policies.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "2435e8a281903a9379d08e4aba4381a001b307404ecf17c82b16a551b14988c4",
+        "sha256": "7581fe654486bafa649129c5c104ae6bfb14a695ec52c9fdaa7b91ad4f4ab11f",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -176,7 +176,7 @@
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "9c83e620593298e94a619f2f54736d95abc5bd7be6a0e1b5cbd85b7b95e968f6",
+        "sha256": "cf4971afd98e2e824dfd9d453602e0694ad73614867984f933ec2c8687c7c825",
         "version": null
       },
       "full-mock/session.js": {
@@ -257,11 +257,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "2a60ca1ef36ad20594b848f8acc66116ed6f9702ad8a16ab03b9c482c834911a",
-        "version": "azure-praat-contextual-delivery-v2"
+        "sha256": "e356605ff78e11df750eb7a246758ccd60e6a5c18225360a3516e1bde4106793",
+        "version": "azure-praat-contextual-delivery-v3"
       },
       "speaking-fluency.js": {
-        "sha256": "d174a910c4baa3e0f31b84c450e4acdaf0f709ff6fef922a50375ba4fbb404b6",
+        "sha256": "7541c24c55002879c3cbce0d58090e6c6eed2fb57af9a8b99f704e0f546cda63",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -269,7 +269,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "67c25133caea3073eb294bb7344358d0484a98c77ed077fb274f0fec1d94ca23",
+        "sha256": "3feae61843a995d7d279bd5cafc0092c8e96ca01168bf31e22b0852a782f96e6",
         "version": null
       },
       "speaking-pearson-content.js": {
