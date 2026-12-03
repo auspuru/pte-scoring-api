@@ -31,7 +31,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const speakingReplayBaseline = current => restoreSnapshot(current, speakingReplayPins);
+const naturalPauseBaseline = current => restoreSnapshot(current,require('../../content/full-mock/natural-pause-compatible-pins.json'));
+const speakingReplayBaseline = current => restoreSnapshot(naturalPauseBaseline(current), speakingReplayPins);
 const singleReviewAzureBaseline = current => restoreSnapshot(speakingReplayBaseline(current), singleReviewAzurePins);
 const practiceNextBaseline = current => restoreSnapshot(singleReviewAzureBaseline(current), practiceNextPins);
 const speakingMockRepeatBaseline = current => restoreSnapshot(practiceNextBaseline(current), speakingMockRepeatPins);
@@ -50,4 +51,4 @@ const sstVocabularyBaseline = current => restoreSnapshot(contextualFluencyBaseli
 const sstTranscriptReviewBaseline = current => restoreSnapshot(sstVocabularyBaseline(current), sstTranscriptReviewPins);
 const swtReviewBaseline = current => restoreSnapshot(sstTranscriptReviewBaseline(current), swtReviewPins);
 const sstCoachingBaseline = current => restoreSnapshot(swtReviewBaseline(current), pins);
-module.exports = { singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+module.exports = { naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

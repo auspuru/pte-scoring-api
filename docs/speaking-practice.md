@@ -1,4 +1,4 @@
-> Current policy (6 November 2026): Microsoft Azure is the sole pronunciation and fluency scorer. Current mock totals and publication use content plus Azure only. GPT delivery comparisons and pilot recovery sections below describe archived implementations. See [background scoring](speaking-background-scoring.md#azure-only-delivery-policy) for the active integration and migration.
+> For new Speaking assessments, Azure supplies pronunciation and a preliminary fluency band. Before publishing a below-full fluency mark, the portal reviews the whole recording for recurring or sustained disruptions. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
 
 # Speaking practice
 
@@ -165,24 +165,18 @@ and marks.
 ## Recording, privacy and transcription
 
 New Speaking Practice, Speaking Mock and Full Mock attempts use a single GPT
-audio review for content and the transcript. Azure Speech assesses pronunciation
-and oral fluency from the same saved recording and reports each trait on the
-portal's existing 0–5 scale. Provider failures leave the affected trait
-unavailable and a retry reuses confirmed content for the same recording. The
-existing zero-content gate applies. Earlier attempts retain their saved policy.
+audio review for content and the transcript. Azure Speech supplies pronunciation
+and a preliminary fluency band from the same saved recording. When the Azure
+band is below 5 and speech is assessable, a contextual audio review determines
+the fluency mark. A deduction requires timestamped evidence of recurring
+disruptions or a sustained breakdown that affects the flow. Natural boundaries
+and brief, smoothly recovered slips can earn 5. If the contextual review cannot
+confirm a band, fluency is unavailable and any confirmed companion marks remain
+available. The existing zero-content gate and Azure coverage hold still apply.
 
-Praat analyses the original recording locally alongside Azure. If measurable,
-the feedback includes timestamped quiet intervals and the pitch span for
-listening back. These observations are coaching cues. A pause can be natural
-and the measurements do not change either Azure mark. If Praat is unavailable,
-the verified Azure results and their coaching still load.
-
-The new Azure scoring policy raises the practice fluency thresholds for bands
-4 and 5 by one Azure point each (90 and 95). If Azure recognizes less than
-half of the response and its score would have reached band 4 or 5 under the
-previous thresholds, fluency is shown as unavailable. The portal keeps any
-confirmed content and pronunciation marks. These are local evidence rules,
-not Pearson cutoffs.
+Praat can include timestamped quiet intervals and the recording's pitch span
+as playback cues. These measurements do not affect the mark. Earlier attempts
+retain the delivery policy recorded when they started.
 
 ### Historical RL/SGD/RTS audio provider comparison
 

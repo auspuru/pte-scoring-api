@@ -73,7 +73,7 @@ function assessmentFrom(data, seconds) {
   return {score,reason,coaching,evidence:evidence.map(({kind,phrase,start,end,impact})=>({kind,phrase,start,end,impact}))};
 }
 
-function pearsonAssessment(data, seconds) {
+function pearsonAssessment(data, seconds, {naturalPauses=false} = {}) {
   const {score,reason,coaching,evidence,sustainedDisruption} = data || {};
   const bounded = (value, limit) => typeof value === 'string' && !!value.trim() && value.length <= limit;
   if (!Number.isFinite(seconds) || !Number.isInteger(score) || score < 0 || score > 5 ||
@@ -90,7 +90,8 @@ function pearsonAssessment(data, seconds) {
   if (disruptions.some((e,i)=>i > 0 && e.start < disruptions[i-1].end)) return null;
   const sustained = sustainedDisruption && disruptions.some(e=>e.event === 'disruption' && !e.quickRecovery);
   if (sustainedDisruption !== sustained || (score < 5) !== !!disruptions.length ||
-    (score === 4 && disruptions.filter(e=>e.event === 'hesitation' || e.event === 'restart').length > 1)) return null;
+    (!naturalPauses && score === 4 && disruptions.filter(e=>e.event === 'hesitation' || e.event === 'restart').length > 1) ||
+    (naturalPauses && score < 5 && !sustained && disruptions.length < 2)) return null;
   return {score,reason,coaching,sustainedDisruption,evidence:evidence.map(
     ({kind,phrase,start,end,impact,observation,event,quickRecovery})=>({kind,phrase,start,end,impact,observation,event,quickRecovery})
   )};
@@ -103,14 +104,17 @@ Listen independently to the entire response. The supplied low-volume intervals a
 
 async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion}) {
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
-  const primary = quickRecovery ? pearsonInstructions : instructions;
+  const naturalPauses = policyVersion === azure.NATURAL_PAUSES_VERSION;
+  const structuredEvents = quickRecovery || naturalPauses;
+  const primary = naturalPauses ? instructions + `
+Use the whole response. Natural pauses at phrase or idea boundaries, including breaths and a pause before a new request, never reduce the mark, regardless of length. A brief hesitation or restart with smooth recovery also is compatible with 5. Deduct only for recurring disruptions or a sustained breakdown that audibly impairs the flow. Base the band on listener impact across the response. For any deduction, give at least two distinct non-overlapping score-impact spans or one sustained disruption with a timestamped quote and concrete listener impact. Do not invent a deduction to justify an acoustic observation. Use event hesitation, restart or disruption for score-impact, and event none for a strength. Include observation for every span, set quickRecovery only for a real disruption with quick recovery, and set sustainedDisruption only for a sustained event with event disruption and quickRecovery false.` : quickRecovery ? pearsonInstructions : instructions;
   const followup = quickRecovery ? pearsonSecondReview : secondReviewInstructions;
   const name = 'record_contextual_fluency';
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     signal:AbortSignal.timeout(pauses ? 20000 : 45000),
     body:JSON.stringify({model,modalities:['text'],temperature:0,max_completion_tokens:1200,store:false,
-      tools:[{type:'function',function:{name,parameters:schema(seconds,quickRecovery)}}],
+      tools:[{type:'function',function:{name,parameters:schema(seconds,structuredEvents)}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
       messages:[{role:'system',content:pauses ? primary+followup : primary},{role:'user',content:[
         {type:'text',text:JSON.stringify({task:question.type,title:question.title,prompt:referenceFor(question),durationSeconds:seconds,
@@ -123,8 +127,8 @@ async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,pol
   const args = message?.tool_calls?.[0]?.function;
   const raw = args?.name === name ? args.arguments : message?.content;
   if (typeof raw !== 'string') return null;
-  const verify = quickRecovery ? pearsonAssessment : assessmentFrom;
-  try { return verify(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')),seconds); }
+  const verify = structuredEvents ? pearsonAssessment : assessmentFrom;
+  try { return verify(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')),seconds,{naturalPauses}); }
   catch { return null; }
 }
 
@@ -224,4 +228,12 @@ async function apply(recording, result, {question,transcript,previous,policyVers
   } catch { return unavailable(); }
 }
 
-module.exports = {VERSION,LEGACY_VERSION,MEASUREMENTS_VERSION,SECOND_REVIEW_VERSION,QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION,supportedVersion,assessRecording,apply};
+async function reviewNaturalPauses(wav, seconds, question, {
+  apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch
+} = {}) {
+  if (!apiKey || !audio.applies(question)) return null;
+  const review = await reviewAudio({wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION});
+  return review && {...review, model};
+}
+
+module.exports = {reviewNaturalPauses,VERSION,LEGACY_VERSION,MEASUREMENTS_VERSION,SECOND_REVIEW_VERSION,QUICK_RECOVERY_VERSION,AZURE_CONTENT_VERSION,supportedVersion,assessRecording,apply};

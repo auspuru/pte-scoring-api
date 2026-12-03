@@ -171,7 +171,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const current=approvedAudio.current(source);
     const q=current.type==='rts'?{...current,rtsContentPolicyVersion:rtsContent.VERSION}:current;
     const practiceMode=req.body.practiceMode??'timed';if(!['timed','untimed'].includes(practiceMode))throw fail('Choose timed or untimed practice.');
-    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
+    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:delivery.NATURAL_PAUSES_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
   }));
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{
@@ -235,7 +235,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
           const needsDelivery=!azure||(azure.deliveryEvidence?.sufficient!==false&&!azure.deliveryEvidence?.fluencyCoverageHold
             &&(!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency')));
           if(needsDelivery&&deliveryAssessmentAvailable){
-            const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:delivery.STRICT_VERSION};
+            const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION};
             // Azure can use the confirmed transcript for its reference, including on long recordings.
             const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(()=>null));
             if(assessed?.deliveryProvider==='azure-speech-pronunciation'){

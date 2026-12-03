@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c29756a1554bba93d3f76d59e5ced89209a13ba9",
+  "baseCommit": "3d212000c8ed7cf45dfc7255a447ad790cccbee1",
   "checkedAt": "2026-12-03",
-  "scope": "Recording-specific Speaking feedback and replay links with frozen score compatibility.",
+  "scope": "Contextual Oral Fluency review before an Azure deduction for new Speaking attempts. Existing native scoring policies remain pinned to their saved snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -112,7 +112,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "d9af84afbbdbeec6d0fc25e8b725540678b9b2fa57b93ff6ce40121bca9151d0",
+        "sha256": "7d6e3bdb080e6a51e97d98f7b9c7f6b6337e059e5978ff2b789e02102af1cdc0",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -128,7 +128,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "2baf6ef444d9ee986d01c0f01dbba940ff8c415dee867eb173a81afb4b17e24c",
+        "sha256": "8ae26452bfcb557c03288021c31f51227f75fd020d4bb5d997fedd573788ef6a",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -164,7 +164,7 @@
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "958e09b1ac83ed32339c611519e1ef460af2158eb000c29690c85437faf414af",
+        "sha256": "86c15300b08f03f0f9ba2af04b9c74d3986d0e2ad47120ffa0fe58d931965ec4",
         "version": null
       },
       "full-mock/session.js": {
@@ -241,11 +241,11 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "2975c82c30787b6cdf3f17bcd06e6bc795358eff3c531c74c8438f48dcceacf2",
-        "version": null
+        "sha256": "e91373ec02118f317b05bb5a23ba37be29df392559fffe8c21e70c7359f6543a",
+        "version": "azure-delivery-contextual-fluency-v1"
       },
       "speaking-fluency.js": {
-        "sha256": "06e8e96914bc7ba40789bcf844b14f0b622e2b9067c3f8a4adb4ef65165b1d8d",
+        "sha256": "b46687d0050de810a7b020e45497e712bb5bb8255e725a79bd6d1acd9c924367",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -253,7 +253,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "fe83ca68f2a6daeeb7367700d8f8200d216cd06d97531370fe6dc613a60af266",
+        "sha256": "b8fa36081009ba15dd827116347f84ad3d017b276671127c0fc1effd4271d1b3",
         "version": null
       },
       "speaking-pearson-content.js": {
