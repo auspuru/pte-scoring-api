@@ -20,7 +20,7 @@ function assertAzureReplacementAllowed(state) {
   }
 }
 
-function create({store,validate,now=Date.now,assess=continuous.assessRecording,assessContent,assemble=require('./recording').assemble,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording}) {
+function create({store,validate,now=Date.now,assess=continuous.assessRecording,assessContent,recoverDelivery,assemble=require('./recording').assemble,providerConfiguration=()=>assess===continuous.assessRecording?continuous.configuration():{ready:true},rebandCurrent=assess===continuous.assessRecording}) {
   const jobs=new Map();
   async function read(owner,id) {
     const record=await store.get(owner,id);if(!record)throw fail('Attempt not found.',404);
@@ -45,12 +45,20 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
     return {...before,activatedAt:now(),policy:structuredClone(state.assessment.completionPolicy)};
   }
   function eligible(paper,state) {
-    if (requiresContextualFluency(state)) return [];
+    const contextual=requiresContextualFluency(state);
     const report=aggregate(paper,state);
     return paper.questions.flatMap((candidate,index)=>{
       const response=state.responses[index+1],job=state.assessment.items[candidate.id];
       const segments=response?.segments.filter(s=>!s.cancelled&&s.chunkCount!==0)||[];
       const content=job?.stages?.content?.value, limits=require('./adapters').maxima(candidate.question), excluded=report.items[index]?.status==='excluded';
+      if(contextual){
+        const row=report.items[index], missing=row?.unavailableTraits;
+        const stage=job?.stages?.delivery;
+        return recoverDelivery&&TYPES.has(candidate.question.type)&&missing?.length&&segments.length===1&&
+          stage?.status==='partial'&&!stage.uncertain&&!stage.recoveryBlocked&&stage.audioQuality!=='insufficient-speech'&&
+          !Object.values(job.stages).some(receipt=>receipt?.uncertain||receipt?.recoveryBlocked||receipt?.status==='running')
+          ? [{id:candidate.id,number:index+1,type:candidate.question.type,previous:row.scores,segment:segments[0].id,missing}] : [];
+      }
       const recoverable=excluded&&job?.status==='failed'&&job.inputHash===require('./aggregation').inputHash(response)&&job.snapshotHash===state.assessment.snapshotHash
         &&job.stages?.transcription?.status==='complete'&&typeof job.stages.transcription.value==='string'&&!!job.stages.transcription.value.trim()
         &&job.stages?.content?.status==='complete'&&Number.isInteger(content?.total)&&content.total>0&&content.total<=limits.content&&content.maximum===limits.content
@@ -64,6 +72,11 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   }
   function replace(state,op,paper) {
     const job=state.assessment.items[op.questionId];
+    if(op.contextualResult){
+      job.result=structuredClone(op.contextualResult);
+      job.stages.delivery=structuredClone(op.contextualDelivery);
+      return;
+    }
     if(op.preparedResult){
       job.status='assessed';job.inputHash=op.inputHash;job.result=structuredClone(op.preparedResult);job.stages=structuredClone(op.preparedStages);delete job.reason;
       if(job.result.gated)return;
@@ -86,7 +99,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   // original exclusion and its publication evidence without weakening review
   // validation for any unrelated question or stage.
   function applyReplacement(state,items,{operation,at,paper}={}) {
-    assertAzureReplacementAllowed(state);
+    if(items.some(item=>!item.contextualResult))assertAzureReplacementAllowed(state);
     const policy=require('../mock-result-review'),review=state.instructorReview;
     const published=review?.version===policy.VERSION&&review.status==='published';
     let before;
@@ -115,7 +128,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   function view(owner,id,record) {
     return {owner,attemptId:id,paperId:record.paper.id,paperVersion:record.paper.version,evidenceHash:fingerprint(record.state),profiles:aggregate(record.paper,record.state).profiles,questions:eligible(record.paper,record.state),operations:Object.fromEntries(Object.entries(record.state.deliveryReassessments||{}).map(([id,op])=>{const value=structuredClone(op);if(op.batch){value.completedCount=op.items.filter(item=>item.status==='complete').length;value.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;}if(['review','partial'].includes(op.status)&&op.evidenceHash===fingerprint(record.state)){try{const proposed=structuredClone(record.state),items=op.batch?op.items.filter(item=>item.status==='complete'):[op];applyReplacement(proposed,items,{paper:record.paper});const preview=aggregate(record.paper,proposed);value.proposedProfiles=preview.profiles;value.proposalIssues=[...preview.items.filter(item=>!['assessed','excluded'].includes(item.status)).map(item=>({id:item.id,number:record.paper.questions.findIndex(candidate=>candidate.id===item.id)+1,type:item.type,status:item.status})),...selectedIssues(record.paper,preview,items)];value.proposalReady=preview.ready&&value.proposalIssues.length===0;if(preview.ready&&value.proposalIssues.length)value.proposalError='A confirmed selected recording would remain excluded. Its replacement was not published.';}catch(error){value.proposalReady=false;value.proposalError=error.status?error.message:'The proposed report could not be verified. Original marks are retained.';}}return [id,value];}))};
   }
-  async function inspect(owner,id){const record=await read(owner,id);if(!requiresContextualFluency(record.state))for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id)||value.provider.ready===false&&!q.needsContent}));return value;}
+  async function inspect(owner,id){const record=await read(owner,id);for(const [operation,op] of Object.entries(record.state.deliveryReassessments||{}))if(op.batch&&(['queued','running','paused'].includes(op.status)||op.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)))schedule(owner,id,operation);const value=view(owner,id,record);value.contextual=requiresContextualFluency(record.state);value.provider=providerConfiguration();value.questions=value.questions.map(q=>({...q,blocked:blocked(record.state,q.id)||value.provider.ready===false&&!q.needsContent&&!q.missing}));return value;}
   function blocked(state,questionId) {
     const job=state.assessment?.items?.[questionId];if(job?.result?.partialDelivery&&job.stages?.delivery?.uncertain)return true;
     if(['failed','pending'].includes(job?.status)&&Object.values(job.stages||{}).some(stage=>stage?.uncertain||stage?.status==='running'))return true;
@@ -129,7 +142,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   }
   async function workBatch(owner,id,operation) {
     while(true){
-      const record=await read(owner,id);assertAzureReplacementAllowed(record.state);let claimed;
+      const record=await read(owner,id);let claimed;
       await store.update(owner,id,state=>{
         claimed=null;check(state,record.paper);const op=state.deliveryReassessments?.[operation];
         if(!op?.batch||!['queued','running','paused'].includes(op.status))return state;
@@ -138,7 +151,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(op.items.some(item=>item.status==='running'))return state;
         const item=op.items.find(item=>item.status==='queued');
         if(!item){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();return state;}
-        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+10*60*1000;op.status='running';claimed=structuredClone(item);return state;
+        item.status='running';item.startedAt=now();item.leaseExpiresAt=now()+(item.missing?25:10)*60*1000;op.status='running';claimed=structuredClone(item);return state;
       });
       if(!claimed){
         const saved=await store.get(owner,id),op=saved?.state.deliveryReassessments?.[operation];
@@ -148,11 +161,40 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         }
         return;
       }
-      let result,audio,sent=false,error,preparedResult,preparedStages,deliveryUncertain=false,deliveryMessage;
+      let result,audio,sent=false,error,preparedResult,preparedStages,deliveryUncertain=false,deliveryMessage,contextualResult,contextualDelivery;
       const contentOnly=()=>({version:'content-only',contentOnly:true,pronunciation:{score:preparedResult?.scores?.pronunciation??null,raw:null},fluency:{score:preparedResult?.scores?.fluency??null,raw:null}});
       try{
         const candidate=record.paper.questions.find(q=>q.id===claimed.questionId),number=record.paper.questions.indexOf(candidate)+1;
         audio=await recordingBytes(owner,id,record.state.responses[number],claimed.segment,store.getChunk);
+        if(claimed.missing){
+          const decoded=await assemble(owner,id,candidate.question,record.state.responses[number],{getChunk:store.getChunk});
+          if(decoded.status!=='ready')throw Object.assign(Error('The recording could not be prepared.'),{providerStarted:false});
+          const checkpoint=async stages=>store.update(owner,id,state=>{
+            const op=state.deliveryReassessments[operation],item=op?.items.find(row=>row.questionId===claimed.questionId);
+            if(!op||fingerprint(state)!==op.evidenceHash||item?.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.',409);
+            item.contextualStages=structuredClone(stages);return state;
+          });
+          const expectedRecording=claimed.previous.result.recordingHash;
+          if(expectedRecording&&decoded.recording.hash!==expectedRecording)throw Object.assign(Error('The saved recording changed.'),{providerStarted:false});
+          const previous=structuredClone(claimed.previous.stages);
+          sent=true;
+          const value=await recoverDelivery(record.state,candidate.question,record.state.responses[number],{recording:decoded.recording,previous,checkpoint});
+          const {nativeValid}=require('./aggregation'), maxima=require('./adapters').maxima(candidate.question);
+          if(!nativeValid(value,maxima)||value.gated)throw Object.assign(Error('The missing delivery mark could not be verified.'),{providerStarted:false,uncertain:Object.values(value.stages||{}).some(stage=>stage?.uncertain)});
+          const original=claimed.previous.result;
+          const scores={...original.scores};
+          const traits={...claimed.previous.stages.delivery.traits};
+          for(const key of claimed.missing){
+            const trait=value.stages?.delivery?.traits?.[key];
+            if(!trait||trait.score!==value.scores[key])throw Error('The missing delivery evidence could not be verified.');
+            scores[key]=trait.score;traits[key]=trait;
+          }
+          const {partialDelivery,unavailableTraits,...retained}=original;
+          contextualResult={...retained,scores,total:Object.values(scores).reduce((sum,score)=>sum+score,0),maximum:Object.values(maxima).reduce((sum,max)=>sum+max,0)};
+          if(!nativeValid(contextualResult,maxima))throw Error('Invalid restored marks.');
+          contextualDelivery={status:'complete',uncertain:false,traits};
+          result={version:'saved-contextual-delivery',pronunciation:traits.pronunciation,fluency:traits.fluency};
+        }
         if(claimed.needsContent){
           const decoded=await assemble(owner,id,candidate.question,record.state.responses[number],{getChunk:store.getChunk});
           if(decoded.status!=='ready')throw Object.assign(Error('The recording could not be prepared for assessment.'),{providerStarted:false});
@@ -179,7 +221,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(!['running','confirmation-pending'].includes(item.status)||item.startedAt!==claimed.startedAt)throw fail('Reassessment operation changed.',409);
         if(['published','discarded','stale'].includes(op.status)){if(result){item.lateResult=result;item.lateCompletedAt=now();}return state;}
         if(error){const uncertain=error.uncertain===true||sent&&error.providerStarted!==false;item.status=uncertain?'confirmation-pending':'failed';item.message=uncertain?'The assessment did not return a confirmed result. This recording will not be sent again automatically; its original marks are retained.':'The saved recording could not be assessed. Its original marks are retained. Check recording availability and provider configuration.';}
-        else{item.status='complete';item.result=result;item.recordingHash=require('./store').hash(audio.bytes);if(preparedResult){item.preparedResult=preparedResult;item.preparedStages=preparedStages;}if(deliveryMessage){item.message=deliveryMessage;item.deliveryUncertain=deliveryUncertain;}}
+        else{item.status='complete';item.result=result;item.recordingHash=require('./store').hash(audio.bytes);if(contextualResult){item.contextualResult=contextualResult;item.contextualDelivery=contextualDelivery;}if(preparedResult){item.preparedResult=preparedResult;item.preparedStages=preparedStages;}if(deliveryMessage){item.message=deliveryMessage;item.deliveryUncertain=deliveryUncertain;}}
         item.completedAt=now();
         if(!op.items.some(item=>['queued','running'].includes(item.status))){op.status=op.items.every(item=>item.status==='complete')?'review':'partial';op.completedAt=now();}
         return state;
@@ -189,12 +231,13 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
   async function sendBatch(owner,id,body) {
     const {operation,evidenceHash}=body;
     if(!/^[a-zA-Z0-9:-]{8,100}$/.test(operation||''))throw fail('A stable reassessment operation is required.',400);
-    const record=await read(owner,id);assertAzureReplacementAllowed(record.state);
+    const record=await read(owner,id);
     const available=eligible(record.paper,record.state),previous=record.state.deliveryReassessments?.[operation];
     if(previous){if(!previous.batch||body.all===true&&!previous.all||body.all!==true&&digest(previous.questionIds)!==digest(body.questionIds)||!!previous.autoPublish!==(body.autoPublish===true))throw fail('Operation belongs to another selection.',409);return inspect(owner,id);}
+    if(requiresContextualFluency(record.state)&&!available.length)assertAzureReplacementAllowed(record.state);
     const questionIds=body.all===true?available.filter(q=>!blocked(record.state,q.id)).map(q=>q.id):body.questionIds;
     if(!Array.isArray(questionIds)||!questionIds.length||questionIds.length>65||new Set(questionIds).size!==questionIds.length||questionIds.some(id=>typeof id!=='string'))throw fail('Select at least one available saved speaking recording.',400);
-    const configured=providerConfiguration();if(!configured.ready&&!questionIds.some(id=>available.find(q=>q.id===id)?.needsContent))throw fail(configured.message,409);
+    const configured=providerConfiguration();if(!configured.ready&&!questionIds.some(id=>available.some(q=>q.id===id&&(q.needsContent||q.missing))))throw fail(configured.message,409);
     await store.update(owner,id,state=>{
       check(state,record.paper);state.deliveryReassessments||={};const old=state.deliveryReassessments[operation];
       if(old){if(!old.batch||digest(old.questionIds)!==digest(questionIds))throw fail('Operation belongs to another selection.',409);return state;}
@@ -205,7 +248,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
       const needsEarlierPublication=!aggregate(record.paper,state).ready||!require('./aggregation').availableMarks(state)&&questionIds.some(id=>rows.find(q=>q.id===id).needsContent);
       if(needsEarlierPublication&&body.autoPublish!==true)throw fail('Use the current admin recording controls to reassess and publish this earlier attempt.');
       const earlierPublication=needsEarlierPublication?activateEarlier(state,record.paper):null;
-      state.deliveryReassessments[operation]={batch:true,all:body.all===true,autoPublish:body.autoPublish===true,questionIds:[...questionIds],evidenceHash:fingerprint(state),status:'queued',at:now(),...(earlierPublication?{earlierPublication}:{}),items:questionIds.map(questionId=>{const row=rows.find(q=>q.id===questionId);return{questionId,number:row.number,type:row.type,segment:row.segment,status:'queued',previous:structuredClone(state.assessment.items[questionId]),previousScores:structuredClone(row.previous),...(row.needsContent?{needsContent:true,inputHash:require('./aggregation').inputHash(state.responses[row.number]),contentStages:row.sameInput?structuredClone(state.assessment.items[questionId].stages||{}):{}}:{})};})};return state;
+      state.deliveryReassessments[operation]={batch:true,all:body.all===true,autoPublish:body.autoPublish===true,questionIds:[...questionIds],evidenceHash:fingerprint(state),status:'queued',at:now(),...(earlierPublication?{earlierPublication}:{}),items:questionIds.map(questionId=>{const row=rows.find(q=>q.id===questionId);return{questionId,number:row.number,type:row.type,segment:row.segment,status:'queued',previous:structuredClone(state.assessment.items[questionId]),previousScores:structuredClone(row.previous),...(row.missing?{missing:row.missing}:{}),...(row.needsContent?{needsContent:true,inputHash:require('./aggregation').inputHash(state.responses[row.number]),contentStages:row.sameInput?structuredClone(state.assessment.items[questionId].stages||{}):{}}:{})};})};return state;
     });
     schedule(owner,id,operation);return inspect(owner,id);
   }

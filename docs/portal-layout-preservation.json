@@ -552,5 +552,17 @@
       "full-mock/adapters.js": "a8490d87ff41bd0a98edd69fdd784230d40214de88ff8344034e4339febb34af",
       "full-mock/assessment.js": "911ccc8b88566c882fb5efbcc0510f0e487d5ecf8ca33adeb71fe90121411d2c"
     }
+  },
+  "contextualReassessment": {
+    "scope": "Recover missing contextual delivery marks from saved recordings.",
+    "files": {
+      "content/full-mock/contextual-reassessment-compatible-pins.json": "549dc587db75dfd6ea2b61cc549c5658e3ae05de14d069c826399090e7ee48f0",
+      "content/full-mock/scoring-lock.json": "9855fe41969b10e644bf9e1ee558da557c329dac87dd11c87a3cd23703dcbbf9",
+      "full-mock/api.js": "383de03509a5dc11452d2e792d5b260f3e3a438707d5dcbd848e937263f1d1f6",
+      "full-mock/assessment.js": "20dce82d6e4c692ebf1ccb564136d5bf765107674eb7051cec323c0c93f294de",
+      "full-mock/delivery-reassessment.js": "b6c780aa15c46babb763494f7fdb7d7cf050373989e2884cd10f3c78c05010c0",
+      "public/admin-azure-reassessment.js": "ee4b9ba4f6cec45d470d4b78ced7cd4e76a36e9d3f076793428f7434ad6b1373",
+      "public/admin.html": "88bfc2b07e91c4b8e98c28c938e2cfe9b53c50264482b6b1a544dbef177c438b"
+    }
   }
 }

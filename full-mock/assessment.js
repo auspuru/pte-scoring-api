@@ -158,6 +158,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const contextualReassessmentPins = require('../content/full-mock/contextual-reassessment-compatible-pins.json');
 const deliveryTraitRecoveryPins = require('../content/full-mock/delivery-trait-recovery-compatible-pins.json');
 const savedFullMockReceiptPins = require('../content/full-mock/saved-full-mock-receipt-compatible-pins.json');
 const confirmedRateLimitPins = require('../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json');
@@ -188,6 +189,7 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, contextualReassessmentPins) ?? current;
   current = previousReviewedSnapshot(current, deliveryTraitRecoveryPins) ?? current;
   current = previousReviewedSnapshot(current, savedFullMockReceiptPins) ?? current;
   current = previousReviewedSnapshot(current, confirmedRateLimitPins) ?? current;
@@ -247,6 +249,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeContextualReassessment = previousReviewedSnapshot(current, contextualReassessmentPins);
+  if (beforeContextualReassessment) return digest(saved) === digest(beforeContextualReassessment) || compatibleTransportUpgrade(saved, beforeContextualReassessment);
   const beforeDeliveryTraitRecovery = previousReviewedSnapshot(current, deliveryTraitRecoveryPins);
   if (beforeDeliveryTraitRecovery) return digest(saved) === digest(beforeDeliveryTraitRecovery) || compatibleTransportUpgrade(saved, beforeDeliveryTraitRecovery);
   const beforeSavedFullMockReceipt = previousReviewedSnapshot(current, savedFullMockReceiptPins);
@@ -1341,6 +1345,17 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     if (q.type !== 'rts' || result.status !== 'assessed') return result;
     return { ...result, contentPolicyVersion: question.rtsContentPolicyVersion };
   }
+  async function recoverDelivery(state,q,response,{recording,previous,checkpoint}) {
+    const adapter=validate(state);
+    const content=previous.content?.value;
+    if(content?.version===require('../speaking-pearson-content').VERSION&&!previous.delivery?.traits?.pronunciation){
+      delete previous.content;
+    }
+    const run=1+Math.max(0,...Object.values(previous).map(stage=>stage?.attemptedRun||0));
+    return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,requireCompleteResult:true,
+      describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
+      deliveryPolicy:state.assessment.snapshot.configuration.delivery.version});
+  }
   async function prepareContent(state,q,response,{recording,previous,checkpoint}) {
     const adapter=validate(state);
     if (state.assessment.snapshot.scoringSources.files['speaking-fluency.js']?.version === require('../speaking-fluency').QUICK_RECOVERY_VERSION)
@@ -1348,6 +1363,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const run=1+Math.max(0,...Object.values(previous||{}).map(stage=>Number.isInteger(stage?.attemptedRun)?stage.attemptedRun:0));
     return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,completionPolicy:COMPLETION_POLICY,contentOnly:true});
   }
-  return { snapshot: currentSnapshot, snapshotFor, prepareContent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
+  return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
 }
 module.exports = { VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };

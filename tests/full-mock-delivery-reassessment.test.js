@@ -261,3 +261,38 @@ test('An earlier instructor exclusion is also preserved when a single-recording 
  assert.equal(require('../mock-result-review').publicationValid(after,'full'),true);assert.equal(aggregate(f.paper,after).ready,true);
  assert.deepEqual(after.assessment.exclusions,before.assessment.exclusions);assert.deepEqual(after.deliveryReassessments[body.operation].instructorReviewAmendment.beforeConfirmed,before.instructorReview.confirmed);
 });
+
+for(const missing of ['pronunciation','fluency'])test('Contextual reassessment publishes only missing '+missing,async t=>{
+ const f=await fixture(t,async()=>assert.fail('Azure-only fallback'),{currentPolicy:true});
+ const {COMPLETION_POLICY}=require('../full-mock/aggregation');
+ const keep=missing==='fluency'?'pronunciation':'fluency';
+ await f.store.update(f.owner,f.id,state=>{
+   const job=state.assessment.items[f.q.id],r=job.result;
+   state.assessment.completionPolicy={version:COMPLETION_POLICY,snapshotHash:state.assessment.snapshotHash};
+   r.scores[missing]=null;r.total-=5;r.maximum-=5;r.unavailableTraits=[missing];r.partialDelivery=COMPLETION_POLICY;
+   job.stages={transcription:{status:'complete',value:'saved transcript'},
+     content:{status:'complete',value:{total:r.scores.content,maximum:r.maxima.content,scoringMode:'ai',contentStatus:'assessed'}},
+     delivery:{status:'partial',uncertain:false,traits:{[keep]:{score:5}}}};
+   return state;
+ });
+ const before=(await f.store.get(f.owner,f.id)).state;
+ let calls=0;
+ const api=create({store:f.store,validate:assessment.createEngine({store:f.store}).validate,
+   assess:async()=>assert.fail('Azure-only fallback'),providerConfiguration:()=>({ready:false}),
+   assemble:async()=>({status:'ready',recording:{hash:'saved-recording'}}),
+   recoverDelivery:async(_state,q,_response,{previous})=>{
+     calls++;assert.equal(previous.delivery.traits[keep].score,5);
+     const scores={content:2,[missing]:3,[keep]:4};
+     return {...adapters.result(q,scores),stages:{delivery:{status:'complete',traits:{[missing]:{score:3},[keep]:{score:4}}}}};
+   }});
+ const view=await api.inspect(f.owner,f.id);
+ assert.deepEqual(view.questions.map(q=>[q.missing,q.blocked]),[[[missing],false]]);
+ const body={operation:'contextual:'+missing,questionIds:[f.q.id],evidenceHash:view.evidenceHash,autoPublish:true};
+ await api.send(f.owner,f.id,body);await api.drain();await api.send(f.owner,f.id,body);
+ const after=(await f.store.get(f.owner,f.id)).state,job=after.assessment.items[f.q.id];
+ assert.equal(after.deliveryReassessments[body.operation].status,'published');
+ assert.deepEqual(job.result.scores,{content:6,[missing]:3,[keep]:5});
+ assert.equal(aggregate(f.paper,after).partialCount,0);
+ for(const [id,original] of Object.entries(before.assessment.items))if(id!==f.q.id)assert.deepEqual(after.assessment.items[id],original);
+ assert.equal(calls,1);
+});

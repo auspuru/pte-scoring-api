@@ -31,7 +31,7 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const deliveryTraitRecoveryBaseline = current => restoreSnapshot(current,require('../../content/full-mock/delivery-trait-recovery-compatible-pins.json'));
+const deliveryTraitRecoveryBaseline = current => restoreSnapshot(restoreSnapshot(current,require('../../content/full-mock/contextual-reassessment-compatible-pins.json')),require('../../content/full-mock/delivery-trait-recovery-compatible-pins.json'));
 const savedFullMockReceiptBaseline = current => restoreSnapshot(deliveryTraitRecoveryBaseline(current),require('../../content/full-mock/saved-full-mock-receipt-compatible-pins.json'));
 const confirmedRateLimitBaseline = current => restoreSnapshot(savedFullMockReceiptBaseline(current),require('../../content/full-mock/confirmed-rate-limit-recovery-compatible-pins.json'));
 const backgroundDeadlineBaseline = current => restoreSnapshot(confirmedRateLimitBaseline(current),require('../../content/full-mock/background-scoring-deadline-compatible-pins.json'));
