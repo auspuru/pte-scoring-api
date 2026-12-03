@@ -82,6 +82,37 @@ function attemptQuestion(a){
   // Attempts started before the policy was versioned must finish under the original rules.
   return rtsContent.forSavedQuestion(q,q?.rtsContentPolicyVersion??a.result?.contentPolicyVersion);
 }
+// Align replay links to the saved Azure word timeline, not estimated model timestamps.
+// This is a presentation-only correction: marks, reasons and saved evidence are unchanged.
+function alignedPracticeReplay(trait,reviewEvidence,name){
+  if(!trait||!Array.isArray(trait.evidence)||!Array.isArray(reviewEvidence?.azure?.words))return trait;
+  const normalize=value=>String(value||'').toLowerCase().replace(/[’‘]/g,"'").match(/[a-z0-9]+(?:'[a-z0-9]+)*/g)||[];
+  const words=reviewEvidence.azure.words.filter(w=>Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>w.start&&w.start>=0)
+    .sort((a,b)=>a.start-b.start).flatMap(w=>normalize(w.word).map(token=>({...w,token})));
+  return {...trait,evidence:trait.evidence.map(row=>{
+    if(!row||row.kind==='acoustic-observation')return row;
+    const phrase=normalize(row.phrase);
+    const unlinked=()=>({...row,start:null,end:null});
+    if(!phrase.length||!Number.isFinite(row.start)||!Number.isFinite(row.end))return unlinked();
+    const matches=[];
+    for(let i=0;i+phrase.length<=words.length;i++){
+      const span=words.slice(i,i+phrase.length);
+      if(span.every((w,j)=>w.token===phrase[j]&&(!j||w.start-span[j-1].end<=1.5))){
+        const start=span[0].start,end=span[span.length-1].end;
+        matches.push({start,end,distance:Math.abs(start-row.start)+Math.abs(end-row.end)});
+      }
+    }
+    matches.sort((a,b)=>a.distance-b.distance);
+    const best=matches[0];
+    if(!best||matches.length>1&&(best.distance>3||matches[1].distance-best.distance<.5))return unlinked();
+    if(name==='fluency'){
+      // Keep the original disruption/pause window only if the quoted words
+      // actually overlap it. A word match alone cannot locate a pause.
+      return best.end>row.start&&best.start<row.end?row:unlinked();
+    }
+    return {...row,start:best.start,end:best.end};
+  })};
+}
 function azureResult(a,q){
   const source=scoring.resultForClient(a.result,a.transcript||'');if(!source)return null;
   const imageFeedback={overview:'Describe Image content reviewed.',strengths:[],improvements:[],quote:undefined,coverage:undefined,
@@ -104,8 +135,8 @@ function azureResult(a,q){
         deliveryVersion:azure?.deliveryVersion||delivery.VERSION,deliveryProvider:'azure-speech-pronunciation',
         deliveryStatus:azure?.deliveryStatus||'Azure audio assessment unavailable',
         deliveryEvidence:azure?.deliveryEvidence??null,deliveryFailureTraits:azure?.deliveryFailureTraits??null,
-        pronunciation:deliveryTrait(practiceDeliveryTrait(azure,'pronunciation',q.type)),
-        fluency:deliveryTrait(practiceDeliveryTrait(azure,'fluency',q.type))
+        pronunciation:deliveryTrait(alignedPracticeReplay(practiceDeliveryTrait(azure,'pronunciation',q.type),azure?.reviewEvidence,'pronunciation')),
+        fluency:deliveryTrait(alignedPracticeReplay(practiceDeliveryTrait(azure,'fluency',q.type),azure?.reviewEvidence,'fluency'))
       }:{
         deliveryVersion:contextualFluency.VERSION,deliveryProvider:'openai',
         pronunciation:deliveryTrait(source.pronunciation),
