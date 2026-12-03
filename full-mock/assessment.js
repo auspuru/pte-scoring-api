@@ -1065,7 +1065,11 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   const trustedSnapshots = new Map([...trustedPapers].map(([paperHash, paperValue]) => {
     const current = paperHash === currentSnapshot.paperHash ? currentSnapshot : snapshot(providerConfiguration, undefined, paperValue);
     const previous = previousAdapters && previousProviderConfiguration ? snapshot(previousProviderConfiguration, undefined, paperValue) : null;
-    const preRts = previousRtsSnapshot(previous ?? current);
+    // A new attempt on the active paper has no historical RTS snapshot to
+    // restore. Use the current snapshot for that case; older paper hashes
+    // still require their exact verified pre-RTS projection.
+    const preRts = previousRtsSnapshot(previous ?? current)
+      ?? (paperHash === currentSnapshot.paperHash ? current : null);
     return [paperHash, { current, hash: digest(current), compatibleAdapters: new Map(), preRts, preRtsHash: preRts && digest(preRts),
       previous,
       historical:historical.map(entry => ({adapters:entry.adapters,snapshot:snapshot(entry.providerConfiguration, undefined, paperValue)})),
