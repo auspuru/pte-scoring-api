@@ -180,6 +180,7 @@ const fluencyValidationPins = require('../content/full-mock/fluency-validation-c
 const fluencyRecoveryPins = require('../content/full-mock/fluency-recovery-compatible-pins.json');
 const naturalPausePins = require('../content/full-mock/natural-pause-compatible-pins.json');
 const speakingReplayPins = require('../content/full-mock/speaking-replay-compatible-pins.json');
+const reassessmentPolicyPins = require('../content/full-mock/reassessment-policy-compatible-pins.json');
 const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
@@ -194,6 +195,8 @@ function previousReviewedSnapshot(current, pins) {
   return { ...current, scoringSources:sources };
 }
 function previousRtsSnapshot(current) {
+  current = previousReviewedSnapshot(current, reassessmentPolicyPins) ?? current;
+  current = previousReviewedSnapshot(current, pearsonPronunciationGuidePins) ?? current;
   current = previousReviewedSnapshot(current, rtsPracticeBandPins) ?? current;
   current = previousReviewedSnapshot(current, sharedDeliveryReplayPins) ?? current;
   current = previousReviewedSnapshot(current, rtsPracticeScoringPins) ?? current;
@@ -259,6 +262,8 @@ function compatibleTransportUpgrade(saved, current) {
   // Source projections preserve the frozen provider and model for each task.
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
+  const beforeReassessmentPolicy = previousReviewedSnapshot(current, reassessmentPolicyPins);
+  if (beforeReassessmentPolicy) return digest(saved) === digest(beforeReassessmentPolicy) || compatibleTransportUpgrade(saved, beforeReassessmentPolicy);
   // Older papers retain their saved delivery version under the shared scorer.
   const beforeRtsPracticeBands = previousReviewedSnapshot(current, rtsPracticeBandPins);
   if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands);
@@ -1356,7 +1361,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   async function assessWithSnapshot(adapter, state, q, response, options) {
     const question = questionForRtsPolicy(q, state.assessment.snapshot);
     const pin = state.assessment.snapshot.scoringSources.files['speaking-fluency.js'];
-    const fluencyHashes = [quickRecoveryFluencyPins, fluencySecondReviewPins, praatPins, fluencyPins].map(pins => pins.currentFiles['speaking-fluency.js']);
+    const fluencyHashes = [pearsonPronunciationGuidePins, sharedDeliveryReplayPins, quickRecoveryFluencyPins, fluencySecondReviewPins, praatPins, fluencyPins].map(pins => pins.currentFiles['speaking-fluency.js']);
     const contentVersion = state.assessment.snapshot.scoringSources.files['speaking-pearson-content.js']?.version;
     const fluencyPolicy = require('../speaking-fluency').azureContentPolicyFor(contentVersion)
       ?? (pin && fluencyHashes.includes(pin.sha256) ? pin.version : undefined);
@@ -1374,7 +1379,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       delete previous.content;
     }
     const run=1+Math.max(0,...Object.values(previous).map(stage=>stage?.attemptedRun||0));
-    return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,requireCompleteResult:true,recoverMissingDelivery:true,backgroundRequestMs:480000,
+    const completionPolicy = needsAllQuestions(state) ? ALL_QUESTIONS_POLICY : availableMarks(state) ? COMPLETION_POLICY : undefined;
+    return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,completionPolicy,requireCompleteResult:completionPolicy!==COMPLETION_POLICY,recoverMissingDelivery:true,backgroundRequestMs:480000,
       describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
       deliveryPolicy:state.assessment.snapshot.configuration.delivery.version});
   }

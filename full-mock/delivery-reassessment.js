@@ -179,30 +179,37 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
           const previous=structuredClone(claimed.previous.stages);
           sent=true;
           const value=await recoverDelivery(record.state,candidate.question,record.state.responses[number],{recording:decoded.recording,previous,checkpoint});
-          const {nativeValid}=require('./aggregation'), maxima=require('./adapters').maxima(candidate.question);
-          if(!nativeValid(value,maxima)||value.gated){
-            const stages=value.stages||{};
-            const failed=value.reason==='content-unavailable'?stages.content:stages.delivery;
+          const {nativeValid,partialValid}=require('./aggregation'), maxima=require('./adapters').maxima(candidate.question);
+          const stages=value.stages||{};
+          const uncertain=Object.values(stages).some(stage=>stage?.uncertain||stage?.status==='running');
+          const recovered=claimed.missing.filter(key=>Number.isFinite(value.scores?.[key]) && stages.delivery?.traits?.[key]?.score===value.scores[key]);
+          const verified=nativeValid(value,maxima)||partialValid(value,maxima,stages,candidate.question.type);
+          if(!verified||value.gated||uncertain||!recovered.length){
+            const failed=value.reason==='content-unavailable'?stages.content:
+              value.reason==='transcription-unavailable'?stages.transcription:stages.delivery;
             const issue=failed?.failureCode;
             const outcome=Number.isInteger(issue)&&issue>=400&&issue<=599?`Provider returned HTTP ${issue}.`:
               failed?.uncertain?'The scoring request ended without a confirmed provider response.':
               value.reason==='content-unavailable'||value.gated?'The review could not confirm the content evidence required by this scoring policy.':
               'The review did not verify the missing delivery mark.';
-            throw Object.assign(Error(outcome),{displayOutcome:outcome,providerStarted:false,uncertain:Object.values(stages).some(stage=>stage?.uncertain)});
+            throw Object.assign(Error(outcome),{displayOutcome:outcome,providerStarted:false,uncertain});
           }
           const original=claimed.previous.result;
           const scores={...original.scores};
           const traits={...claimed.previous.stages.delivery.traits};
-          for(const key of claimed.missing){
-            const trait=value.stages?.delivery?.traits?.[key];
-            if(!trait||trait.score!==value.scores[key])throw Error('The missing delivery evidence could not be verified.');
-            scores[key]=trait.score;traits[key]=trait;
+          for(const key of recovered){
+            traits[key]=stages.delivery.traits[key];scores[key]=traits[key].score;
           }
           const {partialDelivery,unavailableTraits,...retained}=original;
-          contextualResult={...retained,scores,total:Object.values(scores).reduce((sum,score)=>sum+score,0),maximum:Object.values(maxima).reduce((sum,max)=>sum+max,0)};
-          if(!nativeValid(contextualResult,maxima))throw Error('Invalid restored marks.');
-          contextualDelivery={status:'complete',uncertain:false,traits};
-          result={version:'saved-contextual-delivery',pronunciation:traits.pronunciation,fluency:traits.fluency};
+          const remaining=claimed.missing.filter(key=>!recovered.includes(key));
+          const included=Object.keys(maxima).filter(key=>scores[key]!=null);
+          contextualResult={...retained,scores,total:included.reduce((sum,key)=>sum+scores[key],0),maximum:included.reduce((sum,key)=>sum+maxima[key],0),
+            ...(remaining.length?{partialDelivery,unavailableTraits:remaining}:{})};
+          contextualDelivery={...stages.delivery,status:remaining.length?'partial':'complete',uncertain:false,traits};
+          if(!nativeValid(contextualResult,maxima)&&!partialValid(contextualResult,maxima,{...claimed.previous.stages,delivery:contextualDelivery},candidate.question.type))
+            throw Error('Invalid restored marks.');
+          if(remaining.length)deliveryMessage='One delivery mark was confirmed. The remaining mark is still unavailable.';
+          result={version:'saved-contextual-delivery',pronunciation:traits.pronunciation??{score:null},fluency:traits.fluency??{score:null}};
         }
         if(claimed.needsContent){
           const decoded=await assemble(owner,id,candidate.question,record.state.responses[number],{getChunk:store.getChunk});
@@ -223,7 +230,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         if(!result){await store.update(owner,id,state=>{const op=state.deliveryReassessments[operation];if(fingerprint(state)!==op.evidenceHash)throw fail('Saved inputs changed before sending.',409);const item=op.items.find(item=>item.questionId===claimed.questionId);item.providerStartedAt=now();return state;});
           sent=true;result=await assess({mime:audio.mime,data:audio.bytes.toString('base64')});
           if(rebandCurrent)result=delivery.reband(result,{questionType:candidate.question.type,bandPolicy:delivery.VERSION});}
-        if(!result?.version||!result.contentOnly&&!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
+        if(!result?.version||!result.contentOnly&&!contextualResult&&!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
       }catch(caught){if(preparedResult&&!preparedResult.gated&&caught.status!==409){result=contentOnly();deliveryUncertain=sent&&caught.providerStarted!==false;deliveryMessage='Content assessment confirmed. Azure delivery marks were unavailable.';}else error=caught;}
       await store.update(owner,id,state=>{
         const op=state.deliveryReassessments[operation],item=op.items.find(item=>item.questionId===claimed.questionId);
