@@ -594,10 +594,10 @@
     }
   },
   "speakingRecoveryStartup": {
-    "scope": "Keep startup and saved Speaking Mock reads available during recovery.",
+    "scope": "Keep startup, saved Speaking Mock reads, and new recording saves available during background work.",
     "files": {
       "speaking-mock-jobs.js": "41e78d0fe148f1a4604f999ba7c3887b6704fa916d98b257396f3709a764a13c",
-      "writing-lab-store.js": "6f33b20aae356a180ce6a87a33e5e40f93671109a4283a95cb24298f36592beb"
+      "writing-lab-store.js": "bfb59f053d1ea479d63be9d49000f8465938e1e4e648a5f939a7b42c2810c9ce"
     }
   }
 }

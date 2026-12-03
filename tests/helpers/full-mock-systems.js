@@ -13,7 +13,11 @@ async function database(t) {
   const admin = new Pool({ connectionString, max:2, connectionTimeoutMillis:5000 });
   await admin.query('CREATE SCHEMA ' + schema);
   const pools = [], closers = [];
-  const pool = () => { const value = new Pool({ connectionString, options:'-c search_path=' + schema, max:12, connectionTimeoutMillis:5000 }); pools.push(value); return value; };
+  const pool = ({ max=12, connectionTimeoutMillis=5000 } = {}) => {
+    const value = new Pool({ connectionString, options:'-c search_path=' + schema, max, connectionTimeoutMillis });
+    pools.push(value);
+    return value;
+  };
   const first = pool();
   await first.query('CREATE TABLE accounts (username TEXT PRIMARY KEY)');
   await first.query('INSERT INTO accounts(username) VALUES ($1),($2),($3)', ['alice','bob','student']);
