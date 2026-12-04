@@ -52,6 +52,20 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ project(
+  "  assessNativeDelivery = assessLegacyDelivery===require('../speaking-delivery').assessRecording\n    ? require('../azure-continuous-delivery').assessRecording : assessLegacyDelivery,\n");
+ project(', nativeAzureFeedback=false');
+ project("      const bandPolicy=savedDelivery??require('../speaking-delivery').STRICT_VERSION;\n      const nativeDelivery=Boolean(nativeAzureFeedback&&singleReview&&bandPolicy===require('../speaking-delivery').STRICT_VERSION);\n");
+ const nativeStage=source.match(/      const nativeReceipt=[\s\S]*?        :null;\n/)?.[0];
+ assert(nativeStage);
+ project(nativeStage);
+ project("{await nativeReceipt;return failed('transcription-unavailable');}"," return failed('transcription-unavailable');");
+ project('      const nativeRaw=await nativeReceipt;\n');
+ project('raw = nativeDelivery ? nativeRaw : singleReview','raw = singleReview');
+ project('        const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;\n');
+ project('Boolean(nativeFailure?.uncertain)','false');
+ project(':nativeFailure?.failureCode?{failureCode:nativeFailure.failureCode,recoveryBlocked:nativeFailure.recoveryBlocked}:{}',':{}');
+ assert.equal(sha(source),require('../content/full-mock/native-azure-feedback-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project(', backgroundRequestMs, recoverMissingDelivery=false');
  project('timeoutMs:backgroundRequestMs??require','timeoutMs:require');
  project("        const traits = recoverMissingDelivery ? {...stages.delivery?.traits} : {};\n");

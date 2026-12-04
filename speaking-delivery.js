@@ -193,10 +193,12 @@ function extractAssessment(json) {
         ? {start:word.Offset/1e7,end:(word.Offset+word.Duration)/1e7} : {})
     };
   }).filter(word=>word.word);
+  const intonation=(best?.Words||[]).map(word=>word?.PronunciationAssessment?.Feedback?.Intonation?.ErrorTypes).filter(Array.isArray);
   return {
     accuracy:round1(assessment.AccuracyScore),
     fluency:round1(assessment.FluencyScore),
     prosody:round1(assessment.ProsodyScore),
+    ...(intonation.length?{monotone:intonation.some(types=>types.includes('Monotone'))}:{}),
     completeness:round1(assessment.CompletenessScore),
     pronScore:round1(assessment.PronScore),
     duration:Number(json?.Duration)||0,

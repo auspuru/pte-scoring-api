@@ -13,6 +13,14 @@ function azureScore90(raw) {
   return Number.isFinite(raw) && raw >= 0 && raw <= 100 ? Math.round(raw * 9) / 10 : null;
 }
 
+function rawAzure(value) {
+  if(value?.locale!=='en-US')return null;
+  const score=name=>Number.isFinite(value[name])&&value[name]>=0&&value[name]<=100?value[name]:null;
+  const scores={accuracy:score('accuracy'),fluency:score('fluency'),prosody:score('prosody'),
+    monotone:typeof value.monotone==='boolean'?value.monotone:null};
+  return Object.values(scores).some(value=>value!==null)?scores:null;
+}
+
 function deliveryTrait(trait, {strictAzure=false}={}) {
   if (!trait) return null;
   const {score, maximum, status, descriptor, reason, coaching, nextStep} = trait;
@@ -23,4 +31,4 @@ function deliveryTrait(trait, {strictAzure=false}={}) {
       ? azureScore90(trait.raw) : null} : {})};
 }
 
-module.exports = {deliveryTrait, azureScore90};
+module.exports = {deliveryTrait, azureScore90, rawAzure};
