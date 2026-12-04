@@ -151,7 +151,16 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
   const currentRules={questionCount:a.questionCount,availableCount:current.filter(item=>item.status==='queued').length,
    skippedCount:current.filter(item=>item.status==='skipped').length,unavailableCount:current.filter(item=>!['queued','skipped'].includes(item.status)).length,restriction:currentProblem};
   return {...attempt,recordingInventory,restriction,currentRules,currentPolicy:!!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy),profiles:profiles(a),provider,retryableCount:retryableRecordings(a.deliveryReassessments).size,questions:eligibleRows.map(({savedEvidence,...q})=>({...q,blocked:!!restriction||q.blocked||provider.ready===false&&!q.savedRawAvailable&&!q.needsContent&&!q.restore})),operations:Object.fromEntries(Object.entries(a.deliveryReassessments||{}).map(([id,operation])=>{
-  const op=structuredClone(operation);op.completedCount=op.items.filter(finished).length;op.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;
+  const op=structuredClone(operation);
+  op.items=op.items.map(item=>({...item,stageEvidence:Object.fromEntries(['recording','transcription','content','academy','azure'].flatMap(name=>{
+   const stage=item.stages?.[name];if(!stage)return [];
+   const code=stage.detail?.code;
+   return [[name,{status:stage.status,...(stage.failure?{failure:stage.failure}:{}),
+    ...(typeof code==='string'&&/^[A-Za-z0-9_:-]{1,80}$/.test(code)?{code}:{}),
+    ...(Number.isFinite(stage.durationMs)?{durationMs:stage.durationMs}:{}),
+    ...(stage.uncertain===true?{uncertain:true}:{})}]];
+  }))}));
+  op.completedCount=op.items.filter(finished).length;op.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;
   if(op.currentRules){
    delete op.original;
    op.items=op.items.map(({previous,proposed,checkpoint,stages,...item})=>({...item,stageStatus:Object.fromEntries(Object.entries(stages||{}).map(([name,stage])=>[name,stage.status]))}));
@@ -178,14 +187,18 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
   const saveStage=async(name,stage)=>store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');item.stages||={};item.stages[name]=stage;item.leaseUntil=now()+WORKER_LEASE_MS;return a;});
   async function paid(name,call,valid){await saveStage(name,{status:'calling',at:now()});try{const value=await call();if(!valid(value))throw fail('The assessment did not return a confirmed result.',503);await saveStage(name,{status:'ready',at:now()});return value;}catch(error){await saveStage(name,{status:'failed',uncertain:error.uncertain===true,at:now()});throw error;}}
   try{const saved=await store.getResponse(owner,id,claimed.index),q=saved?.question,r=saved?.response,recording=r?.recording;
-   if(!recording||hash(metadata(r))!==hash(claimed.previous)||hash(q)!==claimed.questionHash||!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime))throw fail('The saved recording changed or is unavailable.');
-   const bytes=Buffer.from(recording.data||'','base64');if(!bytes.length||bytes.length>12*1024*1024||hash(bytes)!==recording.hash)throw fail('The saved recording could not be verified.');
+   const bytes=Buffer.from(recording?.data||'','base64');
+   const recordingIssue=!recording?'missing-recording':hash(metadata(r))!==hash(claimed.previous)||hash(q)!==claimed.questionHash?'saved-input-changed':
+    !['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime)?'unsupported-audio-format':
+    !bytes.length?'empty-recording':bytes.length>12*1024*1024?'recording-too-large':hash(bytes)!==recording.hash?'recording-hash-mismatch':null;
+   if(recordingIssue){await saveStage('recording',{status:'failed',failure:recordingIssue,at:now()});throw fail('The saved recording could not be verified.');}
+   await saveStage('recording',{status:'ready',at:now()});
    proposed={};const singleReview=fluency.contentVersionFor(saved.profile?.fluencyPolicy);
    if(claimed.profile){
     const checkpoint=async data=>store.update(owner,id,a=>{
      const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);
      if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');
-     item.stages=structuredClone(data.stages);item.checkpoint=structuredClone(data.patch);item.leaseUntil=now()+WORKER_LEASE_MS;return a;
+     item.stages={recording:item.stages?.recording,...structuredClone(data.stages)};item.checkpoint=structuredClone(data.patch);item.leaseUntil=now()+WORKER_LEASE_MS;return a;
     });
     const reviewed=await assessCurrent({owner,id,question:q,recording,index:claimed.index,profile:claimed.profile,checkpoint,timeoutMs:RESPONSE_TIMEOUT_MS});
     proposed=reviewed.patch;
@@ -251,7 +264,8 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;
    if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';const stages=Object.entries(item.stages||{});
     const invalid=stages.find(([,stage])=>stage.failure==='validation');
-    item.message=invalid?'The '+invalid[0]+' result did not pass score validation. Its previous result is retained.':item.status==='confirmation-pending'?'A scoring request is awaiting confirmation. Its previous result is retained.':'The reassessment needs review. Its previous result is retained.';}
+    const recordingFailure=item.stages?.recording?.failure;
+    item.message=recordingFailure?'Recording verification requires review ('+recordingFailure+'). Its previous result is retained.':invalid?'The '+invalid[0]+' result did not pass score validation. Its previous result is retained.':item.status==='confirmation-pending'?'A scoring request is awaiting confirmation. Its previous result is retained.':'The reassessment needs review. Its previous result is retained.';}
    else{item.status='complete';item.result=result;item.proposed=proposed;item.deliveryUncertain=deliveryUncertain;delete item.checkpoint;}
    item.completedAt=now();if(!op.items.some(item=>['queued','running'].includes(item.status)))op.status=op.items.every(finished)?'review':'partial';return a;});
  }}
