@@ -87,7 +87,6 @@ async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.n
 }
 function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording=completion.quiet,academyClient=academy.createAcademyClient(),includeLegacy=true,now=Date.now}={}){
   const retryPolicy=require('./mock-recovery-policy');
-  const timeoutMs=retryPolicy.BACKGROUND_REQUEST_MS;
   const stage=(ctx,name,call,options)=>runStage(ctx,name,async()=>{
     try{return await call();}
     catch(error){
@@ -96,7 +95,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     }
   },{...options,...(ctx.data.instructorRetry||ctx.data.completionPolicy?.version===completion.VERSION?{maxAttempts:1}:{})});
   const jobs=createJobs({pool,directory:path.join(directory,'answer-jobs'),table:'speaking_answer_jobs',now});let cursor='',sweeping=false,sweeper;
-  async function assessQuestion(saved,ctx){
+  async function assessQuestion(saved,ctx,timeoutMs=retryPolicy.BACKGROUND_REQUEST_MS){
     const d=ctx.data;
     if(!saved?.response?.recording||saved.response.recording.hash!==d.recordingHash||hash(saved.question)!==d.questionHash)return{status:'needs_attention'};
     const q=saved.question,original=saved.response,recording=original.recording;
@@ -236,13 +235,13 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
   }
   const worker=createWorker({store:jobs,now,concurrency:3,onSettled:row=>publish(row.owner,row.group_id),run:async ctx=>
     assessQuestion(await store.getResponse(ctx.row.owner,ctx.row.group_id,ctx.data.index),ctx)});
-  async function assessCurrent({owner,id,question,recording,index,profile,checkpoint}){
+  async function assessCurrent({owner,id,question,recording,index,profile,checkpoint,timeoutMs}){
     const response={recording},data=questionJob(question,response,index,profile);
     // Persist this explicit assessment's stages in its proposal. The normal
     // job store and saved grades remain independent of the proposal.
     data.instructorRetry=true;
     const ctx={row:{owner,group_id:id},data,async save(change){change(data);await checkpoint(data);}};
-    const {status}=await assessQuestion({question,response,profile},ctx);
+    const {status}=await assessQuestion({question,response,profile},ctx,timeoutMs);
     return {status,patch:data.patch,stages:data.stages};
   }
   function canRecover(a,row,held=heldStages(row)){
