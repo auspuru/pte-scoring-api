@@ -8,6 +8,8 @@ const fingerprint = state => digest({paper:state.paperHash,snapshot:state.assess
 const continuous=require('../azure-continuous-delivery');
 const delivery=require('../speaking-delivery');
 const { QUICK_RECOVERY_VERSION }=require('../speaking-fluency');
+const bandPolicyFor = state => state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === delivery.STRICT_VERSION
+  ? delivery.STRICT_VERSION : delivery.VERSION;
 
 function requiresContextualFluency(state) {
   return !!QUICK_RECOVERY_VERSION &&
@@ -303,7 +305,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
         const configured=providerConfiguration();if(!configured.ready&&!result){if(preparedResult){result=contentOnly();deliveryMessage='Content assessment confirmed. Azure delivery marks were unavailable.';}else throw Object.assign(Error(configured.message),{providerStarted:false});}
         if(!result){await store.update(owner,id,state=>{const op=state.deliveryReassessments[operation];if(fingerprint(state)!==op.evidenceHash)throw fail('Saved inputs changed before sending.',409);const item=op.items.find(item=>item.questionId===claimed.questionId);item.providerStartedAt=now();return state;});
           sent=true;result=await assess({mime:audio.mime,data:audio.bytes.toString('base64')});
-          if(rebandCurrent)result=delivery.reband(result,{questionType:candidate.question.type,bandPolicy:delivery.VERSION});}
+          if(rebandCurrent)result=delivery.reband(result,{questionType:candidate.question.type,bandPolicy:bandPolicyFor(record.state)});}
         if(!result?.version||!result.contentOnly&&!contextualResult&&!freshResult&&!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
       }catch(caught){if(preparedResult&&!preparedResult.gated&&caught.status!==409){result=contentOnly();deliveryUncertain=sent&&caught.providerStarted!==false;deliveryMessage='Content assessment confirmed. Azure delivery marks were unavailable.';}else error=caught;}
       await store.update(owner,id,state=>{
@@ -407,7 +409,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
       const row=eligible(record.paper,record.state).find(q=>q.id===questionId);
       const audio=await recordingBytes(owner,id,record.state.responses[row.number],row.segment,store.getChunk);
       let result=await assess({mime:audio.mime,data:audio.bytes.toString('base64')});
-      if(rebandCurrent)result=delivery.reband(result,{questionType:row.type,bandPolicy:delivery.VERSION});
+      if(rebandCurrent)result=delivery.reband(result,{questionType:row.type,bandPolicy:bandPolicyFor(record.state)});
       if(!result.version||!['pronunciation','fluency'].every(k=>Number.isFinite(result[k]?.score)&&result[k].score>=0&&result[k].score<=5))throw Error('Invalid Azure result');
       await store.update(owner,id,state=>{const op=state.deliveryReassessments[operation];if(op.status!=='running')throw fail('Operation changed.',409);op.result=result;op.recordingHash=require('./store').hash(audio.bytes);op.status='review';op.completedAt=now();return state;});
     } catch(error) {

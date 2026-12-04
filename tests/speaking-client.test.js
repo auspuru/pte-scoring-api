@@ -89,6 +89,27 @@ test('An audio service failure never blames speech length, even with stale insuf
   h.controller.reset();
  }
 });
+test('Speaking Practice shows decimal /90 delivery and US Prosody with recording cues',async()=>{
+ const h=harness();
+ const attempt=await deliveryReport(h,{total:2,maximum:3,quickRecovery:true,deliveryScale:90,prosodyScore90:73.4,
+  pronunciation:{score:4,score90:86.8,maximum:5,evidence:[{kind:'practice-cue',phrase:'reading',start:1,end:1.25,observation:'Replay this word.'}]},
+  fluency:{score:4,score90:82,maximum:5,evidence:[{kind:'practice-cue',phrase:'notes … class',start:1.3,end:2.75,observation:'Listen for a long gap.'}]}
+ });
+ assert.match(h.host.innerHTML,/speaking-metrics has-prosody/);
+ for(const [kind,value,maximum] of [['content',4,6],['pronunciation',86.8,90],['fluency',82,90],['prosody',73.4,90]]){
+  assert.match(h.host.innerHTML,new RegExp('speaking-metric '+kind+' is-ready[^]*?<strong>'+String(value).replace('.','\\.')+'</strong><span>/ '+maximum));
+ }
+ assert.match(h.host.innerHTML,/Stress, rhythm and intonation/);
+ assert.match(h.host.innerHTML,/data-start="1" data-end="1.25"[^]*?<mark>reading<\/mark>/);
+ assert.match(h.host.innerHTML,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
+ attempt.result.fluency=null;
+ attempt.result.deliveryEvidence={sufficient:true,fluencyCoverageHold:true};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(h.host.innerHTML,/Too little of the recording could be recognised to assess fluency/);
+ assert.match(h.host.innerHTML,/Record a new attempt/);
+ assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);
+ h.controller.reset();
+});
 test('Only explicit insufficient audio evidence displays the speech-length message',async()=>{
  const h=harness();await deliveryReport(h,{deliveryEvidence:{sufficient:false,spokenWords:2,durationSeconds:1},deliveryStatus:'Not enough speech for a reliable estimate.'});
  assert.match(h.host.innerHTML,/Not enough speech/);assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);h.controller.reset();

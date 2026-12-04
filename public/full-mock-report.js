@@ -94,10 +94,30 @@
     const recordings = item.recordings.map(row => '<div><button type="button" class="portal-button" data-fm="review-media" data-kind="recording" data-segment="' + esc(row.id) + '"' + (row.ready ? '' : ' disabled') + '>Load your recording ' + row.number + '</button>' + (row.reviewRequired ? '<p>Recording needs teacher review.</p>' : row.ready ? '' : '<p>Recording still uploading.</p>') + '<div id="fm-review-recording-' + esc(row.id) + '"></div></div>').join('');
     const source = q.text || q.passage || q.prompt;
     const question = '<section><h4>Question</h4><p>' + esc(q.instruction) + '</p>' + (source ? '<div class="fm-review-text">' + esc(source) + '</div>' : '') + (q.choices ? list(q.choices.map((value, index) => (index + 1) + '. ' + value)) : '') + (q.items ? list(q.items.map(row => row.key + ': ' + row.text)) : '') + (q.bank ? '<p>Word bank: ' + esc(q.bank.join(' · ')) + '</p>' : '') + (q.options ? list(q.options.map((options, index) => 'Blank ' + (index + 1) + ': ' + options.join(' · '))) : '') + image + audio + '</section>';
-    const header = '<article class="fm-review-item"><header><span class="fm-eyebrow">QUESTION ' + item.number + ' OF '+(item.questionCount||65)+' · ' + esc(item.questionCount===34&&item.section==='speaking-writing'?'Speaking tasks':sectionName(item.section)) + '</span><h3 tabindex="-1" id="fm-review-title">' + esc(item.label) + (item.title && item.title !== item.label ? ' · ' + esc(item.title) : '') + '</h3><p><span class="fm-badge">' + esc(item.assessment.label) + '</span> ' + (item.status === 'assessed' ? item.total + '/' + item.maximum + ' marks' : item.status === 'excluded' ? 'Excluded from scoring' : 'Assessment pending') + '</p>';
+    const scaledSpeaking = item.deliveryScale === 90;
+    const header = '<article class="fm-review-item"><header><span class="fm-eyebrow">QUESTION ' + item.number + ' OF '+(item.questionCount||65)+' · ' + esc(item.questionCount===34&&item.section==='speaking-writing'?'Speaking tasks':sectionName(item.section)) + '</span><h3 tabindex="-1" id="fm-review-title">' + esc(item.label) + (item.title && item.title !== item.label ? ' · ' + esc(item.title) : '') + '</h3><p><span class="fm-badge">' + esc(item.assessment.label) + '</span> ' + (item.status === 'assessed' ? scaledSpeaking ? '' : item.total + '/' + item.maximum + ' marks' : item.status === 'excluded' ? 'Excluded from scoring' : 'Assessment pending') + '</p>';
     const footer = '<footer><p>' + esc(item.practice.instruction) + '</p><a class="portal-button" href="' + esc(item.practice.path) + '">Practise this task</a></footer></article>';
     const recovered = item.recovered.length ? '<aside class="fm-recovery"><h4>Late recovered response · review required</h4><p>This evidence is saved separately. It has not replaced your timed answer or changed its marks.</p>' + item.recovered.map(row => '<div class="fm-review-text">' + esc(answerText(item, row.answer)) + '</div>').join('') + '</aside>' : '';
-    const traitRow = () => layout.traits(Object.entries(item.maxima||{}).map(([key,maximum])=>item.unavailableTraits?.includes(key)?{label:key,value:'Not assessed',maximum:null}:{label:key,value:item.status==='assessed'?item.scores[key]:null,maximum}));
+    const marks = Object.fromEntries(Object.entries(item.maxima||{}).map(([key,maximum])=>{
+      const row=feedback.criteria.find(criterion=>criterion.key===key), label=scaledSpeaking?(row?.label||({content:'Content',pronunciation:'Pronunciation',fluency:'Oral fluency'})[key]||key):key;
+      if(item.unavailableTraits?.includes(key))return [key,{label,value:'Not assessed',maximum:null}];
+      const value=item.status==='assessed'?item.scores[key]:null;
+      if(scaledSpeaking&&key==='content'&&imageSample?.contentMark){
+        const display=imageSample.contentMark(value,maximum);
+        return [key,{label,value:display.score,maximum:display.maximum}];
+      }
+      if(scaledSpeaking&&(key==='pronunciation'||key==='fluency')){
+        if(feedback.gated)return [key,{label,value:'Not scored',maximum:null}];
+        if(item.status==='assessed'&&row?.score90==null)return [key,{label,value:'Not assessed',maximum:null}];
+        return [key,{label,value:row?.score90??null,maximum:90}];
+      }
+      return [key,{label,value,maximum}];
+    }));
+    const traitRow = () => layout.traits(Object.values(marks));
+    const markLabel = row => {
+      const mark=marks[row.key];
+      return mark?.value==null?'Not assessed':mark.maximum==null?esc(mark.value):esc(mark.value)+'/'+esc(mark.maximum);
+    };
     if (item.type === 'swt' && swtFeedback) {
       const key = 'full-' + item.id;
       const details = Object.fromEntries(feedback.criteria.map(row => [row.key,feedbackText(row.feedback)]));
@@ -108,7 +128,7 @@
     return header + (sstReview ? '' : traitRow()) + '</header>'
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
       + recovered + imageFeedbackPanel(item, imageFeedback)
-      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + (row.earned==null?'Not assessed':row.earned + '/' + row.maximum) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
+      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + markLabel(row) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
       + (feedback.strengths.length ? '<h5>Strengths</h5>' + list(feedback.strengths) : '') + (feedback.improvements.length ? '<h5>Improvement areas</h5>' + list(feedback.improvements) : '')
       + (feedback.coverage.length ? '<h5>Content feedback</h5>' + feedback.coverage.map(row => '<p><strong>' + esc(row.status) + ':</strong> ' + esc(row.point) + (row.evidence ? ' · “' + esc(row.evidence) + '”' : '') + '<br>' + esc(row.feedback) + '</p>').join('') : '')
       + (feedback.corrections.length ? '<h5>Corrections</h5>' + list(feedback.corrections.map(row => '“' + row.phrase + '” → “' + row.correction + '”. ' + row.explanation)) : '')
@@ -122,7 +142,7 @@
   }
   function selector(report, selected) {
     const selectedItem=report.items.find(item=>item.id===selected)||report.items[0];
-    return layout.sectionTabs(layout.sectionFor(selectedItem.type,selectedItem.section))+'<div class="fm-review-navigation"><label for="fm-review-select">Review a question</label><select id="fm-review-select">' + report.items.map(item => '<option data-report-section="'+layout.sectionFor(item.type,item.section)+'" value="' + esc(item.id) + '"' + (item.id === selected ? ' selected' : '') + '>Q' + item.number + ' · ' + esc(item.label) + ' · ' + (item.status === 'assessed' ? item.total + '/' + item.maximum : esc(item.assessment.label)) + '</option>').join('') + '</select><div><button type="button" class="portal-button" data-fm="review-previous"' + (report.items[0].id === selected ? ' disabled' : '') + '>Previous</button><button type="button" class="portal-button" data-fm="review-next"' + (report.items.at(-1).id === selected ? ' disabled' : '') + '>Next</button></div></div>';
+    return layout.sectionTabs(layout.sectionFor(selectedItem.type,selectedItem.section))+'<div class="fm-review-navigation"><label for="fm-review-select">Review a question</label><select id="fm-review-select">' + report.items.map(item => '<option data-report-section="'+layout.sectionFor(item.type,item.section)+'" value="' + esc(item.id) + '"' + (item.id === selected ? ' selected' : '') + '>Q' + item.number + ' · ' + esc(item.label) + ' · ' + (item.status === 'assessed' && item.deliveryScale !== 90 ? item.total + '/' + item.maximum : esc(item.assessment.label)) + '</option>').join('') + '</select><div><button type="button" class="portal-button" data-fm="review-previous"' + (report.items[0].id === selected ? ' disabled' : '') + '>Previous</button><button type="button" class="portal-button" data-fm="review-next"' + (report.items.at(-1).id === selected ? ' disabled' : '') + '>Next</button></div></div>';
   }
   function page(report, selected) {
     const item=report.items.find(row=>row.id===selected)||report.items[0];

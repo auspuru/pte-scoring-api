@@ -11,7 +11,7 @@ const pearson=require('./speaking-pearson-content');
 const {createWindow}=require('./speaking-assessment-window');
 const VERSION='progressive-speaking-v1';
 const RECOVERY_DELAYS=[600000,1800000,7200000,21600000];
-const heldStages=row=>Object.entries(row.data.stages||{}).filter(([,stage])=>stage.status==='needs_attention');
+const heldStages=row=>Object.entries(row.data.stages||{}).filter(([,stage])=>stage?.status==='needs_attention');
 const contentValidationOnly=row=>{
   const stages=heldStages(row);
   return stages.length===1&&stages[0][0]==='content'&&stages[0][1].failure==='validation';
@@ -277,7 +277,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     return {status,patch:data.patch,stages:data.stages};
   }
   function canRecover(a,row,held=heldStages(row)){
-    if(Object.values(row.data.stages||{}).some(stage=>stage.status==='calling'||stage.failure==='uncertain_provider_outcome'))return false;
+    if(Object.values(row.data.stages||{}).some(stage=>stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))return false;
     if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
       ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
       ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
@@ -362,7 +362,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     const academyStage=data.stages?.academy;
     const poll=data.remote&&academyStage?.status==='waiting';
     const transportRetry=academyStage?.status==='retry_wait'&&[500,502,503,504].includes(academyStage.code);
-    const otherHeld=Object.entries(data.stages||{}).some(([name,stage])=>name!=='academy'&&['calling','needs_attention'].includes(stage.status));
+    const otherHeld=Object.entries(data.stages||{}).some(([name,stage])=>name!=='academy'&&['calling','needs_attention'].includes(stage?.status));
     await jobs.reopenSpeakingJob(row,!otherHeld&&(poll||transportRetry)
       ?{status:'retry_wait',runAfter:Math.max(now(),academyStage.nextAt||0)}
       :{status:'needs_attention'});

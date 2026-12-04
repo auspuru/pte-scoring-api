@@ -7,7 +7,7 @@ const portal=read('index.js');
 function functions(start,end){return portal.slice(portal.indexOf('function '+start+'('),portal.indexOf(end,portal.indexOf('function '+start+'(')));}
 function progressContext(extra={}){
  const {document}=parseHTML('<html><head></head><body><div id="progressPane"></div></body></html>');
- const ctx={document,Date,AbortSignal,...extra};ctx.window=ctx;
+ const ctx={document,Date,AbortSignal,SpeakingSample:require('../public/speaking-sample'),...extra};ctx.window=ctx;
  vm.createContext(ctx);vm.runInContext(read('student-progress.js'),ctx);return ctx;
 }
 test('Recent questions merge all practice engines newest first, retaining exact older SWT attempts and pending feedback',()=>{
@@ -23,13 +23,13 @@ test('Recent rows show exact saved marks and scales, retain zeros, and distingui
  const ctx=progressContext();
  const data={essays:[{id:'older',date:1,scores:{total:0}},{id:'newer',date:2,scores:{total:21}},{id:'missing',date:3,scores:{total:null}}],essayDraft:{essayText:'An unfinished answer',updatedAt:20},swt:{1:[{timestamp:4,trait_scores:{content:3,form:1,grammar:2,vocabulary:2},overall_score:80},{timestamp:5,overall_score:72},{timestamp:6,score_provisional:true,overall_score:90}]},reading:{history:[{id:'reading-zero',practiceUid:'q1',done:true,startedAt:7,earned:0,possible:3,questions:[{type:'mcma'}]},{id:'reading-pending',practiceUid:'q2',done:true,pending:true,startedAt:8,earned:2,possible:3,questions:[{type:'mcma'}]}]}};
  const writing=[{id:'wfd',kind:'wfd',status:'submitted',startedAt:9,total:7,maximum:9},{id:'sst-pending',kind:'sst',status:'submitted',startedAt:10,total:null,maximum:12}];
- const speaking=[{id:'confirmed',type:'di',status:'submitted',startedAt:11,result:{total:5,maximum:6,scoringMode:'ai'}},{id:'provisional',type:'di',status:'submitted',startedAt:12,result:{total:6,maximum:6,scoringMode:'local'}}];
+ const speaking=[{id:'confirmed',type:'di',status:'submitted',startedAt:11,result:{total:5,maximum:6,scoringMode:'ai'}},{id:'provisional',type:'di',status:'submitted',startedAt:12,result:{total:6,maximum:6,scoringMode:'local'}},{id:'repeat',type:'rs',status:'submitted',startedAt:13,result:{total:2,maximum:3,deliveryScale:90,scoringMode:'ai'}}];
  const before=JSON.stringify({data,writing,speaking}),rows=ctx.StudentProgress.model(data,writing,speaking).activity;
  const score=id=>rows.find(r=>r.id===id).scoreText;
  assert.equal(score('older'),'0 / 26');assert.equal(score('newer'),'21 / 26');assert.equal(score('missing'),'Score unavailable');assert.equal(rows.some(row=>row.id==='essay-draft'),false);
  assert.equal(score('1:4'),'8 / 9');assert.equal(score('1:5'),'72 / 90 estimate');assert.equal(score('1:6'),'Pending');
  assert.equal(score('reading-zero'),'0 / 3');assert.equal(score('reading-pending'),'Pending');assert.equal(score('wfd'),'7 / 9');assert.equal(score('sst-pending'),'Pending');
- assert.equal(score('confirmed'),'5 / 6 content');assert.equal(score('provisional'),'Pending');
+ assert.equal(score('confirmed'),'5 / 6 content');assert.equal(score('provisional'),'Pending');assert.equal(score('repeat'),'4 / 6 content');
  assert.equal(JSON.stringify({data,writing,speaking}),before,'Displaying scores must never change saved marks');
 });
 test('Simple progress rows open exact responses, retain older pages, and reject a stale account click',async()=>{

@@ -264,19 +264,30 @@ function timedAzureWords(chunks) {
   return chunks.flatMap(({words, offset, weight})=>(words||[])
     .filter(word=>Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.end<=weight+.05
       &&word.errorType!=='Omission'&&word.errorType!=='Insertion')
-    .map(word=>({...word,start:offset+word.start,end:offset+Math.min(word.end,weight)})))
+    .map(word=>({...word,offset,start:offset+word.start,end:offset+Math.min(word.end,weight)})))
     .filter(word=>word.end>word.start)
     .sort((a,b)=>a.start-b.start);
 }
-function replayFeedback(words, acoustic, questionType, seconds) {
+function replayFeedback(words, acoustic, questionType, seconds, {azureOnly=false}={}) {
   const reliable=words.filter(word=>word.errorType==='None'&&word.accuracy>=90);
   const strong=[...reliable].sort((a,b)=>b.word.length-a.word.length)[0];
-  const weak=[...words].filter(word=>word.word.length>2&&Number.isFinite(word.accuracy)&&word.accuracy<70)
-    .sort((a,b)=>a.accuracy-b.accuracy)[0];
+  const flagged=words.filter(word=>(azureOnly&&word.errorType==='Mispronunciation')||
+    ((azureOnly||word.word.length>2)&&Number.isFinite(word.accuracy)&&word.accuracy<70))
+    .sort((a,b)=>(a.accuracy??100)-(b.accuracy??100));
+  const seen=new Set(), weak=[];
+  for(const word of flagged){
+    const key=word.word.toLowerCase();
+    if(seen.has(key))continue;
+    seen.add(key);
+    weak.push(word);
+    if(weak.length===(azureOnly?3:1))break;
+  }
   const mark=(kind,word,observation)=>({kind,phrase:word.word,start:word.start,end:word.end,observation});
   const pronunciation=[
     ...(strong?[mark('strength',strong,'This word came through clearly.')]:[]),
-    ...(weak?[mark('practice-cue',weak,'Say this word on its own, then repeat it in the same phrase. Listen for clear sounds and a clear ending.')]:[])
+    ...weak.map(word=>mark('practice-cue',word,azureOnly
+      ? 'Replay this word and listen for clear sounds and an audible ending. Then practise it in the same phrase.'
+      : 'Say this word on its own, then repeat it in the same phrase. Listen for clear sounds and a clear ending.'))
   ];
   const phraseStart=words.findIndex((_,index)=>words.slice(index,index+3).length===3
     && words.slice(index,index+3).every((word,position)=>word.errorType==='None'&&word.accuracy>=90
@@ -284,6 +295,15 @@ function replayFeedback(words, acoustic, questionType, seconds) {
   const phrase=phraseStart>=0?words.slice(phraseStart,phraseStart+3):null;
   const strength=phrase?{kind:'strength',phrase:phrase.map(word=>word.word).join(' '),start:phrase[0].start,end:phrase[2].end,
     observation:'These words came through in one connected stretch.'}:null;
+  if(azureOnly){
+    const gaps=words.slice(1).flatMap((word,index)=>{
+      const previous=words[index], pause=word.start-previous.end;
+      if(word.offset!==previous.offset||pause<.8)return [];
+      return [{pause,kind:'practice-cue',phrase:previous.word+' … '+word.word,start:previous.start,end:word.end,
+        observation:'There is a '+pause.toFixed(1)+'-second gap here. Listen for whether it breaks a phrase. If it does, practise saying the words together.'}];
+    }).sort((a,b)=>b.pause-a.pause).slice(0,2).sort((a,b)=>a.start-b.start);
+    return {pronunciation,fluency:[...(strength?[strength]:[]),...gaps]};
+  }
   const pause=acoustic.find(row=>row.praat?.pauseSeconds>0);
   const before=pause&&[...words].reverse().find(word=>word.end<=pause.start+.05&&pause.start-word.end<1);
   const after=pause&&words.find(word=>word.start>=pause.end-.05&&word.start-pause.end<1);
@@ -381,17 +401,18 @@ async function assessRecording(recording,{
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
+  const combineEvidence=evidenceDelivery(bandPolicy);
+  const usePraat=combineEvidence||(acousticEvidence&&bandPolicy!==STRICT_VERSION);
   const requestBudget=()=>remainingTimeout?remainingTimeout():timeoutMs;
   const reviewDelivery=(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{
     ...options,timeoutMs:requestBudget(),remainingTimeout,strictReviewErrors
   });
-  const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
+  const fullWav=usePraat||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
   if(contextual&&recording.hash&&previousReview?.recordingHash===recording.hash&&
       previousReview.deliveryVersion===bandPolicy&&previousReview.deliveryEvidence?.sufficient===true){
     return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewDelivery,{missingOnly:true,strictReviewErrors});
   }
-  const combineEvidence=evidenceDelivery(bandPolicy);
-  const acoustic = acousticEvidence||combineEvidence ? Promise.resolve().then(()=>
+  const acoustic = usePraat ? Promise.resolve().then(()=>
     require('./speaking-praat').replayEvidence(fullWav,wavSeconds(fullWav),{maxPauses:combineEvidence?4:2})).catch(()=>[]) : [];
   const scriptedReference=['ra','rs'].includes(question?.type)?String(question?.text||'').trim():'';
   const results=[];let fallbackCursor=0,totalSeconds=0;
@@ -430,7 +451,7 @@ async function assessRecording(recording,{
   if(shortSpeechReview)result.deliveryEvidence={...result.deliveryEvidence,shortSpeechReview:true};
   const observations=await acoustic;
   if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
-    const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds);
+    const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds,{azureOnly:bandPolicy===STRICT_VERSION});
     if(contextual)evidence.fluency.push(...observations);
     for(const trait of ['pronunciation','fluency']){
       if(Number.isInteger(result[trait].score)&&evidence[trait].length)result[trait].evidence=evidence[trait];
@@ -507,7 +528,7 @@ async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses
 
 async function retryContextualFluency(recording,cached,{question,reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses,timeoutMs}={}) {
   if(!recording?.hash||recording.hash!==cached?.recordingHash||cached.deliveryEvidence?.sufficient!==true||
-      !CALIBRATED_TASKS.has(question?.type))return cached;
+      !contextualBands(cached.deliveryVersion)||!CALIBRATED_TASKS.has(question?.type))return cached;
   if(Number.isInteger(cached.fluency?.score)&&(!contextualPronunciation(cached.deliveryVersion)||
       Number.isInteger(cached.pronunciation?.score)))return cached;
   const chunks=await splitToWav(recording);

@@ -22,9 +22,11 @@
 .speaking-score-summary{padding:clamp(12px,3vw,24px)}
 .speaking-score-summary h3{margin:0 0 12px}
 .speaking-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.4vw,12px)}
+.speaking-metrics.has-prosody{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:640px){.speaking-metrics.has-prosody{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .speaking-metric{min-width:0;padding:clamp(6px,1.8vw,17px);border:1px solid var(--line);border-radius:12px;background:var(--bg-card);display:flex;flex-direction:column;gap:8px}
 .speaking-metric.content{border-top:3px solid var(--accent)}
-.speaking-metric.pronunciation,.speaking-metric.fluency{border-top:3px solid #3a6baa}
+.speaking-metric.pronunciation,.speaking-metric.fluency,.speaking-metric.prosody{border-top:3px solid #3a6baa}
 .speaking-metric.is-pending{border-top-color:var(--line);background:var(--bg-hover)}
 .speaking-metric-label{font-size:clamp(10px,3vw,14px);font-weight:800;color:var(--ink-soft);overflow-wrap:anywhere}
 .speaking-metric-value{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;font-variant-numeric:tabular-nums}

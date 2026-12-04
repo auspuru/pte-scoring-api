@@ -6,6 +6,7 @@ const {hash}=require('../scoring-jobs');
 const report=require('../speaking-mock-report');
 const completion=require('../speaking-mock-completion');
 const fluency=require('../speaking-fluency');
+const {STRICT_VERSION}=require('../speaking-delivery');
 
 test('Speaking diagnostics include older submitted questions without job receipts or a response list',async t=>{
  const f=await fixture(t,{policy:false});
@@ -59,7 +60,7 @@ async function gradingFixture(t){
   assessAzure:async(_audio,options)=>{
    assert.ok(options.timeoutMs>0&&options.timeoutMs<=600000);
    deliveryCalls.push(options.question.id);
-   assert.equal(options.bandPolicy,require('../speaking-delivery').EVIDENCE_DELIVERY_V3);
+   assert.equal(options.bandPolicy,STRICT_VERSION);
    assert.equal(options.contentIndependent,true);
    return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
   }});
@@ -105,6 +106,7 @@ test('Earlier Speaking submissions reassess every saved recording with the curre
  const after=await f.store.get(f.owner,f.id);
  assert.equal(completion.requiresComplete(after),true);
  assert.equal(after.assessmentProfile.fluencyPolicy,fluency.AZURE_CONTENT_V2);
+ assert.equal(after.assessmentProfile.deliveryBandPolicy,STRICT_VERSION);
  assert.deepEqual(after.responses.map(r=>r.recording),before.responses.map(r=>r.recording));
  assert.deepEqual(after.deliveryReassessments[body.operation].original.profile,before.assessmentProfile);
  const summary=report.summarize(after).azure;

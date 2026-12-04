@@ -29,6 +29,59 @@ test('Assessment failure retains audio and an interrupted stale job can be retri
 const pearson=require('../speaking-pearson-content');
 const speakingFluency=require('../speaking-fluency');
 const delivery=require('../speaking-delivery');
+
+test('New Speaking Practice uses US English Azure marks and publishes optional Prosody without contextual retry', async t => {
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'strict-speaking-practice-'));
+ const express=require('express'),app=express();app.use(express.json());
+ const q=require('../content/speaking-bank').questions.find(q=>q.type==='rs');
+ let contentCalls=0,azureCalls=0;
+ const lab=require('../speaking-lab').installSpeakingLab(app,{
+  directory,verifyToken:()=> 'alice',getAccount:async()=>({}),deliveryAssessmentAvailable:true,
+  gradePearsonContent:async(question,recording,{singleReview})=>{
+   contentCalls++;
+   return {version:singleReview,recordingHash:recording.hash,total:2,maximum:3,transcript:question.text,
+    scoringMode:'ai',contentStatus:'assessed',contentReview:{marks:[2]}};
+  },
+  assessDelivery:async(recording,{bandPolicy,locale,previousReview})=>{
+   azureCalls++;
+   assert.equal(bandPolicy,delivery.STRICT_VERSION);
+   assert.equal(locale,'en-US');
+   assert.equal(previousReview,undefined);
+   const coverageHold=Buffer.from(recording.data,'base64')[0]===7;
+   return {deliveryVersion:bandPolicy,deliveryProvider:'azure-speech-pronunciation',
+    pronunciation:{score:4,raw:96.4,...(coverageHold?{}:{prosody:81.6})},
+    fluency:{score:coverageHold?null:4,raw:coverageHold?100:91.1},deliveryEvidence:{sufficient:true,fluencyCoverageHold:coverageHold},
+    ...(coverageHold?{deliveryFailureTraits:['fluency']}:{}),
+   };
+  }
+ });
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{lab.stopPracticeAssessments();await lab.waitForAssessments();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port+'/api/speaking/attempts';
+ const post=async(route,body,type='application/json')=>{
+  const response=await fetch(base+route,{method:'POST',headers:{'Content-Type':type},body:type==='application/json'?JSON.stringify(body):body});
+  const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value;
+ };
+ for(const [audio,expectedFluency,expectedProsody] of [[6,82,73.4],[7,undefined,null]]){
+  const id=randomUUID();await post('',{id,questionId:q.id});
+  const uploaded=await post('/'+id+'/recording',Buffer.alloc(200,audio),'audio/webm');
+  assert.equal(uploaded.assessment.status,'pending');
+  await lab.waitForAssessments();
+  const {assessment,result}=await (await fetch(base+'/'+id)).json();
+  assert.equal(assessment.status,'complete');
+  assert.equal(result.total,2);
+  assert.equal(result.deliveryScale,90);
+  assert.equal(result.pronunciation.score90,86.8);
+  assert.equal(result.fluency?.score90,expectedFluency);
+  assert.equal(result.prosodyScore90,expectedProsody);
+  assert.deepEqual((await post('/'+id+'/submit',{})).result,result);
+ }
+ const history=await (await fetch(base)).json();
+ assert.equal(history.length,2);
+ assert(history.every(attempt=>attempt.result.deliveryScale===90));
+ assert.deepEqual([contentCalls,azureCalls],[2,2]);
+});
+
 for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
  [pearson.SINGLE_REVIEW_VERSION,speakingFluency.AZURE_CONTENT_VERSION,delivery.EVIDENCE_DELIVERY_VERSION],
  [pearson.SINGLE_REVIEW_VERSION,speakingFluency.AZURE_CONTENT_VERSION,delivery.EVIDENCE_DELIVERY_V2],
@@ -43,31 +96,39 @@ for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
   gradePearsonContent:async(question,recording,options)=>{calls++;assert.equal(options.singleReview,contentVersion);await gate;
    return {version:contentVersion,recordingHash:recording.hash,total:2,maximum:pearson.hasRubric(question.type)?require('../speaking-scoring').tokens(q.text).length:0,
     transcript:question.text,scoringMode:'ai',contentStatus:'assessed',contentReview:{marks:[2]}};
-  },deliveryAssessmentAvailable:true,assessDelivery:async(recording,options)=>{
-   azureCalls++;assert.equal(options.transcript,q.text);assert.equal(options.bandPolicy,deliveryBandPolicy);
+  },deliveryAssessmentAvailable:true,assessDelivery:async(recording,{transcript,bandPolicy,locale,question,previousReview} )=>{
+   assert.equal(transcript,q.text);assert.equal(bandPolicy,deliveryBandPolicy);assert.equal(locale,undefined);
+   if(previousReview){
+    fluencyRetries++;assert.equal(question.id,q.id);assert.equal(recording.hash,previousReview.recordingHash);assert.equal(previousReview.deliveryVersion,deliveryBandPolicy);
+    assert.equal(previousReview.deliveryEvidence.fluencyCoverageHold,true);
+    return {...previousReview,fluency:{score:5},deliveryEvidence:{sufficient:true},deliveryFailureTraits:[]};
+   }
+   azureCalls++;
    if(azureCalls===1)throw Error('Synthetic Azure outage');
    return {deliveryVersion:deliveryBandPolicy,deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:null},
     deliveryEvidence:{sufficient:true,fluencyCoverageHold:true},deliveryFailureTraits:['fluency']};
-  },retryFluency:async(recording,cached,{question})=>{
-   fluencyRetries++;assert.equal(question.id,q.id);assert.equal(recording.hash,cached.recordingHash);assert.equal(cached.deliveryVersion,deliveryBandPolicy);
-   assert.equal(cached.deliveryEvidence.fluencyCoverageHold,true);
-   return {...cached,fluency:{score:5},deliveryEvidence:{sufficient:true},deliveryFailureTraits:[]};
   }});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
- t.after(async()=>{release();await lab.waitForAssessments();await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
+ t.after(async()=>{release();lab.stopPracticeAssessments();await lab.waitForAssessments();await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port+'/api/speaking',id=randomUUID();
  const request=(route,body,user='alice',raw=false)=>fetch(base+route,{method:body===undefined?'GET':'POST',headers:{'x-session-token':user,'Content-Type':raw?'audio/webm':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body),signal:AbortSignal.timeout(2000)});
  await request('/attempts',{id,questionId:q.id});
- if(deliveryBandPolicy!==delivery.EVIDENCE_DELIVERY_V3 || contentVersion!==pearson.SINGLE_REVIEW_VERSION) {
-  await lab.store.update('alice',id,attempt=>({...attempt,fluencyPolicy,deliveryBandPolicy}));
- }
+ await lab.store.update('alice',id,attempt=>({...attempt,fluencyPolicy,deliveryBandPolicy}));
  await request('/attempts/'+id+'/recording',Buffer.alloc(200,3),'alice',true);
  const review=await request('/attempts/'+id+'/submit',{background:true});assert.equal(review.status,202);assert.equal((await review.json()).assessment.status,'pending');
  const again=await request('/attempts/'+id+'/submit',{background:true});assert.equal(again.status,202);
  assert.equal((await (await request('/attempts/'+id)).json()).assessment.status,'pending');
  assert.equal((await (await request('/attempts/'+id+'/recording')).arrayBuffer()).byteLength,200);
  assert.equal((await request('/attempts/'+id+'/recording',undefined,'bob')).status,404);
- release();await lab.waitForAssessments();const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');
+ release();await lab.waitForAssessments();
+ for(const retries of [1,2]){
+  const pending=await lab.store.get('alice',id);
+  assert.equal(pending.practiceJob.retries,retries);
+  assert(pending.practiceJob.nextAt>0);
+  await lab.store.update('alice',id,a=>{a.practiceJob.nextAt=0;return a;});
+  await lab.waitForAssessments();
+ }
+ const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');
  const recovered=done;
  assert.deepEqual([recovered.result.total,recovered.result.pronunciation.score,recovered.result.fluency.score],[2,4,5]);
  assert.equal(calls,1);assert.equal(azureCalls,2);assert.equal(fluencyRetries,1);

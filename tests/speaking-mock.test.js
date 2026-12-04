@@ -123,6 +123,7 @@ test('Full speaking mock persists recordings, isolates accounts, locks responses
   const id=crypto.randomUUID();let a=(await request('/attempts',{id,paperId:'speaking-mock-1',results:[{overallScore:90}]})).body;
   assert.equal(a.overall,null);assert.equal(a.responses,undefined);assert.equal(a.question.type,'intro');assert.equal(a.deadline-a.startedAt,40*60000);
   assert.equal((await store.get('alice',id)).assessmentProfile.deliveryPolicy,require('../speaking-delivery').VERSION);
+  assert.equal((await store.get('alice',id)).assessmentProfile.deliveryBandPolicy,require('../speaking-delivery').STRICT_VERSION);
   assert.equal((await store.get('alice',id)).assessmentProfile.fluencyPolicy,require('../speaking-fluency').SECOND_REVIEW_VERSION);
   assert.equal((await store.get('alice',id)).assessmentProfile.rtsContentPolicyVersion,require('../situation-content-policy-developed').VERSION);
   await store.update('alice',id,value=>{value.deadline=value.startedAt+36*60000;return value;});

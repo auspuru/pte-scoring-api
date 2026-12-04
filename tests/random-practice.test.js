@@ -23,16 +23,17 @@ test('speaking practice freezes a random selection, keeps native scores and incl
   const f=await fixture(t),id=crypto.randomUUID(),config={type:'rs',count:5};
   let reply=await f.request('/api/speaking-mocks/attempts',{id,practiceSet:config});assert.equal(reply.status,200);assert.equal(reply.body.questionCount,5);assert.equal(reply.body.practiceSet.type,'rs');assert.equal(reply.body.question.reference,undefined);
   const before=await f.speaking.store.get('alice',id);reply=await f.request('/api/speaking-mocks/attempts',{id,practiceSet:config});assert.equal(reply.status,200);assert.deepEqual((await f.speaking.store.get('alice',id)).questions,before.questions);
+  assert.equal(before.assessmentProfile.deliveryBandPolicy,require('../speaking-delivery').STRICT_VERSION);
   assert.equal(before.assessmentProfile.fluencyPolicy,require('../speaking-fluency').AZURE_CONTENT_V2);
   assert.equal((await f.request('/api/speaking-mocks/attempts',{id,practiceSet:{type:'ra',count:5}})).status,409);
   await f.speaking.store.update('alice',id,a=>{
     a.status='submitted';a.index=5;a.grading={status:'complete'};a.responses=a.questions.map(()=>({skipped:true}));
-    const transcript=a.questions[0].text,pronunciation={score:5};
+    const transcript=a.questions[0].text,pronunciation={score:5,raw:98};
     const audio=Buffer.alloc(150),recordingHash=crypto.createHash('sha256').update(audio).digest('hex');
     const content={scoringMode:'ai',total:3,maximum:3,transcript,recordingHash,
       version:require('../speaking-pearson-content').SINGLE_REVIEW_V2,contentReview:{marks:[3]}};
     const azure={status:'assessed',deliveryProvider:'azure-speech-pronunciation',recordingHash,pronunciation,
-      fluency:{score:5},deliveryVersion:before.assessmentProfile.deliveryBandPolicy};
+      fluency:{score:5,raw:96},deliveryVersion:before.assessmentProfile.deliveryBandPolicy};
     a.responses[0]={recording:{hash:recordingHash,mime:'audio/webm',data:audio.toString('base64')},transcript,content,azure};
     return a;
   });
@@ -44,6 +45,10 @@ test('speaking practice freezes a random selection, keeps native scores and incl
   assert.equal(reply.body.responses.length,5);
   assert.equal(reply.body.responses[0].content.total,3);
   assert.equal(reply.body.responses[1].content.total,0);
+  const scored=reply.body.responses[0];
+  assert.equal(scored.deliveryScale,90);
+  assert.equal(scored.providers.azure.pronunciation.score90,88.2);
+  assert.equal(scored.providers.azure.fluency.score90,86.4);
   const retake=await f.request('/api/speaking-mocks/attempts/'+id+'/reattempt',{id:crypto.randomUUID()});assert.equal(retake.status,200);assert.equal(retake.body.practiceSet.count,5);assert.equal(retake.body.reattemptOf,id);assert(retake.body.deadline-retake.body.startedAt<40*60000);assert.deepEqual((await f.speaking.store.get('alice',id)).questions,before.questions);
   const history=await f.request('/api/practice-sets/attempts');assert(history.body.some(a=>a.id===id&&a.score90===26&&a.ready));assert.deepEqual((await f.request('/api/practice-sets/attempts',undefined,'bob')).body,[]);assert.equal((await f.request('/api/speaking-mocks/attempts/'+id,undefined,'bob')).status,404);
 });

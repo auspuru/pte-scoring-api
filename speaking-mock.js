@@ -77,6 +77,8 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       const result=speakingReport.questionResult(a,q,r,i,'azure');
       const exclusion=result.excluded?result.exclusion:null;
       const quickRecovery=(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION||fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy));
+      const strictAzure=!!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&
+        a.assessmentProfile.deliveryBandPolicy===azure.STRICT_VERSION;
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
       let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
@@ -84,7 +86,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       if(q.type==='di'&&savedContent) savedContent={total:savedContent.total,maximum:savedContent.maximum,overview:savedContent.total===null?'Content review is unavailable for this response.':savedContent.total===0?'This answer received no Content marks.':imageFeedback.overview};
       let delivery=quickRecovery ? Object.fromEntries(['pronunciation','fluency'].map(key=>[key,
         result.status==='content-gated'?{score:0,maximum:5,reason:'The response earned no Content marks.'}:
-          result[key]===null?null:require('./speaking-feedback-view').deliveryTrait(savedDelivery?.[key])])) :
+          result[key]===null?null:require('./speaking-feedback-view').deliveryTrait(savedDelivery?.[key],{strictAzure})])) :
         structuredClone(academy.deliveryForClient(r.content,savedDelivery)||{});
       if(provisional){
         if(result.content===null)savedContent=null;
@@ -97,6 +99,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
         question.facts=imageFeedback.evidence(q).facts;
       }
       return {index:i,question,recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
+        ...(strictAzure?{deliveryScale:90}:{}),
         ...(!provisional&&imageFeedbackAvailable(a,q,r,result)?{imageFeedbackAvailable:true}:{}),
         ...(provisional&&result.status==='pending'?{pendingAssessment:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
@@ -118,7 +121,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.EVIDENCE_DELIVERY_V3,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});

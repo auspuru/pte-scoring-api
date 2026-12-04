@@ -148,11 +148,11 @@ test('Speaking Pause freezes before an in-flight answer upload and retries that 
  const first=await h.active(),q=first.questions[0],responseWindowMs=(3+q.preparation+q.seconds)*1000;
  await h.lab.store.update('alice',first.id,a=>{a.deadline=a.questionStartedAt+responseWindowMs+1500;return a;});
  await h.controller.open({attemptId:first.id});
- const request=h.env.fetch;let release,firstUpload=true,started,settled;
+ const request=h.env.fetch;let release,firstUpload=true,firstBody,started,settled;
  const waiting=new Promise(resolve=>{release=resolve;}),uploadStarted=new Promise(resolve=>{started=resolve;}),uploadSettled=new Promise(resolve=>{settled=resolve;});
  h.env.fetch=async(url,options)=>{
   if(firstUpload&&options.method==='POST'&&url.includes('/recordings/')){
-   firstUpload=false;started();await waiting;try{return await request(url,options);}finally{settled();}
+   firstUpload=false;firstBody=options.body;started();await waiting;try{return await request(url,options);}finally{settled();}
   }
   return request(url,options);
  };
@@ -170,6 +170,9 @@ test('Speaking Pause freezes before an in-flight answer upload and retries that 
   assert.equal(fromServer.status,'active');assert.equal(fromServer.pause.id,paused.pause.id);assert.equal(fromServer.index,0);
   await h.click({sm:'unpause'});
   const resumed=await h.active();assert.equal(resumed.status,'active');assert.equal(resumed.index,0);assert(resumed.responses[0].recording);
+  const uploads=h.requests.filter(r=>r.method==='POST'&&r.url.endsWith('/recordings/0'));
+  assert.equal(uploads.length,1,'Continue sends the retry before the first upload can reach the server.');
+  assert.deepEqual(await firstBody.arrayBuffer(),await uploads[0].body.arrayBuffer());
   assert.equal(resumed.deadline-h.env.Date.now(),paused.pause.remainingMs);
  }finally{release();await uploadSettled;}
  await h.flush();assert.match(h.host.innerHTML,/Item 1 of/);
@@ -444,6 +447,33 @@ async function sampleReport(h,{paperIndex=0,processing=false}={}){
  await h.controller.open({history:true});await h.click({sm:'resume',id});return {id,questions};
 }
 const escaped=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+test('Strict Azure Speaking Mock displays the practice scales and replay cues without Prosody',async t=>{
+ const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='rs');
+ const {STRICT_VERSION}=require('../speaking-delivery');
+ const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+ const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+ await h.lab.store.update('alice',id,a=>{
+  a.assessmentProfile={fluencyPolicy:AZURE_CONTENT_VERSION,deliveryBandPolicy:STRICT_VERSION};
+  a.responses[index].content.total=2;
+  for(const response of a.responses){
+   Object.assign(response.content,{version:SINGLE_REVIEW_VERSION,recordingHash:response.recording.hash,
+    transcript:response.transcript,contentReview:{marks:[response.content.total]}});
+   Object.assign(response.azure,{deliveryVersion:STRICT_VERSION,deliveryProvider:'azure-speech-pronunciation',
+    recordingHash:response.recording.hash,pronunciation:{score:4,raw:96.4,prosody:81.6},fluency:{score:4,raw:91.1}});
+  }
+  a.responses[index].azure.fluency.evidence=[{kind:'practice-cue',phrase:'notes … class',start:1.3,end:2.75,observation:'Listen for a long gap.'}];
+  return a;
+ });
+ await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:String(index)});
+ assert.match(h.nodes.get('sm-result-rows').innerHTML,/<td>4\/6<\/td><td>86\.8\/90 \/ 82\/90<\/td>/);
+ const feedback=h.nodes.get('sm-review-details').innerHTML;
+ assert.match(feedback,/Content <strong>4\/6<\/strong>/);
+ assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong>/);
+ assert.match(feedback,/Oral fluency<strong>82\/90<\/strong>/);
+ assert.match(feedback,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
+ assert.doesNotMatch(feedback,/Prosody/);
+});
 
 test('Speaking mock replay feedback displays measured pitch variation when available',async t=>{
  const h=await harness(t),{id}=await sampleReport(h);

@@ -202,24 +202,34 @@
     });
   }
 
+  function contentMark(score, maximum) {
+    const valid=Number.isFinite(score)&&Number.isFinite(maximum)&&maximum>0&&score>=0&&score<=maximum;
+    return {score:valid?Math.round(score/maximum*60)/10:null,maximum:6};
+  }
+
+  function deliveryMark(trait) {
+    return trait?.score90===undefined ? trait : {...trait,score:trait.score90,maximum:90,descriptor:undefined};
+  }
+
   function deliveryFeedback(label,trait,{playerId}={}) {
     const evidence=Array.isArray(trait?.evidence)?trait.evidence:[];
     const strength=evidence.find(row=>row?.kind==='strength');
     const issues=evidence.filter(row=>row?.kind==='score-impact');
-    const cue=evidence.find(row=>row?.kind==='practice-cue');
+    const cues=evidence.filter(row=>row?.kind==='practice-cue').slice(0,3);
     const show=row=>'<p>'+replayLink(playerId,row.start,row.end)+(row.phrase?' <mark>'+escapeHtml(row.phrase)+'</mark>':'')+
       (row.observation||row.impact?' '+escapeHtml([row.observation,row.impact].filter(Boolean).join(' ')):'')+'</p>';
-    const mark=trait?.reason||trait?.descriptor;
+    const displayed=deliveryMark(trait);
+    const mark=displayed?.reason||displayed?.descriptor;
     const step=trait?.coaching||trait?.nextStep;
-    const low=Number.isFinite(trait?.score)&&trait.score<(trait.maximum??5);
+    const low=Number.isFinite(displayed?.score)&&displayed.score<(displayed.maximum??5);
     return '<h4>'+escapeHtml(label)+'</h4>'
       +(strength?'<h5>What worked</h5>'+show(strength)+(trait.reason&&!issues.length?'<p>'+escapeHtml(trait.reason)+'</p>':''):'')
       +(issues.length?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+issues.map(show).join('')+stressCue(evidence,escapeHtml)
         :!strength&&mark?'<h5>About this mark</h5><p>'+escapeHtml(mark)+'</p>':'')
-      +(cue||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
-        +(cue?show(cue):'<p>'+escapeHtml(step)+'</p>'):'');
+      +(cues.length||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
+        +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'');
   }
 
-  return {render,supports,stressCue,imageFeedback,deliveryFeedback,replayLink,bindReplay};
+  return {render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });
