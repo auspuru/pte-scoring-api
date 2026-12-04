@@ -49,7 +49,7 @@
   function createController(env,{getUserId=()=>env.currentUserId||''}={}) {
     const doc=env.document,now=()=>env.Date?env.Date.now():Date.now(),pendingUploads=new Map(),startCue=cues.create(env),imageViewer=images.create(env);
     let host,catalog,owner='',activeType='',attempt=null,serial=0,visible=false,busy=false,saveQueue=Promise.resolve();
-    let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackRequest,uploadBlob=null,notice='';
+    let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackBlob,playbackRequest,uploadBlob=null,notice='';
     let practiceMode='timed',promptRequest,promptSource='',promptAttemptId='',promptSkipped=false,reviewQuestionId='';
     const modeOf=a=>a?.practiceMode==='untimed'?'untimed':'timed';
     const timedListeningTask=()=>modeOf(attempt)==='timed'&&['rl','sgd'].includes(attempt?.question.type);
@@ -161,7 +161,7 @@
       if(recorder?.state==='recording'){recorder.onstop=null;recorder.ondataavailable=null;recorder.onerror=null;}
       serial++;clearAudio();recorder=null;phase='idle';notice='';
     }
-    function releasePlayback(){if(playbackUrl)env.URL.revokeObjectURL(playbackUrl);playbackUrl='';}
+    function releasePlayback(){if(playbackUrl)env.URL.revokeObjectURL(playbackUrl);playbackUrl='';playbackBlob=null;}
     function reset() {
       stopComparisonPoll();stopAssessmentPoll();
       cacheDraft();serial++;visible=false;navigationPending=false;assessmentRequests.clear();contentRetries.clear();imageRetries.clear();owner='';attempt=null;reviewQuestionId='';activeType='';libraryFilters.clear();catalog=null;historyCache=null;historyScope='';historyRequest=null;focusedQuestion='';pausedClocks.clear();restoringClock=null;clearAudio();pendingUploads.clear();releasePlayback();uploadBlob=null;phase='idle';busy=false;
@@ -334,7 +334,7 @@
         const r=await env.fetch('/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':session},cache:'no-store'});
         if(!r.ok){if(current())message('Your recording could not load. Reopen the attempt to retry.');return;}
         const blob=await r.blob();
-        if(current()&&!playbackUrl){playbackUrl=env.URL.createObjectURL(blob);mountPlayback();}
+        if(current()&&!playbackUrl){playbackBlob=blob;playbackUrl=env.URL.createObjectURL(blob);mountPlayback();}
       })().finally(()=>{if(playbackRequest===request)playbackRequest=null;});
       return request.work;
     }
@@ -343,6 +343,13 @@
       const mime=attempt.recording?.mime||uploadBlob?.type.split(';')[0];
       node.innerHTML=playbackUrl?'<audio controls src="'+playbackUrl+'" aria-label="Your recorded response"></audio><a class="portal-button" href="'+playbackUrl+'" download="'+attempt.questionId+'-response.'+(mime==='audio/mp4'?'mp4':mime==='audio/wav'?'wav':mime==='audio/mpeg'?'mp3':'webm')+'">Download for teacher review</a>':attempt.recording?'Your recording is saved. Loading playback…':'';
       env.PortalUx?.recording(node);
+      const feedback=doc.getElementById('speaking-pitch-feedback');
+      if(feedback&&playbackBlob){
+        if(env.MockSpeechFeedback){
+          feedback.textContent='Checking pitch variation…';
+          void env.MockSpeechFeedback.show(playbackBlob,feedback,{compact:true});
+        }else feedback.textContent='Pitch variation unavailable';
+      }
     }
     const selectedQuestionId=()=>reviewQuestionId||attempt?.questionId;
     function navigationQuestions() {
@@ -494,23 +501,30 @@
       const contentStatus=contentPending?'Pending':'Unavailable';
       const deliveryStatus=pending?'Pending':result?.contentGate?'Not scored'
         :result?.deliveryComparisons?.azure?.status==='pending'?'Pending':delivery.stale?'Update available':'Unavailable';
-      function card(label,value,kind,status) {
+      function card(label,value,kind,status,feedback='') {
         const ready=hasScore(value);
         return '<article class="speaking-metric '+kind+(ready?' is-ready':' is-pending')+'"><span class="speaking-metric-label">'+label+'</span>'
           +(ready?'<div class="speaking-metric-value"><strong>'+esc(value.score)+'</strong>'
             +(value.maximum!=null?'<span>/ '+esc(value.maximum)+'</span>':'')+'</div>'
             :'<span class="speaking-metric-status">'+status+'</span>')
-          +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+'</article>';
+          +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+feedback+'</article>';
       }
       const showDelivery=!pending&&!result?.contentGate;
       const pronunciation=showDelivery?(imageSample?.deliveryMark(delivery.pronunciation)??delivery.pronunciation):null;
       const fluency=showDelivery?(imageSample?.deliveryMark(delivery.fluency)??delivery.fluency):null;
       const prosody=showDelivery&&Number.isFinite(result?.prosodyScore90)
         ? {score:result.prosodyScore90,maximum:90,descriptor:'Stress, rhythm and intonation'} : null;
+      let intonation='';
+      if(prosody&&typeof result.prosodyMonotone==='boolean'){
+        const label=result.prosodyMonotone?'Monotone detected':'Monotone not detected';
+        intonation='<small><strong>'+label+'</strong></small>';
+      }else if(prosody){
+        intonation='<small role="status"><strong id="speaking-pitch-feedback"></strong></small>';
+      }
       return card('Content',content,'content',contentStatus)
         +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus)
         +card('Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus)
-        +(result?.deliveryScale===90?card('Prosody',prosody,'prosody',deliveryStatus):'');
+        +(result?.deliveryScale===90?card('Prosody',prosody,'prosody',deliveryStatus,intonation):'');
     }
     function render() {
       if(!attempt)return;
@@ -889,7 +903,7 @@
           await pendingRecording('delete',user,id);
           if(current()){
             attempt=saved;releasePlayback();uploadBlob=null;
-            if(!fromServer)playbackUrl=env.URL.createObjectURL(blob);
+            if(!fromServer){playbackBlob=blob;playbackUrl=env.URL.createObjectURL(blob);}
             phase='idle';message(saved.assessment?.status==='complete'?'Response saved.':'Response saved. Feedback is being prepared; you can move to another question.');render();
           }
         }catch(e){

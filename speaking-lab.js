@@ -132,6 +132,9 @@ function azureResult(a,q){
     const image=confirmed&&q.type==='di';
     const azure=savedAzureDelivery(a);
     const strictAzure=usesStrictAzure(a);
+    const prosodyScore90=strictAzure&&azure?.prosodyLocale===PRACTICE_PROSODY_LOCALE&&azure.deliveryEvidence?.sufficient!==false
+      ? azureScore90(azure.pronunciation?.prosody) : null;
+    const monotone=azure?.pronunciation?.monotone;
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
       scoringMode:confirmed?'ai':'unavailable',contentStatus:confirmed?'assessed':'unavailable',
       ...(strictAzure ? {deliveryScale:90} : {}),
@@ -146,8 +149,7 @@ function azureResult(a,q){
         deliveryEvidence:azure?.deliveryEvidence??null,deliveryFailureTraits:azure?.deliveryFailureTraits??null,
         pronunciation:deliveryTrait(alignedPracticeReplay(azure?.retainedPronunciation||practiceDeliveryTrait(azure,'pronunciation',q.type),azure?.reviewEvidence,'pronunciation'),{strictAzure}),
         fluency:deliveryTrait(alignedPracticeReplay(azure?.retainedFluency||practiceDeliveryTrait(azure,'fluency',q.type),azure?.reviewEvidence,'fluency'),{strictAzure}),
-        ...(strictAzure ? {prosodyScore90:azure?.prosodyLocale===PRACTICE_PROSODY_LOCALE&&azure.deliveryEvidence?.sufficient!==false
-          ? azureScore90(azure.pronunciation?.prosody) : null} : {})
+        ...(strictAzure ? {prosodyScore90,prosodyMonotone:prosodyScore90!=null&&typeof monotone==='boolean'?monotone:null} : {})
       }:{
         deliveryVersion:contextualFluency.VERSION,deliveryProvider:'openai',
         pronunciation:deliveryTrait(source.pronunciation),

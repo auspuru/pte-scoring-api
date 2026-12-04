@@ -217,6 +217,9 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
     return round1(rows.reduce((sum,item)=>sum+item[key]*weight(item),0)/total);
   };
   const accuracy=average('accuracy'),fluency=average('fluency'),prosody=average('prosody'),completeness=average('completeness');
+  let monotone;
+  if(usable.some(item=>item.monotone===true))monotone=true;
+  else if(usable.every(item=>item.monotone===false))monotone=false;
   // Pearson's Pronunciation and Oral Fluency are distinct traits. Keep them
   // separate instead of using Azure PronScore, which also mixes completeness.
   // Apply the Academy's independent-trait policy: a secondary prosody signal
@@ -245,7 +248,8 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       score:pronunciationBand,maximum:5,raw:pronunciationRaw,
       descriptor:enough?descriptor('pronunciation',pronunciationBand):'',
       coaching:enough?coaching('pronunciation',{score:pronunciationBand,accuracy,prosody,words:weakest}):'',
-      accuracy,prosody,completeness,words:weakest
+      accuracy,prosody,completeness,words:weakest,
+      ...(monotone===undefined?{}:{monotone})
     },
     fluency:{
       score:fluencyBand,maximum:5,raw:fluencyRaw,

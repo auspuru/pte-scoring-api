@@ -12545,7 +12545,8 @@ function ensureSpeakingRuntimeLoaded() {
   if (window.SpeakingPractice) return Promise.resolve(window.SpeakingPractice);
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
-  speakingRuntimeLoadPromise = ensureSpeakingCueLoaded().then(()=>loadDeferredScript('speaking-practice.js?v=sha256-9b6e4d1e427a', 'speaking practice'))
+  speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-7afe1a733f46', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12567,7 +12568,7 @@ function ensureRandomPracticeRuntimeLoaded(){
   }).catch(error=>{randomPracticeRuntimeLoadPromise=null;throw error;});return randomPracticeRuntimeLoadPromise;
 }
 function loadMockSpeechFeedback() {
-  return loadDeferredScript('/mock-speech-feedback.js?v=sha256-b1d05307fb4d', 'mock speech feedback').catch(() => {});
+  return loadDeferredScript('/mock-speech-feedback.js?v=sha256-d6536c2622ea', 'mock speech feedback').catch(() => {});
 }
 function ensureSpeakingMockRuntimeLoaded() {
   if(window.SpeakingMock)return Promise.resolve(window.SpeakingMock);
