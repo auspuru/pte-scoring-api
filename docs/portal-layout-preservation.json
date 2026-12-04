@@ -706,5 +706,11 @@
       "public/admin-azure-reassessment.js": "e610cb350f13d3bd7711afec19796776acbe768bf2c7bbde9334a5198eefd9d4",
       "public/admin.html": "c5f5783b1c1f253d9ae83d70f6f23902780b2ce217fde4b0c8111bb5b7e7f9dc"
     }
+  },
+  "speakingPartialDeliveryRecovery": {
+    "scope": "Reuse recording-bound Azure evidence to review only a missing Speaking Mock delivery trait.",
+    "files": {
+      "speaking-mock-jobs.js": "c6f17a042ffdc34369ea79109b7d5138b47eff789330caa15fa59a1b34f8efa0"
+    }
   }
 }
