@@ -7,8 +7,8 @@ const fluency=require('./speaking-fluency');
 const submission=require('./speaking-mock-submission');
 const deadlineScore=require('./speaking-mock-deadline-score');
 const resultReview=require('./mock-result-review');
-const RESPONSE_TIMEOUT_MS = 5 * 60 * 1000;
-const WORKER_LEASE_MS = 10 * 60 * 1000;
+const RESPONSE_TIMEOUT_MS = 10 * 60 * 1000;
+const WORKER_LEASE_MS = RESPONSE_TIMEOUT_MS + 60 * 1000;
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 function metadata(response){const r=structuredClone(response||{});if(r.recording)delete r.recording.data;return r;}
 function originalAzureRaw(a,index){
@@ -216,10 +216,11 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
         else{if(!providerConfiguration().ready)throw fail('Azure delivery is unavailable.');await saveStage('azure',{status:'calling',at:now()});sent=true;
           const azureResult=await assessAzure(recording,{question:q,transcript:content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs,
            checkpointChunk:()=>saveStage('azure',{status:'calling',at:now()}),bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION});
+          sent=false;
           proposed.azure={...azureResult,status:'assessed',recordingHash:recording.hash,assessedAt:now()};
           const candidate={...r,...proposed,manualDeliveryOverrides:undefined};
           const marks=report.questionResult({assessmentProfile:saved.profile,status:'submitted'},q,candidate,claimed.index,'azure');
-          if(marks.total===null)throw fail('Azure delivery was not confirmed.');result={version:azureResult.version||'azure-current-policy',pronunciation:{score:marks.pronunciation},fluency:{score:marks.fluency}};await saveStage('azure',{status:'ready',at:now()});
+          if(marks.total===null){await saveStage('azure',{status:'failed',failure:'validation',at:now()});throw fail('Azure delivery was not confirmed.');}result={version:azureResult.version||'azure-current-policy',pronunciation:{score:marks.pronunciation},fluency:{score:marks.fluency}};await saveStage('azure',{status:'ready',at:now()});
         }
       }
     }
@@ -248,7 +249,9 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
    }
   }catch(caught){error=caught;}
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;
-   if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';item.message='This recording did not receive a confirmed reassessment. Its previous result is retained.';}
+   if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';const stages=Object.entries(item.stages||{});
+    const invalid=stages.find(([,stage])=>stage.failure==='validation');
+    item.message=invalid?'The '+invalid[0]+' result did not pass score validation. Its previous result is retained.':item.status==='confirmation-pending'?'A scoring request is awaiting confirmation. Its previous result is retained.':'The reassessment needs review. Its previous result is retained.';}
    else{item.status='complete';item.result=result;item.proposed=proposed;item.deliveryUncertain=deliveryUncertain;delete item.checkpoint;}
    item.completedAt=now();if(!op.items.some(item=>['queued','running'].includes(item.status)))op.status=op.items.every(finished)?'review':'partial';return a;});
  }}
