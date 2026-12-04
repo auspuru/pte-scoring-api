@@ -860,5 +860,12 @@
       "content/full-mock/scoring-lock.json": "29e2b804130af1e0ae52be080b731b780dc4f522132cdb9ca1ebdbf703ec3323",
       "content/full-mock/writing-mock-swt-recovery-compatible-pins.json": "f62621ccbe4112e9d0f86eb7dca4c8c3051e977e30cb91a7ca1ac4897fac2e38"
     }
+  },
+  "writingMockSwtBudget": {
+    "scope": "Increase the sectional SWT output budget before the first provider call.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "3c9e8977f21ca15fcdd96f4cbb5bf87b1367fef4566d2148333adbdedd3d9e85",
+      "content/full-mock/writing-mock-swt-budget-compatible-pins.json": "2e800012041a425e05985be8f3330167dbdd84c119e751c803ba185200280686"
+    }
   }
 }

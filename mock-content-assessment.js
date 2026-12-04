@@ -19,7 +19,7 @@ function createMockContentAssessment(options={}) {
       const repairReview = stage === 'repair-review';
       const request = swtFormat.request(prompt,contentModel,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy});
       // The judgment service counts this call against its existing stage budget.
-      if (options.recoverSwtOutputLimit && outputLimitHit && !repairReview) request.max_tokens = 12000;
+      if (options.recoverSwtOutputLimit && !repairReview) request.max_tokens = outputLimitHit ? 24000 : 12000;
       const response = await transport.call(request,{timeoutMs,signal,task:'swt'});
       return {...swtFormat.response(response,{repairReview}),source:'openai'};
     },

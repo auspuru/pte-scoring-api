@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c31712306a28b2ce76dc20edba5cf0c046531897",
+  "baseCommit": "5f31e0468ebe7d6efa0da4abc9fa75660c3749a0",
   "checkedAt": "2026-12-04",
-  "scope": "Preserve Full Mock source compatibility while recovering confirmed output truncation in sectional mock SWT.",
+  "scope": "Raise initial sectional SWT output allowance while preserving historical Full Mock snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "a9c82e0b27f32da765d04675cc084587619b4e40ed61fc850f451ffaee634d59",
+        "sha256": "888b779eea0aba4368b00ff3f9abd2ed735b441a963016bbee0a8f6422c95003",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -204,7 +204,7 @@
         "version": null
       },
       "mock-content-assessment.js": {
-        "sha256": "956acd38952800d2f42ac894726bb8e0dde4f5344679797fd6551506b439ad82",
+        "sha256": "faea8dab3826f756f6779744dd8ad2ee9dd0852cb38d4239f108731202b87bd2",
         "version": null
       },
       "mock-content-provider.js": {
