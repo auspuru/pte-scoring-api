@@ -3,9 +3,14 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 const hash=value=>crypto.createHash('sha256').update(Buffer.isBuffer(value)||typeof value==='string'?value:JSON.stringify(canonical(value))).digest('hex');
+const fileLocks=new Map();
 function createJobs({pool,directory,table,now=Date.now}={}){
   if(!['speaking_answer_jobs','academy_di_jobs','speaking_mock_alert_jobs','admin_alert_test_jobs','academy_azure_jobs','mock_admin_event_jobs','mock_test_watch_jobs'].includes(table))throw Error('Invalid job namespace.');
-  let ready,lock=Promise.resolve();
+  const speaking=table==='speaking_answer_jobs';
+  const fixedLeaseMs=require('./speaking-assessment-window').WINDOW_MS+60000;
+  const renew=(row,time)=>speaking?Number(row.lease_until):time+180000;
+  const fileKey=pool?null:path.resolve(directory);
+  let ready;
   const file=id=>path.join(directory,hash(id)+'.json');
   async function initialise(){return ready||=Promise.resolve().then(async()=>{
     if(pool)await pool.query(`CREATE TABLE IF NOT EXISTS ${table}(id TEXT PRIMARY KEY,owner TEXT NOT NULL ${table.startsWith('speaking_')?'REFERENCES accounts(username) ON DELETE CASCADE':''},group_id TEXT NOT NULL,input_hash TEXT NOT NULL,data JSONB NOT NULL,status TEXT NOT NULL DEFAULT 'pending',run_after BIGINT NOT NULL DEFAULT 0,lease_token TEXT,lease_until BIGINT NOT NULL DEFAULT 0,updated_at BIGINT NOT NULL);
@@ -13,7 +18,11 @@ function createJobs({pool,directory,table,now=Date.now}={}){
       CREATE INDEX IF NOT EXISTS ${table}_group ON ${table}(owner,group_id)`);
     else await fs.mkdir(directory,{recursive:true});
   }).catch(e=>{ready=null;throw e;});}
-  async function serial(fn){const task=lock.catch(()=>{}).then(fn);lock=task;return task;}
+  async function serial(fn){
+    const task=(fileLocks.get(fileKey)||Promise.resolve()).catch(()=>{}).then(fn);
+    fileLocks.set(fileKey,task);
+    try{return await task;}finally{if(fileLocks.get(fileKey)===task)fileLocks.delete(fileKey);}
+  }
   async function readFile(id){try{return JSON.parse(await fs.readFile(file(id),'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
   async function write(row){const target=file(row.id),tmp=target+'.'+crypto.randomUUID()+'.tmp';await fs.writeFile(tmp,JSON.stringify(row),{mode:0o600});await fs.rename(tmp,target);return row;}
   async function enqueue({id,owner,groupId,inputHash,data}){
@@ -24,16 +33,16 @@ function createJobs({pool,directory,table,now=Date.now}={}){
   }
   async function get(owner,id){await initialise();const row=pool?(await pool.query(`SELECT * FROM ${table} WHERE id=$1 AND owner=$2`,[id,owner])).rows[0]:await readFile(id);return row?.owner===owner?row:null;}
   async function list(owner,groupId){await initialise();if(pool)return(await pool.query(`SELECT * FROM ${table} WHERE owner=$1 AND group_id=$2 ORDER BY id`,[owner,groupId])).rows;
-    await lock.catch(()=>{});const rows=await Promise.all((await fs.readdir(directory)).filter(f=>f.endsWith('.json')).map(async f=>JSON.parse(await fs.readFile(path.join(directory,f),'utf8'))));return rows.filter(r=>r.owner===owner&&r.group_id===groupId);}
+    await fileLocks.get(fileKey)?.catch(()=>{});const rows=await Promise.all((await fs.readdir(directory)).filter(f=>f.endsWith('.json')).map(async f=>JSON.parse(await fs.readFile(path.join(directory,f),'utf8'))));return rows.filter(r=>r.owner===owner&&r.group_id===groupId);}
   async function claim(){await initialise();const token=crypto.randomUUID(),time=now();
-    if(pool)return(await pool.query(`WITH due AS (SELECT id FROM ${table} WHERE (status IN ('pending','retry_wait') AND run_after <= $1) OR (status='running' AND lease_until < $1) ORDER BY run_after,updated_at LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE ${table} j SET status='running',lease_token=$2,lease_until=$3,updated_at=$1 FROM due WHERE j.id=due.id RETURNING j.*`,[time,token,time+180000])).rows[0]||null;
-    return serial(async()=>{for(const name of await fs.readdir(directory)){if(!name.endsWith('.json'))continue;const r=JSON.parse(await fs.readFile(path.join(directory,name),'utf8'));if((['pending','retry_wait'].includes(r.status)&&r.run_after<=time)||(r.status==='running'&&r.lease_until<time))return write({...r,status:'running',lease_token:token,lease_until:time+180000,updated_at:time});}return null;});
+    if(pool)return(await pool.query(`WITH due AS (SELECT id FROM ${table} WHERE (status IN ('pending','retry_wait') AND run_after <= $1) OR (status='running' AND lease_until < $1) ORDER BY run_after,updated_at LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE ${table} j SET status='running',lease_token=$2,lease_until=$3,updated_at=$1 FROM due WHERE j.id=due.id RETURNING j.*`,[time,token,time+(speaking?fixedLeaseMs:180000)])).rows[0]||null;
+    return serial(async()=>{for(const name of await fs.readdir(directory)){if(!name.endsWith('.json'))continue;const r=JSON.parse(await fs.readFile(path.join(directory,name),'utf8'));if((['pending','retry_wait'].includes(r.status)&&r.run_after<=time)||(r.status==='running'&&r.lease_until<time))return write({...r,status:'running',lease_token:token,lease_until:time+(speaking?fixedLeaseMs:180000),updated_at:time});}return null;});
   }
   async function save(row,data,{status='running',runAfter=0}={}){const time=now();
-    if(pool){const r=await pool.query(`UPDATE ${table} SET data=$3,status=$4,run_after=$5,lease_until=$6,updated_at=$7 WHERE id=$1 AND lease_token=$2 AND status='running' RETURNING id`,[row.id,row.lease_token,JSON.stringify(data),status,runAfter,time+180000,time]);if(!r.rows.length)throw Error('Job lease lost.');}
-    else await serial(async()=>{const r=await readFile(row.id);if(r.lease_token!==row.lease_token||r.status!=='running')throw Error('Job lease lost.');await write({...r,data,status,run_after:runAfter,lease_until:time+180000,updated_at:time});});
+    if(pool){const r=await pool.query(`UPDATE ${table} SET data=$3,status=$4,run_after=$5,lease_until=$6,updated_at=$7 WHERE id=$1 AND lease_token=$2 AND status='running' AND ($8::boolean=false OR lease_until >= $7) RETURNING id`,[row.id,row.lease_token,JSON.stringify(data),status,runAfter,renew(row,time),time,speaking]);if(!r.rows.length)throw Error('Job lease lost.');}
+    else await serial(async()=>{const r=await readFile(row.id);if(r.lease_token!==row.lease_token||r.status!=='running'||speaking&&r.lease_until<time)throw Error('Job lease lost.');await write({...r,data,status,run_after:runAfter,lease_until:renew(r,time),updated_at:time});});
   }
-  async function heartbeat(row){if(pool)await pool.query(`UPDATE ${table} SET lease_until=$3 WHERE id=$1 AND lease_token=$2 AND status='running'`,[row.id,row.lease_token,now()+180000]);else await serial(async()=>{const r=await readFile(row.id);if(r?.lease_token===row.lease_token&&r.status==='running')await write({...r,lease_until:now()+180000});});}
+  async function heartbeat(row){if(speaking)return;if(pool)await pool.query(`UPDATE ${table} SET lease_until=$3 WHERE id=$1 AND lease_token=$2 AND status='running'`,[row.id,row.lease_token,now()+180000]);else await serial(async()=>{const r=await readFile(row.id);if(r?.lease_token===row.lease_token&&r.status==='running')await write({...r,lease_until:now()+180000});});}
   async function retry(owner,id,{stages,operation,acknowledgeUncertain=false,instructorRetry=false}={}){
     if(!Array.isArray(stages)||!stages.length||stages.length>6||stages.some(s=>typeof s!=='string'||!/^[a-z]{1,24}$/.test(s))||typeof operation!=='string'||!/^[a-zA-Z0-9:_-]{1,120}$/.test(operation))throw Object.assign(Error('Invalid repair scope.'),{status:400});
     const change=row=>{if(!row||row.owner!==owner)throw Object.assign(Error('Job not found.'),{status:404});if(row.data.repairs?.some(r=>r.operation===operation))return null;if(row.status!=='needs_attention')throw Object.assign(Error('This job is not held for repair.'),{status:409});
@@ -109,7 +118,7 @@ function createWorker({store,run,onSettled=async()=>{},concurrency=2,intervalMs=
 }
 // Record the paid-call boundary before sending. An expired in-flight call is
 // held for staff investigation, rather than silently charging for it twice.
-async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},now=Date.now,maxAttempts=3,retryDelay=attempt=>Math.min(120000,15000*2**(attempt-1))}={}){
+async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},validationDetail=()=>undefined,strictFailures=false,now=Date.now,maxAttempts=3,retryDelay=attempt=>Math.min(120000,15000*2**(attempt-1))}={}){
   const state=ctx.data.stages?.[name];if(state?.status==='ready')return state.value;
   if(state?.status==='calling'){await ctx.save(d=>{d.stages[name]={...state,status:'needs_attention',failure:'uncertain_provider_outcome'};});return;}
   if(state?.status==='needs_attention'||state?.nextAt>now())return;
@@ -117,10 +126,10 @@ async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},now=Date.now,ma
   const startedAt=now(),elapsed=()=>Math.max(0,now()-startedAt);
   await ctx.save(d=>{d.stages||={};d.stages[name]={status:'calling',attempts,startedAt};});
   try{const value=await call();const durationMs=elapsed();await ctx.save(d=>{accept(d,value);const ready=valid(value,d);
-    d.stages[name]={status:ready?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,durationMs,...(ready?{value}:{failure:'validation',nextAt:now()+15000*attempts})};});return value;}
+    d.stages[name]={status:ready?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,durationMs,...(ready?{value}:{failure:'validation',detail:validationDetail(value,d),nextAt:now()+15000*attempts})};});return value;}
   catch(error){const issue=require('./mock-recovery-policy').failure(error||{});
-    const code=issue.uncertain?'uncertain_provider_outcome':error?.httpStatus||error?.providerStatus||error?.status||'provider';
-    const terminal=issue.blocked||attempts>=maxAttempts;
+    const code=issue.uncertain?'uncertain_provider_outcome':strictFailures?issue.code:error?.httpStatus||error?.providerStatus||error?.status||'provider';
+    const terminal=issue.blocked||attempts>=maxAttempts||strictFailures&&['assessment_deadline','AZURE_RECOGNITION'].includes(code);
     const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,80}$/.test(v)?v:undefined;
     const detail={...(safe(issue.providerCode||error?.code)?{code:issue.providerCode||error.code}:{}),...(safe(error?.recognitionStatus)?{recognitionStatus:error.recognitionStatus}:{}),...(safe(error?.audioValidationCode)?{validation:error.audioValidationCode}:{})};
     const durationMs=elapsed();

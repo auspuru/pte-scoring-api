@@ -7,7 +7,7 @@ const fluency=require('./speaking-fluency');
 const submission=require('./speaking-mock-submission');
 const deadlineScore=require('./speaking-mock-deadline-score');
 const resultReview=require('./mock-result-review');
-const RESPONSE_TIMEOUT_MS = 10 * 60 * 1000;
+const {WINDOW_MS:RESPONSE_TIMEOUT_MS,createWindow}=require('./speaking-assessment-window');
 const WORKER_LEASE_MS = RESPONSE_TIMEOUT_MS + 60 * 1000;
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 function metadata(response){const r=structuredClone(response||{});if(r.recording)delete r.recording.data;return r;}
@@ -180,13 +180,15 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
    for(const item of op.items)if(item.status==='running'&&item.leaseUntil<=now()){item.status='confirmation-pending';item.message='The earlier request has no confirmed receipt. It will not be sent again automatically.';}
    if(op.items.some(item=>item.status==='running'))return a;const item=op.items.find(item=>item.status==='queued');
    if(!item){op.status=op.items.every(finished)?'review':'partial';return a;}
-   item.status='running';item.startedAt=now();item.leaseUntil=now()+WORKER_LEASE_MS;op.status='running';claimed={...structuredClone(item),profile:op.currentRules?structuredClone(op.profile):null};return a;
+   item.status='running';item.startedAt=now();item.leaseUntil=item.startedAt+WORKER_LEASE_MS;op.status='running';claimed={...structuredClone(item),profile:op.currentRules?structuredClone(op.profile):null};return a;
   });
   if(!claimed){const a=await store.get(owner,id,{omitMockAudio:true}),op=a?.deliveryReassessments?.[operation];if(op?.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)&&op.items.some(item=>item.status==='complete'))try{await publish(owner,id,{operation,confirmPublish:true,confirmPartial:true});}catch(error){await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation];if(['review','partial'].includes(op.status)){op.autoPublishError=true;op.message=error.status?error.message:'The updated report could not be verified. Original marks are retained.';}return a;});}return;}
+  const window=createWindow({now,startedAt:claimed.startedAt});
+  const remaining=()=>window.remaining();
   let proposed,result,error,sent=false,deliveryUncertain=false;
-  const saveStage=async(name,stage)=>store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');item.stages||={};item.stages[name]=stage;item.leaseUntil=now()+WORKER_LEASE_MS;return a;});
-  async function paid(name,call,valid){await saveStage(name,{status:'calling',at:now()});try{const value=await call();if(!valid(value))throw fail('The assessment did not return a confirmed result.',503);await saveStage(name,{status:'ready',at:now()});return value;}catch(error){await saveStage(name,{status:'failed',uncertain:error.uncertain===true,at:now()});throw error;}}
-  try{const saved=await store.getResponse(owner,id,claimed.index),q=saved?.question,r=saved?.response,recording=r?.recording;
+  const saveStage=async(name,stage)=>store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');item.stages||={};item.stages[name]=stage;return a;});
+  async function paid(name,call,valid){await saveStage(name,{status:'calling',at:now()});try{const value=await window.run(call,{provider:true});if(!valid(value))throw Object.assign(fail('The assessment did not return a confirmed result.',503),{code:'validation'});await saveStage(name,{status:'ready',at:now()});return value;}catch(error){await saveStage(name,{status:'failed',failure:error.code==='validation'?'validation':require('./mock-recovery-policy').failure(error).code,uncertain:require('./mock-recovery-policy').failure(error).uncertain,at:now()});throw error;}}
+  try{const saved=await window.run(()=>store.getResponse(owner,id,claimed.index)),q=saved?.question,r=saved?.response,recording=r?.recording;
    const bytes=Buffer.from(recording?.data||'','base64');
    const recordingIssue=!recording?'missing-recording':hash(metadata(r))!==hash(claimed.previous)||hash(q)!==claimed.questionHash?'saved-input-changed':
     !['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(recording.mime)?'unsupported-audio-format':
@@ -198,9 +200,9 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
     const checkpoint=async data=>store.update(owner,id,a=>{
      const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);
      if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');
-     item.stages={recording:item.stages?.recording,...structuredClone(data.stages)};item.checkpoint=structuredClone(data.patch);item.leaseUntil=now()+WORKER_LEASE_MS;return a;
+     item.stages={recording:item.stages?.recording,...structuredClone(data.stages)};item.checkpoint=structuredClone(data.patch);return a;
     });
-    const reviewed=await assessCurrent({owner,id,question:q,recording,index:claimed.index,profile:claimed.profile,checkpoint,timeoutMs:RESPONSE_TIMEOUT_MS});
+    const reviewed=await assessCurrent({owner,id,question:q,recording,index:claimed.index,profile:claimed.profile,checkpoint,window,timeoutMs:remaining()});
     proposed=reviewed.patch;
     const response={...proposed,recording};
     const marks=completion.noSpeechOutcome(q,response)?{content:0,pronunciation:0,fluency:0,total:0}
@@ -211,24 +213,24 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
    }else if(singleReview){
     // Reassess from original audio under the attempt's pinned content and Azure policy.
     // Do not reband legacy raw marks or adopt the available-marks publication policy.
-    const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion),timeoutMs=RESPONSE_TIMEOUT_MS;
+    const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion);
     const validContent=content=>report.validResponseContent(q,{content,recording},saved.profile.fluencyPolicy);
     const noSpeech=reason=>({version:'native-no-speech',noSpeech:reason,pronunciation:{score:0},fluency:{score:0}});
-    if(await quietRecording(recording)){result=noSpeech('quiet-audio');}
+    if(await window.run(()=>quietRecording(recording))){result=noSpeech('quiet-audio');}
     else{
       let content;
       if(saved.profile?.completionPolicy?.version===completion.REQUIRED_VERSION&&['ra','rs'].includes(q.type)){
-        const transcript=await paid('transcription',()=>transcribe(recording,{timeoutMs}),v=>typeof v==='string'&&v.length<=6000);
+        const transcript=await paid('transcription',()=>transcribe(recording,{timeoutMs:remaining()}),v=>typeof v==='string'&&v.length<=6000);
         const scoring=require('./speaking-scoring'),text=scoring.tokens(transcript).length?transcript.trim():'';
         proposed.transcript=text;proposed.transcriptionStatus='assessed';
         if(!text)result=noSpeech('unintelligible-audio');
         else{const mark=scoring.exact(q,text,{requireMeaningfulRepeat:true});content={...mark,transcript:text,version:singleReview,status:'assessed',scoringMode:'deterministic-transcript',contentStatus:'assessed',recordingHash:recording.hash,contentReview:{method:'blind-transcript-exact',marks:[mark.total]}};if(!validContent(content))throw fail('Content could not be verified.');}
-      }else content=await paid('content',()=>require('./speaking-mock-jobs').reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{singleReview,timeoutMs}),validContent);
+      }else content=await paid('content',()=>require('./speaking-mock-jobs').reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{singleReview,timeoutMs:remaining()}),validContent);
       if(content){proposed.content=content;proposed.transcript=content.transcript;proposed.transcriptionStatus='assessed';
         if(content.total===0)result={version:'native-content-gate',pronunciation:{score:0},fluency:{score:0}};
         else{if(!providerConfiguration().ready)throw fail('Azure delivery is unavailable.');await saveStage('azure',{status:'calling',at:now()});sent=true;
-          const azureResult=await assessAzure(recording,{question:q,transcript:content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs,
-           checkpointChunk:()=>saveStage('azure',{status:'calling',at:now()}),bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION});
+          const azureResult=await window.run(()=>assessAzure(recording,{question:q,transcript:content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs:remaining(),remainingTimeout:remaining,strictReviewErrors:true,
+           checkpointChunk:()=>saveStage('azure',{status:'calling',at:now()}),bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION}),{provider:true});
           sent=false;
           proposed.azure={...azureResult,status:'assessed',recordingHash:recording.hash,assessedAt:now()};
           const candidate={...r,...proposed,manualDeliveryOverrides:undefined};
@@ -240,19 +242,19 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
    }else{const evidence=claimed.savedEvidence||{};if(!r.transcript?.trim()&&evidence.transcriptionStatus==='assessed'){proposed.transcript=evidence.transcript;proposed.transcriptionStatus='assessed';}if(!report.validContent(q,r.content)&&report.validContent(q,evidence.content))proposed.content=evidence.content;if(!r.azure&&evidence.azure)proposed.azure=evidence.azure;
    let text=proposed.transcript||r.transcript||'';let content=proposed.content||r.content;
    if(!report.validContent(q,content)){
-    if(!text.trim()){if(await quietRecording(recording))throw fail('The recording is too quiet to assess.');text=await paid('transcription',()=>transcribe(recording,{timeoutMs:RESPONSE_TIMEOUT_MS}),v=>typeof v==='string'&&!!v.trim());proposed.transcript=text;proposed.transcriptionStatus='assessed';}
+    if(!text.trim()){if(await window.run(()=>quietRecording(recording)))throw fail('The recording is too quiet to assess.');text=await paid('transcription',()=>transcribe(recording,{timeoutMs:remaining()}),v=>typeof v==='string'&&!!v.trim());proposed.transcript=text;proposed.transcriptionStatus='assessed';}
     const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion);
-    content=await paid('content',()=>gradeContent(contentQuestion,text,{timeoutMs:RESPONSE_TIMEOUT_MS}),v=>report.validContent(q,v));proposed.content=content;
+    content=await paid('content',()=>gradeContent(contentQuestion,text,{timeoutMs:remaining()}),v=>report.validContent(q,v));proposed.content=content;
    }
    if(content.total===0){result={version:'native-content-gate',pronunciation:{score:0},fluency:{score:0}};}
    else try{const a=await store.get(owner,id,{omitMockAudio:true}),savedRaw=originalAzureRaw(a,claimed.index);
     if(savedRaw){result=delivery.reband({version:'azure-saved-question-raw-2026-11-06.1',pronunciation:{raw:savedRaw.pronunciation.raw},fluency:{raw:savedRaw.fluency.raw}},
       {questionType:q.type,bandPolicy:delivery.VERSION});await saveStage('azure',{status:'ready',source:'saved-original-raw',at:now()});}
     else{const config=providerConfiguration();if(!config.ready)throw Object.assign(Error('Azure delivery is unavailable.'),{providerStarted:false});await saveStage('azure',{status:'calling',at:now()});sent=true;
-      result=await assess(recording,{timeoutMs:RESPONSE_TIMEOUT_MS});
+      result=await window.run(()=>assess(recording,{timeoutMs:remaining()}),{provider:true});
       if(rebandCurrent)result=delivery.reband(result,{questionType:q.type,bandPolicy:delivery.VERSION});}
     if(!result?.version||!['pronunciation','fluency'].every(key=>Number.isFinite(result[key]?.score)&&result[key].score>=0&&result[key].score<=5))throw Error('Azure delivery was not confirmed.');
-    if(fluency.supportedVersion(saved.profile?.fluencyPolicy))result=await fluency.apply(recording,result,{question:q,transcript:text,policyVersion:saved.profile.fluencyPolicy,review:reviewFluency,previous:r.azure||evidence.azure,timeoutMs:RESPONSE_TIMEOUT_MS});
+    if(fluency.supportedVersion(saved.profile?.fluencyPolicy))result=await window.run(()=>fluency.apply(recording,result,{question:q,transcript:text,policyVersion:saved.profile.fluencyPolicy,review:reviewFluency,previous:r.azure||evidence.azure,timeoutMs:remaining()}),{provider:true});
     if(saved.profile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&
       (result.fluency?.fluencyPolicy!==saved.profile.fluencyPolicy||!Number.isInteger(result.fluency?.score)))throw Error('Oral fluency review was not confirmed.');
     proposed.azure={status:'assessed',recordingHash:recording.hash,assessedAt:now(),deliveryVersion:result.version,deliveryProvider:'azure',pronunciation:result.pronunciation,fluency:result.fluency};await saveStage('azure',{status:'ready',at:now()});
@@ -260,6 +262,7 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
     const traits=report.deliveryTraits(r,'azure',saved.profile?.fluencyPolicy);result={version:'available-content',contentOnly:true,pronunciation:{score:traits.pronunciation},fluency:{score:traits.fluency}};await saveStage('azure',{status:'failed',uncertain:deliveryUncertain,at:now()});
    }
    }
+   remaining();
   }catch(caught){error=caught;}
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;
    if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';const stages=Object.entries(item.stages||{});

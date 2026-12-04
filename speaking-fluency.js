@@ -160,7 +160,7 @@ function logPronunciationRejection(error,task,stage) {
   }));
 }
 
-async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion,recheck=false,includePronunciation=false,reviewEvidence,deliveryVersion,pronunciationOnly=false,independent=false,timeoutMs=pauses?20000:45000}) {
+async function reviewAudio({wav,seconds,question,apiKey,model,request,pauses,policyVersion,recheck=false,includePronunciation=false,reviewEvidence,deliveryVersion,pronunciationOnly=false,independent=false,remainingTimeout,strictReviewErrors=false,timeoutMs=pauses?20000:45000}) {
   const quickRecovery = policyVersion === QUICK_RECOVERY_VERSION;
   const naturalPauses = policyVersion === azure.NATURAL_PAUSES_VERSION;
   const structuredEvents = quickRecovery || naturalPauses;
@@ -195,7 +195,7 @@ For fluency use flowImpact connected for 5, limited for 4, noticeable for 3, fre
       .replace('judge Oral Fluency alone','judge Oral Fluency independently')
       .replace('grammar or pronunciation.','or grammar when assigning Oral Fluency.');
     prompt=pronunciationOnly
-      ? pronunciationV2+'\nReview Pronunciation only using the original audio. Azure and Praat observations may help locate passages, but only audible clarity and stress determine the mark.'
+      ? pronunciationV2+(recheck?'\nCheck the required impact label, the timestamps and quoted words against the recording before returning the tool response.':'')+'\nReview Pronunciation only using the original audio. Azure and Praat observations may help locate passages, but only audible clarity and stress determine the mark.'
       : 'Return separate Fluency and Pronunciation judgments. Apply these Fluency rules only to the fluency object.\n'+
         fluencyRules+correction+'\nApply these Pronunciation rules only to the pronunciation object.\n'+pronunciationV2+evidenceRules;
   }
@@ -209,9 +209,10 @@ For fluency use flowImpact connected for 5, limited for 4, noticeable for 3, fre
     prompt+='\nGive an independent pronunciation judgment. Listen to the whole response and replay any suspect sounds or stress in context. Inspect flagged word timings as leads, including whether the word is actually intelligible. A provider flag, inferred word, or written prompt cannot substitute for audible listener effort.';
   }
   if (independent) prompt+='\nGive an independent Fluency judgment from the whole recording and cite the evidence required for that band.';
+  const requestTimeout=remainingTimeout?remainingTimeout(timeoutMs):timeoutMs;
   const response = await request('https://api.openai.com/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    signal:AbortSignal.timeout(timeoutMs),
+    signal:AbortSignal.timeout(requestTimeout),
     body:JSON.stringify({model,modalities:['text'],temperature:0,max_completion_tokens:includePronunciation?4000:naturalPauses?2400:1200,store:false,
       tools:[{type:'function',function:{name,parameters}}],
       tool_choice:{type:'function',function:{name}},parallel_tool_calls:false,
@@ -220,9 +221,16 @@ For fluency use flowImpact connected for 5, limited for 4, noticeable for 3, fre
           ...(pauses ? {acousticReviewIntervals:pauses} : {}),...(reviewEvidence?{reviewEvidence}:{})})},
         {type:'input_audio',input_audio:{format:'wav',data:wav.toString('base64')}}
       ]}]})
+  }).catch(error=>{
+    if(!strictReviewErrors)throw error;
+    throw Object.assign(Error('The delivery review request has no confirmed response.'),{uncertain:true,code:'delivery_transport'});
   });
   if (!response.ok) {
-    if (naturalPauses) throw reviewFailure('provider_http',response.status);
+    if (naturalPauses) {
+      const error=reviewFailure('provider_http',response.status);
+      if(strictReviewErrors)Object.assign(error,await require('./mock-recovery-policy').openAiLimitDetails(response));
+      throw error;
+    }
     return null;
   }
   const message = (await response.json())?.choices?.[0]?.message;
@@ -360,13 +368,16 @@ async function apply(recording, result, {question,transcript,previous,policyVers
 }
 
 async function reviewNaturalPauses(wav, seconds, question, {
-  apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch, measure=praat.measure, includePronunciation=false, includeFluency=true, reviewEvidence, deliveryVersion, timeoutMs
+  apiKey=process.env.OPENAI_API_KEY, model=MODEL, request=fetch, measure=praat.measure, includePronunciation=false, includeFluency=true, reviewEvidence, deliveryVersion, timeoutMs, remainingTimeout, strictReviewErrors=false
 } = {}) {
+  if (!apiKey && strictReviewErrors) throw reviewFailure('provider_http',401);
   if (!apiKey || !audio.applies(question)) return null;
   const replayPolicy = deliveryVersion === azure.EVIDENCE_DELIVERY_V3;
   const deliveryV2 = replayPolicy || deliveryVersion === azure.EVIDENCE_DELIVERY_V2;
-  const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION,includePronunciation,reviewEvidence,deliveryVersion,timeoutMs};
-  const pronunciationReview=()=>reviewAudio({...input,pronunciationOnly:true});
+  const input={wav,seconds,question,apiKey,model,request,policyVersion:azure.NATURAL_PAUSES_VERSION,includePronunciation,reviewEvidence,deliveryVersion,timeoutMs,remainingTimeout,strictReviewErrors};
+  const validationError=error=>!!error.audioValidationCode||['pronunciation-impact','invalid_response','unverified_review'].includes(error.code);
+  const optionalFailure=error=>{if(strictReviewErrors&&!validationError(error))throw error;return null;};
+  const pronunciationReview=(recheck=false)=>reviewAudio({...input,pronunciationOnly:true,recheck});
 
   try {
     if (deliveryV2 && includePronunciation && !includeFluency) {
@@ -374,10 +385,10 @@ async function reviewNaturalPauses(wav, seconds, question, {
         return {pronunciation:await pronunciationReview()};
       } catch (error) {
         logPronunciationRejection(error,question.type,'pronunciation-only');
-        if (!error.audioValidationCode && !['pronunciation-impact','invalid_response'].includes(error.code)) return null;
-        const pronunciation=await pronunciationReview().catch(rejected=>{
+        if (!validationError(error)) return optionalFailure(error);
+        const pronunciation=await pronunciationReview(true).catch(rejected=>{
           logPronunciationRejection(rejected,question.type,'pronunciation-retry');
-          return undefined;
+          return optionalFailure(rejected)||undefined;
         });
         return pronunciation ? {pronunciation} : null;
       }
@@ -394,7 +405,7 @@ async function reviewNaturalPauses(wav, seconds, question, {
       delete review.pronunciationFailed;
       review.pronunciation=await pronunciationReview().catch(error=>{
         logPronunciationRejection(error,question.type,'pronunciation-retry');
-        return undefined;
+        return optionalFailure(error)||undefined;
       });
     }
     const azureEvidence = reviewEvidence?.azure;
@@ -405,7 +416,7 @@ async function reviewNaturalPauses(wav, seconds, question, {
     if (replayPolicy && review.pronunciation?.score === 5 && pronunciationFlag) {
       const checked = await pronunciationReview().catch(error => {
         logPronunciationRejection(error, question.type, 'top-band-replay');
-        return undefined;
+        return optionalFailure(error)||undefined;
       });
       review.pronunciation = checked && {
         ...checked,
@@ -417,11 +428,11 @@ async function reviewNaturalPauses(wav, seconds, question, {
       const measured=await Promise.resolve().then(()=>measure(wav,[],{scanPauses:true})).catch(()=>null);
       const pauses=reviewablePauses(measured?.pauses,seconds);
       if (pauses.length >= (replayPolicy ? 1 : 2) || review.score === 4) {
-        const checked=await reviewAudio({...input,pauses,includePronunciation:false}).catch(()=>null);
+        const checked=await reviewAudio({...input,pauses,includePronunciation:false}).catch(optionalFailure);
         let applied=!!checked&&checked.score<review.score&&(replayPolicy||review.score===4||confirmsBreaks(checked,pauses,true));
         let third;
         if (deliveryV2 && checked && checked.score!==review.score && (review.score===4||applied)) {
-          third=await reviewAudio({...input,includePronunciation:false,independent:true}).catch(()=>null);
+          third=await reviewAudio({...input,includePronunciation:false,independent:true}).catch(optionalFailure);
           applied=third?.score===checked.score;
         }
         secondReview={initialScore:review.score,reviewedScore:checked?.score??null,
@@ -434,6 +445,7 @@ async function reviewNaturalPauses(wav, seconds, question, {
     const outcome=['provider_http','invalid_response','unverified_review'].includes(error.code)?error.code:'request_failed';
     console.warn('[speaking-fluency-review]',JSON.stringify({outcome,task:question.type,
       ...(outcome==='provider_http'&&Number.isInteger(error.status)?{status:error.status}:{})}));
+    if(strictReviewErrors&&!validationError(error))throw error;
     return null;
   }
 }
