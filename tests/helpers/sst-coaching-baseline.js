@@ -18,6 +18,7 @@ const speakingMockRepeatPins = require('../../content/full-mock/speaking-mock-re
 const singleReviewAzurePins = require('../../content/full-mock/single-review-azure-compatible-pins.json');
 const speakingReplayPins = require('../../content/full-mock/speaking-replay-compatible-pins.json');
 const practiceNextPins = require('../../content/full-mock/practice-next-compatible-pins.json');
+const speakingAssessmentWindowPins = require('../../content/full-mock/speaking-assessment-window-compatible-pins.json');
 const speakingRecordingUploadPins = require('../../content/full-mock/speaking-recording-upload-compatible-pins.json');
 const releaseVerificationPins = require('../../content/full-mock/release-verification-compatible-pins.json');
 const lunaSnapshotActivationPins = require('../../content/full-mock/luna-snapshot-activation-compatible-pins.json');
@@ -36,7 +37,7 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const speakingRecordingUploadBaseline = current => restoreSnapshot(current,speakingRecordingUploadPins);
+const speakingRecordingUploadBaseline = current => restoreSnapshot(restoreSnapshot(current,speakingAssessmentWindowPins),speakingRecordingUploadPins);
 const releaseVerificationBaseline = current => restoreSnapshot(speakingRecordingUploadBaseline(current),releaseVerificationPins);
 const lunaSnapshotActivationBaseline = current => restoreSnapshot(releaseVerificationBaseline(current),lunaSnapshotActivationPins);
 const lunaActivationBaseline = current => restoreSnapshot(lunaSnapshotActivationBaseline(current),lunaActivationPins);
