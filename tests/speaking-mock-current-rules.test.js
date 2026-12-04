@@ -47,8 +47,9 @@ test('Retained Speaking marks remain visible if the job history cannot be read',
 async function gradingFixture(t){
  const contentCalls=[],deliveryCalls=[];let transcriptions=0;
  const f=await fixture(t,{policy:false,
-  transcribe:async()=>{transcriptions++;return 'A verified synthetic transcript.';},
+  transcribe:async(_recording,{timeoutMs})=>{assert.equal(timeoutMs,300000);transcriptions++;return 'A verified synthetic transcript.';},
   gradePearsonContent:async(q,recording,options)=>{
+   assert.equal(options.timeoutMs,300000);
    contentCalls.push(q.id);
    assert.equal(options.singleReview,fluency.contentVersionFor(fluency.AZURE_CONTENT_V2));
    const result=content(q);
@@ -56,6 +57,7 @@ async function gradingFixture(t){
     transcript:'A verified synthetic transcript.',contentReview:{marks:[result.total]}};
   },
   assessAzure:async(_audio,options)=>{
+   assert.equal(options.timeoutMs,300000);
    deliveryCalls.push(options.question.id);
    assert.equal(options.bandPolicy,require('../speaking-delivery').EVIDENCE_DELIVERY_V3);
    assert.equal(options.contentIndependent,true);

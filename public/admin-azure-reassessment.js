@@ -10,7 +10,9 @@
     if(!diagnostic)return '';
     if(!delivery)return '<section><h5>Speaking reassessment</h5><button type="button" class="btn-sm" data-delivery-load>Load saved recordings for reassessment</button></section>';
     const currentPolicy=usesCurrentPolicy(delivery),questions=currentPolicy?currentPolicyQuestions(delivery):delivery.questions;
-    const ops=Object.entries(delivery.operations||{}),busy=ops.some(([,op])=>op.batch&&['queued','running','paused'].includes(op.status)),review=ops.some(([,op])=>['review','partial'].includes(op.status)&&op.evidenceHash===delivery.evidenceHash),available=questions.filter(q=>!q.blocked),canSend=!busy&&!review&&available.length>0,canRetry=delivery.engine!=='full'&&!busy&&!review&&ops.some(([,op])=>op.batch&&!op.currentRules&&op.items.some(item=>item.status==='confirmation-pending'));
+    const ops=Object.entries(delivery.operations||{}),busy=ops.some(([,op])=>op.batch&&['queued','running','paused'].includes(op.status)),review=ops.some(([,op])=>['review','partial'].includes(op.status)&&op.evidenceHash===delivery.evidenceHash),available=questions.filter(q=>!q.blocked),canSend=!busy&&!review&&available.length>0;
+    const proposalPending=ops.some(([,op])=>op.status==='review'||op.status==='partial'&&op.evidenceHash===delivery.evidenceHash&&op.items.some(item=>item.status==='complete'));
+    const canRetry=delivery.engine==='speaking'&&!delivery.restriction&&!busy&&!proposalPending&&delivery.retryableCount>0;
     const button=(text,attribute,disabled=false)=>'<button type="button" class="btn-sm" '+attribute+(disabled?' style="opacity:.55;cursor:not-allowed" disabled':'')+'>'+text+'</button>';
     const policyButton=(label,policy,active)=>'<button type="button" class="btn-sm'+(active?' btn-accent':'')+'" data-delivery-policy="'+policy+'" aria-pressed="'+active+'">'+label+'</button>';
     const policySelector=currentPolicyQuestions(delivery).length?'<div role="group" aria-label="Scoring policy" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><strong>Scoring policy</strong>'+
@@ -76,7 +78,8 @@
       if(currentPolicy&&questionIds.some(id=>!questions.some(q=>q.id===id&&!q.blocked))){notice('Select available recordings for the current scoring policy.');return true;}
       const fresh=currentPolicy||delivery.fullFresh&&questions.some(q=>q.fresh&&questionIds.includes(q.id));
       if(fresh&&!host.querySelector('[data-delivery-confirm-fresh]')?.checked){notice('Confirm the fresh paid assessment of the selected recordings first.');return true;}
-      const key=JSON.stringify([delivery.attemptId,delivery.evidenceHash,currentPolicy?'current':'saved',retry?'retry-unconfirmed':'selected',[...questionIds].sort()]);
+      const retryBatch=retry?Object.entries(delivery.operations).filter(([,op])=>op.retryUnconfirmed).sort(([,a],[,b])=>b.at-a.at)[0]?.[0]:null;
+      const key=JSON.stringify([delivery.attemptId,delivery.evidenceHash,currentPolicy?'current':'saved',retry?'retry-unconfirmed':'selected',[...questionIds].sort(),retryBatch]);
       if(!operations.has(key))operations.set(key,'delivery:'+operationId());
       body={operation:operations.get(key),questionIds,evidenceHash:delivery.evidenceHash,autoPublish:!delivery.currentPolicy&&!fresh,...(fresh?{confirmFresh:true}:{}),...(currentPolicy?{policy:'current'}:{}),...(retry?{retryUnconfirmed:true}:{})};suffix='/send';
     }
