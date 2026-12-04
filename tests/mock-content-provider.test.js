@@ -180,6 +180,6 @@ test('Writing Mock SWT gets extra output capacity only after a confirmed token l
       'Small loans work better with advice.', { durableSwt: true });
     if (repeated) assert.equal(await assessment, null);
     else await assert.rejects(assessment, { status: 401 });
-    assert.deepEqual(budgets, [6000, reason === 'max_output_tokens' ? 12000 : 6000]);
+    assert.deepEqual(budgets, [12000, reason === 'max_output_tokens' ? 24000 : 12000]);
   }
 });

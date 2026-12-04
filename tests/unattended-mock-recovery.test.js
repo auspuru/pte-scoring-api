@@ -81,7 +81,7 @@ test('A saved Writing Mock SWT publishes after the scorer starts returning compl
   const pending = await service.store.get('alice',a.id);
   assert.equal(require('../writing-lab').present(pending).report.score90, null);
   assert.equal(pending.assessmentRecovery[0].status,'retry_wait');
-  assert.deepEqual(budgets,[6000,12000]);
+  assert.deepEqual(budgets,[12000,24000]);
 
   at = pending.assessmentRecovery[0].nextAt + 1;
   const restarted = require('../writing-lab').installWritingLab(express(),options);
@@ -97,7 +97,7 @@ test('A saved Writing Mock SWT publishes after the scorer starts returning compl
   assert.ok(Number.isFinite(report.score90));
   await restarted.recover();
   await restarted.waitForJobs();
-  assert.deepEqual(budgets,[6000,12000,6000,6000]);
+  assert.deepEqual(budgets,[12000,24000,12000,12000]);
 });
 
 test('Available-mark policy is exactly pinned and its legacy adapter projects to the prior native grader',()=>{

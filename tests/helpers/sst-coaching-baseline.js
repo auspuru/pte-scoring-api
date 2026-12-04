@@ -40,7 +40,7 @@ function restoreSnapshot(current, snapshotPins) {
 
 const writingMockSwtRecoveryPins = require('../../content/full-mock/writing-mock-swt-recovery-compatible-pins.json');
 const practiceProsodyFeedbackBaseline = current => restoreSnapshot(
-  restoreSnapshot(current,writingMockSwtRecoveryPins),
+  restoreSnapshot(restoreSnapshot(current,require('../../content/full-mock/writing-mock-swt-budget-compatible-pins.json')),writingMockSwtRecoveryPins),
   require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
 );
 const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
