@@ -785,7 +785,26 @@
   "speakingContentQuotaRetry": {
     "scope": "Allow staff to retry a confirmed Content quota rejection after scoring access is restored.",
     "files": {
-      "public/admin-mock-recovery.js": "e7522954690ee20a332903cf3eae5d18b3e554da7b6db5b3a6d8219c9df3f5c2"
+      "public/admin-mock-recovery.js": "e7522954690ee20a332903cf3eae5d18b3e554da7b6db5b3a6d8219c9df3f5c2",
+      "public/admin.html": "27d4e8131a4c785078679f8fa01c830df1645d29aa8be1f5cd6154915983a0d6"
+    }
+  },
+  "retiredAudioReviewer": {
+    "scope": "Use verified transcripts for Speaking Content and Azure for new delivery assessments while retaining historical marks.",
+    "files": {
+      "full-mock/adapters.js": "a986c3ee43171be23f90a6b977df8bb3bb5bdddfd2c6df8496fdd6006d532e88",
+      "full-mock/assessment.js": "f83d1e2040e54b51992a439fbb57678a412445c9b36b5d8b31ee73cfae7c6dc9",
+      "full-mock/rubrics.js": "bfe6b1d4d5c4b645ff1edf95288931bc184b04c620f0ba980666956e703835ed",
+      "server.js": "72e65994121516bf04789142d62aec64b14be7dbd006cfed85999d8da904dcca",
+      "speaking-fluency.js": "2a079ca2ed790cffe26f4c5e7b6530edbbd12aaede5cc73c964f7824d71f3307",
+      "speaking-lab.js": "7498d3b6c782c05e8c46be675be5f92f4392b233f9c5347e8f788657d89a0505",
+      "speaking-pearson-content.js": "cbaafb55c30c14da4d236b313108c9ea138b626e0f0299159777acafd93753ef",
+      "speaking-transcript-content.js": "a866614fdff47ba6a4f9eb1104bb353c0a4f7cced05849e96b4aa68cf7f86309",
+      "content/full-mock/scoring-lock.json": "2c128b44872b5efd5d20dc42afbb2362fd195986cac64fa6be7518a0298b3dfd",
+      "content/full-mock/retired-audio-review-compatible-pins.json": "d8aed625cb56e692c3a948f2dda4ca37ef1a71b7e06db5d926eee61083dc9ede",
+      "speaking-mock.js": "7b799ce09302e9b389d9a10267f7bdd03404d7b5b5ac751dddccc4e1c46ecdb2",
+      "speaking-mock-jobs.js": "0c33a875257528d8e94b3679c641567f9acea88b40f4aaf7f8fbfd7e48edd778",
+      "speaking-mock-report.js": "f2ef6277632ab2970f0aae4c2558c4d8d52b310d46654f6514d24a004dd256d7"
     }
   }
 }

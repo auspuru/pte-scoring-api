@@ -266,11 +266,12 @@ async function grade(question,recording,{review=reviewAudio,convert=toWav,apiKey
 
 function confirmed(result,recording,{singleReview=false}={}) {
   const version = singleReviewVersion(singleReview);
-  if (singleReview) return !!version && result?.version===version && !!result.recordingHash &&
-    result.recordingHash===recording?.hash && Number.isInteger(result.total) &&
-    result.contentReview?.marks?.length===1 && result.contentReview.marks[0]===result.total;
-  return result?.version === VERSION && result.recordingHash === recording?.hash && !!result.recordingHash &&
-    result.contentReview?.marks?.filter(mark=>mark === result.total).length >= 2;
+  const review = result?.contentReview;
+  const transcriptReview = ['transcript-rubric','blind-transcript-exact'].includes(review?.method);
+  if (!result?.recordingHash || result.recordingHash!==recording?.hash || !Number.isInteger(result.total)) return false;
+  if (singleReview && !version || result.version!==(version || VERSION)) return false;
+  if (singleReview || transcriptReview) return review?.marks?.length===1 && review.marks[0]===result.total;
+  return review?.marks?.filter(mark=>mark === result.total).length >= 2;
 }
 
 module.exports = {VERSION,SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3,singleReviewVersion,hasRubric,grade,confirmed};

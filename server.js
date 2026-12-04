@@ -6529,12 +6529,25 @@ const createMockContent = model => require('./mock-content-assessment').createMo
 // is retained for frozen Full Mock snapshots from before this activation.
 const mockContent = createMockContent(mockContentProvider.LUNA_MODEL);
 const previousMockContent = createMockContent(mockContentProvider.MODEL);
+const speakingLabModule = require('./speaking-lab');
+const azureSpeaking = require('./speaking-delivery');
+const assessAzureSpeaking = (recording, options = {}) => azureSpeaking.assessRecording(recording, {
+  ...options,
+  bandPolicy: azureSpeaking.contextualBands(options.bandPolicy) ? azureSpeaking.STRICT_VERSION : options.bandPolicy
+});
+const createTranscriptGrader = require('./speaking-transcript-content').create;
+const speakingContentOptions = {
+  transcribe: speakingLabModule.transcribeRecording, callModel: mockContent.speaking, model: mockContent.configuration.model
+};
+const speakingProviders = { gradePearsonContent: createTranscriptGrader(speakingContentOptions), reviewFluency: null };
 console.info('[mock-content]',JSON.stringify({event:'configured',...mockContent.configuration,
   contentReasoningEffort:mockContentProvider.LUNA_REASONING_EFFORT,
   essayModel:mockContentProvider.MODEL,essayReasoningEffort:mockContentProvider.REASONING_EFFORT,
   tasks:['di','rl','sgd','rts','swt','essay','sst','writing-overall'],configured:!!process.env.OPENAI_API_KEY}));
 app.use(['/api/speaking','/api/speaking-mocks'],require('./speaking-access').gate(token=>verifySessionToken(token)||verifyImpersonationToken(token),speakingAccess.allowed));
-const speakingLab = require('./speaking-lab').installSpeakingLab(app, {
+const speakingLab = speakingLabModule.installSpeakingLab(app, {
+  ...speakingProviders, assessDelivery: assessAzureSpeaking,
+  gradePearsonContent: createTranscriptGrader({ ...speakingContentOptions, gradeContent: speakingLabModule.gradePracticeContent }),
   pool: pgPool, directory: path.join(DATA_DIR, 'speaking-lab'),
   verifyToken: token => verifySessionToken(token) || verifyImpersonationToken(token),
   getAccount: getPracticeAccount,
@@ -6542,6 +6555,7 @@ const speakingLab = require('./speaking-lab').installSpeakingLab(app, {
   callModel:mockContent.speaking
 });
 const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
+  ...speakingProviders, assessAzure: assessAzureSpeaking,
   requireAdmin,
   pool:pgPool,directory:path.join(DATA_DIR,'speaking-mock'),
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),
@@ -6576,13 +6590,16 @@ const scoreSpokenSummaryFor = content => async (prompt, {sstPractice = false, ti
 };
 const scoreSpokenSummary = scoreSpokenSummaryFor(mockContent);
 const previousScoreSpokenSummary = scoreSpokenSummaryFor(previousMockContent);
-const openaiMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:mockContent.speaking,
+const createPortalMockAdapters = options => require('./full-mock/adapters').createAdapters({
+  ...speakingProviders, assessLegacyDelivery: assessAzureSpeaking, ...options
+});
+const openaiMockAdapters = createPortalMockAdapters({ speakingContentModel:mockContent.speaking,
   writingContentModel:scoreSpokenSummary, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
-const previousMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+const previousMockAdapters = createPortalMockAdapters({ speakingContentModel:previousMockContent.speaking,
   writingContentModel:previousScoreSpokenSummary, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
-const previousClaudeSstAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+const previousClaudeSstAdapters = createPortalMockAdapters({ speakingContentModel:previousMockContent.speaking,
   writingContentModel, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
-const legacyMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel, writingContentModel,
+const legacyMockAdapters = createPortalMockAdapters({ speakingContentModel, writingContentModel,
   swtGrader:(question,text,options)=>judgeContentWithClaude(text,question.text,{},30000,options),
   essayGrader:createEssayGrader(createEssayProvider({anthropic})) });
 const assessmentConfig = require('./full-mock/assessment');

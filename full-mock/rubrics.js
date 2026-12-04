@@ -3,7 +3,7 @@
 // Audit contracts describe existing marking, rather than replacing it or
 // converting sectional /90 estimates into full-exam marks.
 const speechFiles = ['speaking-scoring.js', 'delivery-rubric.js', 'gpt-speaking-delivery.js', 'speaking-delivery.js', 'speaking-fluency.js',
-  'speaking-pearson-content.js', 'speaking-pearson-pronunciation.js',
+  'speaking-pearson-content.js', 'speaking-pearson-pronunciation.js', 'speaking-transcript-content.js',
   'speaking-praat.js', 'scripts/measure-speaking-praat.py', 'requirements-speaking-praat.txt'];
 const writingFiles = ['writing-lab-scoring.js', 'local-scoring-engine.js', 'public/writing-lab-report.js'];
 const academyFiles = ['describe-image-academy.js', 'describe-image-academy/content.js', 'describe-image-academy/scoring-policy.js',

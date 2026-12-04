@@ -358,6 +358,7 @@ async function apply(recording, result, {question,transcript,previous,policyVers
     return {...result,fluency:{...saved,raw:baseline?.raw,acousticFluency:baseline?.acousticFluency,
       prosody:baseline?.prosody,azureBand}};
   }
+  if (!review) return result;
   try {
     const candidate = await review(recording,{question,transcript,policyVersion,...(timeoutMs?{timeoutMs}:{})});
     const verify = quickRecovery ? pearsonAssessment : assessmentFrom;

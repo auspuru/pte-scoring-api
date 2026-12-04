@@ -38,7 +38,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const strictAzureDeliveryBaseline = current => restoreSnapshot(current,require('../../content/full-mock/strict-azure-delivery-compatible-pins.json'));
+const retiredAudioReviewBaseline = current => restoreSnapshot(current,require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
+const strictAzureDeliveryBaseline = current => restoreSnapshot(retiredAudioReviewBaseline(current),require('../../content/full-mock/strict-azure-delivery-compatible-pins.json'));
 const speakingRecordingUploadBaseline = current => restoreSnapshot(restoreSnapshot(restoreSnapshot(strictAzureDeliveryBaseline(current),practiceRecordingWorkerPins),speakingAssessmentWindowPins),speakingRecordingUploadPins);
 const releaseVerificationBaseline = current => restoreSnapshot(speakingRecordingUploadBaseline(current),releaseVerificationPins);
 const lunaSnapshotActivationBaseline = current => restoreSnapshot(releaseVerificationBaseline(current),lunaSnapshotActivationPins);

@@ -217,10 +217,12 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
         }
         const current=a.responses[i];
         if(current.content.total>0&&deliveryTraits(current,'azure').missing.length){
-          const assessed=singleReview
-            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,bandPolicy:a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION})
+          const azureOnly=singleReview||reviewFluency===null;
+          const assessed=azureOnly
+            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
+              bandPolicy:singleReview?a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION:azure.STRICT_VERSION})
             : await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now});
-          if(assessed)await patch({azure:singleReview?snapshot(assessed,r.recording):assessed});
+          if(assessed)await patch({azure:azureOnly?snapshot(assessed,r.recording):assessed});
         }
         await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,a.responses[i],'available',now())});
         return;

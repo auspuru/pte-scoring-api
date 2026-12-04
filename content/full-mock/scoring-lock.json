@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "ed0d9de24829894837c6df904dbfc22548b49146",
+  "baseCommit": "c9b32eb742a6be28b72764bb7d6b6a0bdb1fa4b3",
   "checkedAt": "2026-12-04",
-  "scope": "Strict Azure delivery and speaking trait display for new attempts, with exact compatibility for saved Full Mock policies.",
+  "scope": "Retire GPT Audio review from new speaking work, use verified transcripts for Content and Azure for delivery, and preserve confirmed marks and previous Full Mock source pins.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "fc2db0595f21cfe49a7f8c1d1db93acf1f21c4d2b644bce825f7a4e932f98546",
+        "sha256": "a986c3ee43171be23f90a6b977df8bb3bb5bdddfd2c6df8496fdd6006d532e88",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "891e8314487970946230cd5b06865c0993bfb53156ddfae59d864ec863959709",
+        "sha256": "f83d1e2040e54b51992a439fbb57678a412445c9b36b5d8b31ee73cfae7c6dc9",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -176,7 +176,7 @@
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
-        "sha256": "8c617a909ec8e48c0a3787e377cb7d58e3a5e538391bcebd963c8c5b47c1c104",
+        "sha256": "bfe6b1d4d5c4b645ff1edf95288931bc184b04c620f0ba980666956e703835ed",
         "version": null
       },
       "full-mock/session.js": {
@@ -245,7 +245,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "e389a207410a7aaa3a1af8afbdbb29b40da7bd25384f0d79252f573513e27208",
+        "sha256": "72e65994121516bf04789142d62aec64b14be7dbd006cfed85999d8da904dcca",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -261,7 +261,7 @@
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
-        "sha256": "96b530eae941020e61f66dd8fc092681e286e494a72d1c04f95daadc54e24b4c",
+        "sha256": "2a079ca2ed790cffe26f4c5e7b6530edbbd12aaede5cc73c964f7824d71f3307",
         "version": "contextual-fluency-v4"
       },
       "speaking-judge-format.js": {
@@ -269,11 +269,11 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "2edd6c1d88809c8afa2b4c0ae2afd879da3d1f37a44228df35279943d7d1a92c",
+        "sha256": "7498d3b6c782c05e8c46be675be5f92f4392b233f9c5347e8f788657d89a0505",
         "version": null
       },
       "speaking-pearson-content.js": {
-        "sha256": "fd1e5b1e1f7fe12ed2dd13a52b8d238b8e5ff90393f1ad9f7a0d10e9c12d95d6",
+        "sha256": "cbaafb55c30c14da4d236b313108c9ea138b626e0f0299159777acafd93753ef",
         "version": "speaking-pearson-content-single-v1"
       },
       "speaking-pearson-pronunciation.js": {
@@ -287,6 +287,10 @@
       "speaking-scoring.js": {
         "sha256": "436a782518ceb549daf6db3424ce06291b4488258d0a320b20e9a5aede2658b9",
         "version": "speaking-content-2026-10-25.2"
+      },
+      "speaking-transcript-content.js": {
+        "sha256": "a866614fdff47ba6a4f9eb1104bb353c0a4f7cced05849e96b4aa68cf7f86309",
+        "version": null
       },
       "spoken-summary-policy.js": {
         "sha256": "469d8543929f1035310868a6153e89424d1fef084e61c0a47e70892a5ae7a2e4",
