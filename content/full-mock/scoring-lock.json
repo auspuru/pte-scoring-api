@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "176ed8c43101dcc976a3c8e4dd89d3ce1a4605ec",
+  "baseCommit": "c31712306a28b2ce76dc20edba5cf0c046531897",
   "checkedAt": "2026-12-04",
-  "scope": "Preserve Full Mock marks and exact source compatibility while exposing intonation feedback in Speaking Practice.",
+  "scope": "Preserve Full Mock source compatibility while recovering confirmed output truncation in sectional mock SWT.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "b7b6e3a4b94a0463697b0034d2f279ddb14ffd6472332f07c96dfc83ec096168",
+        "sha256": "a9c82e0b27f32da765d04675cc084587619b4e40ed61fc850f451ffaee634d59",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -204,11 +204,11 @@
         "version": null
       },
       "mock-content-assessment.js": {
-        "sha256": "ff9189f46a1b462b480593b64d04832748901e771237808b670acbeca9a21552",
+        "sha256": "bd8873e09a0b66bfd385fe4185acb6e93597b95e3689d112dc75b7b806b43def",
         "version": null
       },
       "mock-content-provider.js": {
-        "sha256": "6ebd8e4455bf3096300639d888a446215fb326ef4400c2e53639b1bfd4503d38",
+        "sha256": "dc78ec4a69ed7b96e5fbcaf0b900ba971fdc5fcb11e3229ab4bc5315249de74b",
         "version": null
       },
       "mock-recovery-policy.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "e00934b2dc155241568f81e1abfdfb740646a42da6ee45f4fa06636a70b308af",
+        "sha256": "7336fdc2f821b11c77ec624cec00078b86c83517ebe5c1f604b08971cd341c73",
         "version": null
       },
       "situation-content-policy-developed.js": {

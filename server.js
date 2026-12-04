@@ -6670,6 +6670,12 @@ app.post('/api/admin/speaking-mock-alerts/test',requireAdmin,async(req,res)=>{tr
 app.get('/api/admin/speaking-mocks/:username/:id/scoring',requireAdmin,async(req,res)=>{try{const value=await speakingMock.progressive.diagnostics(req.params.username,req.params.id);res.set('Cache-Control','no-store').status(value?200:404).json(value||{error:'Mock attempt not found.'});}catch{res.status(503).json({error:'Scoring diagnostics temporarily unavailable.'});}});
 app.post('/api/admin/speaking-mocks/:username/:id/scoring/retry',requireAdmin,async(req,res)=>{try{res.set('Cache-Control','no-store').json(await speakingMock.progressive.repair(req.params.username,req.params.id,req.body||{}));}catch(e){res.status(e.status||503).json({error:e.status?e.message:'Scoring repair temporarily unavailable.'});}});
 require('./writing-lab-audio').installNarration(app, path.join(DATA_DIR, 'writing-audio'));
+const writingMockSwt = require('./mock-content-assessment').createMockContentAssessment({
+  model:mockContent.configuration.model,
+  recoverSwtOutputLimit:true,
+  onAttemptError:details=>console.warn('[writing-mock-swt] assessment failed:',JSON.stringify(details)),
+  onAssessment:details=>console.info('[writing-mock-swt]',JSON.stringify(details))
+});
 const writingLab = require('./writing-lab').installWritingLab(app, {
   speakingAllowed:speakingAccess.allowed,
   pool: pgPool,
@@ -6679,7 +6685,7 @@ const writingLab = require('./writing-lab').installWritingLab(app, {
   getAccount: getPracticeAccount,
   essayGrader,
   swtGrader: (question,text) => judgeWrittenSummary(text,question.text,{}),
-  mockGraders:{callModel:mockContent.writing,swtGrader:mockContent.swt,essayGrader:mockContent.essay},
+  mockGraders:{callModel:mockContent.writing,swtGrader:writingMockSwt.swt,essayGrader:mockContent.essay},
   readingPassage:id=>PassageAPI.getById(id),
   loadReadingProgress:async uid=>(await StorageAPI.getUserData(uid))?.readingProgress,
   overallGrader:mockContent.overall,

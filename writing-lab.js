@@ -312,7 +312,13 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       if(saved&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
         ||saved.nextAt>now()||saved.status==='calling'&&saved.expiresAt>now()))return;
       if (a.completed[index] && (!a.results[index] || retryableResult(a.results[index],q,a)) && now() - (failedAt.get(key) || -Infinity) > 30000)
-        assess(uid, a, index).catch(error => { if(a.kind!=='sst')console.warn('[writing-lab] background assessment', error.message); });
+        assess(uid, a, index).catch(error => {
+          if(a.kind==='sst')return;
+          const {code,uncertain}=require('./mock-recovery-policy').failure(error);
+          console.warn('[writing-lab] background assessment', {
+            attemptId:a.id, question:index+1, task:q.type, code, uncertain
+          });
+        });
     });
   }
   const readingMockSwt=require('./reading-mock-swt-recovery').createReadingMockSwtRecovery({store,assessSubmitted,getPassage:readingPassage,now});
