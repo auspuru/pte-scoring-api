@@ -765,5 +765,12 @@
     "speakingFunctions": {
       "feedback": "f00dbebb56d7b48252a5ea096185dd666a40d545f36be112b861ce2b6d57ae2e"
     }
+  },
+  "speakingProvisionalReports": {
+    "scope": "Publish provisional Speaking Mock scores on the full eligible denominator and show verified unassessable recordings as excluded without marks.",
+    "files": {
+      "speaking-mock.js": "82f823e56c855b73fc794d05a136f9a563374d1efd69ca452f1e5aec90c939be",
+      "speaking-mock-report.js": "39f838ac1f95227bcb4be07febd0c839dd862badc7714c072de6935a07fce803"
+    }
   }
 }

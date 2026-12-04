@@ -98,7 +98,10 @@ function questionResult(a,q,response,index,provider){
   if(!response?.recording&&!response?.transcript?.trim()&&response?.skipped===true&&!pendingRecording)
     return {...base,status:'unanswered',unansweredNote:'This question was skipped. It counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   if(provider==='azure'&&completion.noSpeechOutcome(q,response)){
-    if(completion.requiresComplete(a))return {...base,status:'unanswered',unansweredReason:'no-speech',unansweredNote:'The recording contained no intelligible speech. This response counts as zero in the mock score.',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
+    if(completion.requiresComplete(a)){
+      const reason=response.assessmentOutcome.reason;
+      return {...base,status:'excluded',excluded:true,exclusion:{reason,note:completion.notes[reason]},missing:[]};
+    }
     if(completion.active(a)&&response.assessmentOutcome.reason==='quiet-audio')
       return {...base,status:'excluded',excluded:true,exclusion:{reason:'quiet-audio',note:completion.notes['quiet-audio']},missing:[]};
   }
@@ -118,19 +121,17 @@ function questionResult(a,q,response,index,provider){
 }
 function providerReport(a,provider,{provisional=false}={}){
   const requireAll=completion.requiresComplete(a);
-  provisional=provisional&&!requireAll;
   const rows=a.questions.flatMap((q,index)=>q.type==='intro'?[]:[questionResult(a,q,a.responses?.[index],index,provider)]);
   const included=rows.filter(r=>!r.excluded),excluded=rows.filter(r=>r.excluded);
   const pending=included.filter(r=>r.total===null);
   const supported=included.every(r=>r.maximum!==null&&Object.hasOwn(WEIGHTS,r.type));
   const coverageValid=Number.isInteger(a.questionCount)&&a.questionCount===rows.length&&rows.length>0;
-  const counted=provisional?included.flatMap(row=>{
-    if(row.total!==null)return [row];
-    // Delivery credit depends on the Content gate. Only use marks that have passed it.
-    if(row.content===null)return [];
+  // Provisional credit uses the same question and task denominators as a final
+  // report. Pending marks earn nothing until confirmed, including whole tasks.
+  const counted=provisional?included.map(row=>{
+    if(row.total!==null||row.content===null)return row;
     const unavailableTraits=['pronunciation','fluency'].filter(trait=>row[trait]===null);
-    return [{...row,unavailableTraits,maximum:row.maximum-5*unavailableTraits.length,
-      total:row.content+(row.pronunciation??0)+(row.fluency??0)}];
+    return {...row,unavailableTraits,total:row.content+(row.pronunciation??0)+(row.fluency??0)};
   }):included;
   const missingTypes=Object.keys(WEIGHTS).filter(type=>!counted.some(r=>r.type===type));
   const byType=[...new Set(counted.map(r=>r.type))].map(type=>{
@@ -138,18 +139,19 @@ function providerReport(a,provider,{provisional=false}={}){
     const total=marked.reduce((n,r)=>n+r.total,0),sum=key=>marked.reduce((n,r)=>n+(r[key]??0),0);
     return {type,label:LABELS[type]||type,count:items.length,marked:marked.length,total,maximum,
       content:{total:sum('content'),maximum:items.reduce((n,r)=>n+(r.contentMaximum||0),0)},
-      pronunciation:{total:sum('pronunciation'),maximum:5*items.filter(r=>!r.unavailableTraits?.includes('pronunciation')).length},fluency:{total:sum('fluency'),maximum:5*items.filter(r=>!r.unavailableTraits?.includes('fluency')).length},
+      pronunciation:{total:sum('pronunciation'),maximum:5*items.length},fluency:{total:sum('fluency'),maximum:5*items.length},
       weight:WEIGHTS[type]||0,performancePercent:marked.length===items.length&&maximum>0?100*total/maximum:null};
   });
   const weightTotal=byType.reduce((n,g)=>n+g.weight,0);
   for(const group of byType)group.normalizedWeight=weightTotal?100*group.weight/weightTotal:0;
-  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||excluded.every(r=>r.exclusion.reason==='quiet-audio'))
-    &&(!requireAll||!excluded.length)&&!pending.length;
-  const available=provisional&&supported&&coverageValid&&pending.length>0&&counted.some(r=>r.status!=='unanswered');
+  const verifiedExclusions=excluded.every(r=>['quiet-audio','unintelligible-audio'].includes(r.exclusion.reason));
+  const complete=a.status==='submitted'&&supported&&coverageValid&&(weightTotal>0||verifiedExclusions)
+    &&(!requireAll||verifiedExclusions)&&!pending.length;
+  const available=provisional&&supported&&coverageValid&&pending.length>0&&counted.some(r=>r.total!==null&&r.status!=='unanswered');
   const ratio=(complete||available)&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
   return {status:complete?'assessed':available?'provisional':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,
-    overallScore:ratio!==null?Math.round(10+80*ratio):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),
+    overallScore:ratio!==null?Math.min(available?89:90,Math.round(10+80*ratio)):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),
     questionCount:included.length,originalQuestionCount:rows.length,assessedCount:included.filter(r=>r.total!==null).length,
     excludedCount:excluded.length,excludedQuestions:excluded.map(r=>({index:r.index,number:a.questions.slice(0,r.index+1).filter(q=>q.type!=='intro').length,questionId:r.questionId,title:a.questions[r.index].title,note:r.exclusion.note})),
     deadlineUnattemptedCount:rows.filter(r=>r.deadlineUnattempted).length,
@@ -173,8 +175,8 @@ function provisionalWait(a){
     !require('./mock-result-review').held(a) ? FAST_PROVISIONAL_AFTER_MS : PROVISIONAL_AFTER_MS;
 }
 function dueForProvisional(a,now){
-  return !completion.requiresComplete(a)&&a.status==='submitted'&&!a.practiceSet&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=provisionalWait(a)
-    &&!require('./speaking-mock-submission').blocked(a);
+  return a.status==='submitted'&&!a.practiceSet&&!require('./mock-result-review').held(a)&&!completion.pendingCurrentReview(a)&&Number.isFinite(a.finishedAt)&&now-a.finishedAt>=provisionalWait(a)
+    &&a.submission?.state!=='finalizing';
 }
 function provisionalReport(a,now,{awaitingPublication=false}={}){
   if(!dueForProvisional(a,now))return null;

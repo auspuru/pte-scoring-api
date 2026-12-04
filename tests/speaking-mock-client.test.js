@@ -264,7 +264,7 @@ test('Delayed Speaking reports open with verified marks and refresh to the compl
  const snapshot=await h.env.fetch(url,{headers}).then(r=>r.json()),value=snapshot.speakingReport.azure;
  assert.equal(snapshot.resultsReady,false);assert.equal(snapshot.resultStatus.status,'provisional');
  assert.equal(value.assessedCount,25);assert.equal(value.partialCount,1);assert.equal(value.excludedCount,0);
- assert.equal(value.byType.find(g=>g.type==='rs').maximum,112);
+ assert.equal(value.byType.find(g=>g.type==='rs').maximum,130);
  assert.equal(snapshot.responses[waiting].content,null);assert.equal(snapshot.responses[waiting].providers.azure,null);
  assert.equal(snapshot.responses[partial].providers.azure.fluency.score,5);
  assert.equal(snapshot.responses[partial].providers.azure.pronunciation,undefined);

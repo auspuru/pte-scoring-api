@@ -168,7 +168,7 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  assert.equal(report.summarize(saved).azure.assessedCount,27);
  assert.equal(saved.assessment.status,'ready');
 });
-test('New Speaking results stay pending beyond the provisional threshold and recover delivery without replacing a mark',async t=>{
+test('New Speaking results show provisional marks and recover delivery without replacing a mark',async t=>{
  let at=1000000,calls=0;
  const f=await fixture(t,{now:()=>at,assessAzure:async()=>{
   if(++calls===1)throw Object.assign(Error('Temporarily unavailable'),{status:503});
@@ -183,8 +183,12 @@ test('New Speaking results stay pending beyond the provisional threshold and rec
  await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
  const pending=await f.store.get(f.owner,f.id),[job]=await f.service.progressive.jobs.list(f.owner,f.id);
  assert.equal(job.status,'retry_wait');assert.equal(job.data.stages.azure.failure,503);
- assert.equal(report.provisionalReport(pending,at),null);
- assert.equal(report.summarize(pending,{provisional:true}).azure.overallScore,null);
+ const provisionalAt=pending.finishedAt+report.provisionalWait(pending);
+ assert.equal(report.provisionalReport(pending,provisionalAt-1),null);
+ const interim=report.provisionalReport(pending,provisionalAt).azure;
+ assert.equal(interim.assessedCount,26);
+ assert.equal(interim.status,'provisional');
+ assert.equal(report.summarize(pending).azure.overallScore,null);
  assert.equal(present(pending).speakingReport,null);
  assert.equal(pending.assessmentExclusions,undefined);
  assert.equal(pending.responses[f.index].azure.pronunciation.score,4);
@@ -196,7 +200,7 @@ test('New Speaking results stay pending beyond the provisional threshold and rec
  assert.equal(saved.responses[f.index].azure.fluency.score,3);
  assert.deepEqual(saved.responses[f.index].content,before.responses[f.index].content);
 });
-for(const reason of ['quiet-audio','unintelligible-audio'])test('New Speaking results count confirmed '+reason+' as zero within the full denominator',async t=>{
+for(const reason of ['quiet-audio','unintelligible-audio'])test('New Speaking results count confirmed '+reason+' as excluded without awarding marks',async t=>{
  const f=await fixture(t,{quietRecording:async()=>reason==='quiet-audio',transcribe:async()=>'',
   assessAzure:async()=>assert.fail('A verified empty answer needs no delivery review')});
  const before=await f.store.update(f.owner,f.id,a=>{
@@ -208,9 +212,12 @@ for(const reason of ['quiet-audio','unintelligible-audio'])test('New Speaking re
  const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure;
  const row=summary.questions.find(row=>row.index===f.index);
  assert.equal(saved.assessment.status,'ready');assert.equal(saved.responses[f.index].assessmentOutcome.reason,reason);
- assert.equal(summary.excludedCount,0);assert.equal(summary.assessedCount,27);
- assert.equal(row.total,0);assert.equal(row.maximum,16);
- assert.equal(present(saved).responses[f.index].unanswered.reason,'no-speech');
+ assert.equal(summary.excludedCount,1);assert.equal(summary.assessedCount,26);
+ assert.equal(row.total,null);
+ const excluded=present(saved).responses[f.index];
+ assert.equal(excluded.exclusion.reason,reason);
+ assert.equal(excluded.content,null);
+ assert.equal(excluded.providers.azure,null);
 });
 test('New Speaking results retry unreadable audio and never turn a preparation failure into a mark',async t=>{
  let at=1000000,probes=0;

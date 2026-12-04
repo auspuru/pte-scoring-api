@@ -40,7 +40,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...require('../content/full-mock/speaking-assessment-window-compatible-pins.json').currentFiles,
   ...preservation.speakingAssessmentWindow.files,
   ...preservation.speakingRecordingReliability.files,
-  ...preservation.strictAzureDelivery.files
+  ...preservation.strictAzureDelivery.files,
+  ...preservation.speakingProvisionalReports.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

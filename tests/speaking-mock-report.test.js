@@ -35,6 +35,45 @@ test('new Speaking mocks show verified interim marks at 60 seconds without publi
   assert.equal(report.summarize(a).azure.overallScore,null);
   assert.deepEqual(a,before);
 });
+test('One perfect Read Aloud does not receive credit for the rest of the mock',()=>{
+  const a=attempt();
+  const completion=require('../speaking-mock-completion');
+  a.finishedAt=1000;
+  a.assessmentProfile={completionPolicy:completion.requiredPolicy(a.questions)};
+  const first=a.questions.findIndex(q=>q.type==='ra');
+  const skipped=a.questions.findIndex(q=>q.type==='rs');
+  const excluded=a.questions.findIndex(q=>q.type==='sgd');
+  a.responses=a.responses.map((response,index)=>index===first?{...response,azure:delivery()}:undefined);
+  a.responses[skipped]={skipped:true};
+  const quiet={recording:{hash:'quiet-recording'}};
+  quiet.assessmentOutcome=completion.receipt(a.questions[excluded],quiet,'quiet-audio',1000);
+  a.responses[excluded]=quiet;
+
+  const result=report.provisionalReport(a,601000).azure;
+  assert.equal(result.status,'provisional');
+  assert.equal(result.excludedCount,1);
+  assert.equal(result.questions.find(row=>row.index===excluded).total,null);
+  const ra=result.byType.find(group=>group.type==='ra');
+  const sgd=result.byType.find(group=>group.type==='sgd');
+  assert.equal(sgd.count,a.questions.filter(q=>q.type==='sgd').length-1);
+  assert.equal(ra.total,report.contentMaximum(a.questions[first])+10);
+  assert.equal(result.byType.find(group=>group.type==='rs').total,0);
+  const expected=Math.round(10+80*(ra.weight/result.weightTotal)*(ra.total/ra.maximum));
+  assert.equal(result.overallScore,expected);
+  assert(result.overallScore<20);
+  assert.equal(report.summarize(a).azure.overallScore,null);
+
+  a.responses[first].azure.fluency.score=1;
+  const lower=report.provisionalReport(a,601000).azure;
+  assert.equal(lower.byType.find(group=>group.type==='ra').fluency.total,1);
+  assert(lower.performancePercent<result.performancePercent);
+
+  a.submission={state:'incomplete',reason:'deadline',pending:[],missing:[],unattempted:[skipped]};
+  assert(report.provisionalReport(a,601000).azure.overallScore<90);
+  a.submission.state='finalizing';
+  assert.equal(report.provisionalReport(a,601000),null);
+});
+
 test('A historical two-review Speaking mock withholds Azure-only Fluency without changing earlier reports',()=>{
   const a=attempt(),old=report.summarize(a).azure;
   const policy=require('../speaking-fluency').QUICK_RECOVERY_VERSION;
@@ -166,4 +205,25 @@ test('Retry repairs a missing trait without erasing its verified companion, and 
   assert.equal(legacySummary(saved).azure.overallScore,84);assert.equal(calls,2);
   await lab.store.update('alice',id,a=>{a.responses[0].content.total=0;delete a.responses[0].gpt;delete a.responses[0].azure;return a;});
   saved=await retry();assert.equal(calls,2);assert.equal(legacySummary(saved).azure.overallScore,10);assert.equal(legacySummary(saved).azure.overallScore,10);
+});
+
+test('Per-answer Azure receives every PCM sample from the first second for every Speaking task',async()=>{
+ const azure=require('../speaking-delivery');
+ const samples=Buffer.alloc(12*32000);
+ for(let i=6*32000;i<samples.length;i+=2)samples.writeInt16LE(100,i);
+ const original=azure.pcmWav(samples);
+ const transcript='These twelve spoken words represent an answer that begins after six seconds.';
+ for(const type of ['ra','rs','di','rl','sgd','rts']){
+  let sent=0;
+  await azure.assessRecording({mime:'audio/wav',data:original.toString('base64')},{
+   question:{type,text:transcript},transcript,apiKey:'test-only',endpoint:'https://example.test/speech',
+   bandPolicy:azure.STRICT_VERSION,
+   request:async(_,args)=>{
+    sent++;
+    assert.deepEqual(azure.pcmData(args.body),samples);
+    return {ok:true,json:async()=>({RecognitionStatus:'Success',Duration:6e7,NBest:[{PronunciationAssessment:{AccuracyScore:90,FluencyScore:90}}]})};
+   }
+  });
+  assert.equal(sent,1,type);
+ }
 });

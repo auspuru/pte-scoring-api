@@ -46,8 +46,7 @@ function provisionalStatus(report){
   return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount};
 }
 function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}={}){
-  if(completion.requiresComplete(a))provisional=null;
-  if(!provisional&&require('./mock-result-review').held(a)){
+  if(require('./mock-result-review').held(a)){
     const summary=speakingReport.summarize(a).azure;
     return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,
       resultsReady:false,resultStatus:{status:'awaiting-instructor',ready:false,total:a.questionCount,accountedFor:summary.assessedCount+summary.excludedCount},
@@ -56,7 +55,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
   const submitted=a.status==='submitted';
   const continuationPlan=submitted?require('./speaking-mock-continuation').inspect(a):null;
   const continuation=continuationPlan?.eligible?{continuationPlan}:{};
-  if(submission.blocked(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:'submitted',startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,submission:{...submission.progress(a)},grading:{status:a.submission.state},resultsReady:false,resultStatus:submission.progress(a),speakingReport:null,overall:null,overallAzure:null,...continuation};
+  if(!provisional&&submission.blocked(a))return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:'submitted',startedAt:a.startedAt,deadline:a.deadline,index:a.index,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,submission:{...submission.progress(a)},grading:{status:a.submission.state},resultsReady:false,resultStatus:submission.progress(a),speakingReport:null,overall:null,overallAzure:null,...continuation};
   if(!provisional&&(submitted||completeOnly)&&!mockJobs.complete(a))return{serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),integrity:a.integrity,grading:{status:'processing'},resultsReady:false,resultStatus:progress||{status:'preparing',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null,combinedOverall:null,overallFeedback:null,combinedComparisons:null,...continuation,...(a.status==='active'&&a.index<a.questions.length?{question:bank.publicQuestion(a.questions[a.index],false),timing:timing(a,now)}:{})};
 
   const currentReport=provisional||(submitted?speakingReport.summarize(a):null);
