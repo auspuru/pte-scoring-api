@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "7f02df8a5589b9afbd5bf5652b6a14b65497ced0",
+  "baseCommit": "2e115150cbc64da3acd1219a75747e7aa3ef0a17",
   "checkedAt": "2026-12-04",
-  "scope": "Pin the approved scoring transports and preserve saved Full Mock compatibility for the opt-in Speaking Mock assessment window.",
+  "scope": "Pin the practice recording worker and preserve existing Full Mock scoring snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "208204cbb89f899e91b276473337a612cb77740ae93c9df82b4f13842e13c3d3",
+        "sha256": "26d8d7b6aba9b32e1034eae83717508db67a31175047cc721b17cbdd147223ba",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -269,7 +269,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "4076bd36147c0ce43b1f681669271278446a2b96cc4800dc970961ad26f6d9d8",
+        "sha256": "6a9e7280c4f3ba91b998cf754aed556132ad3f93b3c2876a091a6235b322ebdc",
         "version": null
       },
       "speaking-pearson-content.js": {

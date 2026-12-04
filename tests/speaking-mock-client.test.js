@@ -2,11 +2,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {createController}=require('../public/speaking-mock-client'),{installSpeakingMock}=require('../speaking-mock');
 async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,gradeGate=Promise.resolve(),audioCue=false,autoCheck=true,callModel}={}){
-  let at=1000000,uid='alice',recorderStarts=0,permissionCalls=0,full=false;const nodes=new Map(),intervals=new Map(),requests=[],audios=[],events={window:new Map(),document:new Map()};let seq=0;
+  let at=1000000,uid='alice',recorderStarts=0,permissionCalls=0,full=false;const nodes=new Map(),intervals=new Map(),requests=[],audios=[],events={window:new Map(),document:new Map()};let seq=0,lastRecorder;
   const listen=(scope,name,fn)=>{const rows=events[scope].get(name)||[];rows.push(fn);events[scope].set(name,rows);};
   class Element{constructor(id){this.id=id;this.hidden=false;this.disabled=false;this.textContent='';this.style={};nodes.set(id,this);}set innerHTML(text){this.html=text;if(this.id==='speakingMockPane'){for(const id of [...nodes.keys()])if(id!==this.id)nodes.delete(id);}for(const m of text.matchAll(/id="([^"]+)"/g))new Element(m[1]);}get innerHTML(){return this.html||'';}replaceChildren(){this.innerHTML='';}}
   const host=new Element('speakingMockPane');
-  class Recorder{static isTypeSupported(type){return type==='audio/webm;codecs=opus';}constructor(){this.state='inactive';this.mimeType='audio/webm';}start(){this.state='recording';if(!nodes.has('sm-check-record'))recorderStarts++;}stop(){if(this.state!=='recording')return;this.state='inactive';this.ondataavailable?.({data:new Blob([Buffer.alloc(200,2)],{type:this.mimeType})});this.onstop?.();}}
+  class Recorder{static isTypeSupported(type){return type==='audio/webm;codecs=opus';}constructor(){this.state='inactive';this.mimeType='audio/webm';lastRecorder=this;}start(){this.state='recording';if(!nodes.has('sm-check-record'))recorderStarts++;}stop(){if(this.state!=='recording')return;this.state='inactive';this.ondataavailable?.({data:new Blob([Buffer.alloc(this.empty?0:200,2)],{type:this.mimeType})});this.onstop?.();}}
   class Audio{constructor(url){this.url=url;this.currentTime=0;this.volume=1;audios.push(this);const id=url.split('/').at(-1).split('.mp3')[0];this.duration=url.startsWith('blob:')?3:(require('../approved-audio').entries[id]?.seconds||require('../content/speaking-mocks').papers.flatMap(p=>p.questions).find(q=>q.id===id)?.audioSeconds);}async play(){this.played=true;this.paused=false;this.playedAt=at;this.offset=this.currentTime;}pause(){this.paused=true;}}
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-ui-')),app=require('express')();app.use(require('express').json());
   const lab=installSpeakingMock(app,{directory,backgroundEnabled,callModel,now:()=>at,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
@@ -32,7 +32,7 @@ async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,
   return {env,host,nodes,requests,audios,controller,lab,flush,cueAudio,finishCheck,rawClick,fire:async(name,scope='window')=>{await Promise.all((events[scope].get(name)||[]).map(fn=>fn()));await flush();},
     click:async data=>{await rawClick(data);if(autoCheck&&['start','reattempt'].includes(data.sm)&&nodes.has('sm-check-record'))await finishCheck();},tick,
     active:async()=>{const [row]=await lab.store.list('alice');return row&&lab.store.update('alice',row.id,a=>a);},
-    starts:()=>recorderStarts,permissions:()=>permissionCalls,protected:()=>full,user:value=>uid=value};
+    interruptCapture:()=>{lastRecorder.empty=true;lastRecorder.onerror();},starts:()=>recorderStarts,permissions:()=>permissionCalls,protected:()=>full,user:value=>uid=value};
 }
 
 test('Headset check records and plays locally before creating a timed mock, with explicit sound confirmation',async t=>{
@@ -69,6 +69,57 @@ test('A delayed begin response and a fast device clock do not consume the visibl
  h.env.fetch=async(url,options)=>{const response=await request(url,options);if(url.endsWith('/begin'))await h.tick(5000);return response;};
  await h.click({sm:'resume',id:saved.id});const prompts=()=>h.audios.filter(a=>(a.url.startsWith('/speaking-mock-audio/')||a.url.startsWith('/practice-audio/')));
  assert.equal(prompts().length,0);await h.tick(2999);assert.equal(prompts().length,0);await h.tick(1);assert.equal(prompts().length,1);assert.equal(prompts()[0].offset,0);
+});
+test('A quiet pause in a Speaking Mock leaves the recorder running to the response deadline',async t=>{
+ const h=await harness(t,{audioCue:true});
+ await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
+ const first=await h.active(),index=first.questions.findIndex(q=>q.type==='ra');
+ await h.lab.store.update('alice',first.id,a=>{a.index=index;delete a.questionStartedAt;return a;});
+ await h.controller.open();await h.click({sm:'resume',id:first.id});
+ const started=await h.active(),clock=require('../speaking-mock').timing(started,h.env.Date.now());
+ h.env.microphoneSample=155;
+ await h.tick(clock.recordingAt-h.env.Date.now()+500);
+ assert.equal(h.starts(),1);
+ h.env.microphoneSample=128;
+ await h.tick(100);
+ await h.tick(4100);
+ assert.match(h.nodes.get('sm-microphone-warning').textContent,/recording is still running/);
+ assert.equal((await h.active()).responses[index],undefined,'A natural pause must not submit the recording early.');
+ h.env.microphoneSample=155;
+ await h.tick(100);
+ assert.equal(h.nodes.get('sm-microphone-warning').textContent,'');
+ await h.tick(clock.endsAt-h.env.Date.now());
+ assert((await h.active()).responses[index]?.recording);
+});
+test('An empty interrupted mock capture can be retried within its existing response window',async t=>{
+ const h=await harness(t);
+ await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
+ const first=await h.active(),index=first.questions.findIndex(q=>q.type==='ra');
+ await h.lab.store.update('alice',first.id,a=>{a.index=index;delete a.questionStartedAt;return a;});
+ await h.controller.open();await h.click({sm:'resume',id:first.id});
+ const started=await h.active(),clock=require('../speaking-mock').timing(started,h.env.Date.now());
+ await h.tick(clock.recordingAt-h.env.Date.now()+500);
+ h.interruptCapture();await h.flush();
+ assert.equal(h.nodes.get('sm-retry-recording').hidden,false);
+ assert.equal(h.requests.filter(r=>r.method==='POST'&&r.url.endsWith('/recordings/'+index)).length,0);
+ await h.click({sm:'retry-recording'});assert.equal(h.starts(),2);
+ await h.tick(clock.endsAt-h.env.Date.now());
+ assert((await h.active()).responses[index]?.recording);
+ assert.equal(h.nodes.get('sm-retry-recording').hidden,true);
+});
+test('A saved Speaking Mock recording retries when the connection returns',async t=>{
+ const h=await harness(t,{failUpload:true});
+ await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
+ const first=await h.active(),index=first.questions.findIndex(q=>q.type==='ra');
+ await h.lab.store.update('alice',first.id,a=>{a.index=index;delete a.questionStartedAt;return a;});
+ await h.controller.open();await h.click({sm:'resume',id:first.id});
+ const started=await h.active(),clock=require('../speaking-mock').timing(started,h.env.Date.now());
+ await h.tick(clock.recordingAt-h.env.Date.now()+500);
+ await h.tick(clock.endsAt-h.env.Date.now());
+ assert.equal((await h.active()).responses[index],undefined);
+ await Promise.all([h.fire('online'),h.fire('online')]);
+ assert((await h.active()).responses[index]?.recording);
+ assert.equal(h.requests.filter(r=>r.method==='POST'&&r.url.endsWith('/recordings/'+index)).length,2);
 });
 test('Speaking mock reattempt skips the prompt and keeps preparation before recording',async t=>{
  const h=await harness(t);await h.controller.open();

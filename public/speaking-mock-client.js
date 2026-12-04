@@ -22,8 +22,8 @@
   const labels={intro:'Introduction',ra:'Read Aloud',rs:'Repeat Sentence',di:'Describe Image',rl:'Retell Lecture',sgd:'Summarise Group Discussion',rts:'Respond to a Situation'};
   function scoreUpdates(updates=[]){return updates.map(update=>'<section class="sm-practice-focus"><h3>Scores updated</h3><p>Updated '+esc(new Date(update.publishedAt).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',dateStyle:'medium',timeStyle:'short'}))+'. This report includes the changes below.</p>'+update.changes.map(row=>'<p><strong>Q'+esc(row.number)+' · '+esc(row.label)+'</strong><br>'+row.traits.map(trait=>esc(trait.trait)+': '+(trait.before==null?'Not assessed':esc(trait.before)+'/'+esc(trait.maximum))+' → '+esc(trait.after)+'/'+esc(trait.maximum)).join(' · ')+'</p>').join('')+'</section>').join('');}
   function createController(env,{getUserId=()=>env.currentUserId||''}={}){
-    const doc=env.document,OWNER='speaking-mock',memory=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
-    let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reviewPlayback=null,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,silence=0,heard=false,reportVisible=false,reportRefresh=null;
+    const doc=env.document,OWNER='speaking-mock',memory=new Map(),uploads=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
+    let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reviewPlayback=null,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,quietSince=null,reportVisible=false,reportRefresh=null;
     let pauseRequest=null,playerVersion=0;
     const imageFeedback=new Map();
     let volume=1;try{const saved=env.localStorage?.getItem('ipt-exam-volume');if(saved!=null&&Number.isFinite(Number(saved)))volume=Math.max(0,Math.min(1,Number(saved)));}catch{}
@@ -241,7 +241,7 @@
         +'<div class="sm-stimulus">'+(q.type==='di'&&q.title?'<h2 class="sm-image-title">'+esc(q.title)+'</h2>':'')+(q.text?'<p class="sm-passage">'+esc(q.text)+'</p>':'')+(q.imageUrl?'<button type="button" class="sm-exam-image" data-sm="zoom-image" aria-label="Enlarge question image">'+images.image(q)+'</button><button type="button" class="portal-button sm-image-enlarge" data-sm="zoom-image">Enlarge image</button>'+images.legend(q):'')+'</div>'
         +'<div class="sm-controls">'+(q.audioUrl?'<section class="sm-audio-panel" aria-label="Prompt audio"><div>Status: <span id="sm-audio-status">Beginning shortly</span></div><div class="sm-bar"><span id="sm-audio-bar"></span></div>'+(a.reattemptOf?'<button type="button" class="portal-button" data-sm="skip-audio" id="sm-skip-audio">Skip audio</button>':'')+'</section>':'')
         +'<section class="sm-record-panel" aria-label="Recorded answer"><strong>Recorded Answer</strong><p>Current Status:</p><div id="sm-preparation-status" role="status"></div><div id="sm-record-status" role="status" aria-live="polite">Beginning shortly</div><div class="sm-bar"><span id="sm-record-bar"></span></div></section></div></div>'
-        +'<p id="sm-time-warning" role="status" aria-live="polite"></p><p id="sm-notice" role="status">'+esc(notice)+'</p><button class="portal-button" data-sm="play" id="sm-play" hidden>Play remaining audio</button><button class="portal-button" data-sm="upload" id="sm-upload" hidden>Retry saving recording</button></main>'
+        +'<p id="sm-time-warning" role="status" aria-live="polite"></p><p id="sm-microphone-warning" role="status"></p><p id="sm-notice" role="status">'+esc(notice)+'</p><button class="portal-button" data-sm="play" id="sm-play" hidden>Play remaining audio</button><button class="portal-button" data-sm="upload" id="sm-upload" hidden>Retry saving recording</button><button class="portal-button" data-sm="retry-recording" id="sm-retry-recording" hidden>Retry microphone</button></main>'
         +'<footer class="sm-exam-footer"><span>'+esc(q.type==='intro'?'Personal Introduction · Not scored':labels[q.type])+'</span><div><button type="button" class="portal-button" data-sm="pause">Pause mock</button> <button type="button" class="sm-next" data-sm="next" id="sm-next">Next <span aria-hidden="true">➜</span></button></div></footer><dialog id="sm-image-dialog" class="sm-image-dialog" aria-label="Full-size question image"></dialog></div>');
     }
     function beep(){try{if(!context)return;const tone=context.createOscillator(),gain=context.createGain();tone.frequency.value=1000;gain.gain.value=.07*volume;tone.connect(gain);gain.connect(context.destination);tone.start();tone.stop(context.currentTime+.12);}catch{}}
@@ -272,16 +272,24 @@
       catch(error){if(valid(ticket)&&!pauseRequest&&flow===active){message(error.message+' Select Continue after audio to retry.');const button=doc.getElementById('sm-play');if(button){button.textContent='Continue after audio';button.hidden=false;}}}
       finally{active.finishing=false;}
     }
-    function startRecording(){
+    function startRecording(retried=false){
       const captureKey=key(a.id,a.index);if(done.has(captureKey)||capture?.key===captureKey)return;
       const options=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(type=>env.MediaRecorder.isTypeSupported?.(type));
       try{
-        recorder=new env.MediaRecorder(stream,options?{mimeType:options}:undefined);const activeRecorder=recorder,chunks=[],current={key:captureKey,id:a.id,index:a.index,ticket:serial,startedAt:now(),endsAt:Number.isFinite(a.timing.endsAt)?a.timing.endsAt:now()+a.question.seconds*1000};capture=current;
-        heard=false;silence=0;if(a.question.type!=='rs'&&!a.timing.resumedRecording)beep();
+        recorder=new env.MediaRecorder(stream,options?{mimeType:options}:undefined);const activeRecorder=recorder,chunks=[],current={key:captureKey,id:a.id,index:a.index,ticket:serial,retried,startedAt:now(),endsAt:Number.isFinite(a.timing.endsAt)?a.timing.endsAt:now()+a.question.seconds*1000};capture=current;
+        quietSince=null;if(a.question.type!=='rs'&&!a.timing.resumedRecording)beep();
         recordingPromise=new Promise(resolve=>{
           recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
           recorder.onstop=async()=>{if(!current.pauseId)done.add(current.key);analyser&&=(context?.state==='closed'?null:analyser);
             const blob=new env.Blob(chunks,{type:activeRecorder.mimeType||options||'audio/webm'}),pendingKey=current.pauseId?current.key+':fragment:'+current.pauseId:current.key;
+            if(blob.size<100&&!current.pauseId&&!pauseRequest&&!a?.pause){
+              current.empty=true;
+              if(valid(current.ticket)&&a?.id===current.id&&a.index===current.index){
+                message('No usable recording was captured. Check your microphone.');
+                tick();
+              }
+              resolve();return;
+            }
             await pending('put',pendingKey,blob);
             if(valid(current.ticket)&&!current.pauseId&&!pauseRequest&&!a?.pause){try{await upload(blob,current.id,current.index);}catch(error){if(valid(current.ticket)&&!pauseRequest&&!a?.pause){message(error.message+' Your recording is saved on this device; retry saving it.');const node=doc.getElementById('sm-upload');if(node)node.hidden=false;}}}
             resolve();};
@@ -291,8 +299,16 @@
     }
     async function upload(blob,id,index){
       const ticket=serial,version=playerVersion,storedKey=key(id,index);
-      const saved=await api('/attempts/'+id+'/recordings/'+index,blob,true);await pending('delete',storedKey);
-      if(valid(ticket)&&version===playerVersion&&a?.id===id&&a.index===index&&!pauseRequest&&!a.pause){a=saved;message('Recording saved. Select Next to continue.');const node=doc.getElementById('sm-upload');if(node)node.hidden=true;tick();}
+      if(!owner||!valid(ticket))return;
+      const inFlight=uploads.get(storedKey);
+      if(inFlight)return inFlight;
+      const request=(async()=>{
+        const saved=await api('/attempts/'+id+'/recordings/'+index,blob,true);
+        await pending('delete',storedKey);
+        if(valid(ticket)&&version===playerVersion&&a?.id===id&&a.index===index&&!pauseRequest&&!a.pause){a=saved;message('Recording saved. Select Next to continue.');const node=doc.getElementById('sm-upload');if(node)node.hidden=true;tick();}
+      })();
+      uploads.set(storedKey,request);
+      try{await request;}finally{if(uploads.get(storedKey)===request)uploads.delete(storedKey);}
     }
     async function finishAtDeadline(){
       if(ending)return;ending=true;const ticket=serial;
@@ -357,10 +373,41 @@
       const preparation=doc.getElementById('sm-preparation-status');if(preparation)preparation.textContent=text.startsWith('Preparation time:')?text:'';
       const audioBar=doc.getElementById('sm-audio-bar');if(audioBar)audioBar.style.width=(t.playbackDriven?(flow?.ended?100:Math.max(0,Math.min(100,(prompt?.currentTime||0)/(q.audioSeconds||1)*100))):Math.max(0,Math.min(100,(current-t.audioAt)/(q.audioSeconds*10))))+'%';
       const skipAudioButton=doc.getElementById('sm-skip-audio');if(skipAudioButton)skipAudioButton.hidden=!!flow?.ended||t.prepAt!=null||completed;
-      if(analyser&&recorder?.state==='recording'){
-        const data=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(data);const level=Math.sqrt(data.reduce((sum,n)=>sum+((n-128)/128)**2,0)/data.length);
-        if(level>.015){heard=true;silence=0;}else if(heard){silence||=current;if(current-silence>=3000)recorder.stop();}
+      let microphoneWarning='';
+      if(recorder?.state==='recording'){
+        if(stream?.getAudioTracks?.().some(track=>track.readyState==='ended')){
+          microphoneWarning='Microphone disconnected. Any captured audio will be saved.';
+        }else if(analyser){
+          const samples=new Uint8Array(analyser.fftSize);
+          analyser.getByteTimeDomainData(samples);
+          const level=Math.sqrt(samples.reduce((sum,value)=>sum+((value-128)/128)**2,0)/samples.length);
+          quietSince=level>.015?null:quietSince??current;
+          if(quietSince!==null&&current-quietSince>=3000)microphoneWarning='Microphone signal is low. The recording is still running.';
+        }
       }
+      const retryButton=doc.getElementById('sm-retry-recording');
+      if(retryButton)retryButton.hidden=!canRetryRecording();
+      const microphoneStatus=doc.getElementById('sm-microphone-warning');
+      if(microphoneStatus&&microphoneStatus.textContent!==microphoneWarning)microphoneStatus.textContent=microphoneWarning;
+    }
+    function canRetryRecording(){
+      return a?.status==='active'&&!a.pause&&!pauseRequest&&capture?.key===key(a.id,a.index)&&
+        capture.empty&&!capture.retried&&now()<Math.min(capture.endsAt,a.deadline);
+    }
+    async function retryRecording(){
+      if(busy||!canRetryRecording())return;
+      const ticket=serial,current=capture;
+      busy=true;
+      try{
+        stream?.getTracks().forEach(track=>track.stop());stream=null;analyser=null;
+        await context?.close?.().catch(()=>{});context=null;
+        await microphone();
+        if(valid(ticket)&&capture===current&&canRetryRecording()){
+          done.delete(current.key);capture=null;
+          message('');startRecording(true);tick();
+        }
+      }catch(error){if(valid(ticket))message(error.message);}
+      finally{busy=false;}
     }
     async function next(){
       if(busy||!a||a.status!=='active'||a.pause||pauseRequest)return;busy=true;const ticket=serial,id=a.id,index=a.index;
@@ -420,7 +467,14 @@
     function updatePreparing(){
       const progress=a.resultStatus||{},node=doc.getElementById('sm-preparing-progress'),status=doc.getElementById('sm-preparing-status');
       const help=doc.getElementById('sm-preparing-help');
-      if(node)node.textContent=progress.accountedFor==null?'':progress.accountedFor+' of '+progress.total+' questions accounted for.';
+      if(node){
+        const items=Array.isArray(progress.delayedItems)?progress.delayedItems:[];
+        const traitLabels={recording:'recording',content:'content',pronunciation:'pronunciation',fluency:'oral fluency'};
+        const details=items.slice(0,4).map(item=>'Q'+item.number+' ('+item.missing.map(trait=>traitLabels[trait]||'assessment').join(', ')+')');
+        const other=items.length>4?' and '+(items.length-4)+' more':'';
+        node.textContent=(progress.accountedFor==null?'':progress.accountedFor+' of '+progress.total+' questions accounted for.')
+          +(details.length?' Still checking '+details.join('; ')+other+'.':'');
+      }
       const waiting=progress.status==='finalizing',incomplete=progress.status==='incomplete',retry=doc.getElementById('sm-reconcile-upload');if(retry)retry.hidden=!waiting;
       if(waiting||incomplete){
         if(status)status.textContent=waiting?'Time is up. Finishing your recording upload…':'Submission incomplete — no final score published.';
@@ -620,6 +674,7 @@
       if(data.sm==='check-begin')return beginMock();
       if(data.sm==='play'){if(flow?.ended&&a?.timing.playbackDriven)return finishPrompt();played='';return playPrompt();}
       if(data.sm==='skip-audio')return skipAudio();
+      if(data.sm==='retry-recording')return retryRecording();
       if(data.sm==='upload'){const blob=await pending('get',key(a.id,a.index));if(blob)try{await upload(blob,a.id,a.index);}catch(error){message(error.message);}return;}
       if(data.sm==='retry'){
         if(busy||!a)return;busy=true;button.disabled=true;stopPolling();const ticket=serial,id=a.id,version=++resultVersion;
@@ -630,7 +685,21 @@
       if(data.sm==='history'&&a?.practiceSet)return env.switchSection?.('practice-sets');
       if(data.sm==='history'||data.sm==='reload')return open({history:data.sm==='history'});
     }
+    async function retryUploadOnReconnect(){
+      if(!owner||!a||pauseRequest||a.pause)return;
+      const {id,index,status}=a,ticket=serial;
+      try{
+        if(a.resultStatus?.status==='finalizing'){
+          await retryPending();
+          if(valid(ticket)&&a?.id===id)await refresh();
+        }else if(status==='active'){
+          const blob=await pending('get',key(id,index));
+          if(blob&&valid(ticket)&&a?.id===id&&a.index===index&&!a.pause&&!pauseRequest)await upload(blob,id,index);
+        }
+      }catch(error){if(valid(ticket)&&a?.id===id)message(error.message);}
+    }
     const refreshVisibleReport=()=>{if(!doc.hidden)return refreshPublishedReport();};
+    env.addEventListener?.('online',retryUploadOnReconnect);
     env.addEventListener?.('focus',refreshVisibleReport);doc.addEventListener?.('visibilitychange',refreshVisibleReport);
     return {open,leave,reset};
   }

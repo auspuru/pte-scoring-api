@@ -461,7 +461,11 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
     if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
     const candidate=hydrated??await hydrate(uid,a),rows=storedRows??await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
     const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
-    return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed:held||now()-(a.finishedAt||now())>=report.provisionalWait(a)};
+    const delayed=held||now()-(a.finishedAt||now())>=report.provisionalWait(a);
+    const delayedItems=delayed?s.azure.missingQuestions.map(({index,missing})=>({
+      number:candidate.questions.slice(0,index+1).filter(question=>question.type!=='intro').length,missing
+    })):[];
+    return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed,...(delayedItems.length?{delayedItems}:{})};
   }
   async function sweep(){
     if(sweeping)return;
