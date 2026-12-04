@@ -781,5 +781,11 @@
       "public/speaking-mock-client.js": "1dd78d4efec2d8df6d8fd5250fb9ec9c8425790b4bb74ba6be916d2ec4663967",
       "speaking-mock.js": "5d4ea6e86c7584852c0a26f34607dd0d76d88b4cd4315e1cf4332346e860e835"
     }
+  },
+  "speakingContentQuotaRetry": {
+    "scope": "Allow staff to retry a confirmed Content quota rejection after scoring access is restored.",
+    "files": {
+      "public/admin-mock-recovery.js": "e7522954690ee20a332903cf3eae5d18b3e554da7b6db5b3a6d8219c9df3f5c2"
+    }
   }
 }

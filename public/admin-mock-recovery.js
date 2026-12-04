@@ -12,9 +12,13 @@
     const state={pending:'Pending',excluded:'Excluded',unanswered:'Unanswered','content-gated':'Content gate','insufficient-speech':'Insufficient speech',scored:'Scored'};
     return '<section data-mock-question-scoring><h5>Question scoring</h5><ol>'+rows.map(row=>'<li><strong>Q'+esc(row.number)+' · '+esc(String(row.type).toUpperCase())+'</strong> · '+esc(state[row.status]||row.status)+'<br>Content '+score(row.content,row.contentMaximum)+' · Pronunciation '+score(row.pronunciation,5)+' · Fluency '+score(row.fluency,5)+(row.recording?'':' · No saved recording')+'</li>').join('')+'</ol></section>';
   }
-  function canRepair(job,name,value){
-    return !job.recoveryScheduled&&stages.has(name)&&job.status==='needs_attention'&&!job.exclusion&&value.status==='needs_attention'
-      &&!['academy_transport','uncertain_provider_outcome','insufficient_quota','billing_hard_limit_reached','invalid_api_key'].includes(String(value.code))
+  function quotaRejected(name,value){
+    return name==='content'&&Number(value?.code)===429&&value.detail?.code==='insufficient_quota';
+  }
+  function canRepair(job,name,value,{quotaRestored=false}={}){
+    if(job.recoveryScheduled||!stages.has(name)||job.status!=='needs_attention'||job.exclusion||value.status!=='needs_attention')return false;
+    if(quotaRejected(name,value))return quotaRestored;
+    return !['academy_transport','uncertain_provider_outcome','insufficient_quota','billing_hard_limit_reached','invalid_api_key'].includes(String(value.code))
       &&![400,401,403,404,409,413,422].includes(Number(value.code))
       &&!(name==='academy'&&(job.remoteFailures||[]).some(f=>f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status))))
       &&!['insufficient_quota','billing_hard_limit_reached','invalid_api_key'].includes(value.detail?.code);
@@ -64,9 +68,12 @@
       const reviewPanel=azureReview?azureReview.render(d||attempt(),delivery):'';
       if(!d){details.innerHTML=reviewPanel;return;}
       const numbers=new Map((d.questions||[]).map(row=>[row.index,row.number]));
+      const quotaJobs=d.jobs?.some(job=>quotaRejected('content',job.stages?.content)&&canRepair(job,'content',job.stages.content,{quotaRestored:true}));
+      const showQuotaRetry=quotaJobs&&!d.recoveryNotice&&!d.review?.started;
       details.innerHTML=reviewPanel+'<p><strong>'+esc(d.accountedFor)+'/'+esc(d.total)+' questions accounted for · '+esc(d.status)+'</strong></p>'
         +(d.recoveryNotice?'<p role="status">'+esc(d.recoveryNotice)+'</p>':'')+questionScoring(d.questions)
-        +(d.jobs||[]).filter(j=>j.status!=='ready'||Object.values(j.stages||{}).some(stage=>stage.status==='needs_attention')).map(job=>'<section><h5>Question '+esc(numbers.get(job.index)??job.index)+' · '+esc(job.status)+'</h5>'+ (job.status==='needs_attention'?'<p>'+(job.recoveryScheduled?'Background recovery scheduled.':'Staff review needed.')+'</p>':'')+(job.outcome?'<p>'+esc(job.outcome)+'</p>':'')+Object.entries(job.stages||{}).map(([name,s])=>'<p>'+esc(name)+': '+esc(s.status)+(s.code?' · '+esc(s.code):'')+(s.detail?' · '+esc(JSON.stringify(s.detail)):'')+(!d.recoveryNotice&&canRepair(job,name,s)?' <button type="button" class="btn-sm" data-mock-job="'+esc(job.id)+'" data-mock-stage="'+esc(name)+'">Retry missing '+esc(name)+'</button>':'')+'</p>').join('')+'</section>').join('');
+        +(showQuotaRetry?'<p><label><input type="checkbox" data-mock-quota-confirm> I confirmed the scoring account can accept requests again.</label></p>':'')
+        +(d.jobs||[]).filter(j=>j.status!=='ready'||Object.values(j.stages||{}).some(stage=>stage.status==='needs_attention')).map(job=>'<section><h5>Question '+esc(numbers.get(job.index)??job.index)+' · '+esc(job.status)+'</h5>'+ (job.status==='needs_attention'?'<p>'+(job.recoveryScheduled?'Background recovery scheduled.':'Staff review needed.')+'</p>':'')+(job.outcome?'<p>'+esc(job.outcome)+'</p>':'')+Object.entries(job.stages||{}).map(([name,s])=>'<p>'+esc(name)+': '+esc(s.status)+(s.code?' · '+esc(s.code):'')+(s.detail?' · '+esc(JSON.stringify(s.detail)):'')+(!d.recoveryNotice&&canRepair(job,name,s,{quotaRestored:showQuotaRetry})?' <button type="button" class="btn-sm" data-mock-job="'+esc(job.id)+'" data-mock-stage="'+esc(name)+'">'+(quotaRejected(name,s)?'Retry Content after quota recovery':'Retry missing '+esc(name))+'</button>':'')+'</p>').join('')+'</section>').join('');
       if(d.deadlineRelease?.eligible&&!d.review?.started&&!d.deadlineScore?.eligible)details.innerHTML+='<h5>Final unreached question</h5><p>Question '+esc(d.deadlineRelease.number)+' was not reached before the overall timer expired. All other 26 assessments are confirmed.</p><label>Exclusion note<textarea data-mock-deadline-note rows="3">This question was not reached before the overall timer expired. Excluded at instructor request; saved recordings and completed marks are retained.</textarea></label><label><input type="checkbox" data-mock-deadline-confirm> I confirm the instructor requested exclusion of Question '+esc(d.deadlineRelease.number)+'.</label><button type="button" class="btn-sm" data-mock-deadline-release>Exclude Question '+esc(d.deadlineRelease.number)+' and release report</button>';
       if(d.deadlineScore?.eligible){const p=d.deadlineScore;details.innerHTML+='<section data-deadline-score><h5>Publish timed-out attempt</h5><p>'+esc(p.assessedCount)+' assessed answers retained. Questions '+p.questions.map(q=>esc(q.number)).join(', ')+' were not reached before time expired and will count as zero. All 27 questions stay in the overall score.</p><label>Report note<textarea data-mock-zero-note rows="3">Questions not reached before the overall timer expired count as unattempted answers with zero credit. Original recordings and confirmed assessments are retained.</textarea></label><label><input type="checkbox" data-mock-zero-confirm> I confirm that the listed timed-out, unattempted questions count as zero.</label><button type="button" class="btn-sm" data-mock-zero-publish>Count unattempted questions as zero and publish</button></section>';}
       else if(resultReview)details.innerHTML+=resultReview.render(d);
@@ -148,7 +155,13 @@
       }
       const button=event.target.closest('[data-mock-job]');if(!button||button.disabled||busy||!diagnostic)return;
       const id=diagnostic.attemptId,job=diagnostic.jobs.find(j=>j.id===button.dataset.mockJob),name=button.dataset.mockStage;
-      if(!job||!canRepair(job,name,job.stages?.[name]||{}))return;
+      if(!job||diagnostic.recoveryNotice)return;
+      const stage=job.stages?.[name]||{};
+      const quotaRestored=!diagnostic.review?.started&&details.querySelector('[data-mock-quota-confirm]')?.checked===true;
+      if(!canRepair(job,name,stage,{quotaRestored})){
+        if(quotaRejected(name,stage))notice.textContent='Confirm that the scoring account can accept requests before retrying.';
+        return;
+      }
       const key=id+':'+job.id+':'+name+':'+job.updatedAt;
       if(!operations.has(key))operations.set(key,'staff:'+operationId());
       lock(true);notice.textContent='Queuing only the missing '+name+' assessment…';
