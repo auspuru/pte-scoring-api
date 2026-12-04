@@ -182,7 +182,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   approvedAudio.install(app);
   const store=createStore(pool,directory,{table:'speaking_lab_attempts'}),router=express.Router();
   const azureJobs=new Map();
-  let practiceAssessments;
+  let practiceAssessments,recordingAssessments;
   const versionFor=()=>delivery.VERSION;
   const snapshot=(assessed,hash)=>({...assessed,status:'assessed',assessedAt:new Date().toISOString(),recordingHash:hash});
   function queueAzure(uid,a) {
@@ -230,7 +230,14 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const mime=(req.headers['content-type']||'').split(';')[0].trim();
     if(!Buffer.isBuffer(req.body)||req.body.length<100||!['audio/webm','audio/mp4','audio/wav','audio/mpeg'].includes(mime))throw fail('Upload a valid WebM, MP4, WAV or MP3 recording.');
     const hash=crypto.createHash('sha256').update(req.body).digest('hex');
-    const a=await store.update(req.speakingUser,req.params.id,a=>{if(!a)throw fail('Attempt not found.',404);if(a.recording?.hash===hash)return a;if(a.status==='submitted'||a.recording)throw fail('This attempt already has a recording. Reattempt to make a fresh recording.',409);a.recording={mime,data:req.body.toString('base64'),hash};return a;});res.json(present(a));
+    const a=await store.update(req.speakingUser,req.params.id,a=>{
+      if(!a)throw fail('Attempt not found.',404);
+      if(a.recording?.hash===hash)return a;
+      if(a.status==='submitted'||a.recording)throw fail('This attempt already has a recording. Reattempt to make a fresh recording.',409);
+      a.recording={mime,data:req.body.toString('base64'),hash};
+      return recordingAssessments.enqueue(a,req.speakingUser);
+    });res.json(present(a));
+    if(a.practiceJob)recordingAssessments.wake();
   }));
   router.get('/attempts/:id/recording',wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id);if(!a.recording)throw fail('No recording is saved for this attempt.',404);res.set('X-Content-Type-Options','nosniff');res.type(a.recording.mime).send(Buffer.from(a.recording.data,'base64'));}));
   router.post('/attempts/:id/transcribe',limiter,wrap(async(req,res)=>{
@@ -265,64 +272,6 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     }a.status='submitted';return a;});
     a=await store.update(uid,id,async a=>{
       const q=attemptQuestion(a);
-      const singleReview=contentVersionFor(a);
-      if(singleReview){
-        delete a.practiceReviewBlocked;
-        const unavailable=stage=>error=>{
-          const reason=require('./mock-recovery-policy').failure(error);
-          if(reason.blocked)a.practiceReviewBlocked=true;
-          console.warn('[speaking-practice-review]',JSON.stringify({task:q.type,stage,code:reason.code,uncertain:reason.uncertain}));
-          return null;
-        };
-        const singleReviewOptions={singleReview,...(q.type==='rts'?{practiceRts:true}:{}),...budget};
-        const previous=confirmedRecordingContent(a)?a.result:null;
-        const reviewed=previous||await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,singleReviewOptions)).catch(unavailable('content')));
-        const cached=savedAzureDelivery(a);
-        if(!pearsonContent.confirmed(reviewed,a.recording,singleReviewOptions)){
-          a.result={version:singleReview,total:null,scoringMode:'unavailable',
-            maximum:require('./speaking-mock-report').contentMaximum(q),contentStatus:'unavailable',
-            assessment:'Speaking review unavailable',overview:'We could not confirm a mark for this recording. You can retry the review.',improvements:[],strengths:[],
-            ...(cached?{deliveryComparisons:{azure:cached}}:{})};
-          return a;
-        }
-        a.transcript=reviewed.transcript;
-        let result=previous?reviewed:require('./rts-practice-content').cap(q,reviewed);
-        if(result.total>0){
-          let azure=cached;
-          const needsDelivery=!azure||(azure.deliveryEvidence?.sufficient!==false&&!azure.deliveryEvidence?.fluencyCoverageHold
-            &&(!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency')));
-          const missingFluency=!azureTrait(azure,'fluency');
-          const missingPronunciation=!azureTrait(azure,'pronunciation');
-          const retryContext=azure?.deliveryEvidence?.sufficient===true&&(
-            delivery.contextualPronunciation(azure.deliveryVersion)&&(missingFluency||missingPronunciation)||
-            missingFluency&&!missingPronunciation&&(delivery.contextualBands(a.deliveryBandPolicy)||azure.deliveryEvidence.fluencyCoverageHold));
-          if(retryContext){
-            azure=await (deliveryReview ||= Promise.resolve().then(()=>retryFluency(a.recording,azure,{question:q,...budget})).catch(unavailable('delivery-review')))||azure;
-          }else if(needsDelivery&&deliveryAssessmentAvailable){
-            const options={question:q,transcript:result.transcript,contentIndependent:true,acousticEvidence:true,bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION,...budget};
-            // Azure can use the confirmed transcript for its reference, including on long recordings.
-            const assessed=await (deliveryReview ||= Promise.resolve().then(()=>assessDelivery(a.recording,options)).catch(unavailable('azure')));
-            if(assessed?.deliveryProvider==='azure-speech-pronunciation'){
-              const next=snapshot(assessed,a.recording.hash);
-              if(azure?.deliveryEvidence?.sufficient!==false&&next.deliveryEvidence?.sufficient!==false){
-                for(const trait of ['pronunciation','fluency']){
-                  if(!azureTrait(next,trait)&&azureTrait(azure,trait)){
-                    next[trait]=azure[trait];
-                    next.deliveryFailureTraits=next.deliveryFailureTraits?.filter(name=>name!==trait);
-                  }
-                }
-              }
-              const ready=value=>['pronunciation','fluency'].filter(trait=>azureTrait(value,trait)).length;
-              if(!azure||ready(next)>=ready(azure))azure=next;
-              if(ready(next)<2)console.info('[speaking-practice-review]',JSON.stringify({task:q.type,stage:'delivery',code:next.deliveryEvidence?.sufficient===false?'insufficient-speech':'partial-review'}));
-            }
-          }
-          result={...result,deliveryComparisons:{azure:azure||{status:'unavailable',recordingHash:a.recording.hash}}};
-          if(q.type==='di'&&result.coaching?.version!==practiceImageFeedback.VERSION)result={...result,...await imageCoaching(q,result,result.transcript)};
-        }
-        a.result=result;
-        return a;
-      }
       if(a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION){
         const previous=pearsonContent.confirmed(a.result,a.recording)?a.result:null;
         let result=previous;
@@ -385,6 +334,64 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     });
     queueAzure(uid,a);return a;
   }
+
+  function keepDelivery(a,assessed){
+    const cached=savedAzureDelivery(a);
+    if(assessed?.deliveryProvider!=='azure-speech-pronunciation')return a;
+    const next=snapshot(assessed,a.recording.hash);
+    if(cached?.deliveryEvidence?.sufficient!==false&&next.deliveryEvidence?.sufficient!==false){
+      for(const trait of ['pronunciation','fluency']){
+        if(!azureTrait(next,trait)&&azureTrait(cached,trait)){
+          next[trait]=cached[trait];
+          next.deliveryFailureTraits=next.deliveryFailureTraits?.filter(name=>name!==trait);
+        }
+      }
+    }
+    const count=value=>['pronunciation','fluency'].filter(trait=>azureTrait(value,trait)).length;
+    if(!cached||count(next)>=count(cached))a.result.deliveryComparisons={...a.result.deliveryComparisons,azure:next};
+    return a;
+  }
+  async function assessSavedRecording(a,stage,save,{refreshDescribeFeedback}){
+    const q=attemptQuestion(a),singleReview=contentVersionFor(a),budget={timeoutMs:BACKGROUND_REQUEST_MS};
+    if(!refreshDescribeFeedback){
+      a=await save(current=>{current.status='submitted';return current;});
+      if(!confirmedRecordingContent(a)){
+        const options={singleReview,...(q.type==='rts'?{practiceRts:true}:{}),...budget};
+        a=await stage('content',()=>gradePearsonContent(q,a.recording,options),(current,reviewed)=>{
+          if(pearsonContent.confirmed(reviewed,current.recording,options)){
+            current.transcript=reviewed.transcript;
+            current.result={...require('./rts-practice-content').cap(q,reviewed),deliveryComparisons:current.result?.deliveryComparisons};
+          }else{
+            current.result={...current.result,version:singleReview,total:null,scoringMode:'unavailable',
+              maximum:require('./speaking-mock-report').contentMaximum(q),contentStatus:'unavailable',
+              assessment:'Speaking review unavailable',overview:'We could not confirm a mark for this recording.',
+              improvements:[],strengths:[]};
+          }
+          return current;
+        });
+      }
+      if(a.practiceReviewBlocked||!confirmedRecordingContent(a)||a.result.total===0)return a;
+      const azure=savedAzureDelivery(a);
+      const missing=['pronunciation','fluency'].some(trait=>!azureTrait(azure,trait));
+      const contextual=azure?.deliveryEvidence?.sufficient===true&&delivery.contextualBands(azure.deliveryVersion);
+      if(deliveryAssessmentAvailable&&missing&&azure?.deliveryEvidence?.sufficient!==false&&
+        (!azure?.deliveryEvidence?.fluencyCoverageHold||contextual)){
+        const options={question:q,transcript:a.result.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
+          bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION,strictReviewErrors:true,
+          ...(contextual?{previousReview:azure}:{}),...budget};
+        a=await stage('delivery',()=>assessDelivery(a.recording,options),keepDelivery);
+      }
+    }
+    if(refreshDescribeFeedback&&(q.type!=='di'||a.status!=='submitted'||!confirmedRecordingContent(a)))
+      throw fail('Complete Describe Image assessment before updating image feedback.',409);
+    if(q.type==='di'&&confirmedRecordingContent(a)&&a.result.total>0&&a.result.coaching?.version!==practiceImageFeedback.VERSION&&!a.practiceReviewBlocked){
+      a=await stage('coaching',()=>practiceImageFeedback.review(q,a.result.transcript,callModel),(current,coaching)=>{
+        current.result={...current.result,...(coaching?{coaching}:{}),coachingStatus:coaching?'assessed':'unavailable'};
+        return current;
+      },{optional:!refreshDescribeFeedback});
+    }
+    return a;
+  }
   function needsPracticeRetry(a,{refreshDescribeFeedback}){
     if(!a?.recording || a.practiceReviewBlocked)return false;
     const grade=a.result;
@@ -393,14 +400,31 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(!confirmedRecordingContent(a))return true;
     if(grade.total===0)return false;
     const azure=savedAzureDelivery(a);
-    return (deliveryAssessmentAvailable && azure?.deliveryEvidence?.sufficient!==false &&
-      (!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency'))) ||
-      (attemptQuestion(a).type==='di' && grade.coachingStatus==='unavailable');
+    return deliveryAssessmentAvailable && azure?.deliveryEvidence?.sufficient!==false &&
+      (!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency'));
   }
-  practiceAssessments=require('./speaking-practice-assessment').createPracticeAssessment({store,assess:assessAttempt,needsRetry:needsPracticeRetry});
+  const {createPracticeAssessment,createRecordingAssessment,practiceAssessmentQueue}=require('./speaking-practice-assessment');
+  practiceAssessments=createPracticeAssessment({store,assess:assessAttempt,needsRetry:needsPracticeRetry});
+  const recordingEligible=a=>Boolean(a?.recording?.hash&&contentVersionFor(a));
+  recordingAssessments=createRecordingAssessment({store,eligible:recordingEligible,assess:assessSavedRecording,
+    needsRetry:needsPracticeRetry,scan:practiceAssessmentQueue({pool,directory,initialise:store.initialise})});
+  recordingAssessments.start();
   router.post('/attempts/:id/submit',limiter,wrap(async(req,res)=>{
-    const job=practiceAssessments.request(req.speakingUser,req.params.id,{refreshDescribeFeedback:req.body?.refreshDescribeFeedback===true,background:req.body?.background===true});
-    if(req.body?.background===true){res.status(202).json(present(await job.pending));return;}
+    const uid=req.speakingUser,id=req.params.id;
+    const options={refreshDescribeFeedback:req.body?.refreshDescribeFeedback===true,background:req.body?.background===true,
+      retryAssessment:req.body?.retryAssessment===true};
+    const current=await store.get(uid,id);
+    if(!current)throw fail('Attempt not found.',404);
+    if(recordingEligible(current)){
+      const pending=await recordingAssessments.request(uid,id,options);
+      if(options.background){res.status(202).json(present(pending));recordingAssessments.wake();return;}
+      const assessed=await recordingAssessments.run(uid,id);
+      res.status(assessed.assessment?.status==='pending'?202:200).json(present(assessed));
+      return;
+    }
+    if(contentVersionFor(current))throw fail('Record your answer before requesting a Speaking score.');
+    const job=practiceAssessments.request(uid,id,options);
+    if(options.background){res.status(202).json(present(await job.pending));return;}
     res.json(present(await job.work));
   }));
   router.use((error,req,res,next)=>{if(error.type==='entity.too.large')return res.status(413).json({error:'Recording is too large. Use a file under 3 MB.'});next(error);});
@@ -416,6 +440,6 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(!entry||entry.textSha256!==crypto.createHash('sha256').update(q.text).digest('hex'))throw fail('This prompt recording is unavailable. Please retry later.',503);
     res.type('audio/mpeg').set('Cache-Control','public,max-age=3600').sendFile(path.join(folder,q.id+'.mp3'));
   }));
-  return {store,waitForAssessments:practiceAssessments.wait};
+  return {store,waitForAssessments:()=>Promise.all([practiceAssessments.wait(),recordingAssessments.wait()]),stopPracticeAssessments:recordingAssessments.stop};
 }
 module.exports={installSpeakingLab,transcribeRecording,question,present,attemptQuestion,gradePracticeContent};
