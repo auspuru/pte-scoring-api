@@ -697,5 +697,14 @@
       "full-mock/assessment.js": "90465cc9bb51eb83e8901e99e24b5b8bdb3f426b70850ab06a0d8ccd51b8c8f4",
       "speaking-lab.js": "4076bd36147c0ce43b1f681669271278446a2b96cc4800dc970961ad26f6d9d8"
     }
+  },
+  "speakingReassessmentResponseWindow": {
+    "scope": "Give Speaking Mock reassessment and explicit retries a five-minute provider response window while retaining the standard scoring deadline.",
+    "files": {
+      "speaking-mock-jobs.js": "1ea028cbf423984af8d1b6c42bd69ed70682f7f6184428b85addbce3770cbcc4",
+      "speaking-mock-reassessment.js": "65f05f3df7442bf0c5c77809c16ab82ae0094f1481f6aed7a1bdb44effa5ad71",
+      "public/admin-azure-reassessment.js": "e610cb350f13d3bd7711afec19796776acbe768bf2c7bbde9334a5198eefd9d4",
+      "public/admin.html": "c5f5783b1c1f253d9ae83d70f6f23902780b2ce217fde4b0c8111bb5b7e7f9dc"
+    }
   }
 }
