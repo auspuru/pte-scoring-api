@@ -390,6 +390,13 @@
           if (kind === 'image') { node.className = 'fm-image'; node.alt = 'Question visual'; }
           else { node.controls = true; node.preload = 'metadata'; node.setAttribute('aria-label', kind === 'recording' ? 'Your saved recording' : 'Question audio'); }
           target.replaceChildren(node); button.textContent = kind === 'image' ? 'Question image loaded' : 'Audio ready below';
+          if (kind === 'recording' && env.MockSpeechFeedback && !item.recordings.find(row => row.id === segment)?.reviewRequired) {
+            const intonation = doc.createElement('p');
+            intonation.setAttribute('role', 'status');
+            intonation.textContent = 'Checking pitch variation…';
+            target.appendChild(intonation);
+            void env.MockSpeechFeedback.show(blob, intonation);
+          }
           return node;
         } catch (error) { if (current()) { button.disabled = false; notice(error.message, true); } }
       })();

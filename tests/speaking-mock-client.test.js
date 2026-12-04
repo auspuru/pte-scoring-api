@@ -448,7 +448,7 @@ async function sampleReport(h,{paperIndex=0,processing=false}={}){
 }
 const escaped=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-test('Strict Azure Speaking Mock displays the practice scales and replay cues without Prosody',async t=>{
+test('Strict Azure Speaking Mock displays saved Prosody separately from scored traits',async t=>{
  const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='rs');
  const {STRICT_VERSION}=require('../speaking-delivery');
  const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
@@ -472,7 +472,13 @@ test('Strict Azure Speaking Mock displays the practice scales and replay cues wi
  assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong>/);
  assert.match(feedback,/Oral fluency<strong>82\/90<\/strong>/);
  assert.match(feedback,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
- assert.doesNotMatch(feedback,/Prosody/);
+ assert.match(feedback,/Prosody <strong>81\.6\/100<\/strong> · Feedback only/);
+ const saved=await h.lab.store.get('alice',id),present=require('../speaking-mock').present;
+ const scored=present(saved);
+ delete saved.responses[index].azure.pronunciation.prosody;
+ const withoutProsody=present(saved);
+ assert.deepEqual(scored.speakingReport,withoutProsody.speakingReport);
+ assert.equal(withoutProsody.responses[index].prosodyScore,undefined);
 });
 
 test('Speaking mock replay feedback displays measured pitch variation when available',async t=>{

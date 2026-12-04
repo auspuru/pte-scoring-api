@@ -237,8 +237,10 @@ test('New Speaking results retry unreadable audio and never turn a preparation f
  assert.equal(report.summarize(pending).azure.questions.find(q=>q.index===f.index).total,null);
  at=job.run_after;await f.service.progressive.recover();await f.service.waitForJobs();
  const saved=await f.store.get(f.owner,f.id),summary=report.summarize(saved).azure;
- assert.equal(probes,2);assert.equal(summary.status,'assessed');assert.equal(summary.excludedCount,0);
- assert.equal(summary.questions.find(q=>q.index===f.index).total,0);
+ assert.equal(probes,2);assert.equal(summary.status,'assessed');assert.equal(summary.excludedCount,1);
+ const quiet=summary.questions.find(q=>q.index===f.index);
+ assert.equal(quiet.exclusion.reason,'quiet-audio');
+ assert.equal(quiet.total,null);
 });
 for(const type of ['ra','rs'])test('New Speaking '+type+' content uses blind transcription and exact scoring without a semantic review',async t=>{
  let calls=0,heard;

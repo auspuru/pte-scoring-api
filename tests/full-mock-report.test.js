@@ -397,6 +397,11 @@ test('Full Mock clip replay lazily resolves the selected private player and shar
     return state;
   });
   let resolveAudio;
+  const intonationChecks = [];
+  f.env.MockSpeechFeedback = { async show(blob, target) {
+    intonationChecks.push(await blob.text());
+    target.textContent = 'Possible monotonous speech.';
+  }};
   f.env.SpeakingSample = {bindReplay(root, options) {
     assert.equal(root.id, 'fm-review-detail');
     resolveAudio = options.resolveAudio;
@@ -414,6 +419,8 @@ test('Full Mock clip replay lazily resolves the selected private player and shar
   assert.equal(recordingRequests().length, 1);
   assert.equal(recordingRequests()[0].init.headers['x-session-token'], 'alice');
   assert.equal(recordingRequests()[0].init.cache, 'no-store');
+  await f.until(() => f.document.getElementById(link.dataset.speakingReplay).textContent.includes('Possible monotonous speech.'));
+  assert.deepEqual(intonationChecks, ['recording']);
   await f.click('[data-fm="review-next"]');
   assert.equal(await resolveAudio(link.dataset.speakingReplay), undefined);
   assert.equal(f.revoked.length, 1);

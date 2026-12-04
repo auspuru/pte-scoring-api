@@ -12566,16 +12566,19 @@ function ensureRandomPracticeRuntimeLoaded(){
     window.RandomPractice=window.RandomPracticeUI.createController(window,{getUserId:()=>currentUserId,launchSpeaking:request=>switchSection('speaking-practice-set',{mockRequest:request,...(request.attemptId?{routeHash:PortalWorkspace.questionHash('speaking-practice-set',{attempt:request.attemptId})}:{})}),launchWriting:request=>switchSection('listening-practice-set',{labRequest:request,...(request.attemptId?{routeHash:PortalWorkspace.questionHash('listening-practice-set',{attempt:request.attemptId})}:{})})});return window.RandomPractice;
   }).catch(error=>{randomPracticeRuntimeLoadPromise=null;throw error;});return randomPracticeRuntimeLoadPromise;
 }
+function loadMockSpeechFeedback() {
+  return loadDeferredScript('/mock-speech-feedback.js?v=sha256-7f0fc2f9e6e9', 'mock speech feedback').catch(() => {});
+}
 function ensureSpeakingMockRuntimeLoaded() {
   if(window.SpeakingMock)return Promise.resolve(window.SpeakingMock);
-  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=ensureSpeakingCueLoaded().then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-aa70050b11ef','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
+  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=Promise.all([ensureSpeakingCueLoaded(),loadMockSpeechFeedback()]).then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-1dd78d4efec2','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
   return speakingMockRuntimeLoadPromise;
 }
 let fullMockRuntimeLoadPromise = null;
 function ensureFullMockRuntimeLoaded() {
   if (window.FullMock) return Promise.resolve(window.FullMock);
-  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadDeferredScript('/full-mock-report.js?v=sha256-0c2c3951df80', 'full mock report')
-    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-e07934f1cf4f', 'full mock'))
+  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-0c2c3951df80', 'full mock report'))
+    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-752027bec896', 'full mock'))
     .then(() => { if (!window.FullMock) throw Error('Full mock did not load.'); return window.FullMock; })
     .catch(error => { fullMockRuntimeLoadPromise = null; throw error; });
   return fullMockRuntimeLoadPromise;

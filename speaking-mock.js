@@ -79,6 +79,12 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       const strictAzure=!!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&
         a.assessmentProfile.deliveryBandPolicy===azure.STRICT_VERSION;
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
+      const prosody=r.azure?.pronunciation?.prosody??r.azure?.fluency?.prosody;
+      const hasProsody=!!r.recording?.hash&&r.azure?.recordingHash===r.recording.hash&&
+        r.azure.deliveryProvider==='azure-speech-pronunciation'&&r.azure.status==='assessed'&&
+        ['scored','pending'].includes(result.status)&&r.azure.deliveryEvidence?.sufficient!==false&&
+        (Number.isFinite(result.pronunciation)||Number.isFinite(result.fluency))&&
+        Number.isFinite(prosody)&&prosody>=0&&prosody<=100;
       let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
         :scoring.resultForClient(r.content,r.transcript||'');
@@ -99,6 +105,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       }
       return {index:i,question,recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
         ...(strictAzure?{deliveryScale:90}:{}),
+        ...(hasProsody?{prosodyScore:prosody}:{}),
         ...(!provisional&&imageFeedbackAvailable(a,q,r,result)?{imageFeedbackAvailable:true}:{}),
         ...(provisional&&result.status==='pending'?{pendingAssessment:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
