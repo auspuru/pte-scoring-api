@@ -723,5 +723,24 @@
       "public/admin.html": "f077b6591299c66d5bccf99f7a942581f8996f86456e1bc3e3bb5897edf55c76",
       "content/full-mock/scoring-lock.json": "124ef749f12e8b453c7f25d882ef916da4823c311b502ef08320fff21346a11d"
     }
+  },
+  "speakingRecordingReliability": {
+    "scope": "Preserve verified recordings across connection and worker interruptions, keep the existing response window through quiet pauses, and show which marks are still being checked.",
+    "files": {
+      "public/speaking-practice.js": "42a937a114a166085747fca43dde310051abb46e8cc210d9f84982f7db0ea8b6",
+      "public/speaking-mock-client.js": "3b97fbda83802761a7f2b336b6ea5eaab4a45bee6aefe5016417a412523039f4",
+      "speaking-mock-jobs.js": "4b3c49764d64f2254b56bb945f5d2461aa3e1fe6231b2cc5e196d71c393373be",
+      "speaking-lab.js": "6a9e7280c4f3ba91b998cf754aed556132ad3f93b3c2876a091a6235b322ebdc",
+      "speaking-practice-assessment.js": "6eaad9a04578725fafbce935f6c2b3848c27fe2881f2d1900af547f95ebb8ad2",
+      "full-mock/assessment.js": "26d8d7b6aba9b32e1034eae83717508db67a31175047cc721b17cbdd147223ba",
+      "content/full-mock/practice-recording-worker-compatible-pins.json": "d265dafb65e02375552602d439bdf7c4a63874575c1b1934b5d490ba6b4a2ebd",
+      "content/full-mock/scoring-lock.json": "c6d12f5f3304688a8fb9099bed7084ed76fbe50d631dcaa8caa8ccd0d037570b"
+    },
+    "speakingFunctions": {
+      "feedback": "7b2974e943fd065db02722f18fdc11a384c7b61b54a04ea2e7ff3538870dd227",
+      "requestAssessment": "8dde5cb2dd4336e1050134ab912b71f65c51de1c761215aef73f71b390e1158c",
+      "uploadRecording": "94981c12167126990f5a158e36c61df3f4a01d575942fd86f05c23e7e5a6b760",
+      "mountPlayback": "1e0fe3db353f7db9c7e634d3c3768a4cc8c57995df3c1f030fb4de2d56643237"
+    }
   }
 }
