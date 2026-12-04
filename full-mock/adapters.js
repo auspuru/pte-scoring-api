@@ -88,8 +88,10 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessDelivery = require('../azure-continuous-delivery').assessRecording,
   assessLegacyDelivery = assessDelivery === require('../azure-continuous-delivery').assessRecording
     ? require('../speaking-delivery').assessRecording : assessDelivery,
+  assessNativeDelivery = assessLegacyDelivery===require('../speaking-delivery').assessRecording
+    ? require('../azure-continuous-delivery').assessRecording : assessLegacyDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, backgroundAssessment=false, backgroundRequestMs, recoverMissingDelivery=false } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, backgroundAssessment=false, backgroundRequestMs, recoverMissingDelivery=false, nativeAzureFeedback=false } = {}) {
     const stages = structuredClone(previous);
     const budget = backgroundAssessment ? {timeoutMs:backgroundRequestMs??require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
@@ -138,11 +140,18 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       if (!recording) return { status: 'pending', version: VERSION, reason: 'recording-not-ready', stages };
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
       const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);
+      const bandPolicy=savedDelivery??require('../speaking-delivery').STRICT_VERSION;
+      const nativeDelivery=Boolean(nativeAzureFeedback&&singleReview&&bandPolicy===require('../speaking-delivery').STRICT_VERSION);
       if ((strict || singleReview) && contentOnly) return failed('content-unavailable');
       if(completionPolicy===require('./aggregation').COMPLETION_POLICY&&stages.transcription?.status!=='complete'&&quietRecording(recording)){
         stages.transcription={status:'failed',attemptedRun:run,uncertain:false,failureCode:'quiet_audio'};
         return failed('transcription-unavailable');
       }
+      const nativeReceipt=nativeDelivery&&stages.delivery?.status!=='complete'&&!stages.delivery?.uncertain&&
+        (!stages.nativeAzure?.uncertain||stages.nativeAzure.status==='complete')
+        ?stage('nativeAzure',()=>assessNativeDelivery(recording,{question:q,bandPolicy,nativeFeedback:true,...budget}),
+          raw=>raw?.deliveryProvider==='azure-speech-pronunciation'&&['pronunciation','fluency'].some(key=>Number.isFinite(raw[key]?.raw)||Number.isInteger(raw[key]?.score)))
+        :null;
       const scriptedContent=allQuestions && ['ra','rs'].includes(q.type);
       const transcript = (strict || singleReview) && !scriptedContent ? null : await stage('transcription', async () => {
         const value = await transcribe(recording,...(backgroundAssessment?[budget]:[]));
@@ -151,7 +160,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         if (typeof value === 'string' && !value.trim()) throw Object.assign(Error('No intelligible speech was recognised.'), { code:'unintelligible_audio' });
         return value;
       }, value => typeof value === 'string' && !!value.trim());
-      if ((scriptedContent || !strict && !singleReview) && !transcript) return failed('transcription-unavailable');
+      if ((scriptedContent || !strict && !singleReview) && !transcript){await nativeReceipt;return failed('transcription-unavailable');}
       if (q.type === 'asq') {
         const marked = asq.scoreTranscript(q, transcript);
         return { ...result(q, marked.scores, { nativeVersion: marked.version }), stages };
@@ -165,6 +174,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         : await stage('content', () => reviewedContent(), value => value && Number.isInteger(value.total) && value.total >= 0 && value.total <= maxima(q).content
         && value.maximum === maxima(q).content && !value.score_provisional && !value.needs_semantic_review
         && (strict || singleReview ? pearsonContent.confirmed(value, recording, {singleReview}) : ['ra','rs'].includes(q.type) || value.scoringMode === 'ai' && value.contentStatus === 'assessed'));
+      const nativeRaw=await nativeReceipt;
       if (!content || !scriptedContent && (strict || singleReview) && !pearsonContent.confirmed(content, recording, {singleReview})) return failed('content-unavailable');
       if (content.total === 0) return { ...zero(q, scriptedContent&&content.zeroReason||'Native Content gate'), stages };
       if (contentOnly) {
@@ -197,7 +207,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           ...(previousReview?{review:previousReview}:{})};
         await checkpoint(stages);
         try {
-          raw = singleReview || scriptedContent
+          raw = nativeDelivery ? nativeRaw : singleReview || scriptedContent
             ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true,...budget,
               ...(allQuestions?{reviewShortSpeech:true}:{}),
               ...(cacheDelivery?{chunkCache:chunks,previousReview,
@@ -216,7 +226,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           if (trait) traits[key] = trait;
         }
         const review=cacheDelivery&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
-        stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : false, ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:{}) };
+        const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;
+        stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : Boolean(nativeFailure?.uncertain), ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:nativeFailure?.failureCode?{failureCode:nativeFailure.failureCode,recoveryBlocked:nativeFailure.recoveryBlocked}:{}) };
         await checkpoint(stages);
       }
       if (stages.delivery?.status !== 'complete') {

@@ -80,6 +80,8 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
         a.assessmentProfile.deliveryBandPolicy===azure.STRICT_VERSION;
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
       const prosody=r.azure?.pronunciation?.prosody??r.azure?.fluency?.prosody;
+      const native=r.azureNativeDiagnostics;
+      const nativeScores=native?.recordingHash&&native.recordingHash===r.recording?.hash?require('./speaking-feedback-view').rawAzure(native):null;
       const hasProsody=!!r.recording?.hash&&r.azure?.recordingHash===r.recording.hash&&
         r.azure.deliveryProvider==='azure-speech-pronunciation'&&r.azure.status==='assessed'&&
         ['scored','pending'].includes(result.status)&&r.azure.deliveryEvidence?.sufficient!==false&&
@@ -105,7 +107,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       }
       return {index:i,question,recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
         ...(strictAzure?{deliveryScale:90}:{}),
-        ...(hasProsody?{prosodyScore:prosody}:{}),
+        ...(nativeScores?{nativeAzure:nativeScores}:hasProsody?{prosodyScore:prosody}:{}),
         ...(!provisional&&imageFeedbackAvailable(a,q,r,result)?{imageFeedbackAvailable:true}:{}),
         ...(provisional&&result.status==='pending'?{pendingAssessment:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
@@ -127,7 +129,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,
+  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
