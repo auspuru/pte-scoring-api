@@ -102,7 +102,8 @@ test('A failed text request reaches the worker without a duplicate paid attempt'
   assert.equal(calls, 1);
 });
 
-test('Full Mock retries a failed Content stage with the saved transcript before calling Azure', async () => {
+for (const nativeAzureFeedback of [false,true]) test('Full Mock reuses the transcript and any confirmed Azure work after a Content failure ('+
+  (nativeAzureFeedback?'native Azure':'saved delivery policy')+')', async () => {
   const { createAdapters } = require('../full-mock/adapters');
   const { ALL_QUESTIONS_POLICY } = require('../full-mock/aggregation');
   const { AZURE_CONTENT_VERSION } = require('../speaking-fluency');
@@ -127,16 +128,26 @@ test('Full Mock retries a failed Content stage with the saved transcript before 
   const adapters = createAdapters({
     transcribe, gradePearsonContent, reviewFluency: null,
     assessLegacyDelivery: async (_, options) => {
-      delivery++;
+      assert.equal(nativeAzureFeedback, false);
       assert.equal(options.transcript, description);
+      delivery++;
+      return { deliveryProvider: 'azure-speech-pronunciation', pronunciation: { score: 4 }, fluency: { score: 5 } };
+    },
+    assessNativeDelivery: async (audio, options) => {
+      assert.equal(nativeAzureFeedback, true);
+      assert.equal(audio, recording);
+      assert.equal(options.transcript, undefined);
+      assert.equal(options.nativeFeedback, true);
+      delivery++;
       return { deliveryProvider: 'azure-speech-pronunciation', pronunciation: { score: 4 }, fluency: { score: 5 } };
     }
   });
   const response = { sealed: true, segments: [{ finished: true, chunkCount: 1 }] };
-  const options = { recording, fluencyPolicy: AZURE_CONTENT_VERSION, completionPolicy: ALL_QUESTIONS_POLICY };
+  const options = { recording, fluencyPolicy: AZURE_CONTENT_VERSION, completionPolicy: ALL_QUESTIONS_POLICY, nativeAzureFeedback };
   const failed = await adapters.assess(image, response, options);
   assert.equal(failed.reason, 'content-unavailable');
   assert.equal(failed.stages.transcription.value, description);
+  assert.equal(failed.stages.nativeAzure?.status, nativeAzureFeedback?'complete':undefined);
   const assessed = await adapters.assess(image, response, { ...options, previous: failed.stages, run: 2 });
   assert.deepEqual(assessed.scores, { content: 6, pronunciation: 4, fluency: 5 });
   assert.equal(assessed.stages.content.value.contentReview.model, model);

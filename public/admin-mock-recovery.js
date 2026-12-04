@@ -16,7 +16,7 @@
     return name==='content'&&Number(value?.code)===429&&value.detail?.code==='insufficient_quota';
   }
   function canRepair(job,name,value,{quotaRestored=false}={}){
-    if(job.recoveryScheduled||!stages.has(name)||job.status!=='needs_attention'||job.exclusion||value.status!=='needs_attention')return false;
+    if(job.recoveryScheduled&&!(name==='azure'&&job.nativeRecoveryEligible)||!stages.has(name)||job.status!=='needs_attention'||job.exclusion||value.status!=='needs_attention')return false;
     if(quotaRejected(name,value))return quotaRestored;
     return !['academy_transport','uncertain_provider_outcome','insufficient_quota','billing_hard_limit_reached','invalid_api_key'].includes(String(value.code))
       &&![400,401,403,404,409,413,422].includes(Number(value.code))
@@ -165,7 +165,7 @@
       const key=id+':'+job.id+':'+name+':'+job.updatedAt;
       if(!operations.has(key))operations.set(key,'staff:'+operationId());
       lock(true);notice.textContent='Queuing only the missing '+name+' assessment…';
-      try{await request(path(id)+'/retry',{jobId:job.id,stage:name,operation:operations.get(key),acknowledgeUncertain:false});diagnostic=null;paint();notice.textContent='Recovery queued. Completed assessments are retained. Select Inspect scoring to check progress.';}
+      try{await request(path(id)+'/retry',{jobId:job.id,stage:name,operation:operations.get(key),acknowledgeUncertain:false,...(name==='azure'&&job.nativeRecoveryEligible?{mode:'native-azure-recovery-v1'}:{})});diagnostic=null;paint();notice.textContent='Recovery queued. Completed assessments are retained. Select Inspect scoring to check progress.';}
       catch(e){notice.textContent=e.message;}
       finally{lock(false);}
     };

@@ -308,8 +308,12 @@ function buildReport(paper, state, at = Date.now()) {
       ['ra', 'rs', 'di', 'rl', 'sgd', 'rts'].includes(q.type) &&
       recordings.length === 1 && recordings[0].ready && !recordings[0].reviewRequired ? recordings[0].id : null;
     const transcription = trusted ? clean(transcriptFor(job), 20000) : '';
+    const azureStage=job?.stages?.nativeAzure;
+    const nativeAzure=trusted&&!publicationHeld&&azureStage?.status==='complete'
+      ?require('../speaking-feedback-view').rawAzure(azureStage.value?.nativeFeedback):null;
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
       ...(strictAzureItem && marks.maxima?.pronunciation===5 ? {deliveryScale:90} : {}),
+      ...(nativeAzure?{nativeAzure}:{}),
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),

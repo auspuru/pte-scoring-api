@@ -4,6 +4,19 @@ const delivery = require('./speaking-delivery');
 const VERSION = 'azure-continuous-delivery-2026-11-06.1';
 const TICKS_PER_SECOND = 10_000_000;
 
+function audibleSpan(wav) {
+  const pcm=delivery.pcmData(wav),frameBytes=1600;
+  let first, last=0;
+  for(let start=0;start<pcm.length;start+=frameBytes){
+    const end=Math.min(start+frameBytes,pcm.length);
+    let energy=0;
+    for(let offset=start;offset+1<end;offset+=2)energy+=pcm.readInt16LE(offset)**2;
+    if(Math.sqrt(2*energy/(end-start))<160)continue;
+    first??=start;last=end;
+  }
+  return first===undefined?0:(last-first)/32000;
+}
+
 function configuration(env = process.env) {
   const hasKey = !!String(env.AZURE_SPEECH_KEY || '').trim();
   const endpoint = delivery.endpointFromEnv(env);
@@ -17,6 +30,7 @@ function assessWav(wav, {
   region = process.env.AZURE_SPEECH_REGION,
   endpoint = delivery.endpointFromEnv(),
   locale = process.env.AZURE_SPEECH_LOCALE || 'en-AU',
+  nativeFeedback = false,
   seconds = delivery.wavSeconds(wav),
   timeoutMs = Math.ceil((seconds + 60) * 1000)
 } = {}) {
@@ -27,7 +41,7 @@ function assessWav(wav, {
     config = sdk.SpeechConfig.fromEndpoint(url, key);
   } else config = sdk.SpeechConfig.fromSubscription(key, region);
   } catch {throw Object.assign(Error('Azure Speech configuration could not initialize.'), {code:'AZURE_CONFIGURATION',providerStarted:false,uncertain:false});}
-  config.speechRecognitionLanguage = locale;
+  config.speechRecognitionLanguage = nativeFeedback ? 'en-US' : locale;
   config.outputFormat = sdk.OutputFormat.Detailed;
   const audio = sdk.AudioConfig.fromWavFileInput(wav);
   const recognizer = new sdk.SpeechRecognizer(config, audio);
@@ -49,10 +63,12 @@ function assessWav(wav, {
     try {
       // Free responses use Azure's unscripted assessment. The content transcript
       // is separate and is never sent as an acoustic reference.
-      new sdk.PronunciationAssessmentConfig(
+      const assessment = new sdk.PronunciationAssessmentConfig(
         '', sdk.PronunciationAssessmentGradingSystem.HundredMark,
         sdk.PronunciationAssessmentGranularity.Word, false
-      ).applyTo(recognizer);
+      );
+      if (nativeFeedback) assessment.enableProsodyAssessment = true;
+      assessment.applyTo(recognizer);
       recognizer.recognized = (_, event) => {
         if (settled || event.result.reason !== sdk.ResultReason.RecognizedSpeech) return;
         try {
@@ -62,7 +78,7 @@ function assessWav(wav, {
           if (!Number.isFinite(segment.accuracy) || !Number.isFinite(segment.fluency) || weight <= 0) {
             return finish(Error('Azure continuous Speech returned an incomplete segment.'));
           }
-          segments.push({ ...segment, weight });
+          segments.push({ ...segment, weight, ...(nativeFeedback ? { transcript:event.result.text } : {}) });
         } catch {
           finish(Error('Azure continuous Speech returned an unreadable segment.'));
         }
@@ -76,17 +92,30 @@ function assessWav(wav, {
         Error('Azure continuous Speech could not start.'), { uncertain: true }
       )));
     } catch {
-      finish(Error('Azure continuous Speech could not initialize.'));
+      finish(Object.assign(Error('Azure continuous Speech could not initialize.'), {code:'AZURE_ASSESSMENT_SETUP',providerStarted:false}));
     }
   });
 }
 
-async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs } = {}) {
+async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs, nativeFeedback=false, question, bandPolicy } = {}) {
   const chunks = await prepare(recording);
   const wav = delivery.pcmWav(Buffer.concat(chunks.map(delivery.pcmData)));
   const seconds = delivery.wavSeconds(wav);
   if (!seconds) throw Error('A nonempty saved recording is required.');
-  const segments = await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}) });
+  const segments = await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}),...(nativeFeedback?{nativeFeedback:true}:{}) });
+  if (nativeFeedback) {
+    const transcript=segments.map(segment=>segment.transcript||'').join(' ').trim();
+    const evidence=delivery.deliveryEvidence(question,transcript,seconds,{contentIndependent:true});
+    const assessed=delivery.aggregate(segments,{evidence,bandPolicy,questionType:question?.type});
+    const recognized=segments.reduce((total,segment)=>total+segment.weight,0);
+    const audible=audibleSpan(wav);
+    // The whole stream reached Azure and the session finished. Coverage helps
+    // explain its result, but does not override a confirmed native score.
+    if(audible>0)assessed.deliveryEvidence.azureRecognizedFraction=Math.min(1,recognized/audible);
+    const labels=segments.map(segment=>segment.monotone).filter(value=>typeof value==='boolean');
+    return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.raw,fluency:assessed.fluency.raw,
+      prosody:assessed.pronunciation.prosody,monotone:labels.length?labels.includes(true):null}};
+  }
   const assessed = delivery.aggregate(segments);
   return {
     version: VERSION, seconds, segments: segments.length,

@@ -17,6 +17,17 @@ const contentValidationOnly=row=>{
   return stages.length===1&&stages[0][0]==='content'&&stages[0][1].failure==='validation';
 };
 const automaticCycles=row=>(row.data.repairs||[]).filter(r=>r.operation.startsWith('automatic:')).length;
+const NATIVE_AZURE_RECOVERY='native-azure-recovery-v3';
+const canRetryOldAzureSetup=data=>data.nativeAzureStarted&&!data.nativeAzureCompleted&&
+  data.stages?.azure?.failure==='provider'&&
+  data.repairs?.some(repair=>repair.operation==='native-azure-recovery-v2');
+function confirmedPartialAzure(data,response){
+  const azure=response?.azure,stage=data.stages?.azure;
+  const validation=stage?.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation';
+  const queued=data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY);
+  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data))&&!!fluency.contentVersionFor(data.fluencyPolicy)
+    &&azure?.recordingHash===data.recordingHash&&report.deliveryTraits(response,'azure',data.fluencyPolicy).missing.length===1;
+}
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
   profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{})});
@@ -76,7 +87,9 @@ async function reviewPearsonDelivery(question,response,{reviewFluency,now=Date.n
     deliveryVersion:fluency.QUICK_RECOVERY_VERSION,deliveryProvider:'openai-pearson',
     pronunciation:report.pearsonPronunciation(response)};
 }
-function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording=completion.quiet,academyClient=null,includeLegacy=true,now=Date.now}={}){
+function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
+  assessNativeAzure=assessAzure===delivery.assessRecording?require('./azure-continuous-delivery').assessRecording:assessAzure,
+  reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording=completion.quiet,academyClient=null,includeLegacy=true,now=Date.now}={}){
   const retryPolicy=require('./mock-recovery-policy');
   const retiredStages=(question,content)=>!academyClient||report.validContent(question,content)?['gpt','academy']:['gpt'];
   const knownDeliveryFailure=stage=>[429,500,502,503,504].includes(Number(stage.failure))||
@@ -131,9 +144,28 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     }
     const singleReview=fluency.contentVersionFor(d.fluencyPolicy);
     if(singleReview||d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
+      const savedBand=singleReview?saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION:delivery.STRICT_VERSION;
+      const bandPolicy=reviewFluency===null&&delivery.contextualBands(savedBand)?delivery.STRICT_VERSION:savedBand;
+      const useNative=singleReview&&assessNativeAzure&&(ctx.data.nativeAzureStarted||
+        confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&bandPolicy===delivery.STRICT_VERSION));
+      const scoreNative=async()=>{
+        if(ctx.data.nativeAzureCompleted||!deliveryTraits(response(),'azure').missing.length)return;
+        await stage(ctx,'azure',async()=>{
+          await ctx.save(data=>{data.nativeAzureStarted=true;});
+          return assessNativeAzure(recording,{question:q,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
+        },{now,accept:(data,value)=>{
+          if(!value)return;
+          data.nativeAzureCompleted=true;
+          if(value.nativeFeedback)data.patch.azureNativeDiagnostics={...value.nativeFeedback,recordingHash:recording.hash};
+          Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
+        },valid:()=>!deliveryTraits(response(),'azure').missing.length,
+        validationDetail:()=>({code:'confirmed_delivery_validation',traits:deliveryTraits(response(),'azure').missing})});
+      };
+      if(useNative&&hash(Buffer.from(recording.data||'','base64'))!==recording.hash)return {status:'needs_attention'};
+      const nativeTask=useNative?scoreNative():null;
       const objective=requireAll&&singleReview&&['ra','rs'].includes(q.type);
       if((objective||reviewFluency===null)&&!contentValid(response())){
-        if(hash(Buffer.from(recording.data||'','base64'))!==recording.hash)return {status:'needs_attention'};
+        if(hash(Buffer.from(recording.data||'','base64'))!==recording.hash){await nativeTask;return {status:'needs_attention'};}
         if(response().transcriptionStatus!=='assessed')await stage(ctx,'transcription',()=>transcribe(recording,{timeoutMs:remaining()}),{
           now,valid:value=>typeof value==='string'&&value.length<=6000,accept:(data,value)=>{
             if(typeof value==='string'&&value.length<=6000){
@@ -142,19 +174,19 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
             }
           }
         });
-        if(response().transcriptionStatus!=='assessed')return disposition(ctx.data,false,now);
-        if(!response().transcript?.trim())return unavailableAudio('unintelligible-audio');
+        if(response().transcriptionStatus!=='assessed'){await nativeTask;return disposition(ctx.data,false,now);}
+        if(!response().transcript?.trim()){await nativeTask;return unavailableAudio('unintelligible-audio');}
         if(objective){
           const transcript=response().transcript, mark=scoring.exact(q,transcript,{requireMeaningfulRepeat:true});
           await ctx.save(data=>{data.patch.content={...mark,transcript,version:singleReview,status:'assessed',
             scoringMode:'deterministic-transcript',contentStatus:'assessed',recordingHash:recording.hash,
             contentReview:{method:'blind-transcript-exact',marks:[mark.total]}};});
-          if(!contentValid(response()))return {status:'needs_attention'};
+          if(!contentValid(response())){await nativeTask;return {status:'needs_attention'};}
         }
       }
       const validationRetry=ctx.data.stages.content?.validationRetry===true;
       const savedTranscript=reviewFluency===null?{recordingHash:recording.hash,text:response().transcript}:undefined;
-      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{
+      const scoreContent=()=>contentValid(response())?undefined:stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{
         validationRetry,singleReview,timeoutMs:remaining(),remainingTimeout:remaining,savedTranscript}),{
         now,valid:value=>contentValid({content:value,recording}),accept:(data,value)=>{
           if(contentValid({content:value,recording})){
@@ -163,11 +195,14 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
           }else data.contentRejection=contentRejection(value,q);
         }
       });
+      if(nativeTask){
+        await Promise.all([scoreContent(),nativeTask]);
+        return disposition(ctx.data,ready(),now);
+      }
+      await scoreContent();
       if(contentValid(response())&&response().content.total>0){
         const traits=deliveryTraits(response(),'azure'),pronunciation=report.pearsonPronunciation(response());
         if(singleReview||reviewFluency===null){
-          const savedBand=singleReview ? saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION : delivery.STRICT_VERSION;
-          const bandPolicy=reviewFluency===null&&delivery.contextualBands(savedBand)?delivery.STRICT_VERSION:savedBand;
           const azure=response().azure;
           // Reuse a partial contextual review only when its Azure evidence
           // belongs to this recording and its cached marks match the report.
@@ -273,9 +308,21 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
       ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
       ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
-      ||name==='azure'&&(!knownDeliveryFailure(stage)||row.data.patch?.azure?.deliveryEvidence?.sufficient===false)))return false;
+      ||name==='azure'&&(!knownDeliveryFailure(stage)||row.data.patch?.azure?.deliveryEvidence?.sufficient===false||row.data.nativeAzureCompleted)))return false;
     return !held.some(([name])=>name==='academy')||!(row.data.remoteFailures||[]).some(f=>
       f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status)));
+  }
+  function canRecoverNative(a,row,held=heldStages(row)){
+    const {index,recordingHash,questionHash,fluencyPolicy,patch}=row.data;
+    const question=a.questions[index],response=a.responses[index];
+    return a.status==='submitted'&&row.status==='needs_attention'&&!row.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&
+      !require('./mock-result-review').held(a)&&
+      !completion.pendingCurrentReview(a)&&!row.data.assessmentExclusion&&!report.exclusionFor(a,question,index)&&
+      held.length===1&&held[0][0]==='azure'&&
+      (canRecover(a,row,held)||canRetryOldAzureSetup(row.data)&&!Object.values(row.data.stages).some(stage=>
+        stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))&&question&&
+      response?.recording?.hash===recordingHash&&hash(question)===questionHash&&
+      confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,patch,fluencyPolicy)});
   }
   async function recoverHeld(uid,a){
     const review=require('./mock-result-review'),onHold=review.held(a);
@@ -286,19 +333,28 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     }
     for(const row of await jobs.list(uid,a.id)){
       if(row.status!=='needs_attention'||row.data.assessmentExclusion||report.exclusionFor(a,a.questions[row.data.index],row.data.index))continue;
-      const cycles=automaticCycles(row);
-      const delay=contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
-      if(delay===undefined||Number(row.updated_at)+delay>now())continue;
       const held=heldStages(row);
-      if(!canRecover(a,row,held))continue;
-      const stages=held.map(([name])=>name),operation='automatic:'+cycles;
+      const nativeRecovery=!onHold&&canRecoverNative(a,row,held);
+      const cycles=automaticCycles(row);
+      const delay=nativeRecovery?0:contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
+      if(delay===undefined||Number(row.updated_at)+delay>now())continue;
+      if(!nativeRecovery&&!canRecover(a,row,held))continue;
+      const stages=held.map(([name])=>name),operation=nativeRecovery?NATIVE_AZURE_RECOVERY:'automatic:'+cycles;
       try{
         if(onHold){
           if(!stages.includes('academy'))await jobs.retry(uid,row.id,{stages,operation,acknowledgeUncertain:false});
-        }else await repair(uid,a.id,{jobId:row.id,stages,operation,acknowledgeUncertain:false});
+        }else if(nativeRecovery)await retryNativeAzure(uid,a,row);
+        else await repair(uid,a.id,{jobId:row.id,stages,operation,acknowledgeUncertain:false});
       }
       catch(error){if(error.status!==409)console.warn('[speaking-jobs] Deferred recovery will resume.');}
     }
+  }
+  async function retryNativeAzure(uid,attempt,row){
+    if(!attempt||!row||row.group_id!==attempt.id||!canRecoverNative(attempt,row))
+      throw Object.assign(Error('This saved Azure response is not eligible for a missing-mark retry.'),{status:409});
+    await jobs.retry(uid,row.id,{stages:['azure'],operation:NATIVE_AZURE_RECOVERY});
+    await worker.wake();
+    return {status:'queued',jobId:row.id};
   }
   async function resumeExhaustedReview(uid,a){
     const review=require('./mock-result-review');
@@ -360,7 +416,35 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       ?{status:'retry_wait',runAfter:retiredAcademy?now():Math.max(now(),academyStage.nextAt||0)}
       :{status:'needs_attention'});
   }
-async function repair(uid,id,body={}){if(body.mode==='score-deadline')return scoreDeadline(uid,id,body);if(body.mode==='instructor-review')return reviewAction(uid,id,body);if(body.mode==='release-deadline')return releaseDeadline(uid,id,body);if(require('./mock-result-review').held(await store.get(uid,id)))throw Object.assign(Error('Use the instructor review controls for this report.'),{status:409});const {jobId,stage:stageName,stages:stageNames,operation,acknowledgeUncertain=false}=body;const row=await jobs.get(uid,jobId);if(!row||row.group_id!==id)throw Object.assign(Error('Job not found.'),{status:404});const attempt=await store.get(uid,id);if(row.data.assessmentExclusion||attempt&&report.exclusionFor(attempt,attempt.questions[row.data.index],row.data.index))throw Object.assign(Error('This question is excluded from the overall assessment.'),{status:409});const selected=stageNames||[stageName];if(!Array.isArray(selected)||!selected.length||selected.length>6||selected.some(name=>!['recording','transcription','content','azure','academy'].includes(name)))throw Object.assign(Error('Invalid repair stage.'),{status:400});if(academyClient&&selected.includes('academy')&&row.data.remote&&row.data.remoteFailures?.length){const remote=await academyClient.poll(row.data.remote,row.data.recordingHash);if(remote.inputReady===false){const saved=await store.getResponse(uid,id,row.data.index);await academyClient.submit({id:row.data.remote.id,requested:row.data.remoteRequest.requested,question:saved.question,recording:saved.response.recording,transcript:row.data.patch.transcript||saved.response.transcript,expected:row.data.remote});}await academyClient.retry(row.data.remote,{stages:row.data.remoteFailures.map(f=>f.stage),operation,acknowledgeUncertain});}await jobs.retry(uid,jobId,{stages:selected,operation,acknowledgeUncertain});await worker.wake();return{status:'queued',jobId};};
+  async function repair(uid,id,body={}){
+    if(body.mode==='native-azure-recovery-v1')return retryNativeAzure(uid,await store.get(uid,id,{omitMockAudio:true}),await jobs.get(uid,body.jobId));
+    if(body.mode==='score-deadline')return scoreDeadline(uid,id,body);
+    if(body.mode==='instructor-review')return reviewAction(uid,id,body);
+    if(body.mode==='release-deadline')return releaseDeadline(uid,id,body);
+    if(require('./mock-result-review').held(await store.get(uid,id)))
+      throw Object.assign(Error('Use the instructor review controls for this report.'),{status:409});
+    const {jobId,stage:stageName,stages:stageNames,operation,acknowledgeUncertain=false}=body;
+    const row=await jobs.get(uid,jobId);
+    if(!row||row.group_id!==id)throw Object.assign(Error('Job not found.'),{status:404});
+    const attempt=await store.get(uid,id);
+    if(row.data.assessmentExclusion||attempt&&report.exclusionFor(attempt,attempt.questions[row.data.index],row.data.index))
+      throw Object.assign(Error('This question is excluded from the overall assessment.'),{status:409});
+    const selected=stageNames||[stageName];
+    if(!Array.isArray(selected)||!selected.length||selected.length>6||selected.some(name=>!['recording','transcription','content','azure','academy'].includes(name)))
+      throw Object.assign(Error('Invalid repair stage.'),{status:400});
+    if(academyClient&&selected.includes('academy')&&row.data.remote&&row.data.remoteFailures?.length){
+      const remote=await academyClient.poll(row.data.remote,row.data.recordingHash);
+      if(remote.inputReady===false){
+        const saved=await store.getResponse(uid,id,row.data.index);
+        await academyClient.submit({id:row.data.remote.id,requested:row.data.remoteRequest.requested,question:saved.question,
+          recording:saved.response.recording,transcript:row.data.patch.transcript||saved.response.transcript,expected:row.data.remote});
+      }
+      await academyClient.retry(row.data.remote,{stages:row.data.remoteFailures.map(f=>f.stage),operation,acknowledgeUncertain});
+    }
+    await jobs.retry(uid,jobId,{stages:selected,operation,acknowledgeUncertain});
+    await worker.wake();
+    return {status:'queued',jobId};
+  }
   async function ensure(uid,a){
     if(!a||a.lease?.expiresAt>now()||completion.pendingCurrentReview(a))return;
     a=await resumeExhaustedReview(uid,a);
@@ -559,7 +643,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
           const q=hydrated.questions[r.data.index],response=hydrated.responses[r.data.index];
           const scheduleRecovery=r.status==='needs_attention'&&automaticCycles(r)<RECOVERY_DELAYS.length&&canRecover(a,r)&&!require('./mock-result-review').held(a);
           const outcome=q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
-          return {id:r.id,index:r.data.index,status:r.status,recoveryScheduled:scheduleRecovery,...(outcome?{outcome}:{}),
+          return {id:r.id,index:r.data.index,status:r.status,recoveryScheduled:scheduleRecovery,nativeRecoveryEligible:!!canRecoverNative(a,r),...(outcome?{outcome}:{}),
           ...(r.data.assessmentExclusion?{exclusion:{note:r.data.assessmentExclusion.note,operation:r.data.assessmentExclusion.operation}}:{}),
           updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).filter(([,stage])=>stage&&typeof stage==='object').map(([name,s])=>[name,
             {status:s.status,attempts:s.attempts||0,code:s.failure||null,

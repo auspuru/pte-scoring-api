@@ -6535,6 +6535,7 @@ const previousLunaMockContent = createMockContent(lunaModel, mockContentProvider
 const previousMockContent = createMockContent(mockContentProvider.MODEL);
 const speakingLabModule = require('./speaking-lab');
 const azureSpeaking = require('./speaking-delivery');
+const assessNativeAzure = require('./azure-continuous-delivery').assessRecording;
 const assessAzureSpeaking = (recording, options = {}) => azureSpeaking.assessRecording(recording, {
   ...options,
   bandPolicy: azureSpeaking.contextualBands(options.bandPolicy) ? azureSpeaking.STRICT_VERSION : options.bandPolicy
@@ -6558,7 +6559,7 @@ const speakingLab = speakingLabModule.installSpeakingLab(app, {
   callModel:mockContent.speaking
 });
 const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
-  ...speakingProviders, assessAzure: assessAzureSpeaking, academyClient: null,
+  ...speakingProviders, assessAzure: assessAzureSpeaking, assessNativeAzure, academyClient: null,
   requireAdmin,
   pool:pgPool,directory:path.join(DATA_DIR,'speaking-mock'),
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),
@@ -6594,7 +6595,7 @@ const scoreSpokenSummaryFor = content => async (prompt, {sstPractice = false, ti
 const scoreSpokenSummary = scoreSpokenSummaryFor(mockContent);
 const previousScoreSpokenSummary = scoreSpokenSummaryFor(previousMockContent);
 const createPortalMockAdapters = options => require('./full-mock/adapters').createAdapters({
-  ...speakingProviders, assessLegacyDelivery: assessAzureSpeaking, ...options
+  ...speakingProviders, assessLegacyDelivery: assessAzureSpeaking, assessNativeDelivery: assessNativeAzure, ...options
 });
 const openaiMockAdapters = createPortalMockAdapters({ speakingContentModel:mockContent.speaking,
   writingContentModel:scoreSpokenSummary, swtGrader:mockContent.swt, essayGrader:mockContent.essay });

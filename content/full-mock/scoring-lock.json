@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "c9b32eb742a6be28b72764bb7d6b6a0bdb1fa4b3",
+  "baseCommit": "54c286a8b133aef22765aee0e161db320d31b5e0",
   "checkedAt": "2026-12-04",
   "scope": "Use Luna high for new AI scoring, assess speaking delivery with Azure, and preserve confirmed prior marks and exact Full Mock source pins.",
   "snapshot": {
@@ -8,7 +8,7 @@
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "79f256cf5c477b91281cec45ea3efc4a4e24a942dd36456bfd3f604435df6ede",
+        "sha256": "2efcf2ba5b033a93a755a78521e03aaa81cc80821f2af1170307b173dbc69d9f",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "a986c3ee43171be23f90a6b977df8bb3bb5bdddfd2c6df8496fdd6006d532e88",
+        "sha256": "ced43c40fffb60fb59e8c743f44e69f8287b00143c8eaab1acea4d2e56d0e0b4",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d73d85d93e4bd3354da170ac00d358ba7b4cb70826bf42a37f32cd418d493ad8",
+        "sha256": "c43d922d79787ad12e9c5a720f028430d676fcaae487145b7069abf81f343050",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "f6a5a4ea4b1f1c7e0dcd48752ff7bdad8aebf24cfef52cb87013ad6976b5edbe",
+        "sha256": "259aefed568adb9117e6c482e1f3b077dc37930ccd16d2c2fb68dca5ddbad8c7",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "f3a82d080759fa116515499a9aaa1c6fcc33a54a1d43f7c87bd912b78e5bd03d",
+        "sha256": "e00934b2dc155241568f81e1abfdfb740646a42da6ee45f4fa06636a70b308af",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "96a3a4fc2f6d03cde72a703f0498cb4abcbe77e74ba07a7576bbd3aecacb233f",
+        "sha256": "88fff49c2f18eef356b7443a3fd24eb83bf14ba80c0bae7771735e47e25f9b45",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {

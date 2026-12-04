@@ -58,8 +58,18 @@
     return { semitones: Math.round(semitones * 10) / 10, limitedVariation: semitones < 2.5 };
   }
 
+  function azureSummary(scores) {
+    if (!scores) return '';
+    const values = [['Pronunciation accuracy', scores.accuracy], ['Fluency', scores.fluency], ['Prosody', scores.prosody]]
+      .filter(([, score]) => Number.isFinite(score) && score >= 0 && score <= 100)
+      .map(([label, score]) => label + ' ' + score + '/100');
+    if (scores.monotone === true) values.push('Monotone detected');
+    if (scores.monotone === false) values.push('Monotone not detected');
+    return values.join(' · ');
+  }
+
   if (typeof module === 'object' && module.exports) {
-    module.exports = { pitchVariation };
+    module.exports = { pitchVariation, azureSummary };
   } else if (!root.document) {
     root.onmessage = ({ data }) => root.postMessage(pitchVariation(data));
   } else {
@@ -96,6 +106,6 @@
         : 'Pitch variation detected. Your voice varied by about ' + result.semitones + ' semitones.';
     }
 
-    root.MockSpeechFeedback = { show };
+    root.MockSpeechFeedback = { show, azureSummary };
   }
 }(typeof self === 'undefined' ? globalThis : self));

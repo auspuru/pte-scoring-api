@@ -1,12 +1,12 @@
 {
-  "previousDigest": "43a823ef18617489d09fda4326661f193dfb9ac625df7b01379a1336888d9832",
+  "previousDigest": "4accfb5f3cd6f8ff22564e8159b538697db951666b18f5957f275a03d5ad7985",
   "previousFiles": {
     "full-mock/adapters.js": {
-      "sha256": "fc2db0595f21cfe49a7f8c1d1db93acf1f21c4d2b644bce825f7a4e932f98546",
+      "sha256": "edcc4eb3d6400e4ce7bed12821308ca11cf95508bca6984cadc36bce7c0d0877",
       "version": "full-mock-adapters-2026-10-29.2"
     },
     "full-mock/assessment.js": {
-      "sha256": "891e8314487970946230cd5b06865c0993bfb53156ddfae59d864ec863959709",
+      "sha256": "1cb25d0e35b4f41f3ed316b268f85703b37a47362ef049978e0928950ba77c67",
       "version": "full-mock-assessment-2026-10-29.1"
     },
     "full-mock/rubrics.js": {
@@ -45,13 +45,13 @@
     "speaking-transcript-content.js": null
   },
   "currentFiles": {
-    "full-mock/adapters.js": "a986c3ee43171be23f90a6b977df8bb3bb5bdddfd2c6df8496fdd6006d532e88",
-    "full-mock/assessment.js": "d73d85d93e4bd3354da170ac00d358ba7b4cb70826bf42a37f32cd418d493ad8",
+    "full-mock/adapters.js": "ced43c40fffb60fb59e8c743f44e69f8287b00143c8eaab1acea4d2e56d0e0b4",
+    "full-mock/assessment.js": "c43d922d79787ad12e9c5a720f028430d676fcaae487145b7069abf81f343050",
     "full-mock/rubrics.js": "bfe6b1d4d5c4b645ff1edf95288931bc184b04c620f0ba980666956e703835ed",
     "gpt-speaking-delivery.js": "9846c652c2208ff8db5cd4d3f7ce72985dbf624a9d3a00ef948cbf388b0f2aae",
     "mock-content-assessment.js": "ff9189f46a1b462b480593b64d04832748901e771237808b670acbeca9a21552",
     "mock-content-provider.js": "6ebd8e4455bf3096300639d888a446215fb326ef4400c2e53639b1bfd4503d38",
-    "server.js": "f3a82d080759fa116515499a9aaa1c6fcc33a54a1d43f7c87bd912b78e5bd03d",
+    "server.js": "e00934b2dc155241568f81e1abfdfb740646a42da6ee45f4fa06636a70b308af",
     "speaking-fluency.js": "73bc2ff4daeee854dd34881b2562b37a9472fe0c14e82da990b332a813269125",
     "speaking-lab.js": "7498d3b6c782c05e8c46be675be5f92f4392b233f9c5347e8f788657d89a0505",
     "speaking-pearson-content.js": "e53f74160627b78e79af4c46c142ddd83c965d3710a433710bac7d846531bcbd",

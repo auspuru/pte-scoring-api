@@ -57,9 +57,9 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
       const transcript = savedContentTranscript || ((strict || singleReview) && !scriptedContent && !transcriptContent ? null : await stage('transcription', async () => {`,
  `      const transcript = (strict || singleReview) && !scriptedContent ? null : await stage('transcription', async () => {`);
  project(`      }, value => typeof value === 'string' && !!value.trim()));
-      if ((scriptedContent || transcriptContent || !strict && !singleReview) && !transcript) return failed('transcription-unavailable');`,
+      if ((scriptedContent || transcriptContent || !strict && !singleReview) && !transcript) {await nativeReceipt;return failed('transcription-unavailable');}`,
  `      }, value => typeof value === 'string' && !!value.trim());
-      if ((scriptedContent || !strict && !singleReview) && !transcript) return failed('transcription-unavailable');`);
+      if ((scriptedContent || !strict && !singleReview) && !transcript){await nativeReceipt;return failed('transcription-unavailable');}`);
  project(`      const transcriptOptions = transcriptContent ? {savedTranscript:{recordingHash:recording.hash,text:transcript}, describeImagePolicy} : {};
       const reviewedContent = () => singleReview ? gradePearsonContent(q, recording, {singleReview,distinguishValidation:true,...budget,...transcriptOptions})
         : strict ? gradePearsonContent(q, recording,{...budget,...transcriptOptions}) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);`,
@@ -67,12 +67,26 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
         : strict ? gradePearsonContent(q, recording,...(backgroundAssessment?[budget]:[])) : gradeSpeaking(q, transcript, contentModel, describeImagePolicy);`);
  project(`      const azureOnlyDelivery = strict && reviewFluency === null;
       if (strict && !scriptedContent && !azureOnlyDelivery) {`, '      if (strict && !scriptedContent) {');
- project('raw = singleReview || scriptedContent || azureOnlyDelivery', 'raw = singleReview || scriptedContent');
+ project('raw = nativeDelivery ? nativeRaw : singleReview || scriptedContent || azureOnlyDelivery', 'raw = nativeDelivery ? nativeRaw : singleReview || scriptedContent');
  project(`bandPolicy:azureOnlyDelivery ? require('../speaking-delivery').STRICT_VERSION :
                   savedDelivery??require('../speaking-delivery').STRICT_VERSION`, "bandPolicy:savedDelivery??require('../speaking-delivery').STRICT_VERSION");
  project('if (reviewFluency !== null && !legacyDelivery', 'if (!legacyDelivery');
  project("if ((singleReview || azureOnlyDelivery) && raw?.deliveryProvider", "if (singleReview && raw?.deliveryProvider");
  assert.equal(sha(source),require('../content/full-mock/retired-audio-review-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
+ project(
+  "  assessNativeDelivery = assessLegacyDelivery===require('../speaking-delivery').assessRecording\n    ? require('../azure-continuous-delivery').assessRecording : assessLegacyDelivery,\n");
+ project(', nativeAzureFeedback=false');
+ project("      const bandPolicy=savedDelivery??require('../speaking-delivery').STRICT_VERSION;\n      const nativeDelivery=Boolean(nativeAzureFeedback&&singleReview&&bandPolicy===require('../speaking-delivery').STRICT_VERSION);\n");
+ const nativeStage=source.match(/      const nativeReceipt=[\s\S]*?        :null;\n/)?.[0];
+ assert(nativeStage);
+ project(nativeStage);
+ project("{await nativeReceipt;return failed('transcription-unavailable');}"," return failed('transcription-unavailable');");
+ project('      const nativeRaw=await nativeReceipt;\n');
+ project('raw = nativeDelivery ? nativeRaw : singleReview','raw = singleReview');
+ project('        const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;\n');
+ project('Boolean(nativeFailure?.uncertain)','false');
+ project(':nativeFailure?.failureCode?{failureCode:nativeFailure.failureCode,recoveryBlocked:nativeFailure.recoveryBlocked}:{}',':{}');
+ assert.equal(sha(source),require('../content/full-mock/native-azure-feedback-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project(', backgroundRequestMs, recoverMissingDelivery=false');
  project('timeoutMs:backgroundRequestMs??require','timeoutMs:require');
  project("        const traits = recoverMissingDelivery ? {...stages.delivery?.traits} : {};\n");
