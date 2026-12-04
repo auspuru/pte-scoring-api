@@ -118,22 +118,32 @@ function createWorker({store,run,onSettled=async()=>{},concurrency=2,intervalMs=
 }
 // Record the paid-call boundary before sending. An expired in-flight call is
 // held for staff investigation, rather than silently charging for it twice.
-async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},validationDetail=()=>undefined,strictFailures=false,now=Date.now,maxAttempts=3,retryDelay=attempt=>Math.min(120000,15000*2**(attempt-1))}={}){
+async function stage(ctx,name,call,{valid=()=>true,accept=()=>{},validationDetail=()=>undefined,resultFailure=()=>null,strictFailures=false,now=Date.now,maxAttempts=3,retryDelay=attempt=>Math.min(120000,15000*2**(attempt-1))}={}){
   const state=ctx.data.stages?.[name];if(state?.status==='ready')return state.value;
   if(state?.status==='calling'){await ctx.save(d=>{d.stages[name]={...state,status:'needs_attention',failure:'uncertain_provider_outcome'};});return;}
   if(state?.status==='needs_attention'||state?.nextAt>now())return;
   const attempts=(state?.attempts||0)+1;
   const startedAt=now(),elapsed=()=>Math.max(0,now()-startedAt);
   await ctx.save(d=>{d.stages||={};d.stages[name]={status:'calling',attempts,startedAt};});
-  try{const value=await call();const durationMs=elapsed();await ctx.save(d=>{accept(d,value);const ready=valid(value,d);
-    d.stages[name]={status:ready?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,durationMs,...(ready?{value}:{failure:'validation',detail:validationDetail(value,d),nextAt:now()+15000*attempts})};});return value;}
-  catch(error){const issue=require('./mock-recovery-policy').failure(error||{});
-    const code=issue.uncertain?'uncertain_provider_outcome':strictFailures?issue.code:error?.httpStatus||error?.providerStatus||error?.status||'provider';
-    const terminal=issue.blocked||attempts>=maxAttempts||strictFailures&&['assessment_deadline','AZURE_RECOGNITION'].includes(code);
-    const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,80}$/.test(v)?v:undefined;
-    const detail={...(safe(issue.providerCode||error?.code)?{code:issue.providerCode||error.code}:{}),...(safe(error?.recognitionStatus)?{recognitionStatus:error.recognitionStatus}:{}),...(safe(error?.audioValidationCode)?{validation:error.audioValidationCode}:{})};
-    const durationMs=elapsed();
-    await ctx.save(d=>{d.stages[name]={status:terminal?'needs_attention':'retry_wait',attempts,durationMs,failure:code,...(Object.keys(detail).length?{detail}:{}),nextAt:now()+Math.max(retryDelay(attempts),issue.retryAfterMs||0)};});}
+  let value,error,returned=false;
+  try{value=await call();returned=true;error=resultFailure(value);}
+  catch(caught){error=caught;}
+  const durationMs=elapsed();
+  if(!error){
+    await ctx.save(d=>{accept(d,value);const ready=valid(value,d);
+      d.stages[name]={status:ready?'ready':attempts>=maxAttempts?'needs_attention':'retry_wait',attempts,durationMs,...(ready?{value}:{failure:'validation',detail:validationDetail(value,d),nextAt:now()+15000*attempts})};});
+    return value;
+  }
+  const issue=require('./mock-recovery-policy').failure(error);
+  const code=issue.uncertain?'uncertain_provider_outcome':strictFailures?issue.code:error.httpStatus||error.providerStatus||error.status||'provider';
+  const terminal=issue.blocked||attempts>=maxAttempts||strictFailures&&['assessment_deadline','AZURE_RECOGNITION'].includes(code);
+  const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,80}$/.test(v)?v:undefined;
+  const detail={...(safe(issue.providerCode||error.code)?{code:issue.providerCode||error.code}:{}),...(safe(error.recognitionStatus)?{recognitionStatus:error.recognitionStatus}:{}),...(safe(error.audioValidationCode)?{validation:error.audioValidationCode}:{}),
+    ...(error.traits?{traits:error.traits}:{})};
+  await ctx.save(d=>{
+    if(returned)accept(d,value);
+    d.stages[name]={status:terminal?'needs_attention':'retry_wait',attempts,durationMs,failure:code,...(Object.keys(detail).length?{detail}:{}),nextAt:now()+Math.max(retryDelay(attempts),issue.retryAfterMs||0)};
+  });
 }
 function disposition(data,ready,now=Date.now){if(ready)return{status:'ready'};const values=Object.values(data.stages||{});if(values.some(s=>s.status==='needs_attention'))return{status:'needs_attention'};const scheduled=values.filter(s=>s.status==='retry_wait').map(s=>s.nextAt||now()+5000);if(values.some(s=>s.status==='waiting'))scheduled.push(now()+5000);return{status:'retry_wait',runAfter:Math.max(now()+2000,scheduled.length?Math.min(...scheduled):now()+5000)};}
 module.exports={createJobs,createWorker,stage,disposition,hash};

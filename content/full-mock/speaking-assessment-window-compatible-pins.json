@@ -1,0 +1,22 @@
+{
+  "previousDigest": "1eb373c1e3d1c0fa527b688225c0786ffa033cf3577a36e9a54a6441abf3dafc",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "90465cc9bb51eb83e8901e99e24b5b8bdb3f426b70850ab06a0d8ccd51b8c8f4",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "e356605ff78e11df750eb7a246758ccd60e6a5c18225360a3516e1bde4106793",
+      "version": "azure-praat-contextual-delivery-v3"
+    },
+    "speaking-fluency.js": {
+      "sha256": "b3f1d817731b7c94bb9dde3dd22f13cbca6e4331080248adf44f404fc9e27f04",
+      "version": "contextual-fluency-v4"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "208204cbb89f899e91b276473337a612cb77740ae93c9df82b4f13842e13c3d3",
+    "speaking-delivery.js": "50fe05d17195d68b2cf316c4a5247caebe4b9fb6f68ec30723a64a833c3aaa37",
+    "speaking-fluency.js": "96b530eae941020e61f66dd8fc092681e286e494a72d1c04f95daadc54e24b4c"
+  }
+}

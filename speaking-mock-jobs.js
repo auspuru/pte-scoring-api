@@ -54,14 +54,18 @@ function contentRejection(value,question){
     ...(safe(value?.scoringMode)?{mode:value.scoringMode}:{}),
     ...(question?{questionId:safe(question.id)||'unavailable',questionType:safe(question.type)||'unavailable',questionHash:hash(question),sourceFacts:Array.isArray(question.facts)?question.facts.length:0}:{})};
 }
-async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch,singleReview=false,timeoutMs}={}){
+async function reviewPearsonContent(question,recording,grade=pearson.grade,{validationRetry=false,request=fetch,singleReview=false,timeoutMs,remainingTimeout}={}){
   const review=require('./speaking-mock-reference-repair').prepare(question);
-  const retryRequest=(url,options)=>{
-    const body=JSON.parse(options.body);
-    body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
-    return request(url,{...options,body:JSON.stringify(body)});
+  const boundedRequest=(url,options)=>{
+    const body=validationRetry?JSON.parse(options.body):null;
+    if(body)body.messages[0].content+='\nBefore returning the tool arguments, verify that both required feedback strings are filled in. Copy the evidence quote directly from your verbatim transcript. Follow the content.total instruction for this task and return null if the recording does not support a mark.';
+    const signal=remainingTimeout?AbortSignal.timeout(remainingTimeout()):options.signal;
+    return request(url,{...options,signal,...(body?{body:JSON.stringify(body)}:{})}).catch(error=>{
+      if(!remainingTimeout)throw error;
+      throw Object.assign(Error('The content request has no confirmed response.'),{uncertain:true});
+    });
   };
-  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview}:{}),...(validationRetry?{request:retryRequest}:{}),...(timeoutMs?{timeoutMs}:{})};
+  const options={scoreRepeatTranscript:question.type==='rs',...(singleReview?{singleReview}:{}),...(validationRetry||remainingTimeout?{request:boundedRequest}:{}),...(timeoutMs?{timeoutMs}:{})};
   const content=await grade(review.question,recording,options);
   return content&&review.reference?{...content,reviewReference:review.reference}:content;
 }
@@ -94,6 +98,12 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     provider:!['recording','fixture'].includes(name)
   }),{strictFailures:true,...options,...(ctx.data.instructorRetry||ctx.data.completionPolicy?.version===completion.VERSION?{maxAttempts:1}:{})});
   const jobs=createJobs({pool,directory:path.join(directory,'answer-jobs'),table:'speaking_answer_jobs',now});let cursor='',sweeping=false,sweeper;
+  const deliveryFailure=value=>{
+    const traits=Object.entries(value?.deliveryReviewFailures||{});
+    if(!traits.length)return null;
+    const issue=traits.find(([,failure])=>failure.uncertain)?.[1]||traits.find(([,failure])=>failure.blocked)?.[1]||traits[0][1];
+    return {...issue,status:typeof issue.code==='number'?issue.code:undefined,traits:traits.map(([name])=>name)};
+  };
   async function assessQuestion(saved,ctx){
     const remaining=()=>ctx.window.remaining();
     const d=ctx.data;
@@ -154,7 +164,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
         if(!contentValid(response()))return {status:'needs_attention'};
       }
       const validationRetry=ctx.data.stages.content?.validationRetry===true;
-      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview,timeoutMs:remaining()}),{
+      if(!contentValid(response()))await stage(ctx,'content',()=>reviewPearsonContent(contentQuestion,recording,gradePearsonContent,{validationRetry,singleReview,timeoutMs:remaining(),remainingTimeout:remaining}),{
         now,valid:value=>contentValid({content:value,recording}),accept:(data,value)=>{
           if(contentValid({content:value,recording})){
             Object.assign(data.patch,{content:value,transcript:value.transcript,transcriptionStatus:'assessed'});
@@ -181,7 +191,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
             bandPolicy,previousReview,chunkCache:ctx.data.azureChunks||{},
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
-            now,accept:(data,value)=>{
+            now,resultFailure:deliveryFailure,accept:(data,value)=>{
               if(value)Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
             },
             valid:()=>ready()||coverageBlocks(),
@@ -240,7 +250,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
         bandPolicy:d.deliveryPolicy||delivery.PREVIOUS_VERSION,chunkCache:ctx.data.azureChunks||{},checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})});
       return fluency.supportedVersion(d.fluencyPolicy)
         ?fluency.apply(recording,baseline,{question:q,transcript:text,policyVersion:d.fluencyPolicy,review:reviewFluency,previous:response().azure,timeoutMs:remaining()}):baseline;
-    },{now,accept:(data,v)=>{
+    },{now,resultFailure:deliveryFailure,accept:(data,v)=>{
       if(v)Object.assign(data.patch,retainMarks(q,response(),{azure:{...v,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
     },valid:()=>!deliveryTraits(response(),'azure').missing.length}));
     await Promise.allSettled(tasks);
@@ -270,7 +280,12 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status)));
   }
   async function recoverHeld(uid,a){
-    if(require('./mock-result-review').held(a))return;
+    const review=require('./mock-result-review'),onHold=review.held(a);
+    if(onHold){
+      if(a.instructorReview.publication||a.instructorReview.rounds?.some(round=>!round.completedAt))return;
+      try{review.verify(require('./speaking-mock-deadline-release').candidate(a,await hydrate(uid,a)), 'speaking');}
+      catch{return;}
+    }
     for(const row of await jobs.list(uid,a.id)){
       if(row.status!=='needs_attention'||row.data.assessmentExclusion||report.exclusionFor(a,a.questions[row.data.index],row.data.index))continue;
       const cycles=automaticCycles(row);
@@ -278,7 +293,12 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       if(delay===undefined||Number(row.updated_at)+delay>now())continue;
       const held=heldStages(row);
       if(!canRecover(a,row,held))continue;
-      try{await repair(uid,a.id,{jobId:row.id,stages:held.map(([name])=>name),operation:'automatic:'+cycles,acknowledgeUncertain:false});}
+      const stages=held.map(([name])=>name),operation='automatic:'+cycles;
+      try{
+        if(onHold){
+          if(!stages.includes('academy'))await jobs.retry(uid,row.id,{stages,operation,acknowledgeUncertain:false});
+        }else await repair(uid,a.id,{jobId:row.id,stages,operation,acknowledgeUncertain:false});
+      }
       catch(error){if(error.status!==409)console.warn('[speaking-jobs] Deferred recovery will resume.');}
     }
   }
@@ -345,7 +365,7 @@ async function repair(uid,id,body={}){if(body.mode==='score-deadline')return sco
   async function ensure(uid,a){
     if(!a||a.lease?.expiresAt>now()||completion.pendingCurrentReview(a))return;
     a=await resumeExhaustedReview(uid,a);
-    if(require('./mock-result-review').held(a))return;
+    if(require('./mock-result-review').held(a)){await recoverHeld(uid,a);await worker.wake();return;}
     if(a.status==='submitted'&&a.assessment?.status==='ready'){
       if(submission.blocked(a)||complete(a))return;
       a=await store.update(uid,a.id,current=>{

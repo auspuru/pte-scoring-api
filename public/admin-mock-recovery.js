@@ -13,7 +13,7 @@
     return '<section data-mock-question-scoring><h5>Question scoring</h5><ol>'+rows.map(row=>'<li><strong>Q'+esc(row.number)+' · '+esc(String(row.type).toUpperCase())+'</strong> · '+esc(state[row.status]||row.status)+'<br>Content '+score(row.content,row.contentMaximum)+' · Pronunciation '+score(row.pronunciation,5)+' · Fluency '+score(row.fluency,5)+(row.recording?'':' · No saved recording')+'</li>').join('')+'</ol></section>';
   }
   function canRepair(job,name,value){
-    return stages.has(name)&&job.status==='needs_attention'&&!job.exclusion&&value.status==='needs_attention'
+    return !job.recoveryScheduled&&stages.has(name)&&job.status==='needs_attention'&&!job.exclusion&&value.status==='needs_attention'
       &&!['academy_transport','uncertain_provider_outcome','insufficient_quota','billing_hard_limit_reached','invalid_api_key'].includes(String(value.code))
       &&![400,401,403,404,409,413,422].includes(Number(value.code))
       &&!(name==='academy'&&(job.remoteFailures||[]).some(f=>f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status))))

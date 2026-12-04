@@ -498,6 +498,8 @@ async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses
     if(name==='fluency')delete result.deliveryEvidence.fluencyCoverageHold;
   }
   result.deliveryFailureTraits=[...failures];
+  if(strictReviewErrors&&review?.failures)result.deliveryReviewFailures=review.failures;
+  else delete result.deliveryReviewFailures;
   result.deliveryStatus=failures.size?'One or more audio marks could not be confirmed for this recording.'
     :'Audio assessed — PTE-style practice estimate';
   return result;
