@@ -154,7 +154,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,a
         if(ctx.data.nativeAzureCompleted||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
           await ctx.save(data=>{data.nativeAzureStarted=true;});
-          return assessNativeAzure(recording,{question:q,bandPolicy,nativeFeedback:true,timeoutMs:remaining()});
+          return assessNativeAzure(recording,{question:q,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
         },{now,accept:(data,value)=>{
           if(!value)return;
           data.nativeAzureCompleted=true;
