@@ -127,7 +127,7 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
       const task = (async () => {
         const deadline = Date.now() + totalMs;
         const editProposals = [];
-        let attempts = 0, unavailable = false;
+        let attempts = 0, unavailable = false, outputLimitHit = false;
         async function read(prompt, stage, {semanticReassessment=false} = {}) {
           const remaining = Math.min(timeoutMs, deadline - Date.now());
           if (attempts >= 4 || unavailable || remaining <= 0) return null;
@@ -136,7 +136,7 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
           let timer;
           try {
             const rawResponse = await Promise.race([
-              Promise.resolve().then(() => call(prompt, remaining, { signal: controller.signal, stage, semanticReassessment })),
+              Promise.resolve().then(() => call(prompt, remaining, { signal: controller.signal, stage, semanticReassessment, outputLimitHit })),
               new Promise((_, reject) => { timer = setTimeout(() => {
                 const error = new Error('SWT assessment timed out'); error.code = 'SWT_TIMEOUT';
                 reject(error); controller.abort();
@@ -156,6 +156,7 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
               issues: response ? validationIssues(response, summary, passage) : [] });
             return response;
           } catch (error) {
+            if (stage !== 'repair-review' && error.outputLimit === true) outputLimitHit = true;
             // An individual call may time out while the shared budget still
             // has room for recovery and the independent review. Configuration
             // and authentication errors cannot recover by repeating the call.

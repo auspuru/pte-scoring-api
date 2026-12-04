@@ -38,7 +38,11 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const practiceProsodyFeedbackBaseline = current => restoreSnapshot(current,require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json'));
+const writingMockSwtRecoveryPins = require('../../content/full-mock/writing-mock-swt-recovery-compatible-pins.json');
+const practiceProsodyFeedbackBaseline = current => restoreSnapshot(
+  restoreSnapshot(current,writingMockSwtRecoveryPins),
+  require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
+);
 const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
 const nativeAzurePins = require('../../content/full-mock/native-azure-feedback-compatible-pins.json');
 const strictAzureDeliveryBaseline = current => restoreSnapshot(

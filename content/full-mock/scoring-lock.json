@@ -204,7 +204,7 @@
         "version": null
       },
       "mock-content-assessment.js": {
-        "sha256": "bd8873e09a0b66bfd385fe4185acb6e93597b95e3689d112dc75b7b806b43def",
+        "sha256": "956acd38952800d2f42ac894726bb8e0dde4f5344679797fd6551506b439ad82",
         "version": null
       },
       "mock-content-provider.js": {
@@ -324,7 +324,7 @@
         "version": null
       },
       "swt-judgment-service.js": {
-        "sha256": "6ea387c21f5e6a884b8eaa32856aa4ee048f02368eb215c3e3f7990f1b668610",
+        "sha256": "3ed12c60a5adfedf02d5c9415224ace7a232c01badf62250fefbb8fe82e93bbb",
         "version": null
       },
       "swt-legacy-policy.js": {

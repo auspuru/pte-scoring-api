@@ -852,5 +852,13 @@
       "scoreCards": "bbdc96d498bf29603eb7cff5155dbd5392fb3fa1bfebb0d4b11d46975ca446b2",
       "uploadRecording": "573b4674bc8bd168fbe8513e12d71c6686a782c14e01f67304beabb4d95d179a"
     }
+  },
+  "writingMockSwtRecovery": {
+    "scope": "Recover sectional Writing Mock SWT scoring after output truncation and record per-question diagnostics.",
+    "files": {
+      "writing-lab.js": "e87b42b53740f79463ecb66803c8f1eb335655072a115e0a8c9787d76a42b902",
+      "content/full-mock/scoring-lock.json": "29e2b804130af1e0ae52be080b731b780dc4f522132cdb9ca1ebdbf703ec3323",
+      "content/full-mock/writing-mock-swt-recovery-compatible-pins.json": "f62621ccbe4112e9d0f86eb7dca4c8c3051e977e30cb91a7ca1ac4897fac2e38"
+    }
   }
 }

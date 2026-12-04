@@ -43,6 +43,63 @@ test('Writing and Listening finish assessments without a browser and retry only 
  await restarted.recover();await restarted.recover();await restarted.waitForJobs();assert.equal((await restarted.store.get('bob',listening.id)).results[0].total,4);assert.equal(calls,2);
 });
 
+test('A saved Writing Mock SWT publishes after the scorer starts returning complete assessments', async t => {
+  const {directory} = await setup(t);
+  const fixture = require('./swt-meaning-fixtures.json')[1];
+  const a = saved();
+  a.questions = [{type:'swt', text:fixture.passage, minutes:10}];
+  a.answers = [fixture.summary];
+  const budgets = [];
+  let at = a.finishedAt;
+  const {LUNA_MODEL} = require('../mock-content-provider');
+  const grader = require('../mock-content-assessment').createMockContentAssessment({
+    apiKey:'fixture',
+    model:LUNA_MODEL,
+    recoverSwtOutputLimit:true,
+    fetch:async (_url, {body}) => {
+      const request = JSON.parse(body);
+      assert.equal(request.model,LUNA_MODEL);
+      budgets.push(request.max_output_tokens);
+      if (budgets.length <= 2) {
+        return Response.json({status:'incomplete', incomplete_details:{reason:'max_output_tokens'}, output:[]});
+      }
+      return Response.json({status:'completed', output:[{
+        type:'function_call', status:'completed', name:request.tool_choice.name,
+        arguments:JSON.stringify({
+          content_score:4, grammar_score:2, vocabulary_score:2, cohesion:'strong',
+          sentence_complete:true, sentence_evidence:'', sentence_reason:'',
+          grammar_annotations:[], vocabulary_annotations:[], summary_assessment:fixture.assessment
+        })
+      }]});
+    }
+  });
+  const options = {directory, now:()=>at, verifyToken:()=>null, getAccount:async()=>({}), mockGraders:{swtGrader:grader.swt}};
+  const service = require('../writing-lab').installWritingLab(express(),options);
+  await service.store.update('alice',a.id,()=>a);
+  await service.recover();
+  await service.waitForJobs();
+  const pending = await service.store.get('alice',a.id);
+  assert.equal(require('../writing-lab').present(pending).report.score90, null);
+  assert.equal(pending.assessmentRecovery[0].status,'retry_wait');
+  assert.deepEqual(budgets,[6000,12000]);
+
+  at = pending.assessmentRecovery[0].nextAt + 1;
+  const restarted = require('../writing-lab').installWritingLab(express(),options);
+  await restarted.recover();
+  await restarted.waitForJobs();
+  const after = await restarted.store.get('alice',a.id);
+  assert.deepEqual(after.answers,a.answers);
+  assert.equal(after.assessmentRecovery[0].status,'complete');
+  assert.equal(after.results[0].score_provisional,false);
+  const report = require('../writing-lab').present(after).report;
+  assert.equal(report.complete,true);
+  assert.equal(report.byType[0].marked,1);
+  assert.ok(Number.isFinite(report.score90));
+  await restarted.recover();
+  await restarted.waitForJobs();
+  assert.deepEqual(budgets,[6000,12000,6000,6000]);
+});
+
 test('Available-mark policy is exactly pinned and its legacy adapter projects to the prior native grader',()=>{
  const read=name=>require('node:fs').readFileSync(require.resolve('../'+name),'utf8'),sha=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
  const baseline=require('../content/full-mock/unattended-recovery-compatible-sources.json');

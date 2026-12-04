@@ -16,12 +16,17 @@
     "server.js": {
       "sha256": "e00934b2dc155241568f81e1abfdfb740646a42da6ee45f4fa06636a70b308af",
       "version": null
+    },
+    "swt-judgment-service.js": {
+      "sha256": "6ea387c21f5e6a884b8eaa32856aa4ee048f02368eb215c3e3f7990f1b668610",
+      "version": null
     }
   },
   "currentFiles": {
     "full-mock/assessment.js": "a9c82e0b27f32da765d04675cc084587619b4e40ed61fc850f451ffaee634d59",
-    "mock-content-assessment.js": "bd8873e09a0b66bfd385fe4185acb6e93597b95e3689d112dc75b7b806b43def",
+    "mock-content-assessment.js": "956acd38952800d2f42ac894726bb8e0dde4f5344679797fd6551506b439ad82",
     "mock-content-provider.js": "dc78ec4a69ed7b96e5fbcaf0b900ba971fdc5fcb11e3229ab4bc5315249de74b",
-    "server.js": "7336fdc2f821b11c77ec624cec00078b86c83517ebe5c1f604b08971cd341c73"
+    "server.js": "7336fdc2f821b11c77ec624cec00078b86c83517ebe5c1f604b08971cd341c73",
+    "swt-judgment-service.js": "3ed12c60a5adfedf02d5c9415224ace7a232c01badf62250fefbb8fe82e93bbb"
   }
 }
