@@ -200,6 +200,7 @@ const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pron
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const recentSourcePins = [
+  nativeAzurePins.prosodySdk,
   nativeAzurePins,
   strictAzureDeliveryPins,
   require('../content/full-mock/practice-recording-worker-compatible-pins.json'),
@@ -1417,8 +1418,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       ?? (pin && fluencyHashes.includes(pin.sha256) ? pin.version : undefined);
     const singleEssayReview = state.assessment.snapshot.scoringSources.files['essay-assessment-service.js']?.version === require('../essay-assessment-service').SINGLE_REVIEW_VERSION;
     const savedDelivery = state.assessment.snapshot.scoringSources.files['speaking-delivery.js']?.version;
-    const nativeAzureFeedback=state.assessment.snapshot.scoringSources.files['azure-continuous-delivery.js']?.sha256===
-      nativeAzurePins.currentFiles['azure-continuous-delivery.js'];
+    const nativeAzureFeedback=[nativeAzurePins.currentFiles,nativeAzurePins.prosodySdk.currentFiles].some(files=>
+      state.assessment.snapshot.scoringSources.files['azure-continuous-delivery.js']?.sha256===files['azure-continuous-delivery.js']);
     const result = await adapter.assess(question, response, { ...options, fluencyPolicy, singleEssayReview,savedDelivery,backgroundAssessment:true,
       nativeAzureFeedback,
       ...(q.type==='essay'?{durableEssay:true}:{}) });

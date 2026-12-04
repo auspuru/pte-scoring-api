@@ -67,7 +67,7 @@ function assessWav(wav, {
         '', sdk.PronunciationAssessmentGradingSystem.HundredMark,
         sdk.PronunciationAssessmentGranularity.Word, false
       );
-      if (nativeFeedback) assessment.enableProsodyAssessment();
+      if (nativeFeedback) assessment.enableProsodyAssessment = true;
       assessment.applyTo(recognizer);
       recognizer.recognized = (_, event) => {
         if (settled || event.result.reason !== sdk.ResultReason.RecognizedSpeech) return;
@@ -92,7 +92,7 @@ function assessWav(wav, {
         Error('Azure continuous Speech could not start.'), { uncertain: true }
       )));
     } catch {
-      finish(Error('Azure continuous Speech could not initialize.'));
+      finish(Object.assign(Error('Azure continuous Speech could not initialize.'), {code:'AZURE_ASSESSMENT_SETUP',providerStarted:false}));
     }
   });
 }

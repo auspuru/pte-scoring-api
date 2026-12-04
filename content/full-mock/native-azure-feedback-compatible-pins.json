@@ -28,5 +28,22 @@
     "full-mock/assessment.js": "9d6a225f00c918f23bb31c0f77024733cfc903e07e9151883fd4035a875bdb6c",
     "full-mock/report.js": "259aefed568adb9117e6c482e1f3b077dc37930ccd16d2c2fb68dca5ddbad8c7",
     "speaking-delivery.js": "88fff49c2f18eef356b7443a3fd24eb83bf14ba80c0bae7771735e47e25f9b45"
+  },
+  "prosodySdk": {
+    "previousDigest": "28aa449a326fbb0836cbb334965d6de4c9d835f35f4b3fd9aa49aae19c629ad6",
+    "previousFiles": {
+      "azure-continuous-delivery.js": {
+        "sha256": "c1bab73e76175b292f9cfc5cbf4362a5925f102e8e6f7bb614426117bd29fb19",
+        "version": null
+      },
+      "full-mock/assessment.js": {
+        "sha256": "9d6a225f00c918f23bb31c0f77024733cfc903e07e9151883fd4035a875bdb6c",
+        "version": "full-mock-assessment-2026-10-29.1"
+      }
+    },
+    "currentFiles": {
+      "azure-continuous-delivery.js": "2efcf2ba5b033a93a755a78521e03aaa81cc80821f2af1170307b173dbc69d9f",
+      "full-mock/assessment.js": "1cb25d0e35b4f41f3ed316b268f85703b37a47362ef049978e0928950ba77c67"
+    }
   }
 }

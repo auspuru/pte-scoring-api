@@ -17,12 +17,15 @@ const contentValidationOnly=row=>{
   return stages.length===1&&stages[0][0]==='content'&&stages[0][1].failure==='validation';
 };
 const automaticCycles=row=>(row.data.repairs||[]).filter(r=>r.operation.startsWith('automatic:')).length;
-const NATIVE_AZURE_RECOVERY='native-azure-recovery-v2';
+const NATIVE_AZURE_RECOVERY='native-azure-recovery-v3';
+const canRetryOldAzureSetup=data=>data.nativeAzureStarted&&!data.nativeAzureCompleted&&
+  data.stages?.azure?.failure==='provider'&&
+  data.repairs?.some(repair=>repair.operation==='native-azure-recovery-v2');
 function confirmedPartialAzure(data,response){
   const azure=response?.azure,stage=data.stages?.azure;
   const validation=stage?.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation';
   const queued=data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY);
-  return !data.nativeAzureStarted&&(validation||queued)&&!!fluency.contentVersionFor(data.fluencyPolicy)
+  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data))&&!!fluency.contentVersionFor(data.fluencyPolicy)
     &&azure?.recordingHash===data.recordingHash&&report.deliveryTraits(response,'azure',data.fluencyPolicy).missing.length===1;
 }
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
@@ -321,7 +324,9 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,a
     return a.status==='submitted'&&row.status==='needs_attention'&&!row.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&
       !require('./mock-result-review').held(a)&&
       !completion.pendingCurrentReview(a)&&!row.data.assessmentExclusion&&!report.exclusionFor(a,question,index)&&
-      held.length===1&&held[0][0]==='azure'&&canRecover(a,row,held)&&question&&
+      held.length===1&&held[0][0]==='azure'&&
+      (canRecover(a,row,held)||canRetryOldAzureSetup(row.data)&&!Object.values(row.data.stages).some(stage=>
+        stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))&&question&&
       response?.recording?.hash===recordingHash&&hash(question)===questionHash&&
       confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,patch,fluencyPolicy)});
   }
@@ -339,7 +344,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,a
       const cycles=automaticCycles(row);
       const delay=nativeRecovery?0:contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
       if(delay===undefined||Number(row.updated_at)+delay>now())continue;
-      if(!canRecover(a,row,held))continue;
+      if(!nativeRecovery&&!canRecover(a,row,held))continue;
       const stages=held.map(([name])=>name),operation=nativeRecovery?NATIVE_AZURE_RECOVERY:'automatic:'+cycles;
       try{
         if(onHold){

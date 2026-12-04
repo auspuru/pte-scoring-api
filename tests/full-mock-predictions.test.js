@@ -64,7 +64,8 @@ test('Question selection preserves native graders, models, weights and timing; f
   const contextualReassessmentRevisions = require('../content/full-mock/contextual-reassessment-compatible-pins.json').currentFiles;
   const rtsPracticeBandRevisions = require('../content/full-mock/rts-practice-bands-compatible-pins.json').currentFiles;
   const pearsonPronunciationGuideRevisions = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json').currentFiles;
-  const nativeAzureRevisions = require('../content/full-mock/native-azure-feedback-compatible-pins.json').currentFiles;
+  const nativeAzurePins = require('../content/full-mock/native-azure-feedback-compatible-pins.json');
+  const nativeAzureRevisions = {...nativeAzurePins.currentFiles,...nativeAzurePins.prosodySdk.currentFiles};
   const strictAzureDeliveryRevisions = require('../content/full-mock/strict-azure-delivery-compatible-pins.json').currentFiles;
   const sharedDeliveryReplayRevisions = require('../content/full-mock/shared-delivery-replay-compatible-pins.json').currentFiles;
   const rtsPracticeScoringRevisions = require('../content/full-mock/rts-practice-scoring-compatible-pins.json').currentFiles;

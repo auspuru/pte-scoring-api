@@ -41,6 +41,17 @@ function fakeSdk(run) {
   };
 }
 
+test('native feedback enables prosody through the Speech SDK setter before sending audio',async()=>{
+  const sdk=fakeSdk(recognizer=>{emitSpeech(recognizer);recognizer.sessionStopped();});
+  let enabled=false;
+  sdk.PronunciationAssessmentConfig=class {
+    set enableProsodyAssessment(value){enabled=value;}
+    applyTo(){assert.equal(enabled,true);}
+  };
+  const result=await continuous.assessWav(wav(2),{key:'test',region:'test',endpoint:'',sdk,nativeFeedback:true,timeoutMs:1000});
+  assert.equal(result[0].accuracy,90);
+});
+
 function emitSpeech(recognizer) {
   recognizer.recognized(null, {
     result: {

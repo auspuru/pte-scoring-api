@@ -8,7 +8,7 @@
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "c1bab73e76175b292f9cfc5cbf4362a5925f102e8e6f7bb614426117bd29fb19",
+        "sha256": "2efcf2ba5b033a93a755a78521e03aaa81cc80821f2af1170307b173dbc69d9f",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "9d6a225f00c918f23bb31c0f77024733cfc903e07e9151883fd4035a875bdb6c",
+        "sha256": "1cb25d0e35b4f41f3ed316b268f85703b37a47362ef049978e0928950ba77c67",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
