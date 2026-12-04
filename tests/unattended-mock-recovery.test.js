@@ -59,7 +59,7 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  const nativeStage=source.match(/      const nativeReceipt=[\s\S]*?        :null;\n/)?.[0];
  assert(nativeStage);
  project(nativeStage);
- project("{await nativeReceipt;return failed('transcription-unavailable');}","return failed('transcription-unavailable');");
+ project("{await nativeReceipt;return failed('transcription-unavailable');}"," return failed('transcription-unavailable');");
  project('      const nativeRaw=await nativeReceipt;\n');
  project('raw = nativeDelivery ? nativeRaw : singleReview','raw = singleReview');
  project('        const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;\n');
