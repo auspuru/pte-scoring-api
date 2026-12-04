@@ -261,8 +261,14 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
     const saved=await ctx.window.run(()=>store.getResponse(ctx.row.owner,ctx.row.group_id,ctx.data.index));
     return assessQuestion(saved,ctx);
   }});
-  async function assessCurrent({owner,id,question,recording,index,profile,checkpoint,window=createWindow({now})}){
+  async function assessCurrent({owner,id,question,recording,index,profile,checkpoint,resume,window=createWindow({now})}){
     const response={recording},data=questionJob(question,response,index,profile);
+    if(resume){
+      const saved=resume.data;
+      if(!saved||saved.recordingHash!==data.recordingHash||saved.questionHash!==data.questionHash||hash(saved.completionPolicy||null)!==hash(data.completionPolicy||null)||saved.fluencyPolicy!==data.fluencyPolicy)throw Object.assign(Error('Saved reassessment checkpoint changed.'),{status:409});
+      Object.assign(data,structuredClone(saved));
+      for(const name of resume.stages)data.stages[name]={status:'pending',attempts:0};
+    }
     // Persist this explicit assessment's stages in its proposal. The normal
     // job store and saved grades remain independent of the proposal.
     data.instructorRetry=true;

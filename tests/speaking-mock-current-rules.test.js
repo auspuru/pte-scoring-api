@@ -136,3 +136,39 @@ test('Current Speaking reassessment keeps missing recordings visible and prevent
  await assert.rejects(review.publish(f.owner,f.id,{operation:body.operation,confirmPublish:true,confirmPartial:true}),{status:409});
  assert.deepEqual((await f.store.get(f.owner,f.id)).responses,before.responses);
 });
+
+test('current reassessment recovers a transient delivery failure without resending confirmed Content',async t=>{
+ let at=1000000,deliveryCalls=0,contentCalls=0,questionId;
+ const f=await fixture(t,{policy:false,now:()=>at,
+  transcribe:async()=> 'A verified synthetic transcript.',
+  gradePearsonContent:async(q,recording,options)=>{
+   const mark=content(q);
+   if(q.id===questionId)contentCalls++;
+   return {...mark,version:options.singleReview,recordingHash:recording.hash,
+    transcript:'A verified synthetic transcript.',contentReview:{marks:[mark.total]}};
+  },
+  assessAzure:async(_audio,options)=>{
+   if(options.question.id===questionId&&++deliveryCalls===1)throw Object.assign(Error('Temporary provider failure'),{status:503});
+   return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:3}};
+  }});
+ questionId=f.questions[f.index].id;
+ const before=await f.store.get(f.owner,f.id),review=f.service.deliveryReview;
+ const body=command(await review.inspect(f.owner,f.id),'automatic-azure-reassessment');
+ await review.send(f.owner,f.id,body);
+ await review.drain();
+ let receipt=(await review.inspect(f.owner,f.id)).operations[body.operation];
+ assert.equal(receipt.status,'paused');
+ const queued=receipt.items.find(item=>item.questionId===questionId);
+ assert.equal(queued.status,'queued');
+ assert.match(queued.message,/Background recovery scheduled/);
+ assert.equal(queued.confirmedProposal.content,6);
+ at=queued.retryAt;
+ await review.recover();
+ await review.drain();
+ receipt=(await review.inspect(f.owner,f.id)).operations[body.operation];
+ assert.equal(receipt.status,'review');
+ assert.equal(receipt.completedCount,27);
+ assert.equal(deliveryCalls,2);
+ assert.equal(contentCalls,1);
+ assert.deepEqual((await f.store.get(f.owner,f.id)).responses,before.responses);
+});

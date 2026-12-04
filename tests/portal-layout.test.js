@@ -37,6 +37,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.speakingRecordingUpload.files,
   ...preservation.speakingReassessmentResponseWindow.files,
   ...preservation.speakingPartialDeliveryRecovery.files,
+  ...require('../content/full-mock/speaking-assessment-window-compatible-pins.json').currentFiles,
   ...preservation.speakingAssessmentWindow.files
  };
  for(const [file,hash] of Object.entries(files)){
