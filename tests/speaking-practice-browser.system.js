@@ -138,3 +138,75 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  assert.equal(calls,3);assert.equal(uploads,0);assert.deepEqual(errors,[]);
  const saved=await service.store.get('fixture',id);assert.equal(saved.result.total,3);assert.equal(saved.result.pronunciation.score,4);assert.equal(saved.result.fluency.score,4);assert.equal(saved.transcript,text);assert.deepEqual(saved.recording,recording);
 });
+
+test('Speaking practice restores a failed recording upload after reload for its owner only',{timeout:45000},async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-practice-upload-'));
+  const app=express(),uploads=[];
+  let rejectUpload=true,browser;
+  app.use(express.json());
+  app.use((req,res,next)=>{
+    if(req.method!=='POST'||!/^\/api\/speaking\/attempts\/[^/]+\/recording$/.test(req.path))return next();
+    uploads.push(req.get('x-session-token'));
+    if(rejectUpload)return res.status(503).json({error:'Connection interrupted'});
+    return next();
+  });
+  const owners=['fixture','other'];
+  const service=installSpeakingLab(app,{directory,verifyToken:token=>owners.includes(token)?token:null,getAccount:async()=>({}),
+    transcriptionAvailable:false,gradePearsonContent:async()=>null,deliveryAssessmentAvailable:false,azureComparisonAvailable:false,
+    callModel:async()=>{throw Error('This test must not call a scoring provider');}});
+  app.get('/',(req,res)=>{
+    const owner=req.query.as==='other'?'other':'fixture';
+    res.type('html').send(`<!doctype html><html><head><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='${owner}';sessionStorage.setItem('pte_session_token','${owner}');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra',undefined,{mode:'untimed'});</script></body></html>`);
+  });
+  app.use(express.static(path.join(root,'public'),{index:false}));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(async()=>{
+    await browser?.close();await service.waitForAssessments();server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});
+  });
+  browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),
+    args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+  const page=await browser.newPage(),origin='http://127.0.0.1:'+server.address().port;
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(12000);
+  await page.evaluateOnNewDocument(()=>{
+    window.capturedBytes=0;
+    const start=MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start=function(...args){
+      this.addEventListener('dataavailable',event=>window.capturedBytes+=event.data.size);
+      return start.apply(this,args);
+    };
+  });
+  await page.goto(origin);
+  await page.locator('#speaking-library-list [data-speaking-question]').click();
+  await page.locator('#speaking-record').click();
+  await page.locator('#speaking-ready-start').click();
+  await page.waitForFunction(()=>window.capturedBytes>100);
+  await page.locator('#speaking-finish').click();
+  await page.waitForFunction(()=>document.getElementById('speaking-notice').textContent.includes('saved on this device'));
+  const [draft]=await service.store.list('fixture');
+  assert(draft&&!draft.recording);
+  assert.deepEqual(uploads,['fixture']);
+
+  rejectUpload=false;
+  await page.goto(origin+'/?as=other');
+  await page.waitForSelector('#speaking-library-list [data-speaking-question]');
+  await page.evaluate(()=>dispatchEvent(new Event('online')));
+  assert.deepEqual(await service.store.list('other'),[]);
+  assert.deepEqual(uploads,['fixture']);
+
+  await page.goto(origin);
+  await page.waitForSelector('#speaking-library-list [data-speaking-question]');
+  await page.evaluate(()=>{dispatchEvent(new Event('online'));dispatchEvent(new Event('online'));});
+  await until(async()=>!!(await service.store.get('fixture',draft.id)).recording,'The saved browser recording did not retry after reload');
+  assert.deepEqual(uploads,['fixture','fixture']);
+  await page.waitForFunction(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('ipt-speaking-practice-audio',1);
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result,transaction=db.transaction('pending'),count=transaction.objectStore('pending').count();
+      transaction.oncomplete=()=>{db.close();resolve(count.result===0);};
+    };
+  }));
+  assert.deepEqual(errors,[]);
+});

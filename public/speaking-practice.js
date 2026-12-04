@@ -61,7 +61,34 @@
     let historyCache=null,historyRequest=null,historyScope='',focusedQuestion='';
     let comparisonTimer,comparisonBusy=false;
     let assessmentTimer,assessmentPolling=false,navigationPending=false,captureCompletion=null;
-    const assessmentRequests=new Map(),contentRetries=new Set(),imageRetries=new Set();
+    const assessmentRequests=new Map(),uploadRequests=new Map(),contentRetries=new Set(),imageRetries=new Set();
+    const recordingPrefix=user=>JSON.stringify(user)+':';
+    async function pendingRecording(action,user,id,blob) {
+      const prefix=recordingPrefix(user),key=prefix+id;
+      if(action==='put')pendingUploads.set(key,{id,blob});
+      if(action==='delete')pendingUploads.delete(key);
+      const local=()=>action==='get'?pendingUploads.get(key)?.blob:action==='list'
+        ?[...pendingUploads].filter(([entry])=>entry.startsWith(prefix)).map(([,value])=>value):false;
+      if(!env.indexedDB||!env.IDBKeyRange)return local();
+      try{
+        const result=await new Promise((resolve,reject)=>{
+          const open=env.indexedDB.open('ipt-speaking-practice-audio',1);
+          open.onupgradeneeded=()=>open.result.createObjectStore('pending');
+          open.onerror=()=>reject(open.error);
+          open.onsuccess=()=>{
+            const db=open.result,tx=db.transaction('pending',action==='get'||action==='list'?'readonly':'readwrite');
+            const records=tx.objectStore('pending');
+            const request=action==='list'?records.getAll(env.IDBKeyRange.bound(prefix,prefix+'\uffff')):
+              action==='get'?records.get(key):action==='put'?records.put({id,blob},key):records.delete(key);
+            tx.oncomplete=()=>{db.close();resolve(request.result);};
+            tx.onabort=()=>{db.close();reject(tx.error);};
+          };
+        });
+        if(action==='get')return result?.blob||local();
+        if(action==='list')return [...new Map([...result,...local()].map(entry=>[entry.id,entry])).values()];
+        return true;
+      }catch{return local();}
+    }
     const libraryFilters=new Map(),pageSize=20;
     const filters=()=>{if(!libraryFilters.has(activeType))libraryFilters.set(activeType,{search:'',category:'all',page:0});return libraryFilters.get(activeType);};
     const token=()=>{
@@ -150,7 +177,7 @@
       const user=identity();if(!user)return;
       if(request.navigation&&attempt&&!reviewQuestionId&&owner===user){if(!await prepareNavigation())return;}
       if(owner&&owner!==user)reset();if(owner!==user){try{practiceMode=env.localStorage.getItem('ipt-speaking-mode:'+user)==='untimed'?'untimed':'timed';}catch{practiceMode='timed';}}owner=user;if(['timed','untimed'].includes(request.mode))practiceMode=request.mode;activeType=type;visible=true;host=doc.getElementById('speakingPane');
-      const ticket=++serial;
+      const ticket=++serial,session=token();
       try{
         catalog ||= await api('/catalog');if(!valid(ticket,user)||!visible)return;
         if(request.context)libraryFilters.set(type,{...request.context});
@@ -176,6 +203,7 @@
         if(attempt&&!reviewQuestionId&&!await prepareNavigation())return;
         attempt=null;reviewQuestionId='';releasePlayback();phase='idle';await library();
       }catch(e){if(valid(ticket,user)){chrome('<h2>Speaking practice</h2><p>'+esc(e.message)+'</p><button class="portal-button" data-speaking-action="reload">Retry</button>');}}
+      finally{if(valid(ticket,user))recoverUploads(user,session).catch(()=>{});}
     }
     const completed=a=>a.status==='submitted'||['pending','error'].includes(a.assessment?.status);
     const questionNumber=(id,type=activeType)=>catalog.questions.filter(q=>q.type===type).findIndex(q=>q.id===id)+1;
@@ -247,7 +275,7 @@
     async function resume(id,{capture=true,feedback,questionId}={}) {
       if(busy)return;
       stopComparisonPoll();stopAssessmentPoll();
-      busy=true;const ticket=serial,user=owner;let shouldBegin=false;
+      busy=true;const ticket=serial,user=owner,session=token();let shouldBegin=false,pendingBlob;
       try{
         const readOnly=!capture;
         const a=await api('/attempts/'+encodeURIComponent(id)+(readOnly?'?review=1':''));
@@ -255,15 +283,22 @@
         if(a.id!==id||a.question.type!==activeType||(questionId&&a.questionId!==questionId)||feedback&&!completed(a)){
           throw Error('This saved response is unavailable for this question.');
         }
+        pendingBlob=await pendingRecording('get',user,a.id);
+        if(!valid(ticket,user)||token()!==session)return;
         const reviewing=feedback||completed(a);
-        clearAudio(false);releasePlayback();uploadBlob=reviewing?null:pendingUploads.get(a.id)||null;
+        clearAudio(false);releasePlayback();uploadBlob=!a.recording&&!reviewing?pendingBlob||null:null;
         attempt=a;reviewQuestionId=reviewing?a.questionId:'';promptSkipped=false;
         if(!reviewing)practiceMode=modeOf(a);
-        phase=!reviewing&&readClock(a)?'paused':'idle';notice='';render();
+        phase=uploadBlob?'error':!reviewing&&readClock(a)?'paused':'idle';
+        notice=uploadBlob?'Your recording is waiting to upload.':'';
+        if(uploadBlob)playbackUrl=env.URL.createObjectURL(uploadBlob);
+        render();
         if(a.recording){await loadPlayback();if(a.assessment?.status==='pending')pollAssessment();}
-        else shouldBegin=capture&&!reviewing&&phase!=='paused'&&practiceMode==='timed';
+        else shouldBegin=!pendingBlob&&capture&&!reviewing&&phase!=='paused'&&practiceMode==='timed';
       }catch(e){message(e.message);}finally{busy=false;refreshControls();}
-      if(shouldBegin&&valid(ticket,user)&&attempt?.status==='draft'&&!attempt.recording)await begin();
+      if(!valid(ticket,user)||token()!==session)return;
+      if(pendingBlob&&env.navigator?.onLine!==false)await uploadRecording(id,user,pendingBlob,{recover:true,session});
+      else if(shouldBegin&&attempt?.status==='draft'&&!attempt.recording)await begin();
     }
     function showNoFeedback(id) {
       const q=catalog.questions.find(item=>item.id===id&&item.type===activeType);
@@ -299,7 +334,8 @@
     }
     function mountPlayback() {
       const node=doc.getElementById('speaking-playback');if(!node)return;
-      node.innerHTML=playbackUrl?'<audio controls src="'+playbackUrl+'" aria-label="Your recorded response"></audio><a class="portal-button" href="'+playbackUrl+'" download="'+attempt.questionId+'-response.'+(attempt.recording?.mime==='audio/mp4'?'mp4':attempt.recording?.mime==='audio/wav'?'wav':attempt.recording?.mime==='audio/mpeg'?'mp3':'webm')+'">Download for teacher review</a>':attempt.recording?'Your recording is saved. Loading playback…':'';
+      const mime=attempt.recording?.mime||uploadBlob?.type.split(';')[0];
+      node.innerHTML=playbackUrl?'<audio controls src="'+playbackUrl+'" aria-label="Your recorded response"></audio><a class="portal-button" href="'+playbackUrl+'" download="'+attempt.questionId+'-response.'+(mime==='audio/mp4'?'mp4':mime==='audio/wav'?'wav':mime==='audio/mpeg'?'mp3':'webm')+'">Download for teacher review</a>':attempt.recording?'Your recording is saved. Loading playback…':'';
       env.PortalUx?.recording(node);
     }
     const selectedQuestionId=()=>reviewQuestionId||attempt?.questionId;
@@ -502,14 +538,14 @@
           +reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
           +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')+promptImage(q)+examPanel
-          +(attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
+          +(attempt.recording||uploadBlob?'<section class="speaking-card"><h3>Your response</h3><div id="speaking-playback"></div><p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
       env.PortalQuestionNavigation?.update({question:attempt.questionId,attempt:attempt.id,mode:reviewing?practiceMode:modeOf(attempt),feedback:reviewing,context:filters()});
       const key=attempt.id+':'+reviewing;
       if(focusedQuestion!==key){focusedQuestion=key;studio.focusQuestion?.(host,reviewing?'h2':'.speaking-heading h2');}
-      if(attempt.recording){mountPlayback();if(!playbackUrl)loadPlayback().catch(()=>{});}
+      if(attempt.recording||uploadBlob){mountPlayback();if(attempt.recording&&!playbackUrl)loadPlayback().catch(()=>{});}
       if(pending)pollAssessment();else if(reviewing)pollComparison();
       refreshControls();
     }
@@ -584,7 +620,8 @@
       const unavailableMessage=insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
         :catalog.deliveryAssessmentAvailable===false?'Your recording and content feedback are saved. Please contact your teacher to restore audio assessment.'
         :'We could not complete pronunciation and oral fluency assessment. Your recording and content feedback are saved. You can retry this recording without recording again.';
-      const retryDelivery=!insufficientSpeech&&attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
+      const retryDelivery=insufficientSpeech?'<button class="portal-button" data-speaking-action="reattempt">Record a new attempt</button>':
+        attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
       const deliveryStatus=r.quickRecovery
         ? contentPending?'':r.contentGate?'<p class="speaking-footnote">This answer earned no Content marks. Pronunciation and fluency do not earn marks on this answer.</p>'
           : '<div class="speaking-delivery-coaching">'+(pronunciationReady?simpleDelivery('Pronunciation',pronunciationCurrent):'')+(fluencyReady?simpleDelivery('Oral fluency',fluencyCurrent):'')+'</div>'
@@ -714,7 +751,7 @@
     function record() {
       env.clearInterval(clockId);if(!visible||doc.hidden||!stream){clearAudio();phase='idle';refreshControls();return;}
       if(stream.getAudioTracks?.().some(track=>track.readyState==='ended')){clearAudio();phase='error';message('Microphone disconnected. Reconnect it, then use Retry microphone.');refreshControls();return;}
-      forgetClock();const id=attempt.id,user=owner,chunks=[],capturedStream=stream;let capturedBytes=0;
+      forgetClock();const id=attempt.id,user=owner,session=token(),chunks=[],capturedStream=stream;let capturedBytes=0;
       let completeCapture;captureCompletion={id,promise:new Promise(resolve=>{completeCapture=resolve;})};
       let activeRecorder;
       // Some browsers advertise a format that their recorder cannot initialise.
@@ -729,13 +766,12 @@
           candidate.ondataavailable=e=>{if(e.data.size){chunks.push(e.data);capturedBytes+=e.data.size;if(capturedBytes>=2.8*1024*1024&&candidate.state==='recording'){message('Recording capacity reached. Saving your response…');candidate.stop();}}};
           candidate.onstop=async()=>{
             env.clearInterval(clockId);stopLevel();capturedStream.getTracks().forEach(t=>t.stop());if(stream===capturedStream)stream=null;
-            if(owner!==user||identity()!==user){completeCapture(false);return;}
+            if(owner!==user||identity()!==user||token()!==session){completeCapture(false);return;}
             const type=(candidate.mimeType||chunks[0]?.type||mime||'audio/webm').split(';')[0];
             const captured=new env.Blob(chunks,{type});
             if(captured.size<100){if(attempt?.id===id){phase='error';message('No audio was captured. Check microphone access, then use Retry microphone.');refreshControls();}completeCapture(false);return;}
-            pendingUploads.set(id,captured);
             if(attempt?.id===id){uploadBlob=captured;phase='saving';releasePlayback();playbackUrl=env.URL.createObjectURL(captured);mountPlayback();refreshControls();}
-            completeCapture(await uploadRecording(id,user,captured));
+            completeCapture(await uploadRecording(id,user,captured,{session}));
           };
           candidate.onerror=()=>{message('Recording was interrupted. Saving any captured audio…');if(candidate.state==='recording')candidate.stop();else{completeCapture(false);clearAudio();phase='error';refreshControls();}};
           candidate.start(1000);activeRecorder=candidate;break;
@@ -810,23 +846,56 @@
         if(respondNow)record();else if(promptSkipped||['preparing','ready'].includes(restoringClock?.phase))prepare();else if(attempt.question.audioUrl)await playPrompt(ticket,user);else prepare();
       }catch(e){if(capture!==captureGeneration)return;clearAudio();phase='error';message(e.name==='NotAllowedError'?'Microphone access was not allowed. Allow Microphone in your browser’s settings for this site, then retry. If using an in-app browser, open the portal in Safari or Chrome.':e.name==='NotFoundError'?'No microphone was found. Connect a microphone and retry.':e.name==='NotReadableError'?'The microphone is busy or unavailable. Close other apps using it, then retry.':'Audio could not start. Check your microphone and try again.');refreshControls();}
     }
-    async function uploadRecording(id=attempt.id,user=owner,blob=uploadBlob) {
-      if(owner!==user||identity()!==user)return false;
-      if(!blob||blob.size<100){phase='error';message('No usable recording was captured. Use Retry microphone.');refreshControls();return false;}
-      if(blob.size>3*1024*1024){phase='error';message('The captured response is too large to save. Download it for teacher review.');refreshControls();return false;}
-      pendingUploads.set(id,blob);busy=true;phase='saving';message('Saving your response…');refreshControls();let saved;
-      try{
-        saved=await api('/attempts/'+id+'/recording',blob,true);
-        if(owner!==user||identity()!==user||attempt?.id!==id)return false;
-        pendingUploads.delete(id);attempt=saved;releasePlayback();playbackUrl=env.URL.createObjectURL(blob);uploadBlob=null;
-        phase='idle';message('Response saved. Feedback is being prepared; you can move to another question.');render();
-      }catch(e){
-        if(owner===user&&attempt?.id===id){phase='error';message(e.message+' Your captured response is still on this page; use Retry saving response.');}
-        return false;
-      }finally{if(owner===user&&attempt?.id===id){busy=false;refreshControls();}}
-      // Automatic assessment stays attached to this saved attempt, even if Next
-      // has already opened a different question by the time its result arrives.
-      requestAssessment(saved,user).catch(()=>{});return true;
+    async function recoverUploads(user=owner,session=token()) {
+      if(!user||env.navigator?.onLine===false)return;
+      for(const {id,blob} of await pendingRecording('list',user)){
+        if(!visible||owner!==user||identity()!==user||token()!==session)return;
+        if(attempt?.id===id&&busy)continue;
+        await uploadRecording(id,user,blob,{recover:true,session});
+      }
+    }
+    function uploadRecording(id=attempt?.id,user=owner,blob=uploadBlob,{recover=false,session=token()}={}) {
+      const key=recordingPrefix(user)+id,existing=uploadRequests.get(key);
+      if(existing)return existing;
+      const authorized=()=>owner===user&&identity()===user&&token()===session;
+      const selected=()=>authorized()&&attempt?.id===id;
+      const current=()=>visible&&selected();
+      if(!id||!authorized())return Promise.resolve(false);
+      if(!blob||blob.size<100){if(current()){phase='error';message('No usable recording was captured. Use Retry microphone.');}return Promise.resolve(false);}
+      if(blob.size>3*1024*1024){if(current()){phase='error';message('The captured response is too large to save. Download it for teacher review.');}return Promise.resolve(false);}
+      const locked=current();
+      if(locked){busy=true;phase='saving';message('Saving your response…');refreshControls();}
+      const task=(async()=>{
+        let saved,fromServer=false,durable=false;
+        try{
+          durable=await pendingRecording('put',user,id,blob);
+          if(!authorized())return false;
+          if(recover){
+            const previous=await api('/attempts/'+id);
+            if(previous.recording){saved=previous;fromServer=true;}
+          }
+          saved ||= await api('/attempts/'+id+'/recording',blob,true);
+          if(!saved?.recording)throw Error('The portal did not confirm this upload.');
+          await pendingRecording('delete',user,id);
+          if(current()){
+            attempt=saved;releasePlayback();uploadBlob=null;
+            if(!fromServer)playbackUrl=env.URL.createObjectURL(blob);
+            phase='idle';message(saved.assessment?.status==='complete'?'Response saved.':'Response saved. Feedback is being prepared; you can move to another question.');render();
+          }
+        }catch(e){
+          if(current()){
+            uploadBlob=blob;phase='error';
+            message(e.message+(durable?' Your recording is saved on this device and will retry when you reconnect.':' Your recording is on this page; use Retry saving response before leaving.'));
+            render();
+          }
+          return false;
+        }finally{if(locked&&selected()){busy=false;if(visible)refreshControls();}}
+        // Current attempts queue scoring on upload. Keep older saved attempts compatible.
+        if(authorized()&&!saved.assessment&&!saved.result&&saved.status!=='submitted')requestAssessment(saved,user).catch(()=>{});
+        return true;
+      })().finally(()=>{if(uploadRequests.get(key)===task)uploadRequests.delete(key);});
+      uploadRequests.set(key,task);
+      return task;
     }
     function assessmentFinished(a){
       let text=a.assessment?.error||'';
@@ -851,14 +920,14 @@
         finally{assessmentPolling=false;}
       },2000);
     }
-    function requestAssessment(saved,user,refreshDescribeFeedback=false){
+    function requestAssessment(saved,user,refreshDescribeFeedback=false,retryAssessment=false){
       const key=user+':'+saved.id,existing=assessmentRequests.get(key);if(existing)return existing;
       if(owner!==user||identity()!==user)return Promise.resolve();
       if(refreshDescribeFeedback)imageRetries.add(saved.id);
       else if(contentNeedsReview(saved.result))contentRetries.add(saved.id);
       saved.assessment={status:'pending'};
       if(attempt?.id===saved.id){attempt=saved;phase='idle';message('Response saved. Feedback is being prepared; you can move to another question.');render();}
-      const task=api('/attempts/'+saved.id+'/submit',{background:true,...(refreshDescribeFeedback?{refreshDescribeFeedback:true}:{})}).then(a=>{
+      const task=api('/attempts/'+saved.id+'/submit',{background:true,...(refreshDescribeFeedback?{refreshDescribeFeedback:true}:retryAssessment?{retryAssessment:true}:{})}).then(a=>{
         if(owner===user&&identity()===user&&attempt?.id===saved.id){attempt=a;phase='idle';notice=a.assessment?.status==='pending'?'Your response is saved. You can move while feedback is prepared.':assessmentFinished(a);render();if(a.recording)loadPlayback().catch(()=>{});}
         return a;
       }).catch(e=>{
@@ -877,7 +946,7 @@
       if(['permission','lead-in','listening','preparing','cue','recording','saving'].includes(phase)||uploadBlob){message('The timed response is still in progress.');return;}
       if(attempt.assessment?.status==='pending'){message('Feedback is already being prepared for this saved response.');pollAssessment();return;}
       if(!attempt.recording&&!refreshDescribeFeedback){message('No saved recording is available for assessment.');return;}
-      try{await requestAssessment(attempt,owner,refreshDescribeFeedback);}catch{}
+      try{await requestAssessment(attempt,owner,refreshDescribeFeedback,true);}catch{}
     }
     async function click(e) {
       const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
@@ -926,6 +995,7 @@
       uploadBlob=file;await uploadRecording();
     }
     doc.addEventListener('visibilitychange',()=>{if(doc.hidden&&visible){cacheDraft();const interrupted=['listening','loading-prompt','lead-in','ready','preparing','permission','cue'].includes(phase);clearAudio();if(interrupted){phase='error';message('This practice attempt was interrupted when the tab was hidden. Return here and use Retry microphone to restart the question flow.');}refreshControls();}});
+    env.addEventListener?.('online',()=>recoverUploads().catch(()=>{}));
     env.addEventListener?.('beforeunload',()=>{cacheDraft();clearAudio();});
     return {open,leave,reset};
   }
