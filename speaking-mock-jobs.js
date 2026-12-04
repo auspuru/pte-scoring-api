@@ -146,7 +146,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
     if(singleReview||d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
       const savedBand=singleReview?saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION:delivery.STRICT_VERSION;
       const bandPolicy=reviewFluency===null&&delivery.contextualBands(savedBand)?delivery.STRICT_VERSION:savedBand;
-      const useNative=singleReview&&assessNativeAzure&&(ctx.data.nativeAzureStarted||
+      const useNative=singleReview&&typeof assessNativeAzure==='function'&&(ctx.data.nativeAzureStarted||
         confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&bandPolicy===delivery.STRICT_VERSION));
       const scoreNative=async()=>{
         if(ctx.data.nativeAzureCompleted||!deliveryTraits(response(),'azure').missing.length)return;
@@ -313,6 +313,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status)));
   }
   function canRecoverNative(a,row,held=heldStages(row)){
+    if(typeof assessNativeAzure!=='function')return false;
     const {index,recordingHash,questionHash,fluencyPolicy,patch}=row.data;
     const question=a.questions[index],response=a.responses[index];
     return a.status==='submitted'&&row.status==='needs_attention'&&!row.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&

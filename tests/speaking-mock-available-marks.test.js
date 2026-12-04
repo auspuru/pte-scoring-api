@@ -116,7 +116,7 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  const reviewed={score:4,reason:'Confirmed synthetic delivery evidence.',evidence:[]};
  let azureCalls=0,at=1000000;
  const reviewCalls=[];
- const f=await fixture(t,{now:()=>at,assessAzure:(audio,options)=>delivery.assessRecording(audio,{
+ const f=await fixture(t,{now:()=>at,assessNativeAzure:null,assessAzure:(audio,options)=>delivery.assessRecording(audio,{
   ...options,apiKey:'synthetic-only',endpoint:'https://synthetic.invalid/recognition',
   request:async()=>{
    azureCalls++;
