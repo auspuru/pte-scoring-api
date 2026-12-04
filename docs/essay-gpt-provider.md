@@ -4,13 +4,13 @@ The owner requested the existing OpenAI key be reused for a GPT comparison after
 
 ## Provider and contract
 
-`essay-provider.js` selects `ESSAY_SCORING_PROVIDER=anthropic|openai` for the shared Essay Practice/Writing Mock grader, including its optional learning sample. `openai` uses the Responses API with `ESSAY_OPENAI_MODEL=gpt-6.1-sol` and `ESSAY_OPENAI_REASONING_EFFORT=medium`. The portal selects OpenAI for new Essay Practice assessments. The configurable provider remains available for previously frozen Full Mock assessments.
+New Essay Practice, Writing Mock and Full Mock essays use `gpt-6-luna` with high reasoning through the OpenAI Responses API. Frozen Full Mock attempts retain their recorded essay grader, including the earlier Sol or Claude configurations.
 
 `essay-openai-format.js` reuses the teaching prompts, canonical requirements and numbered-word evidence schemas. It uses forced strict function output, disables parallel tool calls and sends `store:false`. Reference definitions with sibling descriptions are inlined for OpenAI's strict schema requirements, without changing their meaning or the shared scoring definition. An Organisation-only review does not acquire unrelated prompt-coverage fields. Deletion corrections must quote enough context to supply a nonempty corrected phrase.
 
 All server scoring checks remain mandatory: deterministic Form, the 26-point rubric, strict spelling, the existing meaning-based Grammar policy, current-essay quotations, blind review, support audit when indicated, final reconciliation, shared 120-second deadline and eight-call budget. Incomplete, refused, malformed or duplicate output cannot become a grade. Authentication/request errors are sanitised without exposing provider error bodies, and failures do not silently invoke another paid provider. Results retain `scoringProvider` and `scoringModel`. The rubric and browser transport contract stay at `essay-unified-2.6`; changing the service configuration restarts its process and clears in-memory caches. Historical attempts are not regraded.
 
-Production is configured for the structured feedback on authenticated essay submissions (`ESSAY_FEEDBACK_V3=true`, `ESSAY_FEEDBACK_V3_PERCENT=100`) so students see the detailed feedback the owner requested. Anonymous compatibility requests retain the existing legacy contract. Account ownership, revision history and sample-contract negotiation remain unchanged. Set `ESSAY_SCORING_PROVIDER=anthropic` and redeploy for a provider rollback; the structured-feedback kill switch remains separate.
+Production is configured for the structured feedback on authenticated essay submissions (`ESSAY_FEEDBACK_V3=true`, `ESSAY_FEEDBACK_V3_PERCENT=100`) so students see the detailed feedback the owner requested. Anonymous compatibility requests retain the existing legacy contract. Account ownership, revision history and sample-contract negotiation remain unchanged. The structured-feedback kill switch is separate from model selection.
 
 ## Comparison and limits
 

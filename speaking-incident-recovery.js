@@ -1,11 +1,11 @@
 'use strict';
 const report=require('./speaking-mock-report'),{hash}=require('./scoring-jobs');
-const {createAcademyClient,contentResult}=require('./visual-academy-client');
+const {contentResult}=require('./visual-academy-client');
 const knownFailure=code=>['validation','provider',429,500,502,503,504].includes(code);
 // Only explicitly selected content stages can be resumed. All provider calls
 // still go through the existing owned, hash-checked and idempotent job repair.
 async function recover({username,attemptId,operation,action='diagnose',indices=[],questionId,note,mockStore,progressive,
-  academyClient=createAcademyClient(),logger=console}={}){
+  academyClient=null,logger=console}={}){
   if(typeof username!=='string'||!/^[a-z0-9_.-]{1,80}$/.test(username)||typeof attemptId!=='string'||!/^[a-f0-9-]{36}$/.test(attemptId)
     ||typeof operation!=='string'||!/^[a-zA-Z0-9:_-]{1,100}$/.test(operation)||!['diagnose','repair','exclude'].includes(action)
     ||!Array.isArray(indices)||indices.length>6||new Set(indices).size!==indices.length||indices.some(i=>!Number.isInteger(i)||i<0||i>200)
@@ -52,9 +52,9 @@ async function recover({username,attemptId,operation,action='diagnose',indices=[
     if(!row||!attempt.responses[index]?.recording?.hash||row.owner!==username||row.group_id!==attemptId||row.data.recordingHash!==attempt.responses[index].recording.hash
       ||row.data.questionHash!==hash(q))throw Error('Incident recording or question changed.');
     if(row.data.repairs?.some(r=>r.operation===operation))continue;
-    const stage=q.type==='di'?'academy':'content',state=row.data.stages?.[stage];
+    const stage=q.type==='di'&&row.data.stages?.academy?.status==='needs_attention'?'academy':'content',state=row.data.stages?.[stage];
     if(row.status!=='needs_attention'||state?.status!=='needs_attention')continue;
-    if(stage==='academy'){
+    if(stage==='academy'&&academyClient){
       if(!row.data.remote)throw Error('Held Academy receipt is unavailable.');
       const remote=await academyClient.poll(row.data.remote,row.data.recordingHash);
       const failures=(remote.failures||[]).filter(f=>f.stage==='content');
@@ -62,7 +62,7 @@ async function recover({username,attemptId,operation,action='diagnose',indices=[
         &&(!failures.length||failures.some(f=>!knownFailure(f.code))))throw Error('Academy provider outcome needs investigation.');
       plans.push({row,stage,remoteReady:!!contentResult(remote.content,remote.feedback)||remote.status!=='needs_attention'});
     }else{
-      if(!knownFailure(state.failure))throw Error('Content provider outcome needs investigation.');
+      if(stage==='content'&&!knownFailure(state.failure))throw Error('Content provider outcome needs investigation.');
       plans.push({row,stage});
     }
   }

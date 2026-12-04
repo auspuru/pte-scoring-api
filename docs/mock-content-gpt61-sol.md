@@ -1,6 +1,8 @@
-# Mock content assessment
+# Historical Sol mock content release
 
-All newly created mocks use the owner-selected `gpt-6.1-sol` model for AI content assessment. Speaking tasks (Describe Image, Retell Lecture, Summarize Group Discussion and Respond to a Situation), SWT, Essay, SST and whole Writing Mock feedback use the existing OpenAI key. The Responses API uses medium reasoning, `store:false`, one forced structured function when a task has an evidence schema, and no unsupported sampling parameters. A provider failure never silently selects another model. Incomplete, refused, duplicate or malformed responses remain unassessed.
+Current AI marking for new mock and practice responses uses Luna at high reasoning. The rest of this page records the earlier rollout.
+
+At this historical release, new mocks used the owner-selected `gpt-6.1-sol` model for AI content assessment. Speaking tasks (Describe Image, Retell Lecture, Summarize Group Discussion and Respond to a Situation), SWT, Essay, SST and whole Writing Mock feedback use the existing OpenAI key. The Responses API uses medium reasoning, `store:false`, one forced structured function when a task has an evidence schema, and no unsupported sampling parameters. A provider failure never silently selects another model. Incomplete, refused, duplicate or malformed responses remain unassessed.
 
 The content prompts, semantic validators, exact quotation checks, Visual Academy Describe Image rubric, independent SWT review and Essay review pipeline are retained. Objective tasks continue using their answer keys/alignment. Azure continues assessing pronunciation and fluency; recording transcription retains its dedicated transcription model. Individual practice routes retain their existing provider configuration.
 

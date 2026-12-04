@@ -104,6 +104,7 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
   assert.equal(response.providers.azure.pronunciation.score90,88.2);
   assert.equal(response.providers.azure.fluency.score90,82);
   assert.equal(response.prosodyScore,82);
+  assert.doesNotMatch(JSON.stringify(response.providers),/prosody/i);
  }
  await jobs.ensure('student',saved);await jobs.wait();
  const reopened=await store.get('student',a.id);
@@ -232,6 +233,43 @@ test('DI uses the saved Academy job after a lost receipt, uses its content with 
   const make=()=>createMockJobs({directory,store,academyClient,now:()=>time,transcribe:()=>{throw Error('Must reuse saved transcript');},callModel:()=>{throw Error('DI must use Academy');},assessGpt:()=>{throw Error('DI delivery must use Academy');},assessAzure:async()=>{azureCalls++;return delivery();}});
   let jobs=make();await jobs.ensure('student',a);await jobs.wait();assert.equal((await jobs.status('student',a)).ready,false);await jobs.stop();
   time+=6000;jobs=make();await jobs.wait();await jobs.stop();const saved=await store.get('student',a.id);assert.equal(saved.assessment.status,'ready');assert.equal(submits,1);assert(polls>=1);assert.equal(azureCalls,1);assert.equal(saved.responses[i].content.source,'Describe Image Academy');const scores=report.summarize(saved);assert.equal(scores.openai,undefined);assert.equal(scores.azure.questions.find(r=>r.index===i).content,6);
+});
+test('A retired Academy job grades missing DI content from the saved transcript and preserves both receipts',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-di-archived-'));
+  const store=createStore(null,directory,{table:'speaking_mock_attempts'}),attempt=fixture();
+  const index=attempt.questions.findIndex(question=>question.type==='di');
+  const question={id:'archive-di',type:'di',title:'Campus travel',imageCategory:'line',facts:['Trips rose from 200 to 450, with a brief fall.']};
+  const audio=recording(),transcript='The image shows trips rising from 200 to 450, despite a brief fall.';
+  attempt.questions[index]=question;
+  attempt.responses[index]={recording:audio,transcript,transcriptionStatus:'assessed',azure:delivery()};
+  await store.update('student',attempt.id,()=>attempt);
+  let contentCalls=0;
+  const service=createMockJobs({directory,store,academyClient:null,
+    transcribe:()=>assert.fail('Reuse the verified transcript'),assessAzure:()=>assert.fail('Reuse the verified Azure delivery'),
+    callModel:async()=>{
+      contentCalls++;
+      return {judgment:{score:6,relevance:'image-specific',accuracy:'accurate',scoreImpact:null,
+        requiredEvidence:{quote:'trips rising from 200 to 450',factIndices:[0],kind:'relationship'},inaccuracy:null,otherEvidence:[]},
+      reason:'The main trend and exception are connected.',nextStep:'Keep the connected comparison.'};
+    }});
+  t.after(async()=>{await service.stop();await fs.rm(directory,{recursive:true,force:true});});
+  const {identity}=require('../speaking-mock-jobs'),{hash}=require('../scoring-jobs');
+  const jobId=identity(attempt,index),receipt={id:'saved-academy',inputHash:'saved-input',normalizedHash:'saved-recording'};
+  await service.jobs.enqueue({id:jobId,owner:'student',groupId:attempt.id,inputHash:hash({recording:audio.hash,question}),data:{
+    index,recordingHash:audio.hash,questionHash:hash(question),diBackend:'academy',patch:{},
+    remote:receipt,remotePrepared:receipt,stages:{academy:{status:'needs_attention',failure:'academy_transport'}}
+  }});
+  const claimed=await service.jobs.claim();
+  await service.jobs.save(claimed,claimed.data,{status:'needs_attention'});
+  await service.ensure('student',attempt);
+  await service.wait();
+  const saved=await store.get('student',attempt.id),job=await service.jobs.get('student',jobId);
+  assert.equal(contentCalls,1);
+  assert.equal(saved.responses[index].content.total,6);
+  assert.deepEqual(saved.responses[index].azure,attempt.responses[index].azure);
+  assert.deepEqual(job.data.remote,receipt);
+  assert.deepEqual(job.data.remotePrepared,receipt);
+  assert.equal(job.data.stages.academy.status,'retired');
 });
 test('rollout respects an assessment lease from the previous deployment before scheduling any new provider work',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-lease-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));const store=createStore(null,directory,{table:'speaking_mock_attempts'}),a=fixture();delete a.assessmentProfile;a.responses[1]={recording:recording()};a.lease={owner:'previous-deployment',expiresAt:5000};let time=1000,calls=0;

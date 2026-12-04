@@ -57,8 +57,10 @@ function deliveryTraits(response,provider,policy){
   for(const name of ['pronunciation','fluency']){
     const trait=effective?.[name],override=trait?.manualOverride===true,score=number(trait?.score);
     const fresh=!original?.recordingHash||original.recordingHash===response?.recording?.hash;
-    const vetted=azureOnly ? override || provider==='azure'&&original?.deliveryProvider==='azure-speech-pronunciation'&&
-      !!original.recordingHash&&original.recordingHash===response?.recording?.hash : !strict||
+    const recordingMatchedAzure=provider==='azure'&&original?.deliveryProvider==='azure-speech-pronunciation'&&
+      !!original.recordingHash&&original.recordingHash===response?.recording?.hash;
+    const vetted=azureOnly ? override||recordingMatchedAzure : !strict||
+      recordingMatchedAzure&&original.deliveryVersion===require('./speaking-delivery').STRICT_VERSION||
       original?.deliveryProvider==='openai-pearson'&&original.recordingHash===response?.recording?.hash&&!!original.recordingHash&&
       (name==='fluency'?trait?.fluencyPolicy===policy:pearsonPronunciation(response)?.score===score);
     const valid=vetted&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)

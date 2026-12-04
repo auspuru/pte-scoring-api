@@ -6,18 +6,17 @@ test('automatic Content validation retries use the saved audio and the original 
  const f=await fixture(t),q=f.questions.find(q=>q.type==='rs'),{reviewPearsonContent}=require('../speaking-mock-jobs');
  const bytes=Buffer.from(f.recording.data,'base64'),assess=require('../speaking-pearson-content');
  const text=q.text,grade=(question,recording,options)=>assess.grade(question,recording,{
-  ...options,apiKey:'synthetic-only',convert:async()=>({wav:bytes,seconds:5}),request:options?.request||respond(false)
+  ...options,convert:async()=>({wav:bytes,seconds:5}),fixtureReply:respond(options?.validationRetry===true)
  });
- const respond=repaired=>async(_url,options)=>{
-  const body=JSON.parse(options.body),prompt=body.messages[0].content;
-  assert.equal(body.messages[1].content[1].input_audio.data,f.recording.data);
+ const respond=repaired=>async(options)=>{
+  const body=JSON.parse(options.body);
+  assert.equal(options.wav,bytes);
   assert.equal(body.messages[1].content[0].type,'text');
-  assert.equal(prompt.includes('Copy the evidence quote directly'),repaired);
   const content={transcript:text,total:3,quote:repaired?text:'invented phrase',overview:'Confirmed synthetic evidence.',improvement:'Use a steady pace.'};
   return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({content,pronunciation:null})}}]})};
  };
  assert.equal(await reviewPearsonContent(q,f.recording,grade),null);
- const fixed=await reviewPearsonContent(q,f.recording,grade,{validationRetry:true,request:respond(true)});
+ const fixed=await reviewPearsonContent(q,f.recording,grade,{validationRetry:true});
  assert(assess.confirmed(fixed,f.recording));
  assert.deepEqual(fixed.contentReview.marks,[3,3]);
  const jobs=f.service.progressive.jobs;
@@ -117,7 +116,7 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  const reviewed={score:4,reason:'Confirmed synthetic delivery evidence.',evidence:[]};
  let azureCalls=0,at=1000000;
  const reviewCalls=[];
- const f=await fixture(t,{now:()=>at,assessAzure:(audio,options)=>delivery.assessRecording(audio,{
+ const f=await fixture(t,{now:()=>at,assessNativeAzure:null,assessAzure:(audio,options)=>delivery.assessRecording(audio,{
   ...options,apiKey:'synthetic-only',endpoint:'https://synthetic.invalid/recognition',
   request:async()=>{
    azureCalls++;
@@ -400,9 +399,9 @@ test('contextual delivery retains confirmed fluency when the pronunciation follo
  const reply={fluency:{score:5,flowImpact:'connected',reason:'The speech stays connected.',evidence:[]},
   pronunciation:{score:2,overallImpact:'limited'}};
  const result=await fluency.reviewNaturalPauses(delivery.pcmWav(Buffer.alloc(160000)),5,{type:'ra',text:'Synthetic reference.'},{
-  apiKey:'synthetic-only',includePronunciation:true,strictReviewErrors:true,
+  includePronunciation:true,strictReviewErrors:true,
   deliveryVersion:delivery.EVIDENCE_DELIVERY_V3,reviewEvidence:{azure:{accuracy:99,words:[]}},measure:async()=>({pauses:[]}),
-  request:async(_url,options)=>{
+  fixtureReply:async(options)=>{
    const name=JSON.parse(options.body).tool_choice.function.name;
    tools.push(name);
    if(tools.length===2)throw new TypeError('Synthetic disconnected request');

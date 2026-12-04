@@ -29,13 +29,15 @@ function createMockContentAssessment(options={}) {
   const formPreviousSwtService = createSwtService(swtPolicy.formPreviousPolicy, false);
   const previousSwtService = createSwtService(swtPolicy.previousPolicy, false);
   const legacySwtService = createSwtService(swtPolicy.legacyPolicy, true);
-  const essayEnv = { ...process.env, ...options.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:provider.MODEL,
-    ESSAY_OPENAI_REASONING_EFFORT:provider.REASONING_EFFORT };
+  const essayModel = options.essayModel ?? provider.MODEL;
+  const essayReasoning = essayModel === provider.LUNA_MODEL ? provider.LUNA_REASONING_EFFORT : provider.REASONING_EFFORT;
+  const essayEnv = { ...process.env, ...options.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:essayModel,
+    ESSAY_OPENAI_REASONING_EFFORT:essayReasoning };
   const essayProvider = require('./essay-provider').createEssayProvider({ apiKey:options.apiKey, fetch:options.fetch, env:essayEnv });
   const essay = require('./essay-grading').createEssayGrader(essayProvider, {
     legacyEssayGrammar: false,
     onAttemptError:options.onAttemptError,
-    onAssessment:details => options.onAssessment?.({ ...details, task:'essay', provider:'openai', model:provider.MODEL })
+    onAssessment:details => options.onAssessment?.({ ...details, task:'essay', provider:'openai', model:essayModel })
   });
   return {
     configuration:transport.configuration,

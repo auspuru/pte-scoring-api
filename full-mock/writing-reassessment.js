@@ -6,6 +6,7 @@ const { digest } = require('./paper');
 const { aggregate, inputHash, nativeValid } = require('./aggregation');
 const adapters = require('./adapters');
 const { formFor } = require('../writing-lab-scoring');
+const { createProvider, LUNA_MODEL } = require('../mock-content-provider');
 const VERSION = 'full-mock-writing-review-2026-10-31.1';
 const TYPES = new Set(['swt', 'essay', 'sst']);
 const GUIDE = 'https://www.pearsonpte.com/content/dam/ELL/pte/pearsonpte/pdfs/pte-academic-pdfs/PTE-Academic-Test-Taker-Score-Guide.pdf';
@@ -63,14 +64,14 @@ function normalise(q, answer, raw) {
   const gated = raw.scores.content === 0 || form.score === 0;
   const scores = gated ? Object.fromEntries(keys.map(key => [key, 0])) : { ...raw.scores };
   const native = { ...raw, scores, maxima: limits, version: VERSION, total: Object.values(scores).reduce((sum, value) => sum + value, 0),
-    maximum: Object.values(limits).reduce((sum, value) => sum + value, 0), wordCount: form.count, scoringProvider: 'openai', scoringModel: 'gpt-6.1-sol',
+    maximum: Object.values(limits).reduce((sum, value) => sum + value, 0), wordCount: form.count, scoringProvider: 'openai', scoringModel: LUNA_MODEL,
     reassessmentPolicy: VERSION, rubricSource: GUIDE };
-  return adapters.result(q, scores, { nativeVersion: VERSION, native, scoringProvider: 'openai', scoringModel: 'gpt-6.1-sol',
+  return adapters.result(q, scores, { nativeVersion: VERSION, native, scoringProvider: 'openai', scoringModel: LUNA_MODEL,
     ...(gated ? { gated: true, reason: 'Native Content/Form gate' } : {}) });
 }
 
 function createReviewer() {
-  const transport = require('../mock-content-provider').createProvider();
+  const transport = createProvider({ model: LUNA_MODEL });
   return async (q, answer) => {
     const raw = await transport.call({ max_tokens: 4500, messages: [{ role: 'user', content: prompt(q, answer) }],
       tools: [{ name: 'submit_writing_review', description: 'Return a complete evidence-based writing assessment.', input_schema: schema(q) }] },
@@ -93,7 +94,7 @@ async function reassess({ store, username, attemptId, operation, review, logger 
     old: record.state.assessment.items[candidate.id], response: record.state.responses[index + 1] }] : []);
   if (selected.length !== 4 || selected.some(({ old, response }) => old.status !== 'assessed' || old.snapshotHash !== snapshotHash
     || old.inputHash !== inputHash(response) || typeof response.answer?.[0] !== 'string' || !response.answer[0].trim())) throw fail();
-  const base = { operation, attemptId, username, model: 'gpt-6.1-sol', policy: VERSION, status: 'processing', startedAt: now(), reviewed: 0,
+  const base = { operation, attemptId, username, model: LUNA_MODEL, policy: VERSION, status: 'processing', startedAt: now(), reviewed: 0,
     before: profiles(before), oldMarks: selected.map(({ candidate, old }) => ({ id: candidate.id, type: candidate.question.type, total: old.result.total, maximum: old.result.maximum })) };
   let claimed = false;
   await store.update(username, attemptId, state => {

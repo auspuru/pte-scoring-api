@@ -26,12 +26,12 @@ function legacyConfiguration(env = process.env) {
     sst: { provider: 'anthropic', model: content }
   };
 }
-function configuration(env = process.env, contentModel = require('../mock-content-provider').MODEL) {
+function configuration(env = process.env, contentModel = require('../mock-content-provider').MODEL, essayModel = require('../mock-content-provider').MODEL) {
   const previous = legacyConfiguration(env);
   const contentProvider = require('../mock-content-provider');
   const content = contentProvider.configuration(contentModel);
-  const essay = { ...previous.essay, provider:'openai', model:contentProvider.MODEL,
-    reviewModel:contentProvider.MODEL, reasoningEffort:contentProvider.REASONING_EFFORT };
+  const essay = { ...previous.essay, provider:'openai', model:essayModel, reviewModel:essayModel,
+    reasoningEffort:essayModel === contentProvider.LUNA_MODEL ? contentProvider.LUNA_REASONING_EFFORT : contentProvider.REASONING_EFFORT };
   return { ...previous,
     speakingContent:{...previous.speakingContent,...content,reviewModel:content.model},
     swt:{...previous.swt,...content,reviewModel:content.model},
@@ -199,7 +199,9 @@ const reassessmentPolicyPins = require('../content/full-mock/reassessment-policy
 const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pronunciation-guide-compatible-pins.json');
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
+const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  retiredAudioReviewPins,
   nativeAzurePins.prosodySdk,
   nativeAzurePins,
   strictAzureDeliveryPins,
@@ -1294,7 +1296,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, retiredAudioReviewPins.previousFiles['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,

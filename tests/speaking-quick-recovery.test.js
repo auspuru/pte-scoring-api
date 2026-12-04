@@ -47,17 +47,17 @@ const taskPrompts = [
 
 function review(candidate, {question=savedPrompt, error, policyVersion} = {}) {
   return (clip, options) => assessRecording(clip,{
-    question,policyVersion:policyVersion??options.policyVersion,apiKey:'synthetic-key',model:'test',
+    question,policyVersion:policyVersion??options.policyVersion,model:'test',
     convert:async()=>({wav:Buffer.from('fixture'),seconds:12}),
     measure:async()=>null,
-    request:async(_url, request)=>{
+    fixtureReply:async(request)=>{
       if (error) throw error;
       const payload=JSON.parse(request.body);
       assert.equal(payload.store,false);
       const context=JSON.parse(payload.messages[1].content[0].text);
       assert.equal(context.task,question.type);
       assert.doesNotMatch(request.body,/private transcript|azureBand/);
-      assert.equal(payload.messages[1].content[1].input_audio.data,Buffer.from('fixture').toString('base64'));
+      assert.deepEqual(request.wav,Buffer.from('fixture'));
       return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(candidate)}}]})};
     }
   });

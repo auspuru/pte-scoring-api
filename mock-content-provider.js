@@ -74,9 +74,18 @@ function createProvider({ apiKey=process.env.OPENAI_API_KEY, fetch:send=fetch, o
     if (!apiKey) throw invalid('MOCK_CONTENT_UNAVAILABLE');
     const timeout = AbortSignal.timeout(timeoutMs);
     const started = Date.now();
-    const result = await send('https://api.openai.com/v1/responses', { method:'POST',
-      headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json' },
-      body:JSON.stringify(request(original,{plainText,model,reasoningEffort})), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
+    const body = JSON.stringify(request(original,{plainText,model,reasoningEffort}));
+    let result;
+    try {
+      result = await send('https://api.openai.com/v1/responses', { method:'POST',
+        headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json' },
+        body, signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw Object.assign(Error('The content assessment request could not be confirmed.'), {
+        code:'MOCK_CONTENT_CONNECTION', uncertain:true
+      });
+    }
     if (!result.ok) {
       // Provider bodies can echo input or secrets. Never log or expose them.
       const details=result.status===429?await openAiLimitDetails(result):{};

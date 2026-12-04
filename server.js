@@ -275,8 +275,13 @@ if (ANTHROPIC_API_KEY && ANTHROPIC_API_KEY.startsWith('sk-ant-')) {
 }
 
 const {createEssayProvider} = require('./essay-provider');
-const essayProvider = createEssayProvider({env:{...process.env,ESSAY_SCORING_PROVIDER:'openai'}});
-const generationProvider = require('./mock-content-provider').createProvider();
+const mockContentProvider = require('./mock-content-provider');
+const lunaModel = mockContentProvider.LUNA_MODEL;
+const lunaEffort = mockContentProvider.LUNA_REASONING_EFFORT;
+const essayProvider = createEssayProvider({env:{
+  ...process.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:lunaModel, ESSAY_OPENAI_REASONING_EFFORT:lunaEffort
+}});
+const generationProvider = mockContentProvider.createProvider();
 const generateText = (body, {timeout = 90000, signal} = {}) =>
   generationProvider.call(body,{timeoutMs:timeout,signal,plainText:true});
 const essayGrader = createEssayGrader(essayProvider,
@@ -4477,7 +4482,7 @@ const createCurrentSwtService = (call, policy = { buildJudgingPrompt, applyScori
   validationIssues: (result, summary, passage) => policy.applyScoringPolicy(result, summary, passage).assessment_issues,
   onAttemptError: details => console.warn('[swt-grade] attempt failed:', JSON.stringify(details))
 });
-const openaiSummaryProvider = require('./mock-content-provider').createProvider();
+const openaiSummaryProvider = mockContentProvider.createProvider({model:lunaModel});
 const swtJudgmentService = createCurrentSwtService(async (prompt, timeoutMs, {signal, semanticReassessment, stage} = {}) => {
   const format = require('./swt-judge-format');
   const repairReview = stage === 'repair-review';
@@ -6519,22 +6524,34 @@ async function speakingContentModel(prompt,context) {
   const response=await anthropic.messages.create(format.request(prompt,model,context),{timeout:context?.timeoutMs||(context?.wholeMockEntries?120000:60000),maxRetries:0});
   return format.response(response,context);
 }
-const mockContentProvider = require('./mock-content-provider');
-const createMockContent = model => require('./mock-content-assessment').createMockContentAssessment({
-  model,
+const createMockContent = (model, essayModel) => require('./mock-content-assessment').createMockContentAssessment({
+  model, essayModel,
   onAttemptError:details=>console.warn('[mock-content] assessment failed:',JSON.stringify(details)),
   onAssessment:details=>console.info('[mock-content]',JSON.stringify(details))
 });
-// New practice and mock assessments use Luna/high. The separate Sol service
-// is retained for frozen Full Mock snapshots from before this activation.
-const mockContent = createMockContent(mockContentProvider.LUNA_MODEL);
+// Frozen mocks keep their original text graders for remaining work.
+const mockContent = createMockContent(lunaModel, lunaModel);
+const previousLunaMockContent = createMockContent(lunaModel, mockContentProvider.MODEL);
 const previousMockContent = createMockContent(mockContentProvider.MODEL);
+const speakingLabModule = require('./speaking-lab');
+const azureSpeaking = require('./speaking-delivery');
+const assessNativeAzure = require('./azure-continuous-delivery').assessRecording;
+const assessAzureSpeaking = (recording, options = {}) => azureSpeaking.assessRecording(recording, {
+  ...options,
+  bandPolicy: azureSpeaking.contextualBands(options.bandPolicy) ? azureSpeaking.STRICT_VERSION : options.bandPolicy
+});
+const createTranscriptGrader = require('./speaking-transcript-content').create;
+const speakingContentOptions = {
+  transcribe: speakingLabModule.transcribeRecording, callModel: mockContent.speaking, model: mockContent.configuration.model
+};
+const speakingProviders = { gradePearsonContent: createTranscriptGrader(speakingContentOptions), reviewFluency: null };
 console.info('[mock-content]',JSON.stringify({event:'configured',...mockContent.configuration,
-  contentReasoningEffort:mockContentProvider.LUNA_REASONING_EFFORT,
-  essayModel:mockContentProvider.MODEL,essayReasoningEffort:mockContentProvider.REASONING_EFFORT,
+  contentReasoningEffort:lunaEffort,essayModel:lunaModel,essayReasoningEffort:lunaEffort,
   tasks:['di','rl','sgd','rts','swt','essay','sst','writing-overall'],configured:!!process.env.OPENAI_API_KEY}));
 app.use(['/api/speaking','/api/speaking-mocks'],require('./speaking-access').gate(token=>verifySessionToken(token)||verifyImpersonationToken(token),speakingAccess.allowed));
-const speakingLab = require('./speaking-lab').installSpeakingLab(app, {
+const speakingLab = speakingLabModule.installSpeakingLab(app, {
+  ...speakingProviders, assessDelivery: assessAzureSpeaking,
+  gradePearsonContent: createTranscriptGrader({ ...speakingContentOptions, gradeContent: speakingLabModule.gradePracticeContent }),
   pool: pgPool, directory: path.join(DATA_DIR, 'speaking-lab'),
   verifyToken: token => verifySessionToken(token) || verifyImpersonationToken(token),
   getAccount: getPracticeAccount,
@@ -6542,6 +6559,7 @@ const speakingLab = require('./speaking-lab').installSpeakingLab(app, {
   callModel:mockContent.speaking
 });
 const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
+  ...speakingProviders, assessAzure: assessAzureSpeaking, assessNativeAzure, academyClient: null,
   requireAdmin,
   pool:pgPool,directory:path.join(DATA_DIR,'speaking-mock'),
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),
@@ -6576,13 +6594,18 @@ const scoreSpokenSummaryFor = content => async (prompt, {sstPractice = false, ti
 };
 const scoreSpokenSummary = scoreSpokenSummaryFor(mockContent);
 const previousScoreSpokenSummary = scoreSpokenSummaryFor(previousMockContent);
-const openaiMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:mockContent.speaking,
+const createPortalMockAdapters = options => require('./full-mock/adapters').createAdapters({
+  ...speakingProviders, assessLegacyDelivery: assessAzureSpeaking, assessNativeDelivery: assessNativeAzure, ...options
+});
+const openaiMockAdapters = createPortalMockAdapters({ speakingContentModel:mockContent.speaking,
   writingContentModel:scoreSpokenSummary, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
-const previousMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+const previousLunaMockAdapters = createPortalMockAdapters({ speakingContentModel:previousLunaMockContent.speaking,
+  writingContentModel:scoreSpokenSummaryFor(previousLunaMockContent), swtGrader:previousLunaMockContent.swt, essayGrader:previousLunaMockContent.essay });
+const previousMockAdapters = createPortalMockAdapters({ speakingContentModel:previousMockContent.speaking,
   writingContentModel:previousScoreSpokenSummary, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
-const previousClaudeSstAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel:previousMockContent.speaking,
+const previousClaudeSstAdapters = createPortalMockAdapters({ speakingContentModel:previousMockContent.speaking,
   writingContentModel, swtGrader:previousMockContent.swt, essayGrader:previousMockContent.essay });
-const legacyMockAdapters = require('./full-mock/adapters').createAdapters({ speakingContentModel, writingContentModel,
+const legacyMockAdapters = createPortalMockAdapters({ speakingContentModel, writingContentModel,
   swtGrader:(question,text,options)=>judgeContentWithClaude(text,question.text,{},30000,options),
   essayGrader:createEssayGrader(createEssayProvider({anthropic})) });
 const assessmentConfig = require('./full-mock/assessment');
@@ -6591,6 +6614,10 @@ const previousClaudeSstPolicy = {
   providerConfiguration:assessmentConfig.claudeConfiguration(process.env,mockContentProvider.MODEL),
   resumeWithoutSnapshot:true
 };
+const historicalMockGraders = [
+  { adapters:previousLunaMockAdapters, providerConfiguration:assessmentConfig.configuration(process.env,lunaModel) },
+  previousClaudeSstPolicy
+];
 const fullMock = require('./full-mock/api').installFullMock(app, {
   requireAdmin,
   imageFeedbackModel:mockContent.speaking,
@@ -6605,12 +6632,12 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
     independentRecovery:process.env.NODE_ENV==='test'?null:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
-    historicalAdapters:[previousClaudeSstPolicy],
+    historicalAdapters:historicalMockGraders,
     // Attempts frozen before the model change keep their concrete providers.
     // Their successful stages are never repeated or relabelled as GPT grades.
     legacyAdapters:legacyMockAdapters,
     legacyProviderConfiguration:assessmentConfig.legacyConfiguration(),
-    providerConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.LUNA_MODEL)
+    providerConfiguration:assessmentConfig.configuration(process.env,lunaModel,lunaModel)
   }
 });
 const observeFullMockRecovery=process.env.NODE_ENV==='test'?null:require('./full-mock/recovery-observation').createRecoveryObservation({
@@ -6625,10 +6652,10 @@ const listeningMock=require('./full-mock/api').installFullMock(app,{
     adapters:openaiMockAdapters,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),
-    historicalAdapters:[previousClaudeSstPolicy],
+    historicalAdapters:historicalMockGraders,
     legacyAdapters:legacyMockAdapters,
     legacyProviderConfiguration:assessmentConfig.legacyConfiguration(),
-    providerConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.LUNA_MODEL)
+    providerConfiguration:assessmentConfig.configuration(process.env,lunaModel,lunaModel)
   },
   legacyAttempts:async username=>(await writingLab.store.list(username,{omitMockAudio:true})).filter(a=>a.kind==='mock'&&a.module==='listening').map(a=>{
     const score=require('./public/writing-lab-report').summarize(a.questions,a.results,a);

@@ -44,13 +44,13 @@ test('a recording-bound contextual score survives a retry and a different record
 });
 
 test('the request uses the original audio and prompt, with no transcript or other trait scores', async () => {
-  const result=await assessRecording(recording,{question,apiKey:'fake',model:'test',transcript:'private transcript',
+  const result=await assessRecording(recording,{question,model:'test',transcript:'private transcript',
     convert:async()=>({wav:Buffer.from('audio'),seconds:15}),
-    request:async(url,options)=>{
-      assert.match(url,/chat\/completions$/);
+    fixtureReply:async(options)=>{
+      assert.equal(options.headers,undefined);
       const input=JSON.parse(options.body);
       assert.equal(input.store,false);
-      assert.equal(input.messages[1].content[1].type,'input_audio');
+      assert.deepEqual(options.wav,Buffer.from('audio'));
       assert.match(input.messages[1].content[0].text,/representative sample/);
       assert.doesNotMatch(options.body,/private transcript/);
       return {ok:true,json:async()=>({choices:[{message:{tool_calls:[{function:{
@@ -63,7 +63,7 @@ test('the request uses the original audio and prompt, with no transcript or othe
 test('Praat measurements are added to contextual replay evidence without changing the mark', async () => {
   const payload={...conditional,evidence:[{...conditional.evidence[0],praat:{pauseSeconds:1.9}}]};
   const responses=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(payload)}}]})});
-  const candidate=await assessRecording(recording,{question,apiKey:'fake',request:responses,
+  const candidate=await assessRecording(recording,{question,fixtureReply:responses,
     convert:async()=>({wav:Buffer.from('audio'),seconds:15}),measure:async(wav,rows)=>{
       assert.equal(wav.toString(),'audio');
       assert.deepEqual(rows,conditional.evidence);
@@ -77,8 +77,8 @@ test('Praat measurements are added to contextual replay evidence without changin
 
 test('legacy reviews and failed Praat measurements keep ordinary contextual feedback', async () => {
   const {LEGACY_VERSION}=require('../speaking-fluency');
-  const args={question,apiKey:'fake',model:'test',convert:async()=>({wav:Buffer.from('audio'),seconds:15}),
-    request:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(conditional)}}]})})};
+  const args={question,model:'test',convert:async()=>({wav:Buffer.from('audio'),seconds:15}),
+    fixtureReply:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(conditional)}}]})})};
   let measured=0;
   const measure=async()=>{measured++;throw Error('measurement unavailable');};
   const legacy=await assessRecording(recording,{...args,policyVersion:LEGACY_VERSION,measure});
@@ -211,16 +211,16 @@ const twoBreaks = {score:3,reason:'Two repeated interruptions impede understandi
 
 async function replayTest({policyVersion=VERSION,initial=high,followup=twoBreaks,pauses=pauseWindows}={}){
   const requests=[],conversions=[],measurements=[];
-  const result=await assessRecording(recording,{question,apiKey:'fake',model:'test',policyVersion,
+  const result=await assessRecording(recording,{question,model:'test',policyVersion,
     convert:async()=>{conversions.push(true);return {wav:Buffer.from('audio'),seconds:15};},
     measure:async(wav,evidence,{scanPauses}={})=>{
       assert.equal(wav.toString(),'audio');
       measurements.push({scanPauses,evidence});
       return scanPauses ? {measurements:evidence.map(()=>null),pauses} : evidence.map(()=>({pauseSeconds:.8}));
     },
-    request:async(_url,options)=>{
+    fixtureReply:async(options)=>{
       const body=JSON.parse(options.body);
-      requests.push(body);
+      requests.push({...body,wav:options.wav});
       const value=requests.length===1?initial:followup;
       if(value instanceof Error)throw value;
       return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
@@ -239,7 +239,7 @@ test('Praat finds pauses even with no original replay evidence and confirms a lo
   const input=JSON.parse(requests[1].messages[1].content[0].text);
   assert.deepEqual(input.acousticReviewIntervals,pauseWindows);
   assert.doesNotMatch(JSON.stringify(input),/initialScore|reviewedScore/);
-  assert.equal(requests[1].messages[1].content[1].input_audio.data,requests[0].messages[1].content[1].input_audio.data);
+  assert.deepEqual(requests[1].wav,requests[0].wav);
   const published=await apply(recording,azure,{question,review:async()=>result});
   assert.equal(published.fluency.score,3);
   assert.equal(published.fluency.evidence[0].praat.pauseSeconds,.8);
@@ -301,10 +301,10 @@ test('an Azure fluency deduction needs evidence of actual disruption in the whol
     transcript:'The other students moved to another classroom. So I wanted to check where the new classroom is.',
     apiKey:'fake',endpoint:'https://example.invalid/stt',bandPolicy,acousticEvidence:true,
     request:async()=>({ok:true,json:async()=>({Duration:recognizedSeconds*1e7,NBest:[{PronunciationAssessment:{AccuracyScore:98,FluencyScore:fluency}}]})}),
-    reviewNaturalPauses:(original,seconds,item)=>scorer.reviewNaturalPauses(original,seconds,item,{apiKey:'fake',request:async(url,options)=>{
+    reviewNaturalPauses:(original,seconds,item)=>scorer.reviewNaturalPauses(original,seconds,item,{fixtureReply:async(options)=>{
       reviews++;
       const body=JSON.parse(options.body);
-      assert.equal(body.messages[1].content[1].input_audio.data,audio.data);
+      assert.deepEqual(options.wav,Buffer.from(audio.data,'base64'));
       assert.match(body.messages[0].content,/Natural pauses at phrase or idea boundaries/);
       assert.doesNotMatch(body.messages[1].content[0].text,/Azure|86/);
       return {ok:review!==null,json:async()=>({choices:[{message:{content:JSON.stringify(review)}}]})};
@@ -373,7 +373,7 @@ test('contextual review keeps a confirmed 5 when optional replay evidence is inv
     evidence:[{kind:'strength',start:6.396,end:7.321,phrase:'pond'},
       {kind:'strength',start:20.5,end:21,phrase:'nutrients'}]};
   const request=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(result)}}]})});
-  const marked=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{apiKey:'fixture',request});
+  const marked=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{fixtureReply:request});
   assert.equal(marked.score,5);
   assert.deepEqual(marked.evidence,[]);
   assert.match(marked.coaching,/natural phrases/);
@@ -383,13 +383,13 @@ test('an unsupported lower band is independently reviewed once, with no inferred
   let calls=0;
   const responses=[{score:4,reason:'Pause.',coaching:'Keep speaking.',evidence:[]},
     {score:5,reason:'Connected phrasing with a sentence boundary pause.',evidence:[]}];
-  const request=async(_url,options)=>{
+  const request=async(options)=>{
     const payload=JSON.parse(options.body);
     if(calls)assert.match(payload.messages[0].content,/Listen again independently/);
     const value=responses[calls++];
     return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
   };
-  const grade=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{apiKey:'fixture',request});
+  const grade=await scorer.reviewNaturalPauses(Buffer.from('fixture'),20.94,{type:'ra'},{fixtureReply:request});
   assert.equal(calls,2);
   assert.equal(grade.score,5);
 });
@@ -406,18 +406,18 @@ test('multiple measured gaps prompt a second listen for a contextual 5, with any
   for(const [followup,pauses,expected,calls] of [[supported,gaps,3,2],[top,gaps,5,2],
     [{...supported,evidence:[disruption]},gaps,5,2],[supported,gaps.slice(0,1),5,1]]){
     let requests=0;
-    const result=await scorer.reviewNaturalPauses(wav,30.12,{type:'ra'},{apiKey:'fixture',
+    const result=await scorer.reviewNaturalPauses(wav,30.12,{type:'ra'},{
       measure:async(full,evidence,options)=>{
         assert.equal(full,wav);
         assert.deepEqual(evidence,[]);
         assert.equal(options.scanPauses,true);
         return {pauses};
-      },request:async(_url,options)=>{
+      },fixtureReply:async(options)=>{
         const payload=JSON.parse(options.body);
         if(requests){
           assert.deepEqual(JSON.parse(payload.messages[1].content[0].text).acousticReviewIntervals,pauses);
           assert.match(payload.messages[0].content,/natural pause at an idea boundary/);
-          assert.equal(payload.messages[1].content[1].input_audio.data,wav.toString('base64'));
+          assert.equal(options.wav,wav);
         }
         const value=requests++?followup:top;
         return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
@@ -446,10 +446,10 @@ test('contextual delivery reviews both traits independently and checks a propose
     question,transcript:question.text+' Another phrase gives the required speech evidence.',
     bandPolicy:delivery.CONTEXTUAL_DELIVERY_VERSION,apiKey:'fixture',endpoint:'https://example.invalid',
     request:async()=>({ok:true,json:async()=>({Duration:190000000,NBest:[{AccuracyScore:85,FluencyScore:99}]})}),
-    reviewNaturalPauses:(audio,seconds,q,opts)=>scorer.reviewNaturalPauses(audio,seconds,q,{...opts,apiKey:'fixture',measure:async()=>({pauses:[]}),
-      request:async(_url,request)=>{
+    reviewNaturalPauses:(audio,seconds,q,opts)=>scorer.reviewNaturalPauses(audio,seconds,q,{...opts,measure:async()=>({pauses:[]}),
+      fixtureReply:async(request)=>{
         const body=JSON.parse(request.body);
-        assert.equal(body.messages[1].content[1].input_audio.data,recording.data);
+        assert.deepEqual(request.wav,Buffer.from(recording.data,'base64'));
         assert.equal(body.tool_choice.function.name,calls?'record_contextual_fluency':'record_contextual_delivery');
         const output=calls++?followup:{fluency,pronunciation};
         return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(output)}}]})};
@@ -462,8 +462,8 @@ test('contextual delivery reviews both traits independently and checks a propose
   assert.equal(out.pronunciation.provider,'openai');
 
   const broken={...pronunciation,score:3,pattern:'recurring_difficulty',overallImpact:'noticeable'};
-  const partial=await scorer.reviewNaturalPauses(wav,20,question,{apiKey:'fixture',includePronunciation:true,measure:async()=>null,
-    request:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({fluency:followup,pronunciation:broken})}}]})})});
+  const partial=await scorer.reviewNaturalPauses(wav,20,question,{includePronunciation:true,measure:async()=>null,
+    fixtureReply:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({fluency:followup,pronunciation:broken})}}]})})});
   assert.equal(partial.score,3);
   assert.equal(partial.pronunciation,undefined);
 
@@ -504,11 +504,11 @@ test('Azure and Praat observations reach the whole-audio reviewer for every band
         ]}]
       })}),
       reviewNaturalPauses:(wav,seconds,item,opts)=>scorer.reviewNaturalPauses(wav,seconds,item,{
-        ...opts,apiKey:'fixture',measure:async()=>({pauses:[]}),request:async(_url,options)=>{
+        ...opts,measure:async()=>({pauses:[]}),fixtureReply:async(options)=>{
           assert.equal(opts.deliveryVersion,bandPolicy);
           const body=JSON.parse(options.body);
           const input=JSON.parse(body.messages[1].content[0].text);
-          assert.equal(body.messages[1].content[1].input_audio.data,audio.data);
+          assert.deepEqual(options.wav,Buffer.from(audio.data,'base64'));
           assert.equal(input.reviewEvidence.azure.recognizedFraction,.75);
           assert.deepEqual(input.reviewEvidence.azure.words,[{word:'complete',start:2,end:2.4,accuracy:65,errorType:'Mispronunciation'}]);
           assert.equal(input.reviewEvidence.praat[0].pauseSeconds,1);
@@ -544,8 +544,8 @@ test('delivery v2 repairs invalid Pronunciation once while keeping the verified 
   const fluency={score:5,reason:'The phrasing is connected.',coaching:'Keep this grouping.',sustainedDisruption:false,evidence:[]};
   const requests=[];
   const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
-    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
-    request:async(_url,options)=>{
+    deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
+    fixtureReply:async(options)=>{
       const body=JSON.parse(options.body);
       requests.push(body.tool_choice.function.name);
       const prompt=body.messages[0].content;
@@ -574,8 +574,8 @@ test('contextual pronunciation review includes the published Pearson bands and r
       observation:'A recurring sound error makes the word unclear.',impact:'The listener needs context to identify the word.'}))};
   const fluency={score:5,reason:'The phrasing is connected.',coaching:'Keep the phrase grouping.',sustainedDisruption:false,evidence:[]};
   const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rts'}, {
-    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
-    request:async(_url,options)=>{
+    deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>({pauses:[]}),
+    fixtureReply:async(options)=>{
       const body=JSON.parse(options.body); requests.push(body.messages[0].content);
       return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({fluency,pronunciation})}}]})};
     }
@@ -597,8 +597,8 @@ test('delivery v2 requires a blind, evidence-valid third judgment to change an i
     const observed=[];
     const replies=[first,challenge,third];
     const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
-      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,measure:async()=>({pauses:[]}),
-      request:async(_url,options)=>{
+      deliveryVersion:EVIDENCE_DELIVERY_V2,measure:async()=>({pauses:[]}),
+      fixtureReply:async(options)=>{
         const body=JSON.parse(options.body);
         observed.push(body.messages);
         const value=replies.shift();
@@ -624,8 +624,8 @@ test('delivery v2 logs a rejected Pronunciation repair and keeps a valid unasses
     const logs=warn.mock.callCount();
     let calls=0;
     const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rs'},{
-      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>null,
-      request:async()=>{
+      deliveryVersion:EVIDENCE_DELIVERY_V2,includePronunciation:true,measure:async()=>null,
+      fixtureReply:async()=>{
         const value=++calls===1 ? {fluency,pronunciation:candidate} : invalid;
         return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
       }
@@ -688,10 +688,10 @@ test('shared delivery independently replays disputed Pronunciation 5s across all
   ]) {
     const calls=[];
     const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type},{
-      apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V3,includePronunciation:true,
+      deliveryVersion:EVIDENCE_DELIVERY_V3,includePronunciation:true,
       reviewEvidence:{azure:{accuracy:98,words:[{word:'opening',start:1,end:2,accuracy:65,errorType:'Mispronunciation'}]}},
       measure:async()=>({pauses:[{start:2,end:4}]}),
-      request:async(_url,options)=>{
+      fixtureReply:async(options)=>{
         const body=JSON.parse(options.body), name=body.tool_choice.function.name;
         calls.push(name);
         if(name==='record_contextual_pronunciation'){
@@ -720,8 +720,8 @@ test('shared Fluency replay can confirm recurring interruptions beyond a single 
       impact:'The listener has to wait for the rest of each phrase.'}))};
   const replies=[connected,disrupted,disrupted];
   const result=await scorer.reviewNaturalPauses(Buffer.from('fixture'),10,{type:'rts'},{
-    apiKey:'fixture',deliveryVersion:EVIDENCE_DELIVERY_V3,measure:async()=>({pauses:[{start:2,end:4}]}),
-    request:async()=>{
+    deliveryVersion:EVIDENCE_DELIVERY_V3,measure:async()=>({pauses:[{start:2,end:4}]}),
+    fixtureReply:async()=>{
       const value=replies.shift();
       return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})};
     }

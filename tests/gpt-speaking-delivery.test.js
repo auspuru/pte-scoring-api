@@ -11,34 +11,13 @@ const evidence=azure.deliveryEvidence({type:'rl'},transcript,8);
 const gptResult=()=>gpt.normalize(raw,evidence);
 const azureResult={deliveryVersion:azure.VERSION,deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:3,maximum:5},fluency:{score:3,maximum:5}};
 
-test('GPT receives actual WAV audio, uses the confirmed model and makes one bounded request',async()=>{
-  let calls=0;
-  const result=await gpt.assessRecording({mime:'audio/webm',data:'saved'},{question:{type:'rl'},transcript,apiKey:'test-only',convert:async()=>({wav:wav(),seconds:8}),request:async(url,args)=>{
-    calls++;assert.equal(url,'https://api.openai.com/v1/chat/completions');
-    const body=JSON.parse(args.body);assert.equal(body.model,'gpt-audio-1.5');assert.deepEqual(body.modalities,['text']);assert.equal(body.store,false);
-    assert.equal(body.tool_choice.function.name,'record_delivery_assessment');assert.equal(body.parallel_tool_calls,false);
-    assert(!body.messages[1].content[0].text.includes(transcript),'Do not bias the acoustic review with transcript text.');
-    assert.equal(body.response_format,undefined);assert.equal(body.messages[1].content[1].type,'input_audio');
-    assert.equal(Buffer.from(body.messages[1].content[1].input_audio.data,'base64').length,wav().length);
-    assert(args.signal);return {ok:true,json:async()=>({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'record_delivery_assessment',arguments:JSON.stringify(raw)}}]}}]})};
-  }});
-  assert.equal(calls,1);assert.equal(result.pronunciation.score,5);assert.equal(result.fluency.score,4);
-  assert.equal(result.deliveryProvider,'openai-gpt-audio');assert.equal(result.deliveryModel,'gpt-audio-1.5');
+test('Archived audio delivery preserves independently verified traits',()=>{
+  const result=gpt.normalize(raw,evidence,{model:'archived-review-model'});
+  assert.equal(gpt.assessRecording,undefined);
+  assert.equal(result.pronunciation.score,5);
+  assert.equal(result.fluency.score,4);
+  assert.equal(result.deliveryModel,'archived-review-model');
   assert.equal(result.pronunciation.accuracy,undefined,'Do not fabricate Azure-like acoustic percentages.');
-});
-
-test('Every speaking task sends the same no-deduction policy for harmless inaccuracies and recovered slips',async()=>{
-  for(const type of gpt.TASKS){
-    const spoken=transcript+' They also make local neighbourhoods healthier.';
-    const value={pronunciation:{...top(),pattern:'minor_slips'},fluency:{...top(),pattern:'minor_slips'}};
-    const result=await gpt.assessRecording({mime:'audio/wav',data:'saved'},{question:{type,text:spoken},transcript:spoken,apiKey:'test-only',convert:async()=>({wav:wav(20),seconds:20}),request:async(_,args)=>{
-      const prompt=JSON.parse(args.body).messages[0].content;
-      assert.equal(prompt,require('../delivery-rubric').instructions);
-      for(const phrase of ['must not deduct marks','Repetition of a harmless sound variation','same rule applies to every speaking task','separate content assessment'])assert(prompt.includes(phrase));
-      return {ok:true,json:async()=>({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'record_delivery_assessment',arguments:JSON.stringify(value)}}]}}]})};
-    }});
-    assert.equal(result.pronunciation.score,5,type);assert.equal(result.fluency.score,5,type);
-  }
 });
 
 test('Conversion preserves the complete response and parses ffmpeg WAV metadata',async()=>{
@@ -48,19 +27,17 @@ test('Conversion preserves the complete response and parses ffmpeg WAV metadata'
   assert.throws(()=>gpt.wavDuration(Buffer.alloc(44)),/Invalid/);
 });
 
-test('Insufficient speech withholds GPT marks and avoids the paid provider call',async()=>{
-  const result=await gpt.assessRecording({mime:'audio/wav',data:'saved'},{question:{type:'rl'},transcript:'Trees provide shade.',apiKey:'test-only',convert:async()=>({wav:wav(2),seconds:2}),request:async()=>{throw Error('Must not call');}});
-  assert.equal(result.pronunciation.score,null);assert.equal(result.fluency.score,null);
+test('Archived delivery validation preserves insufficient and independent trait evidence',()=>{
+  const result=gpt.normalize(raw,{...evidence,sufficient:false});
+  assert.equal(result.pronunciation.score,null);
+  assert.equal(result.fluency.score,null);
   const unavailable={status:'unassessed',score:null,reason:'Clipping prevents a reliable judgment.',nextStep:'Record with less clipping.',evidence:[]};
   assert.equal(gpt.normalize({pronunciation:unavailable,fluency:unavailable},evidence).pronunciation.score,null);
-});
-
-test('Malformed GPT marks and provider failures remain failures without paid repair calls',async()=>{
   const partial=gpt.normalize({...raw,pronunciation:{score:90,coaching:'Clear.'}},evidence);
-  assert.equal(partial.pronunciation.score,null);assert.equal(partial.fluency.score,4);
-  let calls=0;
-  await assert.rejects(gpt.assessRecording({mime:'audio/wav',data:'saved'},{apiKey:'test-only',question:{type:'sgd'},transcript,convert:async()=>({wav:wav(),seconds:8}),request:async()=>{calls++;return {ok:false,status:429};}}),/temporarily unavailable/);
-  assert.equal(calls,1);assert.equal(gpt.applies({type:'rts'}),true);assert.equal(gpt.applies({type:'di'}),true);
+  assert.equal(partial.pronunciation.score,null);
+  assert.equal(partial.fluency.score,4);
+  assert.equal(gpt.applies({type:'rts'}),true);
+  assert.equal(gpt.applies({type:'di'}),true);
 });
 
 async function harness(t,{failGpt=false,failAzure=false,existingAzure=false,reviewFluency,gradePearsonContent}={}){

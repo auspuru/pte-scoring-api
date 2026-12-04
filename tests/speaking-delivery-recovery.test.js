@@ -6,9 +6,9 @@ const native=()=>({ok:true,json:async()=>({RecognitionStatus:'Success',NBest:[{P
 const question={type:'rs',text:'The university library will be closed for renovation during the summer vacation.'},transcript='university library closed renovation something else again';
 test('partial content coverage cannot prevent an independent delivery judgment when the recorded phrase has enough speech',async()=>{
   assert.equal(azure.deliveryEvidence(question,transcript,9.3).sufficient,false);const e=azure.deliveryEvidence(question,transcript,9.3,{contentIndependent:true});assert.equal(e.sufficient,true);assert(e.coverage<50);assert.equal(e.evidencePolicy,'content-independent-delivery-v1');
-  const trait={status:'scored',pattern:'clear',overallImpact:'none',score:5,reason:'The recorded words are readily understood.',nextStep:'Keep this connected phrase.',evidence:[{start:1,end:2,kind:'strength',phrase:'university library',observation:'The phrase is clear and connected.',impact:''}]};let calls=0;
-  const result=await gpt.assessRecording({mime:'audio/wav',data:'saved'},{question,transcript,contentIndependent:true,apiKey:'test',convert:async()=>({wav:wav(9.3),seconds:9.3}),request:async(_,args)=>{calls++;assert(!args.body.includes(transcript));return{ok:true,json:async()=>({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',function:{name:'record_delivery_assessment',arguments:JSON.stringify({pronunciation:trait,fluency:trait})}}]}}]})};}});
-  assert.equal(calls,1);assert.equal(result.pronunciation.score,5);assert.equal(result.fluency.score,5);assert.equal(result.deliveryEvidence.sufficient,true);
+  const trait={status:'scored',pattern:'clear',overallImpact:'none',score:5,reason:'The recorded words are readily understood.',nextStep:'Keep this connected phrase.',evidence:[{start:1,end:2,kind:'strength',phrase:'university library',observation:'The phrase is clear and connected.',impact:''}]};
+  const result=gpt.normalize({pronunciation:trait,fluency:trait},e);
+  assert.equal(result.pronunciation.score,5);assert.equal(result.fluency.score,5);assert.equal(result.deliveryEvidence.sufficient,true);
   assert.equal(azure.deliveryEvidence(question,'one',.4,{contentIndependent:true}).sufficient,false,'The audio sufficiency safeguards still apply.');
 });
 test('Azure retains its own acoustic marks for a partially repeated sentence instead of withholding them for content omissions',async()=>{

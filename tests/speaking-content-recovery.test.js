@@ -92,7 +92,7 @@ for(const username of ['mahabir1','sukhpal'])test(username+' reassessment replac
  await s.mockStore.update(username,mock,()=>({id:mock,status:'submitted',startedAt:10,questions:[q],responses:[{recording:{hash:'saved'},transcript:text,content:old,azure}]}));
  let calls=0;const options={...s,username,kind:'mock',reassess:true,startedBefore:20,questionTypes:['rl'],mockCallModel:async()=>{calls++;return review();}};
  const r=await recoverLatest(options);assert.equal(r.recovered,1);assert.equal(calls,1);
- const a=await s.mockStore.get(username,mock);assert.equal(a.responses[0].content.scoringModel,'gpt-6.1-sol');assert.deepEqual(a.responses[0].azure,azure);
+ const a=await s.mockStore.get(username,mock);assert.equal(a.responses[0].content.scoringModel,require('../mock-content-provider').LUNA_MODEL);assert.deepEqual(a.responses[0].azure,azure);
  assert.deepEqual(a.responses[0].contentScoreHistory[0].previous,old);
  await recoverLatest(options);assert.equal(calls,1);
  await assert.rejects(recoverLatest({...options,username:'pppp'}),/Invalid reassessment/);

@@ -176,72 +176,17 @@ Praat can include timestamped quiet intervals and the recording's pitch span
 as playback cues. These measurements do not affect the mark. Earlier attempts
 retain the delivery policy recorded when they started.
 
-### Historical RL/SGD/RTS audio provider comparison
+### Speaking assessment providers
 
-With the existing OpenAI key configured, new Retell Lecture, Summarise Group
-Discussion and Respond to a Situation audio assessments use `gpt-audio-1.5` as the displayed pronunciation and
-fluency practice scorer. `OPENAI_SPEAKING_AUDIO_MODEL` can override that model.
-The complete saved recording is converted to WAV and sent in one bounded audio
-request; delivery is judged from audio, not inferred from transcript text. Minor
-intelligible pronunciation slips and natural pauses are accepted. No acoustic
-percentages or Pearson /90 conversion are fabricated.
+The portal transcribes recordings with its OpenAI transcription service.
+Read Aloud and Repeat Sentence compare the recognised words with the prompt.
+Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a
+Situation use the portal's Luna text grader to assess the transcript against
+the task reference. Microsoft Azure Speech supplies pronunciation and fluency.
 
-Azure remains available and assesses the same recording in the background. Its
-result cannot delay or overwrite GPT's displayed scores. Provider/model, version,
-assessment time, recording hash and separate scores are stored in each private
-attempt's `deliveryComparisons`. Both providers are visible in an open score table.
-A bounded read-only poll updates pending Azure scores without restarting playback,
-uploading audio or regrading. Polling stops on completion, leaving the result, an
-account change, an error or after three minutes. Reopening shows the latest result;
-pending comparisons interrupted by a restart can resume when the attempt is opened.
-Unavailable comparisons remain visibly unavailable. Existing successful Azure
-assessments are preserved when updating a saved attempt to GPT. Successful current
-provider results are reused on repeat submissions, including content retries.
-Explicit updates under a new policy retain earlier provider snapshots in a bounded
-history before refreshing the pair. Respond to a Situation keeps its flexible
-functional-communication content policy; the provider comparison concerns only
-pronunciation and fluency. Previously scored Azure-only RTS attempts offer an
-explicit audio update to add GPT, preserving the existing Azure assessment.
-
-The base Academy `intelligibility-delivery-v3` instructions, timestamp bounds and
-score-impact checks were ported from `auspuru/Describe/backend/audio-scoring.js`
-(source blob `48abed5def063388005e4a650fe044163244b710`). Clear accents, harmless
-isolated slips, natural boundary pauses and smooth recovery are allowed at the
-top band. GPT deductions require timestamped audible evidence and a real effect
-on clarity or connected flow. Optional polish cannot justify a deduction; an
-unsupported trait is withheld while a valid companion score survives. There are
-no paid repair calls or automatic score bonuses. Azure applies the independent
-trait policy by removing its extra prosody weighting; native accuracy and fluency
-signals still use the disclosed acoustic mapping. Its numbers remain acoustic
-practice estimates, not independently verified listener-impact judgments. The
-providers are never forced to agree and GPT does not adjust Azure's marks.
-
-The portal's current `intelligibility-delivery-v5` policy distinguishes generally
-clear delivery with minor slips from recurring or sustained difficulty across the
-whole recording. Clear speech, isolated intelligible slips, natural pauses and
-smooth recovery can receive 5/5. GPT records a separate pattern and overall impact
-for each trait before its mark. Lower marks require a recurring/sustained difficulty
-and actual listener impact. A recurring pattern needs at least two distinct,
-non-overlapping timestamped problem occurrences; a single genuine extended breakdown
-can support a sustained-difficulty assessment. A lone weak word or brief hesitation
-does not establish a recurring weakness. Unsupported deductions are withheld per
-trait, preserving a valid companion score, without extra paid repair calls.
-Each recording earns its own marks; prior attempts and assumed student ability
-cannot lower the current response's score. The UI explains the overall pattern and
-keeps one targeted action per trait instead of adding generic mandatory drills.
-Azure retains its independent whole-response acoustic aggregation and band mapping;
-individual word flags never add deductions, and coaching distinguishes an isolated
-flag from a recurring problem. Its acoustic estimate does not establish a human
-listener-impact judgment. Earlier GPT methods are labelled in the comparison table;
-an explicit update assesses the saved audio under the new method and retains the
-earlier snapshot, while an unchanged current Azure result is reused.
-
-The GPT-4o audio preview is retired; the user selected its supported replacement,
-GPT Audio 1.5. Reference: https://developers.openai.com/api/docs/deprecations and
-https://developers.openai.com/api/docs/guides/audio-chat-completions . Regression
-providers are simulated; a successful deployment does not establish provider
-agreement or which score better matches Pearson. That comparison requires reviewing
-real saved attempts with a teacher or an independent benchmark.
+Previously confirmed marks retain their saved assessment evidence. New and
+retried scoring stages use the transcript route and Azure delivery. Archived
+provider comparison evidence remains in saved records.
 
 Selecting a question is the user action that starts the exam-style flow. The browser
 requests microphone permission, audio prompts play automatically where required,

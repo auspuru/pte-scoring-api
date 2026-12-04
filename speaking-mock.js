@@ -118,14 +118,14 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
     })}:{})};
 }
 function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,
-  assessAzure=azure.assessRecording,reviewFluency,gradeResponse,gradePearsonContent,
+  assessAzure=azure.assessRecording,assessNativeAzure,reviewFluency,gradeResponse,gradePearsonContent,
   azureAvailable=azure.isConfigured(),
   assessAzureOverall=azureWhole.assess,azureOverallAvailable=azureAvailable&&azure.isConfigured(),backgroundEnabled=false,academyClient,contentModel,quietRecording,requireAdmin,deliveryReassessment={},now=Date.now}={}){
   require('./approved-audio').install(app);
   const gptAvailable=false;
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
   const reviewImageFeedback=imageFeedback.createReviewer(callModel);
-  const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
+  const progressive=mockJobs.createMockJobs({pool,directory,store,transcribe,assessAzure,assessNativeAzure,reviewFluency,callModel,gradeResponse,gradePearsonContent,quietRecording,academyClient,includeLegacy:backgroundEnabled,now});
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
@@ -219,10 +219,12 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
         }
         const current=a.responses[i];
         if(current.content.total>0&&deliveryTraits(current,'azure').missing.length){
-          const assessed=singleReview
-            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,bandPolicy:a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION})
+          const azureOnly=singleReview||reviewFluency===null;
+          const assessed=azureOnly
+            ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
+              bandPolicy:singleReview?a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION:azure.STRICT_VERSION})
             : await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now});
-          if(assessed)await patch({azure:singleReview?snapshot(assessed,r.recording):assessed});
+          if(assessed)await patch({azure:azureOnly?snapshot(assessed,r.recording):assessed});
         }
         await patch({assessmentOutcome:require('./speaking-mock-completion').receipt(q,a.responses[i],'available',now())});
         return;

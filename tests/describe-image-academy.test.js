@@ -129,7 +129,7 @@ test('Saved mock retry refreshes only old DI content, then reuses it and both co
   const lab=installSpeakingMock(app,{directory,verifyToken:()=> 'alice',getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
     callModel:async(_,context)=>{calls++;assert.equal(context.contentPolicy,academy.VERSION);return wire();},
     transcribe:async()=>{throw Error('Do not retranscribe saved words');},
-    assessGpt:async()=>{throw Error('Do not repeat GPT audio');},assessAzure:async()=>{throw Error('Do not repeat Azure audio');},
+    assessGpt:async()=>{throw Error('Do not repeat the archived delivery review');},assessAzure:async()=>{throw Error('Do not repeat Azure audio');},
     assessOverall:async()=>{throw Error('Do not repeat whole-test audio');}});
   const id=crypto.randomUUID(),recording={hash:'saved',mime:'audio/webm',data:Buffer.alloc(200).toString('base64')};
   const provider={status:'assessed',pronunciation:{score:5},fluency:{score:5}},overall={status:'assessed',overallScore:85};
