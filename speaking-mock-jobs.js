@@ -17,6 +17,14 @@ const contentValidationOnly=row=>{
   return stages.length===1&&stages[0][0]==='content'&&stages[0][1].failure==='validation';
 };
 const automaticCycles=row=>(row.data.repairs||[]).filter(r=>r.operation.startsWith('automatic:')).length;
+const NATIVE_AZURE_RECOVERY='native-azure-recovery-v1';
+function confirmedPartialAzure(data,response){
+  const azure=response?.azure,stage=data.stages?.azure;
+  const validation=stage?.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation';
+  const queued=data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY);
+  return !data.nativeAzureStarted&&(validation||queued)&&!!fluency.contentVersionFor(data.fluencyPolicy)
+    &&azure?.recordingHash===data.recordingHash&&report.deliveryTraits(response,'azure',data.fluencyPolicy).missing.length===1;
+}
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
   profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{})});
@@ -145,11 +153,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,a
     const singleReview=fluency.contentVersionFor(d.fluencyPolicy);
     if(singleReview||d.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION){
       const bandPolicy=saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION;
-      const priorAzure=response().azure;
-      const knownIncomplete=priorAzure?.recordingHash===recording.hash&&priorAzure?.status==='assessed'&&
-        Object.values(ctx.data.azureChunks||{}).some(chunk=>chunk?.result)&&!ctx.data.nativeAzureStarted;
-      const useNative=singleReview&&assessNativeAzure&&bandPolicy===delivery.STRICT_VERSION&&
-        (saved.profile?.nativeAzureFeedback||knownIncomplete||ctx.data.nativeAzureStarted);
+      const useNative=singleReview&&assessNativeAzure&&(ctx.data.nativeAzureStarted||
+        confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&bandPolicy===delivery.STRICT_VERSION));
       const scoreNative=async()=>{
         if(ctx.data.nativeAzureCompleted||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
@@ -320,15 +325,15 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,a
     for(const row of await jobs.list(uid,a.id)){
       if(row.status!=='needs_attention'||row.data.assessmentExclusion||report.exclusionFor(a,a.questions[row.data.index],row.data.index))continue;
       const held=heldStages(row);
-      const nativeRecovery=!onHold&&!row.data.nativeAzureStarted&&held.length===1&&held[0][0]==='azure'&&
-        held[0][1].detail?.code==='confirmed_delivery_validation'&&
-        Object.values(row.data.azureChunks||{}).some(chunk=>chunk?.result)&&
-        row.data.patch?.azure?.recordingHash===row.data.recordingHash;
+      const question=a.questions[row.data.index],response=a.responses[row.data.index];
+      const nativeRecovery=!onHold&&held.length===1&&held[0][0]==='azure'&&question&&
+        response?.recording?.hash===row.data.recordingHash&&hash(question)===row.data.questionHash&&
+        confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,row.data.patch,row.data.fluencyPolicy)});
       const cycles=automaticCycles(row);
       const delay=nativeRecovery?0:contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
       if(delay===undefined||Number(row.updated_at)+delay>now())continue;
       if(!canRecover(a,row,held))continue;
-      const stages=held.map(([name])=>name),operation=nativeRecovery?'native-azure-recovery-v1':'automatic:'+cycles;
+      const stages=held.map(([name])=>name),operation=nativeRecovery?NATIVE_AZURE_RECOVERY:'automatic:'+cycles;
       try{
         if(onHold){
           if(!stages.includes('academy'))await jobs.retry(uid,row.id,{stages,operation,acknowledgeUncertain:false});
