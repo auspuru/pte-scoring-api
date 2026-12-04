@@ -70,6 +70,27 @@ test('A delayed begin response and a fast device clock do not consume the visibl
  await h.click({sm:'resume',id:saved.id});const prompts=()=>h.audios.filter(a=>(a.url.startsWith('/speaking-mock-audio/')||a.url.startsWith('/practice-audio/')));
  assert.equal(prompts().length,0);await h.tick(2999);assert.equal(prompts().length,0);await h.tick(1);assert.equal(prompts().length,1);assert.equal(prompts()[0].offset,0);
 });
+test('A quiet pause in a Speaking Mock leaves the recorder running to the response deadline',async t=>{
+ const h=await harness(t,{audioCue:true});
+ await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-1'});
+ const first=await h.active(),index=first.questions.findIndex(q=>q.type==='ra');
+ await h.lab.store.update('alice',first.id,a=>{a.index=index;delete a.questionStartedAt;return a;});
+ await h.controller.open();await h.click({sm:'resume',id:first.id});
+ const started=await h.active(),clock=require('../speaking-mock').timing(started,h.env.Date.now());
+ h.env.microphoneSample=155;
+ await h.tick(clock.recordingAt-h.env.Date.now()+500);
+ assert.equal(h.starts(),1);
+ h.env.microphoneSample=128;
+ await h.tick(100);
+ await h.tick(4100);
+ assert.match(h.nodes.get('sm-microphone-warning').textContent,/recording is still running/);
+ assert.equal((await h.active()).responses[index],undefined,'A natural pause must not submit the recording early.');
+ h.env.microphoneSample=155;
+ await h.tick(100);
+ assert.equal(h.nodes.get('sm-microphone-warning').textContent,'');
+ await h.tick(clock.endsAt-h.env.Date.now());
+ assert((await h.active()).responses[index]?.recording);
+});
 test('Speaking mock reattempt skips the prompt and keeps preparation before recording',async t=>{
  const h=await harness(t);await h.controller.open();
  const id=require('node:crypto').randomUUID(),q=require('../content/speaking-mocks').papers[0].questions.find(item=>item.type==='rl');
