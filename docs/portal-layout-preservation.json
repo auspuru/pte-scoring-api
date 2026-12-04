@@ -797,14 +797,15 @@
       "full-mock/report.js": "259aefed568adb9117e6c482e1f3b077dc37930ccd16d2c2fb68dca5ddbad8c7",
       "speaking-delivery.js": "88fff49c2f18eef356b7443a3fd24eb83bf14ba80c0bae7771735e47e25f9b45",
       "speaking-feedback-view.js": "39f63e245cbd005c97fa0fb1a19aa4929a3fbcf71d0eff43a61de987ac7aacaa",
-      "speaking-mock-jobs.js": "8c949a71860e98317d5ae4954bb106e174485a961b0196a927bc9be508143c5f",
+      "speaking-mock-jobs.js": "8e3b85e19a906d3d0dc06159b3b0ac176366db6dff1fb0dbecb3fae7827dc60e",
       "speaking-mock.js": "3f61f6e9cba230e6705e26449010f716775f1b351aa391d33f276fbf0dcc65b6",
       "public/mock-speech-feedback.js": "b1d05307fb4d1f173b3c63ff83b432e5432f48619f36f726ccf57c4f2a51bd90",
       "public/speaking-mock-client.js": "61c0390cce841e3d85c16a41a3082be4fab05a616e310c9804b332f8dadf1cce",
       "public/full-mock-report.js": "7104bdbf778e9b6b349914530474658691d9b73284eb02df58a625aa288bec19",
       "content/full-mock/scoring-lock.json": "52b7b980244bcd01ab9467021d715bfb2c2bc2d16e7a2f4577094dde08ca1876",
       "content/full-mock/native-azure-feedback-compatible-pins.json": "902688350dea214520bfc2df0bf716059ee38d6f1a0e487e6c948e27738879aa",
-      "public/admin.html": "27d4e8131a4c785078679f8fa01c830df1645d29aa8be1f5cd6154915983a0d6"
+      "public/admin.html": "b8854948e044c6ef0a7ba31ced74061cefe074be8d0a004416d713c2bd145b2e",
+      "public/admin-mock-recovery.js": "4c5da7715d41ffb9837cc3505b32492b5f9a7e0d28eb20ffc5fe28b153ebb0e5"
     }
   }
 }

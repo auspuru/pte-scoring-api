@@ -36,7 +36,7 @@ test('Full Mock keeps the completed Azure receipt when OpenAI rejects Content',a
   assert.equal(azureCalls,1);
 });
 
-test('A legacy Speaking Mock fills only its missing trait without an old chunk cache',async t=>{
+for(const trigger of ['background scan','staff retry'])test(`A legacy Speaking Mock fills only its missing trait after a ${trigger}`,async t=>{
   const {createMockJobs,identity}=require('../speaking-mock-jobs');
   const {createStore}=require('../writing-lab-store');
   const {hash}=require('../scoring-jobs');
@@ -74,7 +74,10 @@ test('A legacy Speaking Mock fills only its missing trait without an old chunk c
       detail:{code:'confirmed_delivery_validation',traits:['fluency']}}}}});
   const held=await jobs.jobs.claim();
   await jobs.jobs.save(held,held.data,{status:'needs_attention'});
-  await jobs.ensure('student',attempt);
+  const diagnostics=await jobs.diagnostics('student',attempt.id);
+  assert.equal(diagnostics.jobs[0].nativeRecoveryEligible,true);
+  if(trigger==='staff retry')await jobs.repair('student',attempt.id,{mode:'native-azure-recovery-v1',jobId:id});
+  else await jobs.ensure('student',attempt);
   await jobs.wait();
   const saved=await store.get('student',attempt.id);
   assert.equal(saved.assessment.status,'ready');
