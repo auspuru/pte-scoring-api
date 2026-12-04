@@ -9,6 +9,7 @@ const deadlineScore=require('./speaking-mock-deadline-score');
 const resultReview=require('./mock-result-review');
 const {WINDOW_MS:RESPONSE_TIMEOUT_MS,createWindow}=require('./speaking-assessment-window');
 const WORKER_LEASE_MS = RESPONSE_TIMEOUT_MS + 60 * 1000;
+const REASSESSMENT_RETRY_DELAYS=[30000,120000];
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 function metadata(response){const r=structuredClone(response||{});if(r.recording)delete r.recording.data;return r;}
 function originalAzureRaw(a,index){
@@ -163,7 +164,7 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
   op.completedCount=op.items.filter(finished).length;op.failedCount=op.items.filter(item=>['failed','confirmation-pending'].includes(item.status)).length;
   if(op.currentRules){
    delete op.original;
-   op.items=op.items.map(({previous,proposed,checkpoint,stages,...item})=>{
+   op.items=op.items.map(({previous,proposed,checkpoint,stages,resume,assessmentCheckpoint,...item})=>{
     const question=a.questions[item.index],recording=a.responses[item.index]?.recording;
     const candidate=checkpoint&&question&&recording?{...checkpoint,recording}:null;
     const content=candidate&&report.validResponseContent(question,candidate,op.profile?.fluencyPolicy)
@@ -190,14 +191,14 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
     item.status=uncertain?'confirmation-pending':'failed';item.completedAt=now();
     item.message=uncertain?'The earlier request has no confirmed receipt. Staff reconciliation is required.':'The worker stopped before the reassessment was confirmed. Saved marks are retained for staff review.';
    }
-   if(op.items.some(item=>item.status==='running'))return a;const item=op.items.find(item=>item.status==='queued');
-   if(!item){op.status=op.items.every(finished)?'review':'partial';return a;}
+   if(op.items.some(item=>item.status==='running'))return a;const item=op.items.find(item=>item.status==='queued'&&!(item.retryAt>now()));
+   if(!item){op.status=op.items.some(item=>item.status==='queued')?'paused':op.items.every(finished)?'review':'partial';return a;}
    item.status='running';item.startedAt=now();item.leaseUntil=item.startedAt+WORKER_LEASE_MS;op.status='running';claimed={...structuredClone(item),profile:op.currentRules?structuredClone(op.profile):null};return a;
   });
   if(!claimed){const a=await store.get(owner,id,{omitMockAudio:true}),op=a?.deliveryReassessments?.[operation];if(op?.autoPublish&&!op.autoPublishError&&['review','partial'].includes(op.status)&&op.items.some(item=>item.status==='complete'))try{await publish(owner,id,{operation,confirmPublish:true,confirmPartial:true});}catch(error){await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation];if(['review','partial'].includes(op.status)){op.autoPublishError=true;op.message=error.status?error.message:'The updated report could not be verified. Original marks are retained.';}return a;});}return;}
   const window=createWindow({now,startedAt:claimed.startedAt});
   const remaining=()=>window.remaining();
-  let proposed,result,error,sent=false,deliveryUncertain=false;
+  let proposed,result,error,sent=false,deliveryUncertain=false,automaticRetry;
   const saveStage=async(name,stage)=>store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');item.stages||={};item.stages[name]=stage;return a;});
   async function paid(name,call,valid){await saveStage(name,{status:'calling',at:now()});try{const value=await window.run(call,{provider:true});if(!valid(value))throw Object.assign(fail('The assessment did not return a confirmed result.',503),{code:'validation'});await saveStage(name,{status:'ready',at:now()});return value;}catch(error){await saveStage(name,{status:'failed',failure:error.code==='validation'?'validation':require('./mock-recovery-policy').failure(error).code,uncertain:require('./mock-recovery-policy').failure(error).uncertain,at:now()});throw error;}}
   try{const saved=await window.run(()=>store.getResponse(owner,id,claimed.index)),q=saved?.question,r=saved?.response,recording=r?.recording;
@@ -212,15 +213,24 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
     const checkpoint=async data=>store.update(owner,id,a=>{
      const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);
      if(op.evidenceHash!==fingerprint(a)||item.status!=='running'||item.startedAt!==claimed.startedAt)throw fail('Saved evidence changed during reassessment.');
-     item.stages={recording:item.stages?.recording,...structuredClone(data.stages)};item.checkpoint=structuredClone(data.patch);return a;
+     item.stages={recording:item.stages?.recording,...structuredClone(data.stages)};item.checkpoint=structuredClone(data.patch);item.assessmentCheckpoint=structuredClone(data);return a;
     });
-    const reviewed=await assessCurrent({owner,id,question:q,recording,index:claimed.index,profile:claimed.profile,checkpoint,window,timeoutMs:remaining()});
+    const reviewed=await assessCurrent({owner,id,question:q,recording,index:claimed.index,profile:claimed.profile,checkpoint,resume:claimed.resume,window,timeoutMs:remaining()});
     proposed=reviewed.patch;
     const response={...proposed,recording};
     const marks=completion.noSpeechOutcome(q,response)?{content:0,pronunciation:0,fluency:0,total:0}
      :report.questionResult({status:'submitted',assessmentProfile:claimed.profile},q,response,claimed.index,'azure');
     const uncertain=Object.values(reviewed.stages).some(stage=>stage.status==='calling'||stage.failure==='uncertain_provider_outcome');
-    if(reviewed.status!=='ready'||marks.total===null)throw Object.assign(Error('Current scoring did not confirm all required marks.'),{uncertain});
+    if(reviewed.status!=='ready'||marks.total===null){
+     const recovery=require('./mock-recovery-policy');
+     const failed=Object.entries(reviewed.stages).filter(([,stage])=>['needs_attention','retry_wait'].includes(stage.status));
+     const delay=REASSESSMENT_RETRY_DELAYS[claimed.retryCount||0];
+     if(delay!==undefined&&!uncertain&&failed.length&&failed.every(([,stage])=>{
+      const issue=recovery.failure({status:stage.failure,code:stage.detail?.code});
+      return !issue.blocked&&([429,500,502,503,504].includes(Number(stage.failure))||stage.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation');
+     }))automaticRetry={stages:failed.map(([name])=>name),at:Math.max(now()+delay,...failed.map(([,stage])=>stage.nextAt||0))};
+     throw Object.assign(Error('Current scoring did not confirm all required marks.'),{uncertain});
+    }
     result={version:'current-speaking-mock',content:{score:marks.content},pronunciation:{score:marks.pronunciation},fluency:{score:marks.fluency}};
    }else if(singleReview){
     // Reassess from original audio under the attempt's pinned content and Azure policy.
@@ -277,6 +287,14 @@ function create({store,jobStore,transcribe,callModel,reviewFluency,gradePearsonC
    remaining();
   }catch(caught){error=caught;}
   await store.update(owner,id,a=>{const op=a.deliveryReassessments[operation],item=op.items.find(item=>item.index===claimed.index);if(item.status!=='running'||item.startedAt!==claimed.startedAt)return a;
+   if(error&&automaticRetry&&item.assessmentCheckpoint){
+    item.status='queued';item.retryAt=automaticRetry.at;item.retryCount=(item.retryCount||0)+1;
+    item.resume={data:item.assessmentCheckpoint,stages:automaticRetry.stages};
+    item.message='Background recovery scheduled for '+automaticRetry.stages.join(', ')+'. Original marks are retained.';
+    delete item.assessmentCheckpoint;
+    return a;
+   }
+   delete item.assessmentCheckpoint;delete item.resume;delete item.retryAt;
    if(error){item.status=sent&&error.providerStarted!==false||error.uncertain||Object.values(item.stages||{}).some(stage=>stage.status==='calling'||stage.uncertain)?'confirmation-pending':'failed';const stages=Object.entries(item.stages||{});
     const invalid=stages.find(([,stage])=>stage.failure==='validation');
     const recordingFailure=item.stages?.recording?.failure;

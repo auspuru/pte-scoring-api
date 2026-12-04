@@ -716,8 +716,8 @@
   "speakingAssessmentWindow": {
     "scope": "Show background recovery and retained Speaking Mock reassessment stage evidence.",
     "files": {
-      "speaking-mock-jobs.js": "468ec4447947a6daa868546ff756431b87664334e8953451cec180ee745e80a0",
-      "speaking-mock-reassessment.js": "eab7c7c2ef7f567ddde6293e157c934830121c153b90908d028cb7210f40dcf5",
+      "speaking-mock-jobs.js": "0a5c198b91ace600ac7080760d2bf74e3c8e4ca00621685c58f5283e05dcdf88",
+      "speaking-mock-reassessment.js": "8c96624eaa8908e94373dd7bc20e351d7dd4967e12b47e3f81fa7ad4e7b6feb8",
       "public/admin-azure-reassessment.js": "22fb628bc8d5c6622c9fbbf74d66199bf866f74078a369b9253d9e02b1e5a7c3",
       "public/admin-mock-recovery.js": "641004954195e5dcd2dc3a15fca3a4aeeb336093ece4d241aa0ff4abbf5b0ab1",
       "public/admin.html": "f077b6591299c66d5bccf99f7a942581f8996f86456e1bc3e3bb5897edf55c76",
