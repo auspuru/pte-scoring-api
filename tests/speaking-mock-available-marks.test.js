@@ -108,6 +108,66 @@ test('Pending delivery retains the independently confirmed Azure companion trait
  const f=await fixture(t);await f.store.update(f.owner,f.id,a=>{const r=a.responses[f.index];r.azure={status:'assessed',recordingHash:r.recording.hash,pronunciation:{score:4},fluency:{status:'unavailable'}};r.assessmentOutcome=completion.receipt(a.questions[f.index],r,'available',1234);return a;});
  const a=await f.store.get(f.owner,f.id),row=report.summarize(a).azure.questions.find(q=>q.index===f.index);assert.equal(row.pronunciation,4);assert.equal(row.fluency,null);assert.equal(row.maximum,16);assert.equal(row.total,null);assert.deepEqual(row.missing,['fluency']);
 });
+for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses Azure evidence for a missing '+missing+' review',async t=>{
+ const delivery=require('../speaking-delivery'),fluency=require('../speaking-fluency');
+ const version=fluency.contentVersionFor(fluency.AZURE_CONTENT_V2),band=delivery.EVIDENCE_DELIVERY_V3;
+ const transcript='The original response is available for both independent assessments.';
+ const companion=missing==='pronunciation'?'fluency':'pronunciation';
+ const wav=delivery.pcmWav(Buffer.alloc(32000*5)),recording={mime:'audio/wav',data:wav.toString('base64'),hash:hash(wav)};
+ const reviewed={score:4,reason:'Confirmed synthetic delivery evidence.',evidence:[]};
+ let azureCalls=0;
+ const reviewCalls=[];
+ const f=await fixture(t,{assessAzure:(audio,options)=>delivery.assessRecording(audio,{
+  ...options,apiKey:'synthetic-only',endpoint:'https://synthetic.invalid/recognition',
+  request:async()=>{
+   azureCalls++;
+   return {ok:true,json:async()=>({Duration:50000000,NBest:[{AccuracyScore:89,FluencyScore:87}]})};
+  },
+  reviewNaturalPauses:async(_wav,_seconds,_question,{includePronunciation,includeFluency,reviewEvidence})=>{
+   assert.equal(reviewEvidence.azure.accuracy,89);
+   reviewCalls.push([includePronunciation,includeFluency]);
+   if(includePronunciation&&includeFluency)return missing==='pronunciation'?reviewed:{pronunciation:reviewed};
+   return missing==='pronunciation'?{pronunciation:{...reviewed,score:3}}:{...reviewed,score:3};
+  }
+ })});
+ const index=f.questions.findIndex(q=>q.type==='rs');
+ const before=await f.store.update(f.owner,f.id,a=>{
+  Object.assign(a.assessmentProfile,{fluencyPolicy:fluency.AZURE_CONTENT_V2,deliveryBandPolicy:band,
+   completionPolicy:completion.policy(a.questions)});
+  a.assessment.status='processing';a.grading.status='pending';
+  for(const [i,q] of a.questions.entries()){
+   if(q.type==='intro')continue;
+   const r=a.responses[i];
+   if(i===index)r.recording=recording;
+   const mark=content(q);
+   r.transcript=transcript;
+   r.content={...mark,version,transcript,recordingHash:r.recording.hash,contentReview:{marks:[mark.total]}};
+   r.azure={...r.azure,deliveryProvider:'azure-speech-pronunciation'};
+   if(i===index)delete r.azure;
+  }
+  return a;
+ });
+ const progressive=f.service.progressive;
+ await progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const [job]=await progressive.jobs.list(f.owner,f.id);
+ assert.equal(job.data.stages.azure.failure,'validation');
+ const partial=job.data.patch.azure;
+ assert.equal(partial[companion].score,4);
+ assert.equal(partial[missing].score,null);
+ const body={jobId:job.id,stage:'azure',operation:'test:missing-'+missing,acknowledgeUncertain:false};
+ await progressive.repair(f.owner,f.id,body);await f.service.waitForJobs();
+ await progressive.repair(f.owner,f.id,body);await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id);
+ assert.equal(azureCalls,1);
+ assert.deepEqual(reviewCalls,[[true,true],[missing==='pronunciation',missing==='fluency']]);
+ assert.deepEqual(saved.responses[index].azure[companion],partial[companion]);
+ assert.equal(saved.responses[index].azure[missing].score,3);
+ assert.deepEqual(saved.responses[index].recording,before.responses[index].recording);
+ assert.deepEqual(saved.responses[index].content,before.responses[index].content);
+ assert.deepEqual(saved.responses.filter((_,i)=>i!==index),before.responses.filter((_,i)=>i!==index));
+ assert.equal(report.summarize(saved).azure.assessedCount,27);
+ assert.equal(saved.assessment.status,'ready');
+});
 test('New Speaking results stay pending beyond the provisional threshold and recover delivery without replacing a mark',async t=>{
  let at=1000000,calls=0;
  const f=await fixture(t,{now:()=>at,assessAzure:async()=>{

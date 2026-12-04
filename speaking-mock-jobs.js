@@ -162,11 +162,20 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,r
       if(contentValid(response())&&response().content.total>0){
         const traits=deliveryTraits(response(),'azure'),pronunciation=report.pearsonPronunciation(response());
         if(singleReview){
-          const coverageBlocks=()=>!delivery.contextualBands(saved.profile?.deliveryBandPolicy)&&
+          const bandPolicy=saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION;
+          const azure=response().azure;
+          // Reuse a partial contextual review only when its Azure evidence
+          // belongs to this recording and its cached marks match the report.
+          const previousReview=traits.missing.length===1&&!traits.manualTraits.length&&
+            azure?.deliveryProvider==='azure-speech-pronunciation'&&azure.recordingHash===recording.hash&&
+            azure.deliveryVersion===bandPolicy&&azure.deliveryEvidence?.sufficient===true&&azure.reviewEvidence?.azure&&
+            ['pronunciation','fluency'].every(name=>azure[name]&&azure[name].score===traits[name])
+            ?azure:undefined;
+          const coverageBlocks=()=>!delivery.contextualBands(bandPolicy)&&
             response().azure?.deliveryEvidence?.fluencyCoverageHold===true;
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
             question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs,
-            bandPolicy:saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION,chunkCache:ctx.data.azureChunks||{},
+            bandPolicy,previousReview,chunkCache:ctx.data.azureChunks||{},
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
             now,accept:(data,value)=>{
