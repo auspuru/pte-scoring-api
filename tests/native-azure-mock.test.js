@@ -70,6 +70,7 @@ for(const trigger of ['background scan','staff retry'])test(`A legacy Speaking M
   const id=identity(attempt,0);
   await jobs.jobs.enqueue({id,owner:'student',groupId:attempt.id,inputHash:hash({recording:recording.hash,question}),data:{
     index:0,recordingHash:recording.hash,questionHash:hash(question),fluencyPolicy:AZURE_CONTENT_V2,patch:{},
+    repairs:[{operation:'native-azure-recovery-v1',stages:['azure'],at:1}],
     stages:{azure:{status:'needs_attention',failure:'validation',attempts:3,
       detail:{code:'confirmed_delivery_validation',traits:['fluency']}}}}});
   const held=await jobs.jobs.claim();
