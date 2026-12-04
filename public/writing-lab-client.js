@@ -59,7 +59,7 @@
   function setListeningStyle(enabled){if(enabled)shell.classList.add('listening-mode');else shell.classList.remove('listening-mode');}
   function bindStudioLibrary(){
     if(!studio)return;
-    const refresh=()=>{if(!attempt){libraryPage=0;rememberContext(view);if(studio)renderPracticeCards();else return hub(view);return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
+    const refresh=()=>{if(!attempt){libraryPage=0;rememberContext(view);if(studio)renderPracticeCards();else return hub(view);return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),type:attempt?.kind||view,history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
     const search=document.getElementById('studio-search'),filter=document.getElementById('studio-filter');
     if(search)search.oninput=()=>{studioSearch=search.value;refresh();};
     if(filter)filter.onchange=()=>{studioFilter=filter.value;refresh();};
@@ -241,7 +241,7 @@
   }
   function renderPracticeCards(){
     const target=document.getElementById('studio-question-list');if(!target)return;
-    const rows=visiblePractice(view),matches=transcriptSearch?.(listeningRoute(view),studioSearch);target.innerHTML=studio?studio.rows({items:questionsFor(view),history:listeningHistory,bookmarks:bookmarks(),search:studioSearch,transcriptMatches:matches?.ids,passagePreviews:matches?.previews,filter:studioFilter}):'';
+    const rows=visiblePractice(view),matches=transcriptSearch?.(listeningRoute(view),studioSearch);target.innerHTML=studio?studio.rows({items:questionsFor(view),type:view,history:listeningHistory,bookmarks:bookmarks(),search:studioSearch,transcriptMatches:matches?.ids,passagePreviews:matches?.previews,filter:studioFilter}):'';
     const count=root.querySelector?.('.practice-library-count');if(count)count.textContent=rows.length+' questions';
   }
   async function hub(tab=view) {
@@ -269,7 +269,7 @@
       const dictation=tab==='wfd', questions=questionsFor(tab);
       libraryPage=Math.min(libraryPage,Math.max(0,Math.ceil(questions.length/12)-1));
       content='<div class="section-heading"><div><p class="eyebrow">Listening Practice</p><h2>'+(studio?'Choose a question':(tab==='wfd'?'Write From Dictation':report.labels[tab])||'Listening practice')+'</h2><p class="muted">'+(dictation?'Listen to a sentence and type exactly what you hear.':tab==='sst'?'Listen to a short lecture and write a summary of 50–70 words.':studio?.help[tab]||'Listen and answer the question.')+'</p></div><button class="secondary" data-tab="history">My attempts</button></div>'+auth
-        +'<div class="cards">'+questions.slice(libraryPage*12,libraryPage*12+12).map((q,i)=>'<article class="card">'+(q.prediction?'<p class="eyebrow">Prediction</p>':'')+'<h2>Question '+(libraryPage*12+i+1)+'</h2><div class="card-footer"><span class="meta">'+q.minutes+' minutes</span><button class="primary" data-start="'+esc(q.id)+'">Practise →</button></div></article>').join('')+'</div><nav class="exam-footer" aria-label="Question pages"><button class="secondary" data-library-page="'+(libraryPage-1)+'" '+(libraryPage===0?'disabled':'')+'>Back</button><span>'+ (libraryPage+1)+' / '+Math.max(1,Math.ceil(questions.length/12))+'</span><button class="secondary" data-library-page="'+(libraryPage+1)+'" '+((libraryPage+1)*12>=questions.length?'disabled':'')+'>Next</button></nav>';
+        +'<div class="cards">'+questions.slice(libraryPage*12,libraryPage*12+12).map((q,i)=>'<article class="card">'+(q.prediction?'<p class="eyebrow">Prediction</p>':'')+'<h2>Question '+(libraryPage*12+i+1)+'</h2><div class="card-footer"><span class="meta">'+q.minutes+' minutes</span>'+(window.QuestionReports?.button(tab, q.id, q.numberOnly ? '' : q.title) || '')+'<button class="primary" data-start="'+esc(q.id)+'">Practise →</button></div></article>').join('')+'</div><nav class="exam-footer" aria-label="Question pages"><button class="secondary" data-library-page="'+(libraryPage-1)+'" '+(libraryPage===0?'disabled':'')+'>Back</button><span>'+ (libraryPage+1)+' / '+Math.max(1,Math.ceil(questions.length/12))+'</span><button class="secondary" data-library-page="'+(libraryPage+1)+'" '+((libraryPage+1)*12>=questions.length?'disabled':'')+'>Next</button></nav>';
     }
     root.innerHTML=(studio&&practiceTypes.includes(tab)?studioWrap('<div class="studio-library">'+content+(['hcs','hiw'].includes(tab)?'<p class="studio-legacy"><button class="secondary" data-portal="listening-'+tab+'-bank">Question source: Earlier '+tab.toUpperCase()+' bank</button></p>':'')+'</div>',tab,false,true):'<div class="hub"><div class="section-heading">'+back+'</div>'+content+'</div>');
     setListeningStyle(practiceTypes.includes(tab)||(tab==='history'&&practiceTypes.includes(historyKind)));bindStudioLibrary();
@@ -389,6 +389,11 @@
     const index=questions?questions.findIndex(q=>q.id===attempt.testId):attempt.index;
     return index<0?'':'Question '+(index+1)+' of '+(questions?questions.length:attempt.questions.length);
   }
+  function reportQuestion(q, index, title = q.title) {
+    const context = attempt.kind === 'mock' || attempt.practiceSet
+      ? attempt.title + ' · Attempt ' + attempt.id + ' · Item ' + (index + 1) : 'Practice';
+    return window.QuestionReports?.button(q.type, q.id || attempt.testId + ':' + index, title || report.labels[q.type], context) || '';
+  }
   function showAttempt() {
     clearInterval(timer); clearTimeout(saveTimer); hiwPromptKey='';
     if(attempt.status==='submitted') { stopAudio(); storage.remove(draftKey()); renderResults(); return; }
@@ -402,7 +407,7 @@
     const label=isPractice(attempt)?[report.labels[q.type],questionTitle(q.type,attempt.testId,q.title)].filter(Boolean).join(' · '):report.labels[q.type];
     const volumeLabel=isPractice(attempt)?report.labels[q.type]+' audio volume':'Mock volume';
     const initialClock=responseClock()&&attempt.status==='ready'?'Starts after audio':practiceModeLabel(attempt)==='Untimed practice'&&!responseClock()?'Untimed':q.minutes+':00';
-    const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?'Random practice set':attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
+    const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?'Random practice set':attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span>'+reportQuestion(q, attempt.index, label)+'</div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
       (listening?'<div class="audio-panel"><h2>Audio recording</h2><div class="audio-meta"><span id="audio-status">Preparing audio…</span><span id="audio-time">0:00</span></div><progress id="audio-progress" value="0" max="100" aria-label="Recording progress"></progress><button id="audio-start" class="primary" disabled>'+(attempt.status==='ready'?'Play':'Play')+'</button> '+(canSkipAudio()&&!skippedAudio()?'<button type="button" id="audio-skip">Skip audio</button> ':'')+(supportedPractice()?'<button type="button" id="audio-replay">↻ Replay</button>':'')+'</div><details class="studio-notes"><summary>Notes</summary><label class="answer-label" for="notes">Notes</label><textarea id="notes" '+(attempt.status==='ready'?'disabled':'')+' class="notes-area" spellcheck="false" placeholder="Take notes while you listen…">'+esc(attempt.notes)+'</textarea></details>':'<div class="passage">'+esc(q.text)+'</div>')+
       (studio&&listening&&supportedPractice()?'<details class="studio-help"><summary>How to answer</summary><p>'+esc(studio.help[q.type])+'</p></details>':'')+(objective?listeningTasks.render(q,attempt.answers[attempt.index]):'')+'<label class="answer-label" for="answer" '+(objective?'hidden':'')+'>Your response</label><textarea id="answer" '+(objective?'hidden':'')+' spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" '+(attempt.status==='ready'?'disabled':'')+'>'+esc(attempt.answers[attempt.index])+'</textarea><div class="editor-tools" '+(objective?'hidden':'')+'><div class="clipboard"><button data-edit="cut">Cut</button><button data-edit="copy">Copy</button><button data-edit="paste">Paste</button></div><span>Words: <b id="word-count">'+count(attempt.answers[attempt.index])+'</b></span></div><p id="save-status" class="save-status">'+(attempt.status==='ready'?'Ready to begin':'Your current answer is saved on this device')+'</p></div><footer class="exam-footer">'+(attempt.kind==='mock'?'<button type="button" data-mock-pause>Pause mock</button> ':'')+'<button id="next" class="primary" '+(attempt.status==='ready'?'disabled':'')+'>'+(attempt.kind!=='mock'?'Check answer':attempt.index===attempt.questions.length-1?'Finish test':'Submit & next')+'</button></footer></section>';
     root.innerHTML=studio&&listeningWorkspace?studioWrap((attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory(),q.type,attempt.kind==='mock'):(attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory();
@@ -869,7 +874,7 @@
     const outcome=result?.improvements?.[0]||attempt.completed[0]?.reason;
     const card=q.type==='sst'?sstReviewCard(q,0,true):'<article class="review-card" id="review-0"><h3>Feedback</h3>'+(outcome?'<p>'+esc(outcome)+'</p>':'')+detail+'<h3>Your response</h3><div class="response">'+esc(answer||'No answer submitted.')+'</div><h3>Correct answer</h3><div class="response sample">'+esc(reference||'Reference answer unavailable.')+'</div>'+transcript+'</article>';
     const retry=!summary.complete&&q.type!=='sst'?'<button class="secondary" id="retry-practice-mark">Retry assessment</button>':'';
-    const content='<section class="results">'+heading+original+scores+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
+    const content='<section class="results">'+heading+reportQuestion(q, 0)+original+scores+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
     setListeningStyle(true);setRegionLabel(attempt.kind,true);
     root.innerHTML=studioWrap(practiceNavigation()+content+practiceHistory(),q.type);
     questionChanged();
@@ -1007,7 +1012,12 @@
       (overview&&overview!==nextStep?'<p>'+esc(overview)+'</p>':'')+notes+'</section>'+
       (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+(sharedHeading?details:'')+'</article>';
   }
-  function renderReviewCard(q,i) {
+  function renderReviewCard(q, i) {
+    const card = reviewCardMarkup(q, i);
+    const button = reportQuestion(q, i);
+    return button ? card.replace(/^(<article[^>]*>)/, opening => opening + button) : card;
+  }
+  function reviewCardMarkup(q,i) {
     if (q.type==='sst' && window.SstFeedback?.render) return sstReviewCard(q,i);
     if (attempt.kind !== 'mock' || q.type !== 'swt' || !window.SwtMockFeedback) return reviewCard(q,i);
     const r = attempt.results[i], answer = attempt.answers[i] || '', key = 'writing-' + i;

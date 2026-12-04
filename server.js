@@ -481,6 +481,16 @@ async function pgInitSchema() {
       PRIMARY KEY (task, kind, question_id, username)
     );
     CREATE INDEX IF NOT EXISTS practice_question_flags_user_idx ON practice_question_flags (username, task);
+    CREATE TABLE IF NOT EXISTS question_reports (
+      id             BIGSERIAL PRIMARY KEY,
+      username       TEXT NOT NULL,
+      task           TEXT NOT NULL,
+      question_id    TEXT NOT NULL,
+      title          TEXT NOT NULL,
+      context        TEXT NOT NULL,
+      message        TEXT NOT NULL,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS global_stats (
       id             INTEGER PRIMARY KEY DEFAULT 1,
       total_attempts BIGINT DEFAULT 0,
@@ -3716,6 +3726,14 @@ async function requireAdmin(req, res, next) {
 app.post('/api/admin/login',staffAdminAuth.login);
 app.post('/api/admin/logout',staffAdminAuth.logout);
 app.get('/api/admin/session',requireAdmin,(req,res)=>res.set('Cache-Control','no-store').json({authenticated:true,...req.adminAuth}));
+
+require('./question-reports').installQuestionReports(app, {
+  pool: pgPool,
+  directory: path.join(DATA_DIR, 'question-reports'),
+  verifyToken: verifySessionToken,
+  requireAdmin,
+  rateLimit
+});
 
 const speakingAccess = require('./speaking-access').install(app, { pool:pgPool, directory:path.join(DATA_DIR,'speaking-access'),
   verify:token=>verifySessionToken(token)||verifyImpersonationToken(token), getAccount:getPracticeAccount, requireAdmin });

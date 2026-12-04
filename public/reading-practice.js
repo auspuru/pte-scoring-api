@@ -495,7 +495,7 @@
       const feedback=latest?'<button type="button" class="portal-button primary" data-reading-review="'+escape(latest.id)+'" data-reading-review-uid="'+escape(q.uid)+'">View feedback</button>':'';
       const practice='<button type="button" class="portal-button" data-practice-uid="'+escape(q.uid)+'">'+(latest||draft?'Reattempt':'Practise →')+'</button>';
       const resume=draft?'<button type="button" class="portal-button practice-library-resume" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'';
-      return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:latest?'Completed · '+completed.length+' saved attempts':draft?'In progress':'Not attempted',actions:feedback+resume+practice};
+      return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:latest?'Completed · '+completed.length+' saved attempts':draft?'In progress':'Not attempted',actions:feedback+resume+practice+reportQuestion(q)};
     }));
   }
   function browseLibrary(id, query, page, selectedUid) {
@@ -571,7 +571,7 @@
     const content=item?studio.feedbackQuestion(review.originalQuestion(item.q))+studio.feedbackScore({mark,status})+timeout
       +review.question(item.q,saved.answers[item.q.uid],saved.assessments?.[item.q.uid],saved.audioStates?.[item.q.uid],item.points,item.index,saved.questions.length,task,{singlePractice:true})
       +retrySave+resume+readingQuestionHistory(saved,true):'<p role="status">No saved feedback for this question yet.</p>'+resume;
-    host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+navigation+content+'</section>');
+    host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+reportQuestion({type,uid,title})+navigation+content+'</section>');
     studio.pinNavigation(host,'.reading-practice-dock');
     if (focus) {
       globalThis.PortalQuestionNavigation?.update({question:uid,attempt:saved?.id,feedback:true,context});
@@ -639,6 +639,11 @@
     s.deadline=Date.now()+s.practiceTiming.limitSeconds*1000;activeSince=Date.now();
     return true;
   }
+  function reportQuestion(q, session, index = session?.index) {
+    const context = session && !session.practiceUid
+      ? session.name + ' · Attempt ' + session.id + ' · Item ' + (index + 1) : 'Practice';
+    return globalThis.QuestionReports?.button(q.type, q.uid, q.title || taskLabels[q.type], context) || '';
+  }
   function renderSession() {
     if (state.session && !state.session.done && state.session.questions.some(q => q.optionOrderVersion !== 1)) {
       state.session.questions = mock.prepareQuestions(state.session.questions, state.session.id || state.session.startedAt);
@@ -657,7 +662,7 @@
     if(mock.isAudio(q))prepareAudio(q);
     if(testing) {
       prepareAudio(q);
-      host.innerHTML=exam.render({session:s,question:q,metadata:sourceMeta(q),content:questionHTML(q,a),audio:mock.isAudio(q)?audioHTML(q):'',timer:timerText(),saved:saveNotice,notice:examNotice,volume:speaker?.getVolume?.() ?? 1});
+      host.innerHTML=exam.render({session:s,question:q,metadata:sourceMeta(q),content:questionHTML(q,a),audio:mock.isAudio(q)?audioHTML(q):'',timer:timerText(),saved:saveNotice,notice:examNotice,reportButton:reportQuestion({...q,title:''},s),volume:speaker?.getVolume?.() ?? 1});
       updateAutoplay();
       return;
     }
@@ -672,7 +677,7 @@
       ${s.done ? summary() : ''}
       <div class="reading-layout ${s.practiceUid?'reading-individual-layout':''}"><aside class="reading-card reading-nav" ${s.practiceUid?'hidden':''} aria-label="Reading questions"><h3>${s.done ? 'Review answers' : 'Your questions'}</h3><div class="reading-question-grid">${s.questions.map((item,i)=>`<button class="portal-button ${i===s.index?'primary':''}" data-question="${i}" ${i===s.index?'aria-current="step"':''} aria-label="Question ${i+1}${s.flags.includes(item.uid)?', flagged':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?', answered':''}">${i+1}${s.flags.includes(item.uid)?' ⚑':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?' •':''}</button>`).join('')}</div><p class="reading-note">• Answered · ⚑ Flagged</p></aside>
       <article class="reading-card reading-question"><div class="reading-question-heading"><span class="portal-eyebrow">${s.practiceUid?(stableIndex<0?'':'#'+(stableIndex+1)+' · ')+taskLabels[q.type]:'Question '+(stableIndex+1)+' of '+allQuestions.length+' · '+taskLabels[q.type]}</span><button class="portal-button" data-action="flag" aria-pressed="${s.flags.includes(q.uid)}">${s.flags.includes(q.uid)?'Unflag':'Flag for review'}</button></div><h2>${s.practiceUid&&q.title?escape(q.title):taskLabels[q.type]}</h2>${sourceMeta(q)?`<p class="reading-source-meta">${escape(sourceMeta(q))}</p>`:''}<p>${escape(q.instructions)}</p>
-      ${response}${start}${mock.isAudio(q)&&!start?audioHTML(q):''}
+      ${reportQuestion(q,s)}${response}${start}${mock.isAudio(q)&&!start?audioHTML(q):''}
       <fieldset ${review||awaiting?'disabled':''}><legend class="sr-only">Your answer</legend>${questionHTML(q,a)}</fieldset>
       ${review?explanation(q,a):''}
       ${s.practiceUid?'<div class="reading-practice-submit">'+(!review&&!awaiting?'<button class="portal-button primary" data-action="check">Check answer</button>':'')+(!awaiting?'<button class="portal-button" data-action="submit">Finish and review</button>':'')+'<span data-save-status role="status">'+escape(saveNotice)+'</span></div></article></div>'+readingQuestionHistory(s,review):`<div class="reading-actions">${s.practiceUid?'<button class="portal-button" data-action="home">Question list</button><span>Selection '+(navigationIndex+1)+' of '+libraryQuestions.length+'</span>':''}<button class="portal-button" data-move="-1" ${navigationIndex<=0?'disabled':''}>← Back</button>${!s.done&&s.mode==='practice'&&!review?'<button class="portal-button primary" data-action="check">Check answer</button>':''}${!s.done&&review&&s.practiceUid?'<button class="portal-button" data-action="retry-question">Retry this question</button>':''}${!s.done?'<button class="portal-button" data-action="submit">Finish and review</button>':''}<button class="portal-button reading-next-action" data-move="1" ${navigationIndex<0||navigationIndex>=libraryQuestions.length-1?'disabled':''}>Next <span aria-hidden="true">→</span></button></div></article></div>`}`;
@@ -803,7 +808,7 @@
     const retry=durableSwt(s)&&pending.length
       ?'<p role="status">Your summaries are saved. Assessment continues in the background.</p>'
       :pending.length?'<button class="portal-button" data-action="retry-all-swt" '+(retryable?'':'disabled')+'>'+(retryable?'Retry pending SWT assessments':'Assessing SWT responses…')+'</button>':'';
-    const question=item=>review.question(item.q,s.answers[item.q.uid],s.assessments[item.q.uid],displayAudioState(s.audioStates[item.q.uid],exam.isExam(s)),item.points,item.index,s.questions.length,taskLabels[item.q.type],{...reviewView,automatic:durableSwt(s),countUnanswered:completeEvidence(s)});
+    const question=item=>review.question(item.q,s.answers[item.q.uid],s.assessments[item.q.uid],displayAudioState(s.audioStates[item.q.uid],exam.isExam(s)),item.points,item.index,s.questions.length,taskLabels[item.q.type],{...reviewView,reportButton:reportQuestion(item.q,s,item.index),automatic:durableSwt(s),countUnanswered:completeEvidence(s)});
     const existing=host.querySelector('[data-review-session="'+encodeURIComponent(s.id)+'"]');
     if(existing){
       // Keep filters, scroll and audio controls in place as SWT assessments arrive.

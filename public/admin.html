@@ -226,6 +226,10 @@ tr:hover td { background: var(--surface-dim); }
 .tab.active { color: var(--accent-dark); border-bottom-color: var(--accent); }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
+#panelQuestionReports .table-card { padding: 24px; }
+#questionReportsList article { border-top: 1px solid var(--border); padding: 16px 0; overflow-wrap: anywhere; }
+#questionReportsList .question-report-metadata { color: var(--ink-muted); margin: 4px 0 8px; }
+#questionReportsList .question-report-message { white-space: pre-wrap; }
 
 /* Passage editor */
 .passage-list { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -450,7 +454,7 @@ tr:hover td { background: var(--surface-dim); }
     </div>
     <div class="admin-top-actions">
       <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">☀️</button>
-      <button class="btn-sm" onclick="loadUsers()">Refresh</button>
+      <button class="btn-sm" onclick="refreshAdminTab()">Refresh</button>
       <button class="btn-sm" onclick="adminLogout()">Sign Out</button>
     </div>
   </div>
@@ -458,6 +462,7 @@ tr:hover td { background: var(--surface-dim); }
   <div class="tabs">
     <button class="tab active" id="tabUsers" onclick="switchTab('users')">Users</button>
     <button class="tab" id="tabLearning" onclick="switchTab('learning')">AI Learning</button>
+    <button class="tab" id="tabQuestionReports" onclick="switchTab('questionReports')">Question Reports</button>
   </div>
 
   <div class="tab-panel active" id="panelUsers">
@@ -506,6 +511,16 @@ tr:hover td { background: var(--surface-dim); }
     <div id="learningGuidance"></div>
   </div>
 </div>
+
+<section class="tab-panel" id="panelQuestionReports" aria-labelledby="questionReportsTitle">
+  <div class="table-card">
+    <h2 id="questionReportsTitle">Question Reports</h2>
+    <button class="btn-sm" type="button" id="questionReportsRefresh">Refresh reports</button>
+    <p id="questionReportsStatus" role="status"></p>
+    <div id="questionReportsList"></div>
+    <button class="btn-sm" type="button" id="questionReportsMore" hidden>Load older reports</button>
+  </div>
+</section>
 
 <dialog class="modal-box" id="accessDatesModal" aria-labelledby="accessDatesTitle" aria-describedby="accessDatesHelp">
   <form id="accessDatesForm">
@@ -954,7 +969,17 @@ function switchTab(name) {
   document.getElementById('tabLearning')?.classList.toggle('active',name==='learning');
   document.getElementById('panelLearning')?.classList.toggle('active',name==='learning');
   if(name==='learning')window.AdminLearning?.load();
+  document.getElementById('tabQuestionReports').classList.toggle('active', name === 'questionReports');
+  document.getElementById('panelQuestionReports').classList.toggle('active', name === 'questionReports');
+  if (name === 'questionReports') window.AdminQuestionReports?.load();
   if (name === 'passages' && panelPassages && allPassages.length === 0) loadPassages();
+}
+
+function refreshAdminTab() {
+  if (document.getElementById('panelQuestionReports').classList.contains('active')) {
+    return window.AdminQuestionReports?.load();
+  }
+  return loadUsers();
 }
 
 async function loadPassages() {
@@ -1461,6 +1486,7 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 </script>
 <script src="/practice-catalogue.js?v=sha256-2a95c649b31a"></script>
 <script src="/admin-learning.js?v=1"></script>
+<script src="/admin-question-reports.js?v=1"></script>
 <script src="/admin-result-review.js?v=sha256-f99803c3fc93"></script>
 <script src="/admin-azure-reassessment.js?v=sha256-2052c36e2e1a"></script>
 <script src="/admin-full-mock-recovery.js?v=sha256-6318e29e01ce"></script>

@@ -169,7 +169,7 @@
             const history=await loadHistory();if(!valid(ticket,user)||!visible)return;
             const saved=history.filter(a=>a.questionId===target.id&&matchingMode(a)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
             if(saved)return resume(saved.id,{capture:false});
-            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+'<p>'+esc(target.instruction)+'</p><button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
+            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+reportQuestion(target)+'<p>'+esc(target.instruction)+'</p><button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
           }
           attempt=null;releasePlayback();phase='idle';await start(target.id);return;
         }
@@ -216,7 +216,7 @@
           id:q.id,number:all.findIndex(item=>item.id===q.id)+1,title:q.title,numberOnly,passage:numberOnly?null:previews?.get(String(q.id)),
           status:saved.length?'Completed · '+saved.length+' saved '+(saved.length===1?'response':'responses')+' in '+modeName(practiceMode).toLowerCase():draft?'In progress':'Not attempted',
           detail:q.predictionSource?'Weekly Prediction':'',
-          actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
+          actions:reportQuestion(q)+(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
             +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
             +(draft?'<button type="button" class="portal-button practice-library-resume" data-speaking-resume-question="'+esc(q.id)+'" data-speaking-attempt="'+esc(draft.id)+'">Resume draft</button>':'')
         };
@@ -265,6 +265,7 @@
       }catch(e){message(e.message);}finally{busy=false;refreshControls();}
       if(shouldBegin&&valid(ticket,user)&&attempt?.status==='draft'&&!attempt.recording)await begin();
     }
+    const reportQuestion = (q, id = q.id) => env.QuestionReports?.button(q.type, id, q.type === 'rs' ? '' : q.title) || '';
     function showNoFeedback(id) {
       const q=catalog.questions.find(item=>item.id===id&&item.type===activeType);
       if(!q){
@@ -275,7 +276,7 @@
       const draft=questionRecords(id).find(a=>!completed(a));
       chrome(questionNavigation()
         +studio.feedbackHeading({task:catalog.types[activeType].name,number:questionNumber(id),title:activeType==='rs'?'':q.title})
-        +'<p>No submitted response is available for this question in '+esc(modeName(practiceMode).toLowerCase())+'.</p>'
+        +reportQuestion(q)+'<p>No submitted response is available for this question in '+esc(modeName(practiceMode).toLowerCase())+'.</p>'
         +'<button type="button" class="portal-button" data-speaking-question="'+esc(id)+'">Practise</button>'
         +(draft?'<button type="button" class="portal-button" data-speaking-attempt="'+esc(draft.id)+'" data-speaking-resume-question="'+esc(id)+'">Resume draft</button>':''));
       env.PortalQuestionNavigation?.update({question:id,feedback:true,mode:practiceMode,context:filters()});
@@ -503,7 +504,7 @@
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
           +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')+promptImage(q)+examPanel
           +(attempt.recording?'<section class="speaking-card"><h3>Your saved response</h3><div id="speaking-playback"></div><p>'+esc(attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
-      chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
+      chrome(header+reportQuestion(q, attempt.questionId)+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
       env.PortalQuestionNavigation?.update({question:attempt.questionId,attempt:attempt.id,mode:reviewing?practiceMode:modeOf(attempt),feedback:reviewing,context:filters()});
