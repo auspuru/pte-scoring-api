@@ -70,11 +70,12 @@ test('New mock DI jobs use the selected GPT reviewer with the Academy rubric and
 const recording=()=>({hash:crypto.randomBytes(32).toString('hex'),data:Buffer.alloc(200,7).toString('base64'),mime:'audio/webm'});
 const {AZURE_CONTENT_VERSION,AZURE_CONTENT_V2,AZURE_CONTENT_V3}=require('../speaking-fluency');
 const {SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3}=require('../speaking-pearson-content');
-const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3}=require('../speaking-delivery');
+const {EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,STRICT_VERSION}=require('../speaking-delivery');
 for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
  [AZURE_CONTENT_VERSION,SINGLE_REVIEW_VERSION,EVIDENCE_DELIVERY_VERSION],
  [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V2],
  [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,EVIDENCE_DELIVERY_V3],
+ [AZURE_CONTENT_V2,SINGLE_REVIEW_V2,STRICT_VERSION],
  [AZURE_CONTENT_V3,SINGLE_REVIEW_V3,EVIDENCE_DELIVERY_V2]
 ]) test(`Speaking Mock publishes and reopens recording-bound scores for ${contentVersion}`,async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-single-review-'));
@@ -87,8 +88,9 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
   gradePearsonContent:async(q,audio,options)=>{contentCalls++;assert.equal(options.singleReview,contentVersion);assert.ok(options.timeoutMs>0&&options.timeoutMs<=600000);
    return {version:contentVersion,recordingHash:audio.hash,total:3,maximum:3,transcript:q.text,contentReview:{marks:[3]},scoringMode:'ai'};
   },
-  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);assert.equal(options.bandPolicy,deliveryBandPolicy);assert.ok(options.timeoutMs>0&&options.timeoutMs<=600000);
-   return {...delivery(),deliveryProvider:'azure-speech-pronunciation'};
+  assessAzure:async(audio,options)=>{azureCalls++;assert.equal(audio.hash,a.responses[index].recording.hash);assert.equal(options.transcript,a.questions[index].text);assert.equal(options.bandPolicy,deliveryBandPolicy);assert.ok(options.timeoutMs>0&&options.timeoutMs<=600000);assert.equal(options.locale,undefined);
+   const traits=delivery();traits.pronunciation.raw=98;traits.pronunciation.prosody=82;traits.fluency.raw=91.1;
+   return {...traits,deliveryVersion:deliveryBandPolicy,deliveryProvider:'azure-speech-pronunciation'};
   }});
  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
  await store.update('student',a.id,()=>a);
@@ -96,6 +98,13 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
  const saved=await store.get('student',a.id);
  const row=report.questionResult(saved,a.questions[index],saved.responses[index],index,'azure');
  assert.equal(row.status,'scored');assert.deepEqual([row.content,row.pronunciation,row.fluency],[3,5,4]);
+ if(deliveryBandPolicy===STRICT_VERSION){
+  const response=present(saved).responses[index];
+  assert.equal(response.deliveryScale,90);
+  assert.equal(response.providers.azure.pronunciation.score90,88.2);
+  assert.equal(response.providers.azure.fluency.score90,82);
+  assert.doesNotMatch(JSON.stringify(response),/prosody/i);
+ }
  await jobs.ensure('student',saved);await jobs.wait();
  const reopened=await store.get('student',a.id);
  assert.deepEqual(reopened.responses[index],saved.responses[index]);

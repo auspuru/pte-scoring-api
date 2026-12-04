@@ -7,7 +7,9 @@ const { swtQuestionSourceIdentity } = require('../writing-lab-scoring');
 const { sstIdeas } = require('../sst-idea-guide');
 const { sstHighlights } = require('../sst-highlight-guide');
 const { QUICK_RECOVERY_VERSION } = require('../speaking-fluency');
-const { VERSION: PEARSON_CONTENT_VERSION } = require('../speaking-pearson-content');
+const { VERSION: PEARSON_CONTENT_VERSION, singleReviewVersion } = require('../speaking-pearson-content');
+const { STRICT_VERSION } = require('../speaking-delivery');
+const { azureScore90 } = require('../speaking-feedback-view');
 const { TASKS } = require('./blueprint');
 const { aggregate, inputHash } = require('./aggregation');
 const { questionForPlayer } = require('./paper');
@@ -83,9 +85,9 @@ function fluencyReplay(evidence, score, seconds) {
     return [[label, range, '“' + phrase + '”', clean(row.observation, 350), clean(row.impact, 350)].filter(Boolean).join(' · ')];
   });
 }
-function speakingDeliveryFeedback(trait, score, maximum, seconds) {
-  if (!trait || !Number.isFinite(score) || !Array.isArray(trait.evidence)) return;
-  const evidence = trait.evidence.flatMap(row => {
+function speakingDeliveryFeedback(trait, score, maximum, seconds, score90) {
+  if (!trait || !Number.isFinite(score)) return;
+  const evidence = (Array.isArray(trait.evidence) ? trait.evidence : []).flatMap(row => {
     const kind = row?.kind === 'tolerated' && score === maximum ? 'practice-cue' : row?.kind;
     const {start, end} = row || {};
     if (!['strength', 'practice-cue', 'score-impact', 'acoustic-observation'].includes(kind) ||
@@ -97,10 +99,10 @@ function speakingDeliveryFeedback(trait, score, maximum, seconds) {
       .filter(key => Number.isFinite(row.praat?.[key])).map(key => [key, row.praat[key]]));
     return [{kind, phrase, start, end, observation, impact, praat}];
   }).slice(0, 6);
-  if (!evidence.length) return;
+  if (!evidence.length && score90 == null) return;
   const words = Array.isArray(trait.words) ? trait.words.slice(0, 20)
     .map(row => ({word:clean(row?.word, 200)})).filter(row => row.word) : [];
-  return {score, maximum, reason:clean(trait.reason, 480), descriptor:clean(trait.descriptor, 350),
+  return {score, maximum, ...(score90 == null ? {} : {score90}), reason:clean(trait.reason, 480), descriptor:clean(trait.descriptor, 350),
     coaching:clean(trait.coaching, 350), words, evidence};
 }
 const pendingMedia = state => state.responses.reduce((n, response) => n + response.segments.filter(segment => !segment.cancelled && !segment.finished).length, 0);
@@ -168,14 +170,14 @@ function sstReportFeedback(question, response, saved) {
 }
 function transcriptFor(job) {
   const content = job?.stages?.content?.status === 'complete' ? job.stages.content.value : null;
-  if (content?.version === PEARSON_CONTENT_VERSION) return content.transcript;
+  if (content?.version === PEARSON_CONTENT_VERSION || singleReviewVersion(content?.version)) return content.transcript;
   return job?.stages?.transcription?.status === 'complete' ? job.stages.transcription.value : '';
 }
 function hasImageFeedback(question, job, marks) {
   return marks?.status === 'assessed' && Number.isInteger(marks.scores.content) && job?.stages?.content?.status === 'complete'
     && imageFeedback.available(question, transcriptFor(job));
 }
-function feedbackFor(q, response, job, marks, trusted, recovering, automatic) {
+function feedbackFor(q, response, job, marks, trusted, recovering, automatic, strictAzure) {
   if (marks.status === 'excluded') return { overview:marks.exclusion.note + ' This question is excluded from the score calculation; the original recording is retained.', criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
   if (marks.status !== 'assessed') return { overview:reasonFor(job, trusted, recovering, automatic).action, criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
   const result = job.result, di = q.type === 'di';
@@ -188,8 +190,13 @@ function feedbackFor(q, response, job, marks, trusted, recovering, automatic) {
   const criteria = Object.entries(marks.maxima).map(([key, maximum]) => {
     const delivery = job.stages?.delivery?.traits?.[key];
     const base = { key, label:LABELS[key] || key.replace(/_/g, ' '), earned:marks.scores[key], maximum };
-    const speakingDelivery = trusted && !gated && !marks.unavailableTraits?.includes(key) && q.type !== 'asq' &&
-      ['pronunciation', 'fluency'].includes(key) && speakingDeliveryFeedback(delivery, base.earned, maximum, q.seconds);
+    const deliveryMark = ['pronunciation', 'fluency'].includes(key);
+    const confirmedDelivery = deliveryMark && trusted && !gated && !marks.unavailableTraits?.includes(key);
+    if (strictAzure && deliveryMark) {
+      base.score90 = confirmedDelivery && ['azure-speech-pronunciation','azure'].includes(delivery?.provider) && delivery.score === base.earned
+        ? azureScore90(delivery.raw) : null;
+    }
+    const speakingDelivery = confirmedDelivery && speakingDeliveryFeedback(delivery, base.earned, maximum, q.seconds, base.score90);
     if (speakingDelivery) base.delivery = speakingDelivery;
     const pearsonSpeaking = savedContent.version === PEARSON_CONTENT_VERSION;
     if (di && key === 'content') return {...base, feedback:gated?'This answer received no Content marks.':imageFeedback.overview, evidence:[], practiceWords:[]};
@@ -247,14 +254,28 @@ function summary(paper, state, at = Date.now()) {
   return { ...common, ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
     calibrated:false, official:false, profiles:Object.fromEntries(Object.entries(reportProfiles(paper, state, result)).map(([key, profile]) => [key, { status:profile.status, practiceIndex:profile.practiceIndex, practiceIndexRange:profile.practiceIndexRange }])) };
 }
-function scoreChanges(paper,state) {
+function scoreChanges(paper,state,strictAzure) {
   return Object.values(state.deliveryReassessments||{}).filter(op=>op.status==='published'&&Number.isFinite(op.publishedAt)).sort((a,b)=>b.publishedAt-a.publishedAt).map(op=>{
     const entries=op.batch?op.items.filter(item=>item.status==='complete'):[op];
     const changes=entries.flatMap(item=>{
       const index=paper.questions.findIndex(candidate=>candidate.id===item.questionId);if(index<0)return [];
       const before=item.previousScores||item.previous?.result?.scores||{},after=item.publishedScores||{pronunciation:item.result?.pronunciation?.score,fluency:item.result?.fluency?.score};
       const keys=item.needsContent||item.freshResult?['content','pronunciation','fluency']:['pronunciation','fluency'];
-      const traits=keys.filter(key=>Number.isFinite(after[key])&&before[key]!==after[key]).map(key=>({trait:LABELS[key],before:Number.isFinite(before[key])?before[key]:null,after:after[key],maximum:state.assessment.snapshot.nativeMaxima?.[item.questionId]?.[key]||5}));
+      const traits=keys.flatMap(key=>{
+        const maximum=state.assessment.snapshot.nativeMaxima?.[item.questionId]?.[key]||5;
+        if(strictAzure&&key!=='content'){
+          const previous=azureScore90(item.previous?.stages?.delivery?.traits?.[key]?.raw);
+          const updated=azureScore90(item.freshStages?.delivery?.traits?.[key]?.raw ?? item.result?.[key]?.raw);
+          return updated!=null&&updated!==previous?[{trait:LABELS[key],before:previous,after:updated,maximum:90}]:[];
+        }
+        if(!Number.isFinite(after[key])||before[key]===after[key])return [];
+        const previous=Number.isFinite(before[key])?before[key]:null;
+        if(strictAzure){
+          const {contentMark}=require('../public/speaking-sample');
+          return [{trait:LABELS[key],before:contentMark(previous,maximum).score,after:contentMark(after[key],maximum).score,maximum:6}];
+        }
+        return [{trait:LABELS[key],before:previous,after:after[key],maximum}];
+      });
       return traits.length?[{number:index+1,label:TASKS.find(task=>task.type===paper.questions[index].question.type)?.label||'Speaking',traits}]:[];
     });
     return {publishedAt:op.publishedAt,changes};
@@ -263,10 +284,13 @@ function scoreChanges(paper,state) {
 function buildReport(paper, state, at = Date.now()) {
   const result = aggregate(paper, state); // Enforces submission, paper and snapshot integrity.
   const swtSnapshotVersion = state.assessment?.snapshot?.scoringSources?.files?.['swt-scoring-policy.js']?.version;
+  const strictAzure = state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === STRICT_VERSION;
   const publicationHeld = require('../mock-result-review').held(state);
   const items = result.items.map((marks, index) => {
     const candidate = paper.questions[index], q = candidate.question, response = state.responses[index + 1], job = state.assessment?.items?.[candidate.id];
     const trusted = !!job && job.inputHash === inputHash(response) && job.snapshotHash === state.assessment?.snapshotHash;
+    const strictAzureItem = strictAzure || trusted && job.scoringReassessment?.policy === 'current' &&
+      ['pronunciation','fluency'].some(key => job.stages?.delivery?.traits?.[key]?.version === STRICT_VERSION);
     const task = TASKS.find(value => value.type === q.type), question = questionForPlayer(candidate);
     const reviewed = marks.status === 'assessed' ? swtReportReference(q, job.result, swtSnapshotVersion) : null;
     const facts = q.type === 'di' ? imageFeedback.evidence(q).facts
@@ -285,12 +309,13 @@ function buildReport(paper, state, at = Date.now()) {
       recordings.length === 1 && recordings[0].ready && !recordings[0].reviewRequired ? recordings[0].id : null;
     const transcription = trusted ? clean(transcriptFor(job), 20000) : '';
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
+      ...(strictAzureItem && marks.maxima?.pronunciation===5 ? {deliveryScale:90} : {}),
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
       assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
       feedback:{
-        ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
+        ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state),strictAzureItem),
         ...(trusted && !publicationHeld && hasImageFeedback(q, job, marks) ? {imageFeedbackAvailable:true} : {}),
         ...(q.type === 'sst' ? { sstCoverage:sstReportFeedback(q, response, marks.status === 'assessed' && trusted ? job.result.native?.sstCoverage ?? job.result.sstCoverage : null) } : {})
       }, practice:{ path:'#/' + GUIDANCE[q.type][0], instruction:GUIDANCE[q.type][1] } };
@@ -313,7 +338,7 @@ function buildReport(paper, state, at = Date.now()) {
   const automaticAssessment=needsAllQuestions(state)||recoveringExclusions(state);
   return { ...result, automaticAssessment, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
     retryAvailable:!automaticAssessment&&!require('../mock-result-review').held(state)&&!Object.values(state.assessment?.items||{}).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)) && !result.ready && assessmentStatus !== 'processing' && assessmentStatus !== 'version-mismatch' && items.some(item => item.status !== 'assessed' && item.assessment.label !== 'Recording needs recovery'),
-    recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state), groups, items, priorities, impactFeedback,
+    recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state,strictAzure), groups, items, priorities, impactFeedback,
     interpretation:{ label:'Provisional', calibration:'Not yet calibrated', description:'These are IPT practice indices out of 90. They are not official Pearson scores or predictions of an exam result.',
       overall:'Overall is calculated directly from task contributions, independently of the four skill indices. Its range preserves three weights published as <1%; it is not an exam-score confidence interval.',
       incomplete:require('./aggregation').availableMarks(state)?'Scores use the available assessed marks. Unavailable traits and excluded questions do not count in the score calculation. A Full Mock score is unavailable when an entire task contributing to that score has no verified marks.':'The report is complete when every response has a verified assessment or an explicit instructor exclusion. Excluded recordings are noted and removed from the scoring denominator. Required missing assessments keep the affected indices pending.' } };

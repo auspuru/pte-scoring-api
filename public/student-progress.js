@@ -24,6 +24,10 @@ function swtScore(a){
 function speakingScore(a){
  const r=a.result;
  if(!r||a.assessment?.status==='pending'||a.assessment?.status==='error'||r.scoringMode==='local'||r.score_provisional)return 'Pending';
+ if(r.deliveryScale===90&&root.SpeakingSample?.contentMark){
+  const {score,maximum}=root.SpeakingSample.contentMark(r.total,r.maximum);
+  return savedScore(score,maximum,' content');
+ }
  return savedScore(r.total,r.maximum,' content');
 }
 function scoredPoints(rows,score,when,source='practice'){

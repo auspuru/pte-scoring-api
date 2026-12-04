@@ -169,6 +169,7 @@ const practiceQuestionFirstPins = require('../content/full-mock/practice-questio
 const legacyReportPins = require('../content/full-mock/legacy-report-compatible-pins.json');
 const speakingMockRepeatPins = require('../content/full-mock/speaking-mock-repeat-compatible-pins.json');
 const singleReviewAzurePins = require('../content/full-mock/single-review-azure-compatible-pins.json');
+const strictAzureDeliveryPins = require('../content/full-mock/strict-azure-delivery-compatible-pins.json');
 const rtsPracticeBandPins = require('../content/full-mock/rts-practice-bands-compatible-pins.json');
 const sharedDeliveryReplayPins = require('../content/full-mock/shared-delivery-replay-compatible-pins.json');
 const rtsPracticeScoringPins = require('../content/full-mock/rts-practice-scoring-compatible-pins.json');
@@ -198,6 +199,7 @@ const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pron
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const recentSourcePins = [
+  strictAzureDeliveryPins,
   require('../content/full-mock/practice-recording-worker-compatible-pins.json'),
   require('../content/full-mock/speaking-assessment-window-compatible-pins.json'),
   require('../content/full-mock/speaking-recording-upload-compatible-pins.json'),

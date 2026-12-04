@@ -9,12 +9,18 @@ function projectEvidence({kind, phrase, start, end, impact, observation, praat} 
   return addMeasurements([{kind, start, end, observation: observation.trim()}], [praat])[0];
 }
 
-function deliveryTrait(trait) {
+function azureScore90(raw) {
+  return Number.isFinite(raw) && raw >= 0 && raw <= 100 ? Math.round(raw * 9) / 10 : null;
+}
+
+function deliveryTrait(trait, {strictAzure=false}={}) {
   if (!trait) return null;
   const {score, maximum, status, descriptor, reason, coaching, nextStep} = trait;
   const words = Array.isArray(trait.words) ? trait.words.map(({word}) => ({word})) : [];
   const evidence = Array.isArray(trait.evidence) ? trait.evidence.filter(Boolean).map(projectEvidence).filter(Boolean) : [];
-  return {score, maximum, status, descriptor, reason, coaching, nextStep, words, evidence};
+  return {score, maximum, status, descriptor, reason, coaching, nextStep, words, evidence,
+    ...(strictAzure ? {score90: Number.isFinite(score) && trait.manualOverride !== true && trait.provider !== 'openai'
+      ? azureScore90(trait.raw) : null} : {})};
 }
 
-module.exports = {deliveryTrait};
+module.exports = {deliveryTrait, azureScore90};

@@ -93,6 +93,47 @@ test('Speaking delivery retains existing acoustic coaching and projects it witho
   assert.deepEqual(item.feedback.criteria.find(row => row.key === 'pronunciation').practiceWords, ['entrance']);
   assert(!JSON.stringify(item).includes('private-provider')); assert(!JSON.stringify(item).includes('SECRET'));
 });
+test('Full Mock speaking shows /6 Content and Azure /90 delivery with replayable mistakes', () => {
+  const {STRICT_VERSION}=require('../speaking-delivery');
+  const state=complete(), candidate=paper.questions.find(row=>row.question.type==='rs');
+  const index=paper.questions.indexOf(candidate), response=state.responses[index+1], job=state.assessment.items[candidate.id];
+  const segment={id:randomUUID(),mime:'audio/webm',finished:true,chunkCount:1,chunks:{0:{stored:true}}};
+  response.segments=[segment];
+  job.inputHash=inputHash(response);
+  job.result=adapters.result(candidate.question,{content:2,pronunciation:4,fluency:4});
+  job.stages={
+    content:{status:'complete',value:{version:require('../speaking-pearson-content').SINGLE_REVIEW_VERSION,transcript:'The words actually heard.'}},
+    delivery:{status:'complete',traits:{
+      pronunciation:{score:4,provider:'azure-speech-pronunciation',version:STRICT_VERSION,raw:96.4,evidence:[
+        {kind:'practice-cue',phrase:'reading',start:1,end:1.25,observation:'Replay this word.'}
+      ]},
+      fluency:{score:4,provider:'azure-speech-pronunciation',version:STRICT_VERSION,raw:91.1,evidence:[
+        {kind:'practice-cue',phrase:'notes … class',start:1.3,end:2.75,observation:'Listen for a long gap.'}
+      ]}
+    }}
+  };
+  const item=reports.buildReport(paper,state).items[index];
+  assert.deepEqual(item.scores,{content:2,pronunciation:4,fluency:4});
+  assert.equal(item.transcript,'The words actually heard.');
+  const {document}=parseHTML(renderer.review(item));
+  assert.deepEqual([...document.querySelectorAll('.ipr-trait strong')].map(node=>node.textContent),['4','86.8','82']);
+  assert.deepEqual([...document.querySelectorAll('.ipr-trait small')].map(node=>node.textContent),['/6','/90','/90']);
+  assert.deepEqual([...document.querySelectorAll('td a[data-speaking-replay]')].map(node=>node.dataset.start),['1','1.3']);
+  assert.doesNotMatch(document.querySelector('article').textContent,/Prosody|10\/13 marks/);
+  state.deliveryReassessments={published:{status:'published',publishedAt:1061000,questionId:candidate.id,
+    previous:structuredClone(job),publishedScores:job.result.scores,
+    result:{pronunciation:{score:4,raw:96.8},fluency:{score:4,raw:91.1}}}};
+  assert.deepEqual(reports.buildReport(paper,state).scoreChanges[0].changes[0].traits,[
+    {trait:'Pronunciation',before:86.8,after:87.1,maximum:90}
+  ]);
+  const earlier=complete(require('./helpers/sst-coaching-baseline').strictAzureDeliveryBaseline(state.assessment.snapshot));
+  const earlierJob=earlier.assessment.items[candidate.id];
+  assert.equal(reports.buildReport(paper,earlier).items[index].deliveryScale,undefined);
+  Object.assign(earlierJob,{result:job.result,stages:job.stages,scoringReassessment:{policy:'current',snapshotHash:state.assessment.snapshotHash}});
+  const reassessed=reports.buildReport(paper,earlier).items[index];
+  assert.equal(reassessed.deliveryScale,90);
+  assert.equal(reassessed.feedback.criteria.find(row=>row.key==='pronunciation').score90,86.8);
+});
 test('Speaking delivery report projects contextual Fluency evidence with replay times', () => {
   const state = complete(), job = state.assessment.items[paper.questions[0].id];
   job.stages.delivery = { status:'complete', traits:{ fluency:{ score:5, reason:'The grouping makes the contrast easy to hear.', provider:'private-provider', evidence:[
@@ -246,7 +287,7 @@ test('Every task review is readable and escaped, with no form controls that can 
   assert.equal(document.querySelectorAll('#fm-review-select option').length, 65);
   for (const item of report.items) {
     const { document:doc } = parseHTML(renderer.review(item)); assert(doc.querySelector('h3,h4')); assert.equal(doc.querySelector('textarea,input,select'), null); assert(doc.querySelector(item.type==='swt'?'details.swt-submitted-sample':'details.fm-reference'));
-    assert.match(doc.querySelector('article').textContent, /marks/);
+    assert.match(doc.querySelector('article header').textContent, item.deliveryScale===90 ? /Assessed/ : /marks/);
   }
 });
 test('Student reports show results and coaching without exposing calculation details', () => {

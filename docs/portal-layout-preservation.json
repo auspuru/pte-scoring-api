@@ -716,6 +716,7 @@
   "speakingAssessmentWindow": {
     "scope": "Show background recovery and retained Speaking Mock reassessment stage evidence.",
     "files": {
+      "scoring-jobs.js": "2c023af41e29629fd721add9cc4d7dda9c9054e1e943c84fd7e79a60bbb38c6e",
       "speaking-mock-jobs.js": "0a5c198b91ace600ac7080760d2bf74e3c8e4ca00621685c58f5283e05dcdf88",
       "speaking-mock-reassessment.js": "8c96624eaa8908e94373dd7bc20e351d7dd4967e12b47e3f81fa7ad4e7b6feb8",
       "public/admin-azure-reassessment.js": "22fb628bc8d5c6622c9fbbf74d66199bf866f74078a369b9253d9e02b1e5a7c3",
@@ -741,6 +742,27 @@
       "requestAssessment": "8dde5cb2dd4336e1050134ab912b71f65c51de1c761215aef73f71b390e1158c",
       "uploadRecording": "94981c12167126990f5a158e36c61df3f4a01d575942fd86f05c23e7e5a6b760",
       "mountPlayback": "1e0fe3db353f7db9c7e634d3c3768a4cc8c57995df3c1f030fb4de2d56643237"
+    }
+  },
+  "strictAzureDelivery": {
+    "files": {
+      "full-mock/assessment.js": "891e8314487970946230cd5b06865c0993bfb53156ddfae59d864ec863959709",
+      "full-mock/delivery-reassessment.js": "3f19eede4d2558fb7ef5a531d469e87475d334bb66aff7eabcb5c3e4a4bc3db1",
+      "full-mock/report.js": "f6a5a4ea4b1f1c7e0dcd48752ff7bdad8aebf24cfef52cb87013ad6976b5edbe",
+      "full-mock/rubrics.js": "8c617a909ec8e48c0a3787e377cb7d58e3a5e538391bcebd963c8c5b47c1c104",
+      "speaking-delivery.js": "96a3a4fc2f6d03cde72a703f0498cb4abcbe77e74ba07a7576bbd3aecacb233f",
+      "speaking-lab.js": "2edd6c1d88809c8afa2b4c0ae2afd879da3d1f37a44228df35279943d7d1a92c",
+      "public/full-mock-report.js": "0c2c3951df8004f1c656df24cb4482ce5a0b5eb4e5eda009a23935f82e3ec849",
+      "public/speaking-practice.js": "9b6e4d1e427a6757a3e2f9b86b31cce003eb03e96e16bea6556d405d0351c736",
+      "public/speaking-mock-client.js": "aa70050b11efbb0289288d6cfd6660ce0018951c2bd6184b2117ba838e96d8ef",
+      "public/speaking-sample.js": "a3f8cca409d3ecb735bcb07cee42c9cc082fc8b7a79331badf33bc74271bdab2",
+      "speaking-feedback-view.js": "4c676777946a3585ab17e1b5e8a5c54107a9e1256741aa10bd63b1d24f8149a9",
+      "speaking-mock.js": "66c6e6eeeeded4c58a0f9360eeabac4e4f03033484230080f3010ed6b2d6e07a",
+      "content/full-mock/scoring-lock.json": "fac2c9a213cd003c589dff53aa097114c0179a5ad2c75fc3d9ee745826c28710",
+      "content/full-mock/strict-azure-delivery-compatible-pins.json": "48048d4fd2bae4909bcd8f11b695cffbff2d9582ed812fa7e5e9ca3234e7e049"
+    },
+    "speakingFunctions": {
+      "feedback": "f00dbebb56d7b48252a5ea096185dd666a40d545f36be112b861ce2b6d57ae2e"
     }
   }
 }

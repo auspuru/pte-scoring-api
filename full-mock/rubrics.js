@@ -39,7 +39,7 @@ const RUBRICS = {
 };
 const VERSION_EXPORTS = {
   'speaking-scoring.js': 'VERSION', 'delivery-rubric.js': 'RUBRIC_VERSION',
-  'speaking-delivery.js': 'EVIDENCE_DELIVERY_V3', 'gpt-speaking-delivery.js': 'VERSION', 'speaking-fluency.js': 'VERSION', 'spoken-summary-policy.js': 'VERSION',
+  'speaking-delivery.js': 'STRICT_VERSION', 'gpt-speaking-delivery.js': 'VERSION', 'speaking-fluency.js': 'VERSION', 'spoken-summary-policy.js': 'VERSION',
   'speaking-pearson-content.js': 'SINGLE_REVIEW_VERSION', 'speaking-pearson-pronunciation.js': 'version',
   'essay-assessment-service.js': 'SINGLE_REVIEW_VERSION',
   'situation-content-policy.js': 'VERSION', 'situation-content-policy-developed.js': 'VERSION', 'writing-lab-scoring.js': 'VERSION',

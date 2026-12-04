@@ -135,6 +135,37 @@ test('the stricter Azure policy raises the top two bands and withholds high flue
   assert.equal((await assess(1.2,86)).fluency.score,3);
   assert.equal((await assess(1.2,100,delivery.VERSION)).fluency.score,5);
 });
+test('Strict Azure delivery keeps independent raw traits and highlights recording cues for all speaking tasks',async t=>{
+  const delivery=require('../speaking-delivery');
+  const audio={mime:'audio/wav',data:delivery.pcmWav(Buffer.alloc(32000*13)).toString('base64')};
+  const text='Please bring your reading notes because the class starts early and we need them to discuss the first chapter.';
+  const praat=t.mock.method(require('../speaking-praat'),'replayEvidence',async()=>[]);
+  const contextual=t.mock.fn(async()=>({score:1}));
+  const request=t.mock.fn(async(url,{headers})=>{
+    assert.equal(new URL(url).searchParams.get('language'),'en-US');
+    assert.equal(JSON.parse(Buffer.from(headers['Pronunciation-Assessment'],'base64')).EnableProsodyAssessment,'True');
+    const word=(text,offset,accuracy,errorType='None')=>({Word:text,Offset:offset*1e7,Duration:2500000,
+      PronunciationAssessment:{AccuracyScore:accuracy,ErrorType:errorType}});
+    return {ok:true,json:async()=>({Duration:120000000,NBest:[{
+      PronunciationAssessment:{AccuracyScore:96.4,FluencyScore:91.1,ProsodyScore:81.6,PronScore:67},
+      Words:[word('reading',1,68),word('notes',1.3,96),word('class',2.5,74,'Mispronunciation'),word('early',2.9,94)]
+    }]})};
+  });
+  for(const type of ['ra','rs','di','rl','sgd','rts']){
+    const result=await delivery.assessRecording(audio,{question:{type,text},transcript:text,apiKey:'fixture',
+      endpoint:'https://example.invalid/stt',locale:'en-US',bandPolicy:delivery.STRICT_VERSION,acousticEvidence:true,request,reviewNaturalPauses:contextual});
+    assert.equal(result.deliveryProvider,'azure-speech-pronunciation');
+    assert.deepEqual([result.pronunciation.raw,result.fluency.raw,result.pronunciation.prosody],[96.4,91.1,81.6]);
+    assert.deepEqual([result.pronunciation.score,result.fluency.score],[4,4]);
+    assert.deepEqual(result.pronunciation.evidence.filter(row=>row.kind==='practice-cue').map(row=>row.phrase),['reading','class']);
+    const cue=result.fluency.evidence.find(row=>row.kind==='practice-cue');
+    assert.deepEqual([cue.phrase,cue.start,cue.end],['notes … class',1.3,2.75]);
+  }
+  assert.equal(request.mock.callCount(),6);
+  assert.equal(contextual.mock.callCount(),0);
+  assert.equal(praat.mock.callCount(),0);
+});
+
 test('Azure attaches optional Praat evidence while keeping both delivery marks',async t=>{
   const praat=require('../speaking-praat'),azureDelivery=require('../speaking-delivery');
   const wav=azureDelivery.pcmWav(Buffer.alloc(32000*7));
@@ -314,7 +345,7 @@ test('saved fluency retry reuses confirmed Azure marks without rerunning Azure',
   const delivery=require('../speaking-delivery');
   const wav=delivery.pcmWav(Buffer.alloc(32000*30));
   const recording={mime:'audio/wav',data:wav.toString('base64'),hash:'same-recording'};
-  const cached={recordingHash:recording.hash,deliveryVersion:delivery.STRICT_VERSION,
+  const cached={recordingHash:recording.hash,deliveryVersion:delivery.NATURAL_PAUSES_VERSION,
     deliveryEvidence:{sufficient:true,fluencyCoverageHold:true},deliveryFailureTraits:['fluency'],
     pronunciation:{score:5,raw:98},fluency:{score:null,raw:96},status:'assessed'};
   const options={question:{type:'ra'},reviewNaturalPauses:async(audio,seconds)=>{
@@ -333,6 +364,8 @@ test('saved fluency retry reuses confirmed Azure marks without rerunning Azure',
   assert.equal(unavailable.fluency.score,null);
   assert.equal(unavailable.deliveryEvidence.fluencyCoverageHold,true);
   assert.strictEqual(await delivery.retryContextualFluency({...recording,hash:'different'},cached,options),cached);
+  const strict={...cached,deliveryVersion:delivery.STRICT_VERSION};
+  assert.strictEqual(await delivery.retryContextualFluency(recording,strict,options),strict);
 });
 
 test('contextual review keeps a confirmed 5 when optional replay evidence is invalid', async () => {

@@ -301,14 +301,16 @@
       const ticket=serial,version=playerVersion,storedKey=key(id,index);
       if(!owner||!valid(ticket))return;
       const inFlight=uploads.get(storedKey);
-      if(inFlight)return inFlight;
+      // Continue must be able to save the same recording even while a request
+      // from before Pause is still pending.
+      if(inFlight?.ticket===ticket&&inFlight.version===version)return inFlight.request;
       const request=(async()=>{
         const saved=await api('/attempts/'+id+'/recordings/'+index,blob,true);
         await pending('delete',storedKey);
         if(valid(ticket)&&version===playerVersion&&a?.id===id&&a.index===index&&!pauseRequest&&!a.pause){a=saved;message('Recording saved. Select Next to continue.');const node=doc.getElementById('sm-upload');if(node)node.hidden=true;tick();}
       })();
-      uploads.set(storedKey,request);
-      try{await request;}finally{if(uploads.get(storedKey)===request)uploads.delete(storedKey);}
+      const attempt={ticket,version,request};uploads.set(storedKey,attempt);
+      try{await request;}finally{if(uploads.get(storedKey)===attempt)uploads.delete(storedKey);}
     }
     async function finishAtDeadline(){
       if(ending)return;ending=true;const ticket=serial;
@@ -421,7 +423,18 @@
       }catch(error){message(error.message);}finally{busy=false;if(button){button.disabled=false;button.innerHTML='Next <span aria-hidden="true">➜</span>';}}
     }
     async function refresh(){const ticket=serial,saved=await api('/attempts/'+a.id);if(!valid(ticket))return;a=saved;if(a.status==='submitted'||a.submission){release();results();}else if(a.pause)showPause();else{renderExam();protectedMode();tick();}}
-    function score(trait){return trait?.score==null?'—':esc(trait.score)+'/5'+(trait.manualOverride?' (manual override)':'');}
+    function score(trait,scale){
+      const value=scale===90?trait?.score90:trait?.score;
+      return value==null?'—':esc(value)+'/'+(scale??5)+(trait.manualOverride?' (manual override)':'');
+    }
+    function contentScore(response){
+      const result=response.content;
+      if(response.deliveryScale===90&&imageSample?.contentMark){
+        const mark=imageSample.contentMark(result.total,result.maximum);
+        return esc(mark.score)+'/'+mark.maximum;
+      }
+      return esc(result.total)+'/'+esc(result.maximum);
+    }
     const setMarkup=(node,markup)=>{if(node&&node.innerHTML!==markup)node.innerHTML=markup;};
     const answers=()=>a?.responses?.filter(r=>r.question.type!=='intro')||[];
     const visibleAnswers=()=>answers().filter(r=>reportFilter==='all'||r.question.type===reportFilter);
@@ -510,7 +523,7 @@
       setMarkup(doc.getElementById('sm-task-picker'),tasks.map(([type,label,n])=>'<option value="'+type+'"'+(reportFilter===type?' selected':'')+'>'+esc(label)+' ('+n+')</option>').join(''));
       setMarkup(doc.getElementById('sm-question-picker'),visible.map(r=>'<option value="'+r.index+'"'+(selected===r.index?' selected':'')+'>'+esc(answerLabel(r))+' · '+esc(r.question.title||labels[r.question.type])+'</option>').join(''));
       if(count)count.textContent=visible.length+' question'+(visible.length===1?'':'s')+(reportFilter==='all'?' in this mock':' in this task');
-      setMarkup(list,visible.map(r=>'<button type="button" class="sm-question-link" data-sm="review" data-index="'+r.index+'" aria-current="'+(selected===r.index?'true':'false')+'"><span><strong>'+esc(answerLabel(r))+'</strong><small>'+esc(r.question.title||labels[r.question.type])+'</small></span><span class="sm-content-badge">'+(r.exclusion?'Excluded':r.content?.total==null?(r.recording?(a.grading?.status==='complete'?'Unavailable':'Pending'):'Skipped'):esc(r.content.total)+'/'+esc(r.content.maximum))+'</span></button>').join(''));
+      setMarkup(list,visible.map(r=>'<button type="button" class="sm-question-link" data-sm="review" data-index="'+r.index+'" aria-current="'+(selected===r.index?'true':'false')+'"><span><strong>'+esc(answerLabel(r))+'</strong><small>'+esc(r.question.title||labels[r.question.type])+'</small></span><span class="sm-content-badge">'+(r.exclusion?'Excluded':r.content?.total==null?(r.recording?(a.grading?.status==='complete'?'Unavailable':'Pending'):'Skipped'):contentScore(r))+'</span></button>').join(''));
     }
     function updateNextSteps(){
       const current=answers().find(r=>r.index===selected&&r.content?.improvements?.length);
@@ -529,7 +542,7 @@
       setMarkup(summary,layout.hero({title:a.title,user:owner,at:a.startedAt,count:a.questionCount,overall:overallScore,skills:[{name:'Speaking',value:overallScore}],status:provisional?'Provisional':complete?'Completed':'Assessing'})+(provisional?'':layout.contributions({section:'speaking',groups:value?.byType}))+(value?'<p class="sm-muted">'+esc(Math.max(0,(value.assessedCount||0)-(value.unansweredCount||0)))+' of '+esc(value.originalQuestionCount||a.questionCount)+(provisional?' responses fully assessed':' responses assessed')+(value.unansweredCount?' · '+esc(value.unansweredCount)+' skipped or unattempted responses count as zero.':'.')+'</p>':'')+pendingQuestions+exclusions+scoreUpdates(a.scoreChanges)+(value?.deadlineUnattemptedCount?'<aside class="sm-practice-focus"><h4>Unattempted before time expired</h4><p>'+esc(value.deadlineUnattemptedCount)+' questions count as zero and remain included in the overall score.</p><p>'+esc(value.deadlinePublicationNote||'')+'</p></aside>':'')+(value?.insufficientSpeechCount?'<p class="sm-muted">'+esc(value.insufficientSpeechCount)+' short response(s) have saved content credit but no delivery credit. Open the answer for details.</p>':''));
       const recorded=a.completedCount??answers().filter(r=>r.recording).length,contentCount=report?.azure?.questions.filter(r=>r.content!==null).length??0;
       if(status)status.textContent=provisional?(pending.length?'This provisional score uses the verified marks available so far. The report updates automatically as remaining marks are verified.':'Your verified marks are available. The report updates automatically when final publication finishes.'):a.grading?.status==='complete'?'Assessment finished · '+recorded+' of '+a.questionCount+' responses recorded · '+contentCount+' of '+(report?.azure?.questionCount??a.questionCount)+' content scores available.'+(report?.azure?.excludedCount?' '+report.azure.excludedCount+' question'+(report.azure.excludedCount===1?' is':'s are')+' excluded from the overall score.':'')+(report?.azure?.status!=='assessed'?' Some assessments are pending.':''): 'Assessment in progress. Your recordings are saved; you can leave and return to this report.';
-      const rows=doc.getElementById('sm-result-rows');setMarkup(rows,answers().map(r=>'<tr><th scope="row">'+esc(answerLabel(r))+'</th><td>'+(r.exclusion?'Excluded':r.content?.total==null?(r.pendingAssessment?'Pending':'—'):esc(r.content.total)+'/'+esc(r.content.maximum))+'</td><td>'+(r.exclusion?'—':score(r.providers.azure?.pronunciation)+' / '+score(r.providers.azure?.fluency))+'</td><td><button class="portal-button" data-sm="review" data-index="'+r.index+'">Review</button></td></tr>').join(''));
+      const rows=doc.getElementById('sm-result-rows');setMarkup(rows,answers().map(r=>'<tr><th scope="row">'+esc(answerLabel(r))+'</th><td>'+(r.exclusion?'Excluded':r.content?.total==null?(r.pendingAssessment?'Pending':'—'):contentScore(r))+'</td><td>'+(r.exclusion?'—':score(r.providers.azure?.pronunciation,r.deliveryScale)+' / '+score(r.providers.azure?.fluency,r.deliveryScale))+'</td><td><button class="portal-button" data-sm="review" data-index="'+r.index+'">Review</button></td></tr>').join(''));
       updateReportState();updateNextSteps();const visible=visibleAnswers();if(!visible.some(r=>r.index===selected)&&visible.length)review(visible[0].index);else{updateQuestionNavigation();refreshReviewFeedback();}
     }
     const imageFeedbackKey=response=>JSON.stringify([a.id,response.index,response.transcript]);
@@ -557,20 +570,22 @@
       const shown=['azure'];
       const delivery=shown.map(provider=>['pronunciation','fluency'].map(kind=>{
         const trait=providers[provider]?.[kind];
-        return '<span class="sm-trait-score '+(kind==='fluency'?'sm-score-sand':'sm-score-mint')+'">'+esc((shown.length>1?'Azure ':'')+(kind==='fluency'?'Oral fluency':'Pronunciation'))+'<strong>'+(response.unavailableTraits?.includes(kind)?'Not assessed':score(trait))+'</strong>'+(trait?.score==null?'<small>Unavailable</small>':'')+'</span>';
+        const displayed=score(trait,response.deliveryScale);
+        const status=response.contentGated||response.unanswered?'Not scored':'Unavailable';
+        return '<span class="sm-trait-score '+(kind==='fluency'?'sm-score-sand':'sm-score-mint')+'">'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+'<strong>'+(response.unavailableTraits?.includes(kind)?'Not assessed':displayed)+'</strong>'+(displayed==='—'?'<small>'+status+'</small>':'')+'</span>';
       }).join('')).join('');
       const list=(title,items)=>Array.isArray(items)&&items.length?'<h5>'+title+'</h5><ul>'+unique(items).map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'';
       const showDeliveryCoaching=!response.exclusion&&!response.unanswered&&!response.contentGated;
       const simpleDelivery=(response.quickRecovery&&showDeliveryCoaching?['pronunciation','fluency'].map(key=>{
         const trait=providers.azure?.[key],label=key==='fluency'?'Oral fluency':'Pronunciation';
-        if(!Number.isInteger(trait?.score))return '<section class="sm-practice-focus"><h4>'+label+'</h4><p>This mark is unavailable for this recording.</p></section>';
+        if(score(trait,response.deliveryScale)==='—')return '<section class="sm-practice-focus"><h4>'+label+'</h4><p>This mark is unavailable for this recording.</p></section>';
         return '<section class="sm-practice-focus">'+(imageSample?.deliveryFeedback(label,trait,{playerId:response.recording?'sm-review-audio':undefined})||'<h4>'+esc(label)+'</h4><p>'+esc(trait.coaching||trait.reason||trait.descriptor)+'</p>')+'</section>';
       }).join(''):'')+(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence,response.recording?'sm-review-audio':undefined):'');
       const simpleContent=q.type!=='di'&&response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
         ? '<section class="sm-practice-focus"><h4>Where you lost Content marks</h4><p>'+esc(content.overview||content.improvements?.[0]||'Compare your answer with the question.')+'</p>'
           +(content.quote?'<p>You said “'+esc(content.quote)+'”.</p>':'')+'</section>':'';
       return '<div class="sm-response-tabs" role="tablist" aria-label="Response details">'+[['feedback','Feedback'],['transcript','Transcript'],['sample',q.type==='di'?'Sample answer':'Reference']].map(([value,label])=>'<button type="button" role="tab" id="sm-response-tab-'+value+'" data-sm="response-pane" data-pane="'+value+'" aria-controls="sm-response-'+value+'" aria-selected="'+(responsePane===value)+'">'+label+'</button>').join('')+'</div>'
-        +'<section id="sm-response-feedback" role="tabpanel" aria-labelledby="sm-response-tab-feedback"'+(responsePane!=='feedback'?' hidden':'')+'>'+(response.exclusion?'<section class="sm-practice-focus" role="note"><h4>Excluded from the overall score</h4><p>'+esc(response.exclusion.note)+'</p></section>':''+(response.unanswered?'<section class="sm-practice-focus" role="note"><h4>'+esc(response.unanswered.reason==='skipped'?'Skipped response':'Unattempted before time expired')+'</h4><p>'+esc(response.unanswered.note)+'</p></section>':'')+(response.pendingAssessment?'<p class="sm-muted">Some marks for this response are pending.</p>':'')+(response.deliveryOutcome?'<section class="sm-practice-focus" role="note"><h4>Short response</h4><p>'+esc(response.deliveryOutcome.note)+'</p></section>':'')+'<div class="sm-review-score-strip"><span class="sm-trait-score">Content <strong>'+(content?.total==null?'—':esc(content.total)+'/'+esc(content.maximum))+'</strong>'+(content?.total==null?'<small>Unavailable</small>':'')+'</span>'+delivery+'</div>'+simpleContent+simpleDelivery+imageFeedbackPanel(response)+(q.type==='di'?'':'<section class="sm-content-feedback"><h4>What worked well</h4><p>'+esc(content?.strengths?.[0]||'No specific strength is available yet.')+'</p>'+(content?.improvements?.[0]?'<div class="sm-practice-focus"><h4>Try this next</h4><p>'+esc(content.improvements[0])+'</p></div>':'')+'</section>')+'<details class="sm-provider-details"><summary>Full saved feedback</summary><p>'+esc(content?.overview||'Content review is unavailable for this response.')+'</p>'+list('What worked',content?.strengths)+list('Next steps',content?.improvements)+(response.quickRecovery?'':'<div class="sm-provider-feedback">'+['azure'].map(provider=>'<section><h4>'+esc('Speaking feedback')+'</h4>'+['pronunciation','fluency'].map(kind=>{const trait=providers[provider]?.[kind];return '<h5>'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+' · '+score(trait)+'</h5><p>'+esc(unique([trait?.reason,trait?.coaching||trait?.nextStep]).join(' ')||'No delivery feedback available.')+'</p>'
+        +'<section id="sm-response-feedback" role="tabpanel" aria-labelledby="sm-response-tab-feedback"'+(responsePane!=='feedback'?' hidden':'')+'>'+(response.exclusion?'<section class="sm-practice-focus" role="note"><h4>Excluded from the overall score</h4><p>'+esc(response.exclusion.note)+'</p></section>':''+(response.unanswered?'<section class="sm-practice-focus" role="note"><h4>'+esc(response.unanswered.reason==='skipped'?'Skipped response':'Unattempted before time expired')+'</h4><p>'+esc(response.unanswered.note)+'</p></section>':'')+(response.pendingAssessment?'<p class="sm-muted">Some marks for this response are pending.</p>':'')+(response.deliveryOutcome?'<section class="sm-practice-focus" role="note"><h4>Short response</h4><p>'+esc(response.deliveryOutcome.note)+'</p></section>':'')+'<div class="sm-review-score-strip"><span class="sm-trait-score">Content <strong>'+(content?.total==null?'—':contentScore(response))+'</strong>'+(content?.total==null?'<small>Unavailable</small>':'')+'</span>'+delivery+'</div>'+simpleContent+simpleDelivery+imageFeedbackPanel(response)+(q.type==='di'?'':'<section class="sm-content-feedback"><h4>What worked well</h4><p>'+esc(content?.strengths?.[0]||'No specific strength is available yet.')+'</p>'+(content?.improvements?.[0]?'<div class="sm-practice-focus"><h4>Try this next</h4><p>'+esc(content.improvements[0])+'</p></div>':'')+'</section>')+'<details class="sm-provider-details"><summary>Full saved feedback</summary><p>'+esc(content?.overview||'Content review is unavailable for this response.')+'</p>'+list('What worked',content?.strengths)+list('Next steps',content?.improvements)+(response.quickRecovery?'':'<div class="sm-provider-feedback">'+['azure'].map(provider=>'<section><h4>'+esc('Speaking feedback')+'</h4>'+['pronunciation','fluency'].map(kind=>{const trait=providers[provider]?.[kind];return '<h5>'+esc(kind==='fluency'?'Oral fluency':'Pronunciation')+' · '+score(trait)+'</h5><p>'+esc(unique([trait?.reason,trait?.coaching||trait?.nextStep]).join(' ')||'No delivery feedback available.')+'</p>'
         +(kind==='fluency'&&Array.isArray(trait?.evidence)?trait.evidence.filter(item=>item&&item.kind!=='acoustic-observation'&&Number.isFinite(item.start)&&Number.isFinite(item.end)).map(item=>
           '<p><strong>'+esc(Math.floor(item.start))+'–'+esc(Math.ceil(item.end))+'s</strong> “'+esc(item.phrase)+'”'
           +(item.impact?' · '+esc(item.impact):'')+acousticMeasurements(item.praat)+'</p>').join(''):'');}).join('')+'</section>').join('')+'</div>')+'</details>')+'</section>'
@@ -579,7 +594,7 @@
     }
     function refreshReviewFeedback(){
       const response=answers().find(r=>r.index===selected),node=doc.getElementById('sm-review-feedback');if(!response||!node)return;
-      const signature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane,response.imageFeedbackAvailable?imageFeedback.get(imageFeedbackKey(response)):null]);if(signature===reviewSignature)return;
+      const signature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.deliveryScale,response.transcript,reportProvider,responsePane,response.imageFeedbackAvailable?imageFeedback.get(imageFeedbackKey(response)):null]);if(signature===reviewSignature)return;
       const expanded=node.querySelector?.('.sm-provider-details')?.open;
       node.innerHTML=reviewFeedback(response);if(expanded){const details=node.querySelector?.('.sm-provider-details');if(details)details.open=true;}reviewSignature=signature;
     }
@@ -594,7 +609,7 @@
       const visible=visibleAnswers(),position=visible.findIndex(r=>r.index===index),q=response.question,image=images.source(q),sourceAudio=localAsset(q.audioUrl);
       const stimulus=q.type==='di'?'<figure class="sm-image-sample">'+(image?'<div class="sm-image-toolbar"><span>Question image</span><button class="portal-button" data-sm="zoom-image">Zoom image ↗</button></div><button class="sm-image-button" data-sm="zoom-image" aria-label="Enlarge question image">'+images.image(q)+'</button>'+images.legend(q)+'<figcaption><a href="'+esc(image)+'" target="_blank" rel="noopener noreferrer">Open full-size image</a></figcaption>':'<p class="sm-muted">The saved question image is unavailable.</p>')+'</figure>':'<section class="sm-review-prompt"><p class="sm-eyebrow">Question</p>'+(q.text?'<p>'+esc(q.text)+'</p>':'')+(sourceAudio?'<h4>Question audio</h4><audio controls preload="none" src="'+esc(sourceAudio)+'" aria-label="Question audio"></audio>':'')+(q.reference&&q.reference!==q.text?'<details><summary>Original prompt / transcript</summary><p>'+esc(q.reference)+'</p></details>':'')+'</section>';
       node.innerHTML='<section class="sm-question-review"><header class="sm-review-heading"><div><p class="sm-eyebrow">'+esc(answerLabel(response))+' · Question '+esc(answers().findIndex(r=>r.index===index)+1)+' of '+esc(a.questionCount)+'</p><h3 id="sm-review-heading" tabindex="-1">'+esc(q.title||labels[q.type])+'</h3></div><nav class="sm-review-pagination" aria-label="Review another question"><button class="portal-button" data-sm="review-step" data-step="-1"'+(position<=0?' disabled':'')+'>Previous</button><button class="portal-button" data-sm="review-step" data-step="1"'+(position>=visible.length-1?' disabled':'')+'>Next</button></nav></header><div class="sm-response-layout">'+stimulus+'<section class="sm-response-detail"><section class="sm-student-audio"><h4>Your recording</h4><div id="sm-review-audio">'+(response.recording?'<p class="sm-muted">Loading your recording…</p>':'<p class="sm-muted">No recording was saved for this question.</p>')+'</div></section><div id="sm-review-feedback">'+reviewFeedback(response)+'</div></section></div></section>';
-      reviewSignature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.transcript,reportProvider,responsePane]);updateQuestionNavigation();updateReportState();
+      reviewSignature=JSON.stringify([response.exclusion,response.unanswered,response.pendingAssessment,response.deliveryOutcome,response.content,response.providers,response.deliveryScale,response.transcript,reportProvider,responsePane]);updateQuestionNavigation();updateReportState();
       if(focus){node.scrollIntoView?.({behavior:env.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});doc.getElementById('sm-review-heading')?.focus?.({preventScroll:true});}
       reviewPlayback=response.recording?(async()=>{try{
         const audioKey=key(id,index);
