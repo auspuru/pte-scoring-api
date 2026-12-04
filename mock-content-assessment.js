@@ -15,10 +15,12 @@ function createMockContentAssessment(options={}) {
     applyPolicy:policy.applyScoringPolicy,
     requireEditEvidence:!legacy,
     totalTimeoutMs:180000,
-    call:async (prompt,timeoutMs,{signal,semanticReassessment,stage}={}) => {
+    call:async (prompt,timeoutMs,{signal,semanticReassessment,stage,outputLimitHit}={}) => {
       const repairReview = stage === 'repair-review';
-      const response = await transport.call(swtFormat.request(prompt,contentModel,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy}),
-        {timeoutMs,signal,task:'swt'});
+      const request = swtFormat.request(prompt,contentModel,{semanticReassessment,legacy,repairReview,checkSentence:policy === swtPolicy});
+      // The judgment service counts this call against its existing stage budget.
+      if (options.recoverSwtOutputLimit && outputLimitHit && !repairReview) request.max_tokens = 12000;
+      const response = await transport.call(request,{timeoutMs,signal,task:'swt'});
       return {...swtFormat.response(response,{repairReview}),source:'openai'};
     },
     isComplete:(result,summary,passage) => !policy.applyScoringPolicy(result,summary,passage).needs_semantic_review,

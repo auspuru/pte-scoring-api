@@ -46,7 +46,11 @@ function request(original, {plainText = false, model=MODEL, reasoningEffort=mode
 }
 
 function response(value, original, {plainText = false, model=MODEL} = {}) {
-  if (value?.status === 'incomplete') throw invalid('MOCK_CONTENT_TRUNCATED');
+  if (value?.status === 'incomplete') {
+    const error = invalid('MOCK_CONTENT_TRUNCATED');
+    error.outputLimit = value.incomplete_details?.reason === 'max_output_tokens';
+    throw error;
+  }
   if (value?.status !== 'completed' || !Array.isArray(value.output)) throw invalid('MOCK_CONTENT_OUTPUT');
   const messages = value.output.filter(item => item.type === 'message');
   if (messages.some(item => item.status !== 'completed' || (item.content || []).some(part => part.type === 'refusal'))) throw invalid('MOCK_CONTENT_REFUSAL');

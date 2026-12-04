@@ -161,3 +161,25 @@ test('The selected mock essay grader sends Luna high despite older environment d
  assert(requests.length>0);
  for(const request of requests)assert.deepEqual(request,[provider.LUNA_MODEL,'high',false]);
 });
+
+test('Writing Mock SWT gets extra output capacity only after a confirmed token limit', async () => {
+  for (const [reason, repeated] of [['max_output_tokens', false], ['max_output_tokens', true], ['content_filter', true]]) {
+    const budgets = [];
+    const service = createMockContentAssessment({
+      apiKey: 'fixture',
+      recoverSwtOutputLimit: true,
+      fetch: async (_url, { body }) => {
+        budgets.push(JSON.parse(body).max_output_tokens);
+        if (budgets.length === 1 || repeated) {
+          return new Response(JSON.stringify({ status: 'incomplete', incomplete_details: { reason }, output: [] }));
+        }
+        return new Response('{}', { status: 401 });
+      }
+    });
+    const assessment = service.swt({ text: 'A passage about combining finance and advice.' },
+      'Small loans work better with advice.', { durableSwt: true });
+    if (repeated) assert.equal(await assessment, null);
+    else await assert.rejects(assessment, { status: 401 });
+    assert.deepEqual(budgets, [6000, reason === 'max_output_tokens' ? 12000 : 6000]);
+  }
+});

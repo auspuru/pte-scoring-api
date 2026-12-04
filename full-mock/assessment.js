@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/writing-mock-swt-recovery-compatible-pins.json'),
   require('../content/full-mock/practice-prosody-feedback-compatible-pins.json'),
   retiredAudioReviewPins,
   nativeAzurePins.prosodySdk,
