@@ -36,7 +36,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.fullMockCurrentReassessmentControls.files,
   ...preservation.speakingRecordingUpload.files,
   ...preservation.speakingReassessmentResponseWindow.files,
-  ...preservation.speakingPartialDeliveryRecovery.files
+  ...preservation.speakingPartialDeliveryRecovery.files,
+  ...preservation.speakingAssessmentWindow.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

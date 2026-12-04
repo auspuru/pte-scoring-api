@@ -198,6 +198,7 @@ const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pron
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/speaking-assessment-window-compatible-pins.json'),
   require('../content/full-mock/speaking-recording-upload-compatible-pins.json'),
   require('../content/full-mock/release-verification-compatible-pins.json'),
   require('../content/full-mock/luna-snapshot-activation-compatible-pins.json'),

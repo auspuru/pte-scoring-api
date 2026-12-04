@@ -67,10 +67,10 @@ test('A published Speaking Mock can correct a later Azure reading from archived 
  assert.deepEqual([after.responses[f.index].azure.pronunciation.score,after.responses[f.index].azure.fluency.score],[1,1]);
  for(const index of [ra,rs])assert.deepEqual([after.responses[index].azure.pronunciation.score,after.responses[index].azure.fluency.score],[4,4]);
 });
-test('Explicit retries get a fresh five-minute response window and stop after confirmation',async t=>{
+test('Explicit retries get a fresh ten-minute assessment window and stop after confirmation',async t=>{
  let calls=0;
  const f=await fixture(t,{deliveryReassessment:{assess:async(_recording,{timeoutMs})=>{
-  assert.equal(timeoutMs,300000);
+  assert.ok(timeoutMs>0&&timeoutMs<=600000);
   if(++calls<3)throw Object.assign(Error('Synthetic provider timeout'),{uncertain:true});
   return raw;
  },gradeContent:async q=>content(q)}});
@@ -115,9 +115,9 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  const companion=missing==='pronunciation'?'fluency':'pronunciation';
  const wav=delivery.pcmWav(Buffer.alloc(32000*5)),recording={mime:'audio/wav',data:wav.toString('base64'),hash:hash(wav)};
  const reviewed={score:4,reason:'Confirmed synthetic delivery evidence.',evidence:[]};
- let azureCalls=0;
+ let azureCalls=0,at=1000000;
  const reviewCalls=[];
- const f=await fixture(t,{assessAzure:(audio,options)=>delivery.assessRecording(audio,{
+ const f=await fixture(t,{now:()=>at,assessAzure:(audio,options)=>delivery.assessRecording(audio,{
   ...options,apiKey:'synthetic-only',endpoint:'https://synthetic.invalid/recognition',
   request:async()=>{
    azureCalls++;
@@ -154,9 +154,9 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  const partial=job.data.patch.azure;
  assert.equal(partial[companion].score,4);
  assert.equal(partial[missing].score,null);
- const body={jobId:job.id,stage:'azure',operation:'test:missing-'+missing,acknowledgeUncertain:false};
- await progressive.repair(f.owner,f.id,body);await f.service.waitForJobs();
- await progressive.repair(f.owner,f.id,body);await f.service.waitForJobs();
+ assert.deepEqual(job.data.stages.azure.detail.traits,[missing]);
+ at=Number(job.updated_at)+600000;
+ await progressive.recover();await f.service.waitForJobs();
  const saved=await f.store.get(f.owner,f.id);
  assert.equal(azureCalls,1);
  assert.deepEqual(reviewCalls,[[true,true],[missing==='pronunciation',missing==='fluency']]);
@@ -236,7 +236,7 @@ test('New Speaking results retry unreadable audio and never turn a preparation f
 for(const type of ['ra','rs'])test('New Speaking '+type+' content uses blind transcription and exact scoring without a semantic review',async t=>{
  let calls=0,heard;
  const f=await fixture(t,{transcribe:async(...args)=>{
-  assert.deepEqual(args,[f.recording,{timeoutMs:240000}]);calls++;return heard;
+  assert.deepEqual(args[0],f.recording);assert.ok(args[1].timeoutMs>0&&args[1].timeoutMs<=600000);calls++;return heard;
  },gradePearsonContent:async()=>assert.fail('Exact wording does not need a semantic review'),
   assessAzure:async(_audio,{transcript})=>{
    assert.equal(transcript,heard);
@@ -383,4 +383,25 @@ test('Earlier Speaking job receipts are reused instead of buying another content
  const job=await f.service.progressive.jobs.claim();await f.service.progressive.jobs.save(job,job.data,{status:'needs_attention'});
  const v=await f.service.deliveryReview.inspect(f.owner,f.id),body={operation:'delivery:reuse-earlier-job',questionIds:[f.questions[f.index].id],evidenceHash:v.evidenceHash,autoPublish:true};await f.service.deliveryReview.send(f.owner,f.id,body);await f.service.deliveryReview.drain();const a=await f.store.get(f.owner,f.id);
  assert.equal(a.deliveryReassessments[body.operation].status,'published');assert.equal(contentCalls,0);assert.equal(a.responses[f.index].content.total,6);assert.equal(a.responses[f.index].azure.pronunciation.score,4);assert.equal(present(a).scoreChanges[0].changes[0].traits[0].trait,'Content');
+});
+
+test('contextual delivery retains confirmed fluency when the pronunciation follow-up loses its receipt',async()=>{
+ const fluency=require('../speaking-fluency'),delivery=require('../speaking-delivery');
+ const tools=[];
+ const reply={fluency:{score:5,flowImpact:'connected',reason:'The speech stays connected.',evidence:[]},
+  pronunciation:{score:2,overallImpact:'limited'}};
+ const result=await fluency.reviewNaturalPauses(delivery.pcmWav(Buffer.alloc(160000)),5,{type:'ra',text:'Synthetic reference.'},{
+  apiKey:'synthetic-only',includePronunciation:true,strictReviewErrors:true,
+  deliveryVersion:delivery.EVIDENCE_DELIVERY_V3,reviewEvidence:{azure:{accuracy:99,words:[]}},measure:async()=>({pauses:[]}),
+  request:async(_url,options)=>{
+   const name=JSON.parse(options.body).tool_choice.function.name;
+   tools.push(name);
+   if(tools.length===2)throw new TypeError('Synthetic disconnected request');
+   return {ok:true,json:async()=>({choices:[{message:{tool_calls:[{function:{name,arguments:JSON.stringify(reply)}}]}}]})};
+  }
+ });
+ assert.deepEqual(tools,['record_contextual_delivery','record_contextual_pronunciation']);
+ assert.equal(result.score,5);
+ assert.equal(result.pronunciation,undefined);
+ assert.equal(result.failures.pronunciation.uncertain,true);
 });

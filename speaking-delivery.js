@@ -374,18 +374,21 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,timeoutMs,
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
-  const reviewDelivery=timeoutMs?(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{...options,timeoutMs}):reviewNaturalPauses;
+  const requestBudget=()=>remainingTimeout?remainingTimeout():timeoutMs;
+  const reviewDelivery=(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{
+    ...options,timeoutMs:requestBudget(),remainingTimeout,strictReviewErrors
+  });
   const fullWav=acousticEvidence||contextual?pcmWav(Buffer.concat(chunks.map(pcmData))):null;
   if(contextual&&recording.hash&&previousReview?.recordingHash===recording.hash&&
       previousReview.deliveryVersion===bandPolicy&&previousReview.deliveryEvidence?.sufficient===true){
-    return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewDelivery,{missingOnly:true});
+    return confirmContextualDelivery(fullWav,structuredClone(previousReview),question,reviewDelivery,{missingOnly:true,strictReviewErrors});
   }
   const combineEvidence=evidenceDelivery(bandPolicy);
   const acoustic = acousticEvidence||combineEvidence ? Promise.resolve().then(()=>
@@ -399,7 +402,7 @@ async function assessRecording(recording,{
     if(chunks.length===1&&scriptedReference){reference=scriptedReference;scripted=true;}
     else if(chunks.length===1&&confirmed)reference=confirmed;
     else if(!reference&&typeof transcribe==='function'){
-      try{reference=String(await transcribe({mime:WAV_MIME,data:wav.toString('base64')},...(timeoutMs?[{timeoutMs}]:[]))).trim();}catch{}
+      try{reference=String(await transcribe({mime:WAV_MIME,data:wav.toString('base64')},...(timeoutMs||remainingTimeout?[{timeoutMs:requestBudget()}]:[]))).trim();}catch(error){if(strictReviewErrors)throw error;}
     }
     if(!reference&&confirmedWords.length){
       // Partition by chunk index for complete-mock review. A cached Azure
@@ -415,7 +418,7 @@ async function assessRecording(recording,{
     }
     if(!reference)continue;
     await checkpointChunk(chunkHash,{transcript:reference});
-    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request,timeoutMs});
+    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request,timeoutMs:requestBudget()});
     await checkpointChunk(chunkHash,{transcript:reference,result:assessed});
     assessed.weight=seconds;
     assessed.offset=offset;
@@ -463,18 +466,18 @@ async function assessRecording(recording,{
     result.fluency.evidence=observations;
   }
   if (!contextual || (!result.deliveryEvidence.sufficient && !shortSpeechReview)) return result;
-  const reviewed=await confirmContextualDelivery(fullWav,result,question,reviewDelivery);
+  const reviewed=await confirmContextualDelivery(fullWav,result,question,reviewDelivery,{strictReviewErrors});
   if(shortSpeechReview)reviewed.deliveryEvidence.sufficient=['pronunciation','fluency'].some(trait=>Number.isInteger(reviewed[trait]?.score));
   return reviewed;
 }
 
-async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses,{missingOnly=false}={}) {
+async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses,{missingOnly=false,strictReviewErrors=false}={}) {
   const policy=result.deliveryVersion;
   const reviewPronunciation=contextualPronunciation(policy)&&(!missingOnly||!Number.isInteger(result.pronunciation?.score));
   const reviewFluency=!missingOnly||!Number.isInteger(result.fluency?.score);
   const review=await Promise.resolve().then(()=>reviewNaturalPauses(wav,wavSeconds(wav),question,{
     includePronunciation:reviewPronunciation,includeFluency:reviewFluency,reviewEvidence:result.reviewEvidence,deliveryVersion:policy
-  })).catch(()=>null);
+  })).catch(error=>{if(strictReviewErrors)throw error;return null;});
   const failures=new Set(result.deliveryFailureTraits||[]);
   for(const name of [ ...(reviewPronunciation?['pronunciation']:[]), ...(reviewFluency?['fluency']:[])]){
     const trait=result[name];
@@ -495,6 +498,8 @@ async function confirmContextualDelivery(wav,result,question,reviewNaturalPauses
     if(name==='fluency')delete result.deliveryEvidence.fluencyCoverageHold;
   }
   result.deliveryFailureTraits=[...failures];
+  if(strictReviewErrors&&review?.failures)result.deliveryReviewFailures=review.failures;
+  else delete result.deliveryReviewFailures;
   result.deliveryStatus=failures.size?'One or more audio marks could not be confirmed for this recording.'
     :'Audio assessed — PTE-style practice estimate';
   return result;
