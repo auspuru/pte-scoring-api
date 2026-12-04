@@ -759,7 +759,8 @@
       "speaking-feedback-view.js": "4c676777946a3585ab17e1b5e8a5c54107a9e1256741aa10bd63b1d24f8149a9",
       "speaking-mock.js": "66c6e6eeeeded4c58a0f9360eeabac4e4f03033484230080f3010ed6b2d6e07a",
       "content/full-mock/scoring-lock.json": "fac2c9a213cd003c589dff53aa097114c0179a5ad2c75fc3d9ee745826c28710",
-      "content/full-mock/strict-azure-delivery-compatible-pins.json": "48048d4fd2bae4909bcd8f11b695cffbff2d9582ed812fa7e5e9ca3234e7e049"
+      "content/full-mock/strict-azure-delivery-compatible-pins.json": "48048d4fd2bae4909bcd8f11b695cffbff2d9582ed812fa7e5e9ca3234e7e049",
+      "speaking-mock-jobs.js": "ba27dfe3da36dd55f914c75c5979674ed4931d6d644f20e573adbd7a0b278f4e"
     },
     "speakingFunctions": {
       "feedback": "f00dbebb56d7b48252a5ea096185dd666a40d545f36be112b861ce2b6d57ae2e"
