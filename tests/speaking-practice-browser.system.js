@@ -139,6 +139,78 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  const saved=await service.store.get('fixture',id);assert.equal(saved.result.total,3);assert.equal(saved.result.pronunciation.score,4);assert.equal(saved.result.fluency.score,4);assert.equal(saved.transcript,text);assert.deepEqual(saved.recording,recording);
 });
 
+test('Mobile Read Aloud review shows saved monotone feedback and checks older audio locally',{timeout:45000},async t=>{
+ const {createHash,randomUUID}=require('node:crypto'),delivery=require('../speaking-delivery');
+ const fluencyPolicy=require('../speaking-fluency').AZURE_CONTENT_VERSION;
+ const version=require('../speaking-pearson-content').SINGLE_REVIEW_VERSION;
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-prosody-browser-'));
+ const app=express();let providerCalls=0,browser;
+ const unexpectedProvider=async()=>{providerCalls++;throw Error('Saved review must not call a provider.');};
+ const service=installSpeakingLab(app,{directory,verifyToken:token=>token==='fixture'?'fixture':null,getAccount:async()=>({}),
+  deliveryAssessmentAvailable:true,transcriptionAvailable:true,azureComparisonAvailable:false,
+  transcribe:unexpectedProvider,assessDelivery:unexpectedProvider,gradePearsonContent:unexpectedProvider,callModel:unexpectedProvider});
+ const samples=16000*3;
+ const waveform=range=>{
+  const pcm=Buffer.alloc(samples*2);let phase=0;
+  for(let i=0;i<samples;i++){
+   const seconds=i/16000;
+   phase+=2*Math.PI*(165+range*Math.sin(2*Math.PI*seconds))/16000;
+   pcm.writeInt16LE(Math.round((5000+2400*Math.sin(6*Math.PI*seconds))*Math.sin(phase)),i*2);
+  }
+  return pcm;
+ };
+ const silence=Buffer.alloc(samples*2);
+ const questions=require('../content/speaking-bank').questions.filter(q=>q.type==='ra'&&!q.predictionSource);
+ const cases=[
+  {monotone:true,pcm:silence,label:'Monotone detected'},
+  {monotone:false,pcm:silence,label:'Monotone not detected'},
+  {pcm:waveform(0),label:'Possible monotone delivery'},
+  {pcm:waveform(42),label:'Pitch variation detected'},
+  {pcm:silence,label:'Pitch variation unavailable'},
+ ];
+ for(const [index,fixture] of cases.entries()){
+  const q=questions[index],wav=delivery.pcmWav(fixture.pcm),hash=createHash('sha256').update(wav).digest('hex');
+  const recording={hash,mime:'audio/wav',data:wav.toString('base64')},id=fixture.id=randomUUID();
+  await service.store.update('fixture',id,()=>({id,questionId:q.id,practiceMode:'timed',status:'submitted',
+   startedAt:Date.now(),transcript:q.text,recording,fluencyPolicy,deliveryBandPolicy:delivery.STRICT_VERSION,
+   result:{version,recordingHash:hash,total:3,maximum:3,scoringMode:'ai',contentReview:{marks:[3]},
+    deliveryComparisons:{azure:{status:'assessed',deliveryVersion:delivery.STRICT_VERSION,
+     deliveryProvider:'azure-speech-pronunciation',recordingHash:hash,prosodyLocale:'en-US',deliveryEvidence:{sufficient:true},
+     pronunciation:{score:4,raw:91,prosody:73.1,monotone:fixture.monotone},fluency:{score:4,raw:93}}}}}));
+ }
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
+ app.use(express.static(path.join(root,'public'),{index:false}));
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{await browser?.close();service.stopPracticeAssessments();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+ browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
+ const page=await browser.newPage();await page.setViewport({width:390,height:844});
+ const errors=[],requests=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('request',request=>{
+  const url=new URL(request.url());
+  if(url.pathname.startsWith('/api/speaking/attempts'))requests.push([request.method(),url.pathname+url.search]);
+ });
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ for(const {id,label} of cases){
+  await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
+  const prosody='.speaking-metric.prosody';
+  await page.waitForFunction((selector,label)=>document.querySelector(selector+' small strong')?.textContent===label,{},prosody,label);
+  assert.equal(await page.$eval(prosody+' .speaking-metric-value',el=>el.textContent),'65.8/ 90');
+  await page.waitForSelector('#speaking-playback audio');
+  if(label==='Possible monotone delivery'){
+   await fs.mkdir(path.join(root,'.cache'),{recursive:true});
+   const scores=await page.$('.speaking-score-summary');
+   await scores.screenshot({path:path.join(root,'.cache','practice-speaking-prosody-390.png')});
+  }
+  assert.equal(requests.filter(([,route])=>route==='/api/speaking/attempts/'+id+'/recording').length,1);
+  assert(requests.some(([,route])=>route==='/api/speaking/attempts/'+id+'?review=1'));
+  await page.locator('[data-speaking-action="list"]').click();
+ }
+ assert(requests.every(([method])=>method==='GET'));
+ assert.equal(providerCalls,0);
+ assert.deepEqual(errors,[]);
+});
+
 test('Speaking practice restores a failed recording upload after reload for its owner only',{timeout:45000},async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-practice-upload-'));
   const app=express(),uploads=[];

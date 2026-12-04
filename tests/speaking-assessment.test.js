@@ -30,6 +30,21 @@ const pearson=require('../speaking-pearson-content');
 const speakingFluency=require('../speaking-fluency');
 const delivery=require('../speaking-delivery');
 
+test('Azure aggregation retains explicit monotone evidence without deriving it from Prosody', () => {
+ const chunk=types=>delivery.extractAssessment({NBest:[{
+  PronunciationAssessment:{AccuracyScore:91,FluencyScore:93,ProsodyScore:73.1},
+  Words:[{Word:'practice',PronunciationAssessment:types&&{Feedback:{Intonation:{ErrorTypes:types}}}}],
+ }]});
+ const flagged=chunk(['Monotone']),clear=chunk([]),unknown=chunk();
+ for(const [chunks,monotone] of [[[flagged,unknown],true],[[clear,clear],false],[[clear,unknown],undefined]]){
+  const result=delivery.aggregate(chunks,{bandPolicy:delivery.STRICT_VERSION});
+  assert.equal(result.pronunciation.monotone,monotone);
+  assert.equal(result.pronunciation.prosody,73.1);
+  assert.equal(result.pronunciation.raw,91);
+  assert.equal(result.fluency.raw,93);
+ }
+});
+
 test('New Speaking Practice uses US English Azure marks and publishes optional Prosody without contextual retry', async t => {
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'strict-speaking-practice-'));
  const express=require('express'),app=express();app.use(express.json());
@@ -49,7 +64,7 @@ test('New Speaking Practice uses US English Azure marks and publishes optional P
    assert.equal(previousReview,undefined);
    const coverageHold=Buffer.from(recording.data,'base64')[0]===7;
    return {deliveryVersion:bandPolicy,deliveryProvider:'azure-speech-pronunciation',
-    pronunciation:{score:4,raw:96.4,...(coverageHold?{}:{prosody:81.6})},
+    pronunciation:{score:4,raw:96.4,...(coverageHold?{}:{prosody:81.6,monotone:true})},
     fluency:{score:coverageHold?null:4,raw:coverageHold?100:91.1},deliveryEvidence:{sufficient:true,fluencyCoverageHold:coverageHold},
     ...(coverageHold?{deliveryFailureTraits:['fluency']}:{}),
    };
@@ -74,6 +89,7 @@ test('New Speaking Practice uses US English Azure marks and publishes optional P
   assert.equal(result.pronunciation.score90,86.8);
   assert.equal(result.fluency?.score90,expectedFluency);
   assert.equal(result.prosodyScore90,expectedProsody);
+  assert.equal(result.prosodyMonotone,expectedProsody==null?null:true);
   assert.deepEqual((await post('/'+id+'/submit',{})).result,result);
  }
  const history=await (await fetch(base)).json();

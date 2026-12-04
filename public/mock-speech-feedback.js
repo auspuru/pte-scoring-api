@@ -97,10 +97,15 @@
       });
     }
 
-    async function show(blob, target) {
+    async function show(blob, target, { compact = false } = {}) {
       if (!measurements.has(blob)) measurements.set(blob, measure(blob).catch(() => null));
       const result = await measurements.get(blob);
       if (!target.isConnected) return;
+      if (compact) {
+        target.textContent = !result ? 'Pitch variation unavailable' : result.limitedVariation
+          ? 'Possible monotone delivery' : 'Pitch variation detected';
+        return;
+      }
       target.textContent = !result ? 'Intonation feedback is unavailable for this recording.' : result.limitedVariation
         ? 'Possible monotonous speech. Pitch varied by about ' + result.semitones + ' semitones. Try stressing key words and letting your pitch rise or fall naturally.'
         : 'Pitch variation detected. Your voice varied by about ' + result.semitones + ' semitones.';

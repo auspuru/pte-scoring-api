@@ -38,7 +38,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const retiredAudioReviewBaseline = current => restoreSnapshot(current,require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
+const practiceProsodyFeedbackBaseline = current => restoreSnapshot(current,require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json'));
+const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
 const nativeAzurePins = require('../../content/full-mock/native-azure-feedback-compatible-pins.json');
 const strictAzureDeliveryBaseline = current => restoreSnapshot(
   restoreSnapshot(restoreSnapshot(retiredAudioReviewBaseline(current),nativeAzurePins.prosodySdk),nativeAzurePins),
@@ -98,5 +99,5 @@ function transcriptionBeforeBackgroundDeadline() {
     .replace('signal:AbortSignal.timeout(timeoutMs)','signal:AbortSignal.timeout(60000)');
 }
 
-module.exports = { retiredAudioReviewBaseline, strictAzureDeliveryBaseline, speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
+module.exports = { practiceProsodyFeedbackBaseline, retiredAudioReviewBaseline, strictAzureDeliveryBaseline, speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
   pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

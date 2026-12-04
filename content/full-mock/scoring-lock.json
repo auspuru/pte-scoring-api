@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "54c286a8b133aef22765aee0e161db320d31b5e0",
+  "baseCommit": "176ed8c43101dcc976a3c8e4dd89d3ce1a4605ec",
   "checkedAt": "2026-12-04",
-  "scope": "Use Luna high for new AI scoring, assess speaking delivery with Azure, and preserve confirmed prior marks and exact Full Mock source pins.",
+  "scope": "Preserve Full Mock marks and exact source compatibility while exposing intonation feedback in Speaking Practice.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "c43d922d79787ad12e9c5a720f028430d676fcaae487145b7069abf81f343050",
+        "sha256": "b7b6e3a4b94a0463697b0034d2f279ddb14ffd6472332f07c96dfc83ec096168",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "88fff49c2f18eef356b7443a3fd24eb83bf14ba80c0bae7771735e47e25f9b45",
+        "sha256": "c881a0d244c382ef2c0c5399974cd59a61a87a5497117525dde0e2c0914d20c4",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "7498d3b6c782c05e8c46be675be5f92f4392b233f9c5347e8f788657d89a0505",
+        "sha256": "ec8c2c33f8f5cc9204e8113ede4a9724a895ce678be1abac20529bab8a478024",
         "version": null
       },
       "speaking-pearson-content.js": {
