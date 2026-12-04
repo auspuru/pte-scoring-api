@@ -21,7 +21,7 @@
       (filter==='all'||filter==='new'&&!records.length||filter==='draft'&&records.some(a=>a.status!=='submitted')||filter==='done'&&records.some(a=>a.status==='submitted')||filter==='bookmarked'&&bookmarks.includes(q.id)))
       .map(row=>({...row,last:row.records[0]}));
   }
-  function rows({items,history=[],bookmarks=[],search='',transcriptMatches=null,passagePreviews,filter='all'}){
+  function rows({items,type,history=[],bookmarks=[],search='',transcriptMatches=null,passagePreviews,filter='all'}){
     const visible=visibleQuestions({items,history,bookmarks,search,transcriptMatches,filter});
     return practice.libraryRows(visible.map(({q,index,records})=>{
       const draft=records.find(a=>a.status!=='submitted'), submitted=records.filter(a=>a.status==='submitted');
@@ -31,7 +31,7 @@
       return {id:q.id,number:index+1,title:q.title,numberOnly:q.numberOnly,passage:q.numberOnly?'':passagePreviews?.get(String(q.id)),badge:q.newInCatalogue?'NEW':'',
         status:completed?'Completed · '+submitted.length+' '+(submitted.length===1?'submission':'submissions'):draft?'In progress':'Not attempted',
         detail:[q.prediction&&!q.numberOnly?'Prediction':'',bookmarks.includes(q.id)?'Bookmarked':''].filter(Boolean).join(' · '),
-        actions:feedback+resume+'<button type="button" class="portal-button" data-listening-open="'+id+'">'+(completed||draft?'Reattempt':'Practise')+'</button>'};
+        actions:feedback+resume+(globalThis.QuestionReports?.button(type || q.type, q.id, q.numberOnly ? '' : q.title) || '')+'<button type="button" class="portal-button" data-listening-open="'+id+'">'+(completed||draft?'Reattempt':'Practise')+'</button>'};
     }));
   }
   function wrap(content,{type,mock=false,library=false}){

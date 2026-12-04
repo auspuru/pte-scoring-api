@@ -324,7 +324,7 @@
           if (summaryOpen) doc.querySelector('.fm-task-summary').open = true;
           doc.getElementById('fm-review-navigation').innerHTML = reports.selector(report, reviewId);
           const currentItem = report.items.find(row => row.id === reviewId);
-          if (JSON.stringify(previousItem) !== JSON.stringify(currentItem)) { clearReviewMedia(); doc.getElementById('fm-review-detail').innerHTML = reports.review(currentItem, imageFeedback.get(imageFeedbackKey(currentItem))); }
+          if (JSON.stringify(previousItem) !== JSON.stringify(currentItem)) { clearReviewMedia(); doc.getElementById('fm-review-detail').innerHTML = reports.review(currentItem, imageFeedback.get(imageFeedbackKey(currentItem)), reportContext(currentItem)); }
           const mediaStatus = doc.getElementById('fm-report-media-status');
           mediaStatus.hidden = !report.mediaPending;
           mediaStatus.textContent = report.mediaPending ? 'Saving ' + report.mediaPending + ' recording(s)… Keep this tab open.' : '';
@@ -338,7 +338,7 @@
       const item = report?.items.find(row => row.id === id); if (!item) return;
       clearReviewMedia(); reviewId = item.id;
       doc.getElementById('fm-review-navigation').innerHTML = reports.selector(report, reviewId);
-      doc.getElementById('fm-review-detail').innerHTML = reports.review(item, imageFeedback.get(imageFeedbackKey(item)));
+      doc.getElementById('fm-review-detail').innerHTML = reports.review(item, imageFeedback.get(imageFeedbackKey(item)), reportContext(item));
       doc.getElementById('fm-review-title')?.focus?.({ preventScroll:true });
     }
     const imageFeedbackKey = item => JSON.stringify([attempt?.id, item?.id, item?.transcript]);
@@ -404,6 +404,9 @@
       catch (error) { if (valid(ticket)) notice(error.message, true); }
       finally { if (valid(ticket)) { assessmentRetrying = false; button.disabled = false; } }
     }
+    function reportContext(item) {
+      return mockLabel + ' · ' + attempt.paperId + ' v' + attempt.paperVersion + ' · Attempt ' + attempt.id + ' · Item ' + item.number;
+    }
     function render() {
       if (!attempt) return;
       if (attempt.status === 'submitted') {
@@ -424,9 +427,11 @@
       if (rendering === attempt.current.token) return;
       stopCapture(); stopPrompt(); rendering = attempt.current.token; played = ''; cued = ''; sequence = attempt.draftSequence; draft = structuredClone(attempt.draft || []);
       const q = attempt.question;
+      const reportButton = env.QuestionReports?.button(q.type, q.id || 'introduction', q.title || q.name,
+        mockLabel + ' · ' + attempt.paperId + ' v' + attempt.paperVersion + ' · Attempt ' + attempt.id + ' · Item ' + attempt.index) || '';
       shell((attempt.preview ? '<div class="fm-preview-tools"><button type="button" class="fm-text-button" data-fm="end">Finish test early</button></div>' : '') + '<header class="fm-exam-header"><div><span class="fm-eyebrow">IPT BRISBANE · '+mockLabel.toUpperCase()+'</span><strong>' + esc(q.type === 'intro' ? 'Personal Introduction · Not scored' : q.name) + '</strong></div><div class="fm-exam-meta"><span class="fm-badge">'+(kind==='listening'?'Listening Mock':'Full Mock')+'</span><span>' + (attempt.index === 0 ? 'Introduction' : 'Question ' + attempt.index + ' of '+attempt.scoredQuestionCount) + '</span><span class="fm-timer"><small id="fm-clock-label">Time remaining</small><strong id="fm-time" aria-label="Time remaining"></strong></span>' + volumeControl() + '</div></header><main class="fm-exam-body"><p class="fm-instruction">' + esc(q.instruction) + '</p>'
         + (q.audio ? '<section class="fm-prompt"><span id="fm-audio-status" role="status">Audio will play automatically.</span><button type="button" class="portal-button" data-fm="audio" id="fm-audio-resume" hidden>Resume remaining audio</button></section>' : '')
-        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>');
+        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + reportButton + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>');
       recoverDraft(rendering).catch(error => notice(error.message, true)); loadMedia(rendering); if (speech(q.type)) prepareSegment(rendering);
       doc.getElementById('fm-question')?.querySelector('textarea,input,select,button')?.focus({ preventScroll: true });
       host.scrollTop = 0; env.scrollTo?.({ top:0, left:0, behavior:'auto' });

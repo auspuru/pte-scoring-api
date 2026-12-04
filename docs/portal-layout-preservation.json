@@ -697,5 +697,22 @@
       "full-mock/assessment.js": "90465cc9bb51eb83e8901e99e24b5b8bdb3f426b70850ab06a0d8ccd51b8c8f4",
       "speaking-lab.js": "4076bd36147c0ce43b1f681669271278446a2b96cc4800dc970961ad26f6d9d8"
     }
+  },
+  "questionReports": {
+    "scope": "Add student question reports and the admin inbox while preserving mock scoring, timing and saved attempts.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "a975b9c23302c17c954128301c59f2ef3ffcee0788061eb69c964ffb979ebf2b",
+      "full-mock/assessment.js": "4a74299b67eb54df5daec114f313b1056f640e38447187bf41c7f2a8414706a5",
+      "public/admin.html": "c8a7a44b34da59b2e52713e8077ea7d23e8be065e58e6ea3f8a233294380e9f8",
+      "public/full-mock-client.js": "339813d31802d8b375ec30de0dcae15512d3f8d73c14dbe81d135d45e448b6d1",
+      "public/full-mock-report.js": "f4c965ab4a12a4282d54d2a05fac8db65d7b5ad70e00bc8d5d15b0bc0f2b7685",
+      "public/practice-writing-workspace.js": "1d38fb328ce46c8f967719cddb4285d9bccd13c769c6e6fa53937b3a3f5a794e",
+      "public/reading-practice.js": "15f3b82623de468296a2add25498b2251c805b5679cb0b0cbcc02137b85a99eb",
+      "public/reading-review.js": "d75dfbd2b42323210fe45eb2c68f3b63a3f88d3ddf3ecdfa73badc90a7a80f4c",
+      "public/speaking-mock-client.js": "8e3adef925983965e107b380dab649180bd7c9af3a73e2282298a32675beb48f",
+      "public/speaking-practice.js": "01982abe330373ece2d0ad3b8a3d447f9c92d2536aa68277596cd66919f3b3f3",
+      "public/writing-lab-client.js": "8448a7eabb809eb4a6dab4395bb291c4a440ddb8d5a20187d114f8a334beaf35",
+      "server.js": "6eb2b7b354d94c1be9c16ad7f0874b69fbd3a037016bdd4cc7cbd358a858ed58"
+    }
   }
 }

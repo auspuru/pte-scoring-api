@@ -189,7 +189,7 @@
         +'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback">'+feedback+'</section>'+transcript+'</article>';
     }
     const heading='<div class="reading-review-heading"><div><p class="portal-eyebrow">Question ' + (index+1) + ' of ' + total + ' · '+outcomeLabel+'</p><h2>' + escape(label) + '</h2></div><span class="reading-review-points">' + escape(status) + '</span></div>';
-    return article+heading+context+response+playbackStatus
+    return article+heading+(options.reportButton||'')+context+response+playbackStatus
       + (q.type==='swt'?'':'<details class="reading-full-feedback"><summary>Full feedback</summary>')+'<section class="reading-explanation reading-feedback-detail" aria-label="Explanation and feedback"><h3>Explanation &amp; feedback</h3>' + feedback + '</section>'+(q.type==='swt'?'':'</details>') + audioReplay(q) + transcript + '</article>';
   }
   return { question, originalQuestion, models, matches, controls, overview, filters, blankFeedback, wordFeedback, audioExcluded };

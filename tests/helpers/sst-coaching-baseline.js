@@ -36,7 +36,8 @@ function restoreSnapshot(current, snapshotPins) {
   return snapshot;
 }
 
-const speakingRecordingUploadBaseline = current => restoreSnapshot(current,speakingRecordingUploadPins);
+const questionReportBaseline = current => restoreSnapshot(current,require('../../content/full-mock/question-report-compatible-pins.json'));
+const speakingRecordingUploadBaseline = current => restoreSnapshot(questionReportBaseline(current),speakingRecordingUploadPins);
 const releaseVerificationBaseline = current => restoreSnapshot(speakingRecordingUploadBaseline(current),releaseVerificationPins);
 const lunaSnapshotActivationBaseline = current => restoreSnapshot(releaseVerificationBaseline(current),lunaSnapshotActivationPins);
 const lunaActivationBaseline = current => restoreSnapshot(lunaSnapshotActivationBaseline(current),lunaActivationPins);
@@ -91,5 +92,5 @@ function transcriptionBeforeBackgroundDeadline() {
     .replace('signal:AbortSignal.timeout(timeoutMs)','signal:AbortSignal.timeout(60000)');
 }
 
-module.exports = { speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
+module.exports = { questionReportBaseline, speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
   pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };

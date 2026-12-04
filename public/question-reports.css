@@ -1,0 +1,44 @@
+.question-report-button {
+  font-size: .875rem;
+  margin-block: .35rem;
+}
+
+.question-report-dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1.25rem;
+  border: 1px solid #a6b8bb;
+  border-radius: .75rem;
+  background: #fff;
+  color: #172e33;
+}
+
+.question-report-dialog::backdrop {
+  background: rgb(17 36 41 / 55%);
+}
+
+.question-report-dialog h2 {
+  margin: 0;
+}
+
+.question-report-dialog label {
+  display: block;
+  font-weight: 600;
+  margin-block-end: .35rem;
+}
+
+.question-report-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: .65rem;
+  font: inherit;
+}
+
+.question-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
