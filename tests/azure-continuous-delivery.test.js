@@ -89,12 +89,13 @@ test('Azure receives every sample from the start and returns native prosody and 
   const raw=await continuous.assessRecording({}, {...profile,prepare:async()=>[input],assess:async(audio,opts)=>{
     assert.deepEqual(audio,input);
     assert.equal(opts.nativeFeedback,true);
-    return [{accuracy:94,fluency:98,prosody:73.2,monotone:true,weight:8,
+    return [{accuracy:94,fluency:98,prosody:73.2,monotone:true,weight:3,
       transcript:'This is an entire response that starts speaking several seconds into the original recording.'}];
   }});
   assert.deepEqual(raw.nativeFeedback,{locale:'en-US',accuracy:94,fluency:98,prosody:73.2,monotone:true});
-  assert.equal(raw.deliveryEvidence.azureRecognizedFraction,1);
+  assert.equal(raw.deliveryEvidence.azureRecognizedFraction,3/8);
   assert(Number.isInteger(raw.fluency.score));
+  assert.equal(require('../speaking-feedback-view').azureScore90(raw.nativeFeedback.fluency),88.2);
   assert.equal(extractAssessment({NBest:[{Words:[{PronunciationAssessment:{Feedback:{Intonation:{ErrorTypes:[]}}}}]}]}).monotone,false);
   assert.equal(extractAssessment({NBest:[{Words:[]}]}).monotone,undefined);
 });

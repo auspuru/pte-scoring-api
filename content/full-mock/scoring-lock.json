@@ -8,7 +8,7 @@
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "b4237b3c4c5bd5a9380487ef1c5f43699adeffc4ef3b3f6af6b5cefc3d92f4eb",
+        "sha256": "c1bab73e76175b292f9cfc5cbf4362a5925f102e8e6f7bb614426117bd29fb19",
         "version": null
       },
       "content/sst-highlight-guide.json": {

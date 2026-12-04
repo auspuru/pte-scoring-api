@@ -109,14 +109,9 @@ async function assessRecording(recording, { assess = assessWav, prepare = delive
     const assessed=delivery.aggregate(segments,{evidence,bandPolicy,questionType:question?.type});
     const recognized=segments.reduce((total,segment)=>total+segment.weight,0);
     const audible=audibleSpan(wav);
-    if(audible>0){
-      assessed.deliveryEvidence.azureRecognizedFraction=Math.min(1,recognized/audible);
-      if(bandPolicy===delivery.STRICT_VERSION&&recognized/audible<.5&&assessed.fluency.score>=4){
-        Object.assign(assessed.fluency,{score:null,status:'unassessed',descriptor:'',coaching:''});
-        assessed.deliveryEvidence.fluencyCoverageHold=true;
-        assessed.deliveryFailureTraits=['fluency'];
-      }
-    }
+    // The whole stream reached Azure and the session finished. Coverage helps
+    // explain its result, but does not override a confirmed native score.
+    if(audible>0)assessed.deliveryEvidence.azureRecognizedFraction=Math.min(1,recognized/audible);
     const labels=segments.map(segment=>segment.monotone).filter(value=>typeof value==='boolean');
     return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.raw,fluency:assessed.fluency.raw,
       prosody:assessed.pronunciation.prosody,monotone:labels.length?labels.includes(true):null}};
