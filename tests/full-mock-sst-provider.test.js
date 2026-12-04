@@ -4,13 +4,15 @@ const assessment=require('../full-mock/assessment');
 const provider=require('../mock-content-provider');
 const {digest}=require('../full-mock/paper');
 
-test('Luna activation selects high-reasoning content while Essay and Azure remain unchanged',()=>{
-  const luna=assessment.configuration({},provider.LUNA_MODEL),sol=assessment.configuration({},provider.MODEL);
-  for(const task of ['speakingContent','swt','sst']) assert.equal(luna[task].model,provider.LUNA_MODEL);
+test('New scoring selects Luna for text assessment and retains Azure delivery',()=>{
+  const luna=assessment.configuration({},provider.LUNA_MODEL,provider.LUNA_MODEL);
+  const earlier=assessment.configuration({},provider.LUNA_MODEL);
+  for(const task of ['speakingContent','swt','sst','essay']) assert.equal(luna[task].model,provider.LUNA_MODEL);
   assert.equal(luna.essay.provider,'openai');
-  assert.equal(luna.essay.model,provider.MODEL);
-  assert.equal(luna.essay.reasoningEffort,provider.REASONING_EFFORT);
-  assert.deepEqual(luna.delivery,sol.delivery);
+  assert.equal(luna.essay.reasoningEffort,'high');
+  assert.equal(earlier.essay.model,provider.MODEL);
+  assert.equal(earlier.essay.reasoningEffort,provider.REASONING_EFFORT);
+  assert.deepEqual(luna.delivery,earlier.delivery);
   assert.equal(luna.delivery.provider,'azure-speech-pronunciation');
 });
 
@@ -64,12 +66,13 @@ test('New mock SST uses OpenAI while in-progress Claude SST uses the frozen adap
 });
 
 test('Saved Luna, Sol and Claude snapshots keep their original adapters after release verification',()=>{
-  const current={},sol={},claudeSst={},legacy={};
-  const { speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline }=require('./helpers/sst-coaching-baseline');
+  const current={},previousLuna={},sol={},claudeSst={},legacy={};
+  const { speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, retiredAudioReviewBaseline }=require('./helpers/sst-coaching-baseline');
   const engine=assessment.createEngine({store:{},adapters:current,
-    providerConfiguration:assessment.configuration({},provider.LUNA_MODEL),
+    providerConfiguration:assessment.configuration({},provider.LUNA_MODEL,provider.LUNA_MODEL),
     previousAdapters:sol,previousProviderConfiguration:assessment.configuration({},provider.MODEL),
-    historicalAdapters:[{adapters:claudeSst,providerConfiguration:assessment.claudeConfiguration({},provider.MODEL)}],
+    historicalAdapters:[{adapters:previousLuna,providerConfiguration:assessment.configuration({},provider.LUNA_MODEL)},
+      {adapters:claudeSst,providerConfiguration:assessment.claudeConfiguration({},provider.MODEL)}],
     legacyAdapters:legacy,legacyProviderConfiguration:assessment.legacyConfiguration({})});
   const validate=snapshot=>engine.validate({paperHash:snapshot.paperHash,
     assessment:{version:assessment.VERSION,snapshot,snapshotHash:digest(snapshot)}});
@@ -78,14 +81,16 @@ test('Saved Luna, Sol and Claude snapshots keep their original adapters after re
   assert.deepEqual(session.assessment.snapshot,engine.snapshot);
   assert.equal(session.assessment.snapshot.configuration.speakingContent.model,provider.LUNA_MODEL);
   assert.equal(engine.validate(session),current);
-  assert.equal(validate(speakingRecordingUploadBaseline(engine.snapshot)),current);
-  assert.equal(validate(releaseVerificationBaseline(engine.snapshot)),current);
-  assert.equal(validate(lunaSnapshotActivationBaseline(engine.snapshot)),current);
+  const hybrid={...engine.snapshot,configuration:assessment.configuration({},provider.LUNA_MODEL)};
+  assert.equal(validate(retiredAudioReviewBaseline(hybrid)),previousLuna);
+  assert.equal(validate(speakingRecordingUploadBaseline(hybrid)),previousLuna);
+  assert.equal(validate(releaseVerificationBaseline(hybrid)),previousLuna);
+  assert.equal(validate(lunaSnapshotActivationBaseline(hybrid)),previousLuna);
   assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.configuration({},provider.MODEL)))),sol);
   assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.claudeConfiguration({},provider.MODEL)))),claudeSst);
   assert.equal(validate(lunaActivationBaseline(assessment.snapshot(assessment.legacyConfiguration({})))),legacy);
 
-  const altered=releaseVerificationBaseline(engine.snapshot);
+  const altered=releaseVerificationBaseline(hybrid);
   altered.scoringSources.files['full-mock/adapters.js'].sha256='0'.repeat(64);
   assert.throws(()=>validate(altered),{status:409});
 });

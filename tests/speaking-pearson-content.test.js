@@ -16,9 +16,18 @@ const candidate = (total, p=4, quote='Bus rides jumped') => ({
     evidence:[{kind:'score-impact',phrase:'rides',start:1.2,end:1.8,observation:'The last sound was weak.',impact:'The plural ending was harder to hear.'}]}
 });
 
-test('the new content-only review sends one request and accepts only a recording-matched single-review result', async () => {
+test('archived reviewers stay unavailable without an explicit offline fixture', async () => {
+  const fluency = require('../speaking-fluency');
+  const noCall = () => assert.fail('Archived scoring must not convert or send the recording.');
+  const retiredOptions = {apiKey:'unused-fixture-key',request:noCall,convert:noCall,question:q};
+  assert.equal(await policy.grade(q,recording,retiredOptions),null);
+  assert.equal(await fluency.assessRecording(recording,retiredOptions),null);
+  assert.equal(await fluency.reviewNaturalPauses(wav,10,q,{...retiredOptions,strictReviewErrors:true}),null);
+});
+
+test('an archived single-review fixture still requires recording-matched content evidence', async () => {
   let calls=0;
-  const result=await policy.grade(q,recording,{convert,apiKey:'fixture',singleReview:true,request:async(_,init)=>{
+  const result=await policy.grade(q,recording,{convert,singleReview:true,fixtureReply:async(init)=>{
     calls++;
     const body=JSON.parse(init.body);
     assert.deepEqual(body.tools[0].function.parameters.required,['content']);
@@ -122,7 +131,7 @@ test('v2 Repeat Sentence transcribes without the title or reference and respects
   const transcript = 'The library closes every Friday.';
   const results = [];
   for (const version of [policy.SINGLE_REVIEW_VERSION,policy.SINGLE_REVIEW_V2,policy.SINGLE_REVIEW_V3]) {
-    const result = await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:version,request:async(_,init)=>{
+    const result = await policy.grade(question,recording,{convert,singleReview:version,fixtureReply:async(init)=>{
       const payload = JSON.parse(init.body);
       const source = JSON.parse(payload.messages[1].content[0].text);
       assert.deepEqual(source,version!==policy.SINGLE_REVIEW_VERSION
@@ -162,7 +171,7 @@ test('v3 applies the connected-meaning calibration in one audio review for both 
       summaryAssessment:{responseForm:'connected',mainMessageAccurate:true,relationshipsClear:true,sufficientSubstance:true,
         mostlyAccurate:true,materialMeaningChange:false,speakerAttributionClear:true,evidence:transcript,reason:'The main proposals and relationship are clear.'}};
     let calls=0;
-    const result=await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:policy.SINGLE_REVIEW_V3,request:async(_,init)=>{
+    const result=await policy.grade(question,recording,{convert,singleReview:policy.SINGLE_REVIEW_V3,fixtureReply:async(init)=>{
       calls++;
       const body=JSON.parse(init.body);
       assert.match(body.messages[0].content,/CONNECTED-MEANING CONTENT POLICY/);
@@ -188,7 +197,7 @@ test('v3 repairs unsupported RTS evidence once and applies the saved developed-p
     improvements:['Ask the advisor to book the Thursday slot.'],communicationAssessment:{level:'partial',form:'minimal',goalEvidence:'Thursday',
       contextEvidence:'',developmentEvidence:'',ownWordingEvidence:'',deductionEvidence:'Thursday, please.',reason:'The choice was clear, with room to confirm the arrangement.'}};
   let calls=0;
-  const result=await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:policy.SINGLE_REVIEW_V3,request:async(_,init)=>{
+  const result=await policy.grade(question,recording,{convert,singleReview:policy.SINGLE_REVIEW_V3,fixtureReply:async(init)=>{
     const body=JSON.parse(init.body);
     const prompt=body.messages[0].content;
     assert.match(prompt,/IPT RESPOND TO A SITUATION CONTENT POLICY/);
@@ -229,8 +238,8 @@ test('RTS practice sends all seven bands to OpenAI for different situations only
     {type:'rts',text:'Tell an adviser which appointment you want, Tuesday or Thursday.'}
   ];
   for(const question of questions)for(const practiceRts of [true,false]){
-    await policy.grade(question,recording,{convert,apiKey:'fixture',singleReview:true,practiceRts,
-      request:async(_,init)=>{
+    await policy.grade(question,recording,{convert,singleReview:true,practiceRts,
+      fixtureReply:async(init)=>{
         const body=JSON.parse(init.body);
         const prompt=body.messages[0].content;
         assert.equal(prompt.includes('Apply the zero gate first.'),practiceRts);

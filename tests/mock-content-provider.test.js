@@ -81,6 +81,8 @@ test('Content transport failures stay secret-safe and never invoke another provi
   const transport=provider.createProvider({apiKey:'test',fetch:async(url,options)=>{assert(options.signal.aborted);throw options.signal.reason;}});
   await assert.rejects(transport.call({messages:[]},{signal:controller.signal}),/Cancelled/);
   await assert.rejects(provider.createProvider({apiKey:''}).call({messages:[]}),{code:'MOCK_CONTENT_UNAVAILABLE'});
+  const disconnected=provider.createProvider({apiKey:'test',fetch:async()=>{throw new TypeError('Network disconnected');}});
+  await assert.rejects(disconnected.call({messages:[]}),{code:'MOCK_CONTENT_CONNECTION',uncertain:true});
 });
 
 test('OpenAI content 429 keeps bounded retry advice and a fixed error subtype',async()=>{
@@ -140,4 +142,22 @@ test('Luna content service uses its own model for SST rather than the essay mode
  }});
  assert.equal(service.configuration.model,'gpt-6-luna');
  assert.deepEqual(await service.writing('Assess SST.'),{content:4,explanation:'Connected ideas.'});
+});
+
+test('The selected mock essay grader sends Luna high despite older environment defaults',async()=>{
+ const {question,essay}=require('./essay-fixtures');
+ const requests=[];
+ const service=createMockContentAssessment({
+   model:provider.LUNA_MODEL,essayModel:provider.LUNA_MODEL,apiKey:'test',
+   env:{ESSAY_SCORING_PROVIDER:'anthropic',ESSAY_OPENAI_MODEL:provider.MODEL,ESSAY_OPENAI_REASONING_EFFORT:'medium'},
+   fetch:async(url,options)=>{
+     assert.equal(url,'https://api.openai.com/v1/responses');
+     const body=JSON.parse(options.body);
+     requests.push([body.model,body.reasoning.effort,body.store]);
+     return new Response('{}',{status:401});
+   }
+ });
+ await assert.rejects(service.essay.grade(question,essay,'9',{feedbackV3:true,includeSample:false}),{code:'ESSAY_PROVIDER_HTTP'});
+ assert(requests.length>0);
+ for(const request of requests)assert.deepEqual(request,[provider.LUNA_MODEL,'high',false]);
 });

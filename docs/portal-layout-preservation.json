@@ -790,20 +790,28 @@
     }
   },
   "retiredAudioReviewer": {
-    "scope": "Use verified transcripts for Speaking Content and Azure for new delivery assessments while retaining historical marks.",
+    "scope": "Use Luna high for new AI scoring and Azure for new delivery assessments while retaining historical marks.",
     "files": {
       "full-mock/adapters.js": "a986c3ee43171be23f90a6b977df8bb3bb5bdddfd2c6df8496fdd6006d532e88",
-      "full-mock/assessment.js": "f83d1e2040e54b51992a439fbb57678a412445c9b36b5d8b31ee73cfae7c6dc9",
+      "full-mock/assessment.js": "d73d85d93e4bd3354da170ac00d358ba7b4cb70826bf42a37f32cd418d493ad8",
       "full-mock/rubrics.js": "bfe6b1d4d5c4b645ff1edf95288931bc184b04c620f0ba980666956e703835ed",
-      "server.js": "72e65994121516bf04789142d62aec64b14be7dbd006cfed85999d8da904dcca",
-      "speaking-fluency.js": "2a079ca2ed790cffe26f4c5e7b6530edbbd12aaede5cc73c964f7824d71f3307",
+      "gpt-speaking-delivery.js": "9846c652c2208ff8db5cd4d3f7ce72985dbf624a9d3a00ef948cbf388b0f2aae",
+      "mock-content-assessment.js": "ff9189f46a1b462b480593b64d04832748901e771237808b670acbeca9a21552",
+      "mock-content-provider.js": "6ebd8e4455bf3096300639d888a446215fb326ef4400c2e53639b1bfd4503d38",
+      "server.js": "f3a82d080759fa116515499a9aaa1c6fcc33a54a1d43f7c87bd912b78e5bd03d",
+      "speaking-fluency.js": "73bc2ff4daeee854dd34881b2562b37a9472fe0c14e82da990b332a813269125",
       "speaking-lab.js": "7498d3b6c782c05e8c46be675be5f92f4392b233f9c5347e8f788657d89a0505",
-      "speaking-pearson-content.js": "cbaafb55c30c14da4d236b313108c9ea138b626e0f0299159777acafd93753ef",
+      "speaking-pearson-content.js": "e53f74160627b78e79af4c46c142ddd83c965d3710a433710bac7d846531bcbd",
       "speaking-transcript-content.js": "a866614fdff47ba6a4f9eb1104bb353c0a4f7cced05849e96b4aa68cf7f86309",
-      "content/full-mock/scoring-lock.json": "2c128b44872b5efd5d20dc42afbb2362fd195986cac64fa6be7518a0298b3dfd",
-      "content/full-mock/retired-audio-review-compatible-pins.json": "d8aed625cb56e692c3a948f2dda4ca37ef1a71b7e06db5d926eee61083dc9ede",
+      "content/full-mock/scoring-lock.json": "a7e87e7ce9676a048e2f1226c108c74cbefb65497e8e39ff1a10ed044476d098",
+      "content/full-mock/retired-audio-review-compatible-pins.json": "eecb258639e5b353b1df1ba93696cfbc552ea021ecf4a551f0bd5d9c4ca19661",
+      "full-mock/content-reassessment.js": "707d3f47f54ce500699ed9388bed487df87eddb330bfe78f2edd738a20a17db4",
+      "full-mock/writing-reassessment.js": "4cc6a6c60fe5dd5737fe17292a8f5d9c5cd188201be406ae4ecf0cc5e68ae609",
+      "speaking-content-recovery.js": "a5f753fa490db112f351eaa12c2c954f37aa20d93a44913a174aee02f06df909",
+      "speaking-incident-recovery.js": "c1536638002dde79085bc62bcc7dfd134733fd140b6b09f63625f066d5ccaa74",
       "speaking-mock.js": "7b799ce09302e9b389d9a10267f7bdd03404d7b5b5ac751dddccc4e1c46ecdb2",
-      "speaking-mock-jobs.js": "0c33a875257528d8e94b3679c641567f9acea88b40f4aaf7f8fbfd7e48edd778",
+      "speaking-mock-jobs.js": "64b80f2510777b28fec6cde95394c43333e466cd88e7beafbc5d9e8cca3306f4",
+      "speaking-mock-overall.js": "c8e148e948c8edbef6ad0ca95b587a8a8588dbd3cd66a911710e65377c2230ac",
       "speaking-mock-report.js": "f2ef6277632ab2970f0aae4c2558c4d8d52b310d46654f6514d24a004dd256d7"
     }
   }

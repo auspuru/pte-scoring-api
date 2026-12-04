@@ -49,9 +49,11 @@ test('Every task has an audited rubric and sources are pinned, including the new
   for (const type of ['swt', 'essay', 'sst']) assert.deepEqual(RUBRICS[type].gates, ['content', 'form']);
   for (const file of ['essay-provider.js', 'essay-openai-format.js']) assert(RUBRICS.essay.files.includes(file), file);
   assert.deepEqual(scoringSnapshot(root), lock.snapshot);
-  const dynamic = lock.snapshot.files['gpt-speaking-delivery.js'];
-  assert.equal(dynamic.version, null);
-  assert.match(dynamic.versionExpression, /MODEL/); // Do not pretend a version prefix pins the deployed model.
+  const historicalDelivery = require('../gpt-speaking-delivery');
+  const archived = lock.snapshot.files['gpt-speaking-delivery.js'];
+  assert.equal(archived.version, historicalDelivery.VERSION);
+  assert.equal(archived.versionExpression, undefined);
+  assert.equal(historicalDelivery.assessRecording, undefined);
 });
 
 test('Changed, removed and unexpected scorer pins block the audit', () => {

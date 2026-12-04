@@ -27,18 +27,6 @@ test('The speaking paper has full task counts, an unscored introduction and only
   for(const type of ['ra','rs','di','rl','sgd','rts'])assert(gpt.applies({type}));
 });
 
-test('Overall review sends every original audio clip without question marks, transcripts or metadata',async()=>{
-  let calls=0;
-  const recordings=Array.from({length:27},(_,i)=>({mime:'audio/webm',data:'audio-'+i,hash:'hash-'+i,individualScore:i===0?0:90,feedback:'DO_NOT_SEND',questionText:'DO_NOT_SEND',transcript:'DO_NOT_SEND'}));
-  const result=await whole.assess(recordings,{apiKey:'test-only',expectedCount:27,convert:async r=>({data:Buffer.from(r.data).toString('base64'),seconds:8}),request:async(url,args)=>{
-    calls++;const body=JSON.parse(args.body),content=body.messages[1].content;
-    assert.equal(content.filter(c=>c.type==='input_audio').length,27);assert.equal(body.store,false);assert.equal(body.model,gpt.MODEL);
-    assert(!args.body.includes('DO_NOT_SEND'));assert(!args.body.includes('individualScore'));assert.match(body.messages[0].content,/Do not average/);
-    return {ok:true,json:async()=>({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'record_mock_delivery',arguments:JSON.stringify(raw())}}]}}]})};
-  }});
-  assert.equal(calls,1);assert.equal(result.overallScore,90,'One zero individual mark cannot lower an independently assessed whole-test score.');assert.equal(result.pronunciation.score,5);
-});
-
 test('One weak answer cannot substantiate a recurring whole-test difficulty',()=>{
   const value=raw();value.overallScore=75;value.fluency={...top(),score:4,pattern:'recurring_difficulty',overallImpact:'noticeable',evidence:[
     {...top().evidence[0],kind:'score-impact',impact:'The flow is interrupted.'},
@@ -53,8 +41,7 @@ test('A clear independent whole-test review cannot claim a lower overall band wi
   const value=raw();value.overallScore=75;
   assert.throws(()=>whole.normalize(value,[8,8,8]),{validationIssue:'overall_band_conflict'});
   for(const score of [85,88,90]){value.overallScore=score;assert.equal(whole.normalize(value,[8,8,8]).overallScore,score);}
-  assert(whole.PROMPT.startsWith(require('../delivery-rubric').instructions));
-  assert.match(whole.PROMPT,/must not lower either trait or the overall band/);
+  assert.equal(whole.assess,undefined);
 });
 
 test('Whole-test timestamps remain local and numeric strings cannot corrupt offsets',()=>{
@@ -62,28 +49,6 @@ test('Whole-test timestamps remain local and numeric strings cannot corrupt offs
  const result=whole.normalize(value,[8,8,8]);assert.equal(result.pronunciation.score,5);assert.equal(result.pronunciation.evidence[0].start,1);assert.equal(result.pronunciation.evidence[0].end,2);
  value.pronunciation.evidence[0].end=99;
  assert.throws(()=>whole.normalize(value,[8,8,8]),error=>{assert.deepEqual(error.evidenceIssue,{trait:'pronunciation',recording:2,start:1,end:99,durationSeconds:8,reason:'timestamp_range'});return true;});
-});
-
-test('Overall review labels every clip and permits one evidence-only repair without individual marks',async()=>{
- let calls=0;const recordings=Array.from({length:8},(_,i)=>({data:'clip-'+i,individualScore:90,transcript:'PRIVATE_TRANSCRIPT'}));
- const result=await whole.assess(recordings,{apiKey:'test-only',convert:async r=>({data:r.data,seconds:8}),request:async(_,args)=>{
-   calls++;const body=JSON.parse(args.body),content=body.messages[1].content;
-   assert.equal(content.filter(c=>c.type==='input_audio').length,8);
-   const labels=content.filter(c=>c.type==='text'&&c.text.includes('start_of_this_recording'));assert.equal(labels.length,8);
-   assert.deepEqual(labels.map(c=>JSON.parse(c.text).recording),[1,2,3,4,5,6,7,8]);assert(!args.body.includes('PRIVATE_TRANSCRIPT'));assert(!args.body.includes('individualScore'));
-   if(calls===2){assert.match(content.at(-1).text,/timestamp_range/);assert.match(content.at(-1).text,/No prior score is supplied/);assert(!content.at(-1).text.includes('overallScore'));}
-   const value=raw();if(calls===1)value.pronunciation.evidence[0].end=99;
-   return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{tool_calls:[{function:{name:'record_mock_delivery',arguments:JSON.stringify(value)}}]}}]})};
- }});
- assert.equal(result.overallScore,90);assert.equal(result.providerCalls,2);assert.equal(calls,2);
-});
-
-test('Unrepaired overall evidence fails closed after two calls and provider errors never trigger a paid retry',async()=>{
- let calls=0;
- await assert.rejects(whole.assess(Array.from({length:8},()=>({data:'clip'})),{apiKey:'test-only',convert:async()=>({data:'clip',seconds:8}),request:async()=>{
-   calls++;const value=raw();value.pronunciation.evidence[0].end=99;return {ok:true,json:async()=>({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'record_mock_delivery',arguments:JSON.stringify(value)}}]}}]})};
- }}),{code:'WHOLE_VALIDATION'});assert.equal(calls,2);
- calls=0;await assert.rejects(whole.assess(Array.from({length:8},()=>({data:'clip'})),{apiKey:'test-only',convert:async()=>({data:'clip',seconds:8}),request:async()=>{calls++;return {ok:false,status:429,json:async()=>({error:{code:'insufficient_quota'}})};}}),{providerStatus:429});assert.equal(calls,1);
 });
 
 test('Complete audio tool calls and JSON replies with finish_reason stop retain the validated overall score',()=>{
@@ -97,18 +62,6 @@ test('Complete audio tool calls and JSON replies with finish_reason stop retain 
  assert.throws(()=>whole.parseReview({finish_reason:'stop',message:{tool_calls:[{...call,function:{...call.function,name:'wrong_function'}}]}},durations),{code:'WHOLE_INCOMPLETE'});
  const invalid=raw();invalid.pronunciation.evidence[0].end=99;
  assert.throws(()=>whole.parseReview({finish_reason:'stop',message:{content:JSON.stringify(invalid)}},durations),{code:'WHOLE_VALIDATION'});
-});
-
-test('Overall provider failures retain safe request details while redacting credentials and audio',async()=>{
- await assert.rejects(whole.assess(Array.from({length:8},()=>({data:'test'})),{apiKey:'test-only',convert:async()=>({data:'test',seconds:8}),request:async()=>({ok:false,status:400,json:async()=>({error:{code:'invalid_request',param:'tools[0]',message:'Invalid request sk-secret-key '+ 'a'.repeat(100)}})})}),error=>{
-   const info=whole.diagnostic(error);assert.equal(info.providerStatus,400);assert.equal(info.providerCode,'invalid_request');assert.equal(info.providerParam,'tools[0]');
-   assert(!JSON.stringify(info).includes('sk-secret-key'));assert(!JSON.stringify(info).includes('a'.repeat(100)));return true;
- });
-});
-
-test('Missing recording evidence withholds an overall score without paid calls',async()=>{
-  const result=await whole.assess([{data:'one'}],{expectedCount:27,apiKey:'test',request:()=>{throw Error('Must not call');}});
-  assert.equal(result.status,'unassessed');assert.equal(result.overallScore,null);
 });
 
 test('Full speaking mock persists recordings, isolates accounts, locks responses and grades independently',async t=>{
@@ -279,7 +232,7 @@ test('retired GPT whole-mock recovery is rejected before any provider request',a
 test('the default whole-audio recovery uses Azure and preserves archived GPT marks',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'azure-whole-')),app=express();let calls=0;
  const native={status:'assessed',pronunciation:{raw:88,score:4},fluency:{raw:80,score:3},recordingCount:1};
- const lab=installSpeakingMock(app,{directory,getAccount:async()=>({}),verifyToken:()=> 'mahabir1',azureAvailable:true,azureOverallAvailable:true,assessOverall:async()=>{throw Error('No GPT audio');},assessAzureOverall:async recordings=>{calls++;assert.equal(recordings.length,1);return native;}});
+ const lab=installSpeakingMock(app,{directory,getAccount:async()=>({}),verifyToken:()=> 'mahabir1',azureAvailable:true,azureOverallAvailable:true,assessOverall:async()=>{throw Error('No archived delivery review');},assessAzureOverall:async recordings=>{calls++;assert.equal(recordings.length,1);return native;}});
  t.after(async()=>{await lab.waitForJobs();await lab.stop();await fs.rm(directory,{recursive:true,force:true});});
  const id=crypto.randomUUID(),archived={status:'assessed',overallScore:90};await lab.store.update('mahabir1',id,()=>({id,status:'submitted',questionCount:1,index:1,startedAt:1,questions:[{type:'di'}],responses:[{recording:{mime:'audio/webm',hash:'saved',data:'private'},content:{total:6,maximum:6,scoringMode:'ai'}}],overall:archived,grading:{status:'complete'}}));
  const request={username:'mahabir1',attemptId:id,operation:'azure-default-test'},result=await lab.recoverOverall(request);assert.equal(result.status,'complete');assert.equal(result.pronunciation,88);assert.equal(calls,1);assert.deepEqual((await lab.store.get('mahabir1',id)).overall,archived);await lab.recoverOverall(request);assert.equal(calls,1);

@@ -248,13 +248,13 @@ for(const type of ['rl','sgd','rts'])test(`${type}: only Azure scores are shown 
  const h=harness(),version=require('../speaking-delivery').VERSION;h.env.deliveryVersions={[type]:version};
  await h.controller.open(type);await h.click({speakingQuestion:bank.questions.find(q=>q.type===type).id});
  const a=[...h.attempts.values()][0];a.status='submitted';a.transcript='A saved response.';a.result={total:6,maximum:6,overview:'Content assessed.',strengths:[],improvements:[],scoringMode:'ai',deliveryVersion:version,deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:3,maximum:5},fluency:{score:4,maximum:5},deliveryComparisons:{gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}}}};
- const before=h.requests.filter(r=>r.body).length;await h.click({speakingAttempt:a.id});assert.match(h.host.innerHTML,/Pronunciation/);assert.match(h.host.innerHTML,/Oral fluency/);assert.doesNotMatch(h.host.innerHTML,/GPT Audio|Compare audio scorers|Scores from both providers/);assert.equal(h.requests.filter(r=>r.body).length,before);
+ const before=h.requests.filter(r=>r.body).length;await h.click({speakingAttempt:a.id});assert.match(h.host.innerHTML,/Pronunciation/);assert.match(h.host.innerHTML,/Oral fluency/);assert.doesNotMatch(h.host.innerHTML,/Whole-audio review|Compare audio scorers|Scores from both providers/);assert.equal(h.requests.filter(r=>r.body).length,before);
 });
 
 test('a saved Azure comparison supplies the report while older GPT snapshots stay hidden',async()=>{
  const h=harness();await h.controller.open('rts');await h.click({speakingQuestion:bank.questions.find(q=>q.type==='rts').id});const a=[...h.attempts.values()][0];a.status='submitted';a.transcript='A saved response.';
  a.result={total:6,maximum:6,overview:'Saved content.',strengths:[],improvements:[],scoringMode:'ai',deliveryVersion:'old-gpt',pronunciation:{score:1,maximum:5},fluency:{score:1,maximum:5},deliveryComparisons:{gpt:{status:'assessed',pronunciation:{score:1},fluency:{score:1}},azure:{status:'assessed',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:'test-delivery',pronunciation:{score:5,maximum:5},fluency:{score:4,maximum:5}}}};
- const before=h.requests.filter(r=>r.body).length;await h.click({speakingAttempt:a.id});assert.doesNotMatch(h.host.innerHTML,/GPT Audio|Scores from both providers/);assert.equal(h.requests.filter(r=>r.body).length,before);assert.equal(a.result.pronunciation.score,1,'The original stored result stays intact.');
+ const before=h.requests.filter(r=>r.body).length;await h.click({speakingAttempt:a.id});assert.doesNotMatch(h.host.innerHTML,/Whole-audio review|Scores from both providers/);assert.equal(h.requests.filter(r=>r.body).length,before);assert.equal(a.result.pronunciation.score,1,'The original stored result stays intact.');
 });
 
 test('Leaving a result cancels pending comparison polling',async()=>{

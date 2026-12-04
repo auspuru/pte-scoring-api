@@ -2,6 +2,7 @@
 const crypto=require('node:crypto'),bank=require('./content/speaking-bank'),scoring=require('./speaking-scoring');
 const rtsContent=require('./situation-content-policy-developed');
 const {QUICK_RECOVERY_VERSION,contentVersionFor}=require('./speaking-fluency');
+const {LUNA_MODEL}=require('./mock-content-provider');
 const confirmed=r=>Number.isFinite(r?.total)&&r.scoringMode!=='local'&&r.contentStatus!=='unavailable'&&!r.score_provisional&&!r.needs_semantic_review;
 const usesSavedRecordingReview=a=>{
  const policy=a.fluencyPolicy||a.assessmentProfile?.fluencyPolicy;
@@ -69,7 +70,7 @@ async function recoverLatest(options){
     const previous=index===null?target.result:target.content;if(reassess?JSON.stringify(previous)!==JSON.stringify(result):confirmed(previous))return a;
     target.contentScoreHistory=[...(target.contentScoreHistory||[]),{operation,at:now(),previous:previous||null}].slice(-3);
     if(index===null){const delivery=Object.fromEntries(deliveryKeys.filter(k=>Object.hasOwn(previous||{},k)).map(k=>[k,previous[k]]));target.result={...assessed,...delivery};if(!target.transcript){target.transcription=text;target.revision=(target.revision||0)+1;}}
-    else{target.content=reassess?{...assessed,scoringProvider:'openai',scoringModel:'gpt-6.1-sol',reassessmentOperation:operation}:assessed;target.transcriptionStatus='assessed';}
+    else{target.content=reassess?{...assessed,scoringProvider:'openai',scoringModel:LUNA_MODEL,reassessmentOperation:operation}:assessed;target.transcriptionStatus='assessed';}
     target.transcript=text;written=true;return a;
    });
    if(written){report.recovered++;report.scores.push({index,questionId:q.id,total:assessed.total,maximum:assessed.maximum});}else report.unavailable++;

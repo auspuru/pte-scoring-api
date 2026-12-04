@@ -47,7 +47,7 @@ test('One writing review atomically changes four writing items and recalculates 
   for (const candidate of f.paper.questions) {
     const old = before.assessment.items[candidate.id], next = after.assessment.items[candidate.id];
     if (types.has(candidate.question.type)) {
-      assert.equal(next.result.scoringModel, 'gpt-6.1-sol');
+      assert.equal(next.result.scoringModel, require('../mock-content-provider').LUNA_MODEL);
       assert.equal(next.result.native.reassessmentPolicy, review.VERSION);
       assert.deepEqual(next.writingReassessmentHistory[0].result, old.result);
       assert.deepEqual(next.writingReassessmentHistory[0].writing, old.stages.writing);

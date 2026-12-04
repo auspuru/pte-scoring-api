@@ -25,7 +25,7 @@ test('Scoped full-mock reassessment changes only content and native totals, pres
   if(['di','rl','sgd','rts'].includes(c.question.type)){
    assert.equal(next.result.scores.content,5);assert.equal(next.result.scores.pronunciation,4);assert.equal(next.result.scores.fluency,5);
    assert.deepEqual(next.stages.delivery,old.stages.delivery);assert.deepEqual(next.contentReassessmentHistory[0].result,old.result);
-   assert.equal(next.result.scoringModel,'gpt-6.1-sol');
+   assert.equal(next.result.scoringModel,require('../mock-content-provider').LUNA_MODEL);
   }else assert.deepEqual(next,old);
  }
  await reassess(options);assert.equal(calls,report.updated,'Restart must not repeat paid requests');

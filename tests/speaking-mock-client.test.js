@@ -686,7 +686,7 @@ test('Report sections, providers and response tabs preserve the loaded recording
  for(let n=0;n<100&&!h.nodes.get('sm-review-audio').innerHTML.includes('<audio');n++)await new Promise(resolve=>setTimeout(resolve,2));
  const audio=h.nodes.get('sm-review-audio'),markup=audio.innerHTML,requests=h.requests.length;
  for(const section of ['overview','next','answers']){await h.click({sm:'section',section});assert.equal(h.nodes.get('sm-panel-'+section).hidden,false);}
- for(const provider of ['azure','all','gpt']){h.host.onchange({target:{id:'sm-review-provider',value:provider}});assert.doesNotMatch(h.nodes.get('sm-review-feedback').innerHTML,/GPT Audio|Compare both|<select/);}
+ for(const provider of ['azure','all','gpt']){h.host.onchange({target:{id:'sm-review-provider',value:provider}});assert.doesNotMatch(h.nodes.get('sm-review-feedback').innerHTML,/Whole-audio review|Compare both|<select/);}
  await h.click({sm:'response-pane',pane:'sample'});assert.match(h.nodes.get('sm-review-feedback').innerHTML,/id="sm-response-sample"[^>]*aria-labelledby="sm-response-tab-sample">/);
  await h.click({sm:'response-pane',pane:'transcript'});assert.match(h.nodes.get('sm-review-feedback').innerHTML,/id="sm-response-transcript"[^>]*aria-labelledby="sm-response-tab-transcript">/);
  assert.equal(h.nodes.get('sm-review-audio'),audio);assert.equal(audio.innerHTML,markup);assert.equal(h.requests.length,requests+1);assert.equal(h.requests.at(-1).method,'GET');assert.match(h.requests.at(-1).url,/\/api\/speaking-mocks\/attempts\/[^/]+$/);

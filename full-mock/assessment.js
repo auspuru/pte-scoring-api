@@ -26,12 +26,12 @@ function legacyConfiguration(env = process.env) {
     sst: { provider: 'anthropic', model: content }
   };
 }
-function configuration(env = process.env, contentModel = require('../mock-content-provider').MODEL) {
+function configuration(env = process.env, contentModel = require('../mock-content-provider').MODEL, essayModel = require('../mock-content-provider').MODEL) {
   const previous = legacyConfiguration(env);
   const contentProvider = require('../mock-content-provider');
   const content = contentProvider.configuration(contentModel);
-  const essay = { ...previous.essay, provider:'openai', model:contentProvider.MODEL,
-    reviewModel:contentProvider.MODEL, reasoningEffort:contentProvider.REASONING_EFFORT };
+  const essay = { ...previous.essay, provider:'openai', model:essayModel, reviewModel:essayModel,
+    reasoningEffort:essayModel === contentProvider.LUNA_MODEL ? contentProvider.LUNA_REASONING_EFFORT : contentProvider.REASONING_EFFORT };
   return { ...previous,
     speakingContent:{...previous.speakingContent,...content,reviewModel:content.model},
     swt:{...previous.swt,...content,reviewModel:content.model},

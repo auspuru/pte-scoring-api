@@ -3,6 +3,7 @@ const {digest}=require('./paper');
 const {aggregate,inputHash,nativeValid}=require('./aggregation');
 const adapters=require('./adapters');
 const {questionForRtsPolicy}=require('./rubrics');
+const {LUNA_MODEL}=require('../mock-content-provider');
 const TYPES=new Set(['di','rl','sgd','rts']);
 const fail=()=>Error('Full mock content reassessment could not finish.');
 
@@ -20,10 +21,10 @@ async function reassess({store,username,operation,startedBefore,callModel,logger
  const snapshotHash=record.state.assessment.snapshotHash;
  await store.update(username,chosen.id,s=>{
   if(s.contentReassessment?.status==='processing'||s.assessment.snapshotHash!==snapshotHash)throw fail();
-  s.contentReassessment={operation,attemptId:chosen.id,username,model:'gpt-6.1-sol',status:'processing',startedAt:now(),reviewed:0,updated:0,unavailable:0};return s;
+  s.contentReassessment={operation,attemptId:chosen.id,username,model:LUNA_MODEL,status:'processing',startedAt:now(),reviewed:0,updated:0,unavailable:0};return s;
  });
  logger.info('[full-mock-content-reassessment]',JSON.stringify({operation,attemptId:chosen.id,username,status:'started'}));
- const report={operation,attemptId:chosen.id,username,model:'gpt-6.1-sol',reviewed:0,updated:0,unavailable:0,scores:[]};
+ const report={operation,attemptId:chosen.id,username,model:LUNA_MODEL,reviewed:0,updated:0,unavailable:0,scores:[]};
  for(let i=0;i<record.paper.questions.length;i++){
   const candidate=record.paper.questions[i],q=candidate.question;if(!TYPES.has(q.type))continue;
   const response=record.state.responses[i+1],old=record.state.assessment.items[candidate.id];
@@ -41,12 +42,12 @@ async function reassess({store,username,operation,startedBefore,callModel,logger
    else if(delivery?.status==='complete')scores={content:content.total,pronunciation:delivery.traits.pronunciation.score,fluency:delivery.traits.fluency.score};
    else if(nativeValid(old.result,adapters.maxima(q))&&!old.result.gated)scores={...old.result.scores,content:content.total};
    else throw fail();
-   const result=adapters.result(q,scores,{nativeVersion:content.version,...(q.type==='rts'?{contentPolicyVersion:question.rtsContentPolicyVersion}:{}),scoringProvider:'openai',scoringModel:'gpt-6.1-sol',...(content.total===0?{gated:true,reason:'Native Content gate'}:{})});
+   const result=adapters.result(q,scores,{nativeVersion:content.version,...(q.type==='rts'?{contentPolicyVersion:question.rtsContentPolicyVersion}:{}),scoringProvider:'openai',scoringModel:LUNA_MODEL,...(content.total===0?{gated:true,reason:'Native Content gate'}:{})});
    await store.update(username,chosen.id,s=>{
     const current=s.assessment.items[candidate.id];
     if(s.contentReassessment?.operation!==operation||s.assessment.snapshotHash!==snapshotHash||digest(current)!==digest(old)||inputHash(s.responses[i+1])!==old.inputHash)throw fail();
     current.contentReassessmentHistory=[...(current.contentReassessmentHistory||[]),{operation,at:now(),result:structuredClone(current.result),content:structuredClone(current.stages.content)}].slice(-3);
-    current.stages.content={status:'complete',value:{...content,scoringProvider:'openai',scoringModel:'gpt-6.1-sol'},reassessmentOperation:operation};
+    current.stages.content={status:'complete',value:{...content,scoringProvider:'openai',scoringModel:LUNA_MODEL},reassessmentOperation:operation};
     current.result=result;current.assessedAt=now();s.contentReassessment.updated++;return s;
    });
    report.updated++;report.scores.push({id:candidate.id,type:q.type,content:content.total});

@@ -185,8 +185,8 @@ Situation use the portal's Luna text grader to assess the transcript against
 the task reference. Microsoft Azure Speech supplies pronunciation and fluency.
 
 Previously confirmed marks retain their saved assessment evidence. New and
-retried scoring stages use the transcript route and Azure delivery. The old
-GPT Audio 1.5 provider comparison is retained in historical records only.
+retried scoring stages use the transcript route and Azure delivery. Archived
+provider comparison evidence remains in saved records.
 
 Selecting a question is the user action that starts the exam-style flow. The browser
 requests microphone permission, audio prompts play automatically where required,
