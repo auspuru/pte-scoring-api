@@ -719,7 +719,8 @@
       "speaking-mock-jobs.js": "468ec4447947a6daa868546ff756431b87664334e8953451cec180ee745e80a0",
       "speaking-mock-reassessment.js": "eab7c7c2ef7f567ddde6293e157c934830121c153b90908d028cb7210f40dcf5",
       "public/admin-azure-reassessment.js": "22fb628bc8d5c6622c9fbbf74d66199bf866f74078a369b9253d9e02b1e5a7c3",
-      "public/admin-mock-recovery.js": "641004954195e5dcd2dc3a15fca3a4aeeb336093ece4d241aa0ff4abbf5b0ab1"
+      "public/admin-mock-recovery.js": "641004954195e5dcd2dc3a15fca3a4aeeb336093ece4d241aa0ff4abbf5b0ab1",
+      "public/admin.html": "f077b6591299c66d5bccf99f7a942581f8996f86456e1bc3e3bb5897edf55c76"
     }
   }
 }
