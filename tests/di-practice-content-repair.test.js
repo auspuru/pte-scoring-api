@@ -25,6 +25,30 @@ test('A second invalid review remains unavailable rather than receiving invented
  assert.equal(result.contentRepair.status,'unavailable');
 });
 
+test('Full Mock repairs a contradictory Describe Image review against the frozen rubric and saved transcript',async()=>{
+ const audio=Buffer.from('synthetic retained recording');
+ const recording={data:audio.toString('base64'),hash:require('node:crypto').createHash('sha256').update(audio).digest('hex')};
+ const describeImagePolicy=academy.LEGACY_VERSION;
+ let calls=0;
+ const grade=require('../speaking-transcript-content').create({
+  model:'fixture',
+  transcribe:()=>assert.fail('A saved transcript must be reused.'),
+  gradeContent:gradePracticeContent,
+  callModel:async(_prompt,context)=>{
+   assert.equal(context.contentPolicy,describeImagePolicy);
+   assert.equal(context.transcript,text);
+   if(++calls===1)return {...valid(),relevance:'limited'};
+   assert.equal(context.validationRepair.issue,'inconsistent-score');
+   return valid();
+  }
+ });
+ const result=await grade(q,recording,{savedTranscript:{recordingHash:recording.hash,text},describeImagePolicy});
+ assert.equal(calls,2);
+ assert.equal(result.total,6);
+ assert.equal(result.recordingHash,recording.hash);
+ assert.equal(result.contentPolicyVersion,describeImagePolicy);
+});
+
 test('Transport failures, successful reviews and source-limited abstentions never trigger extra requests',async()=>{
  for(const outcome of ['timeout','http','valid','source-limited']){
   let calls=0;

@@ -867,5 +867,12 @@
       "content/full-mock/scoring-lock.json": "3c9e8977f21ca15fcdd96f4cbb5bf87b1367fef4566d2148333adbdedd3d9e85",
       "content/full-mock/writing-mock-swt-budget-compatible-pins.json": "2e800012041a425e05985be8f3330167dbdd84c119e751c803ba185200280686"
     }
+  },
+  "fullMockPendingContent": {
+    "scope": "Recover incomplete Full Mock DI and SWT assessments within their saved grading policies.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "892384e9e5568e6bc45780c5a38fc68f75aae28fb154cad0a8dba42fae4e8a14",
+      "content/full-mock/full-mock-pending-content-compatible-pins.json": "b6c72dcc0d5769894a3e35eeb4d5f8b0672b066746ac4a80e89b896d8263c43c"
+    }
   }
 }

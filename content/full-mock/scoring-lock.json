@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "5f31e0468ebe7d6efa0da4abc9fa75660c3749a0",
+  "baseCommit": "2aa17d3d6764d54e3e7eaba83fb233b0f4166b9b",
   "checkedAt": "2026-12-04",
-  "scope": "Raise initial sectional SWT output allowance while preserving historical Full Mock snapshots.",
+  "scope": "Recover verified Full Mock Describe Image and SWT assessments while preserving saved snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "888b779eea0aba4368b00ff3f9abd2ed735b441a963016bbee0a8f6422c95003",
+        "sha256": "f4d5d63daf09bbea9797ec08476d2419065f3068df1237b3019bd5e9c48622cf",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "7336fdc2f821b11c77ec624cec00078b86c83517ebe5c1f604b08971cd341c73",
+        "sha256": "6f5d5a5ddd376c210233690dcf62350397c6a070f2f97309684356905b878bd5",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "ec8c2c33f8f5cc9204e8113ede4a9724a895ce678be1abac20529bab8a478024",
+        "sha256": "7133ce35e03aac4715d3557ec07d2d025b5f22093697bd91d6c37fb2d50b5b2a",
         "version": null
       },
       "speaking-pearson-content.js": {

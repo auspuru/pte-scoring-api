@@ -49,21 +49,22 @@ function practiceDeliveryTrait(assessed,name,type){
   return {score,maximum:5,status:'scored',descriptor:delivery.descriptor(name,score),
     coaching:'Estimated from the saved recording. '+delivery.coaching(name,{score,words:trait.words})};
 }
-// Practice-only format/evidence repair. Full Mock keeps its frozen one-call
-// grader. Never retry an uncertain/failed provider request or a valid abstention.
-async function gradePracticeContent(q,text,callModel){
+// Never retry an uncertain/failed provider request or a valid abstention.
+async function gradePracticeContent(q,text,callModel,{describeImagePolicy}={}){
   if (rtsContent.forQuestion(q) === rtsContent) {
     const { withRtsPracticeRepair } = require('./rts-practice-repair');
     return scoring.grade(q, text, withRtsPracticeRepair(callModel));
   }
+  if(q.type!=='di')return scoring.grade(q,text,callModel);
+  const grade = review => describeAcademy.grade(q,text,review,{contentPolicy:describeImagePolicy});
   let completed=false,previousReview;
-  const first=await scoring.grade(q,text,async(prompt,context)=>{
+  const first=await grade(async(prompt,context)=>{
     const raw=await callModel(prompt,context);completed=true;previousReview=raw;return raw;
-  },{academyDescribeImage:true});
+  });
   const repairable=new Set(['shape','inconsistent-score','evidence','source-contradiction','optional-polish-deduction','unverified-source-deduction','unrealistic-detail-requirement','accuracy-evidence','score-evidence','unsupported-deduction']);
-  if(q.type!=='di'||!completed||first.contentStatus!=='unavailable'||!repairable.has(first.contentReviewIssue))return first;
+  if(!completed||first.contentStatus!=='unavailable'||!repairable.has(first.contentReviewIssue))return first;
   const validationRepair={issue:first.contentReviewIssue,previousReview};
-  const repaired=await scoring.grade(q,text,(prompt,context)=>callModel(prompt+describeAcademy.repairNote(validationRepair),{...context,validationRepair}),{academyDescribeImage:true});
+  const repaired=await grade((prompt,context)=>callModel(prompt+describeAcademy.repairNote(validationRepair),{...context,validationRepair}));
   return {...repaired,contentRepair:{version:'practice-content-repair-v1',attempts:2,initialIssue:first.contentReviewIssue,status:repaired.contentStatus==='assessed'?'recovered':repaired.contentStatus}};
 }
 
