@@ -6524,8 +6524,8 @@ async function speakingContentModel(prompt,context) {
   const response=await anthropic.messages.create(format.request(prompt,model,context),{timeout:context?.timeoutMs||(context?.wholeMockEntries?120000:60000),maxRetries:0});
   return format.response(response,context);
 }
-const createMockContent = (model, essayModel) => require('./mock-content-assessment').createMockContentAssessment({
-  model, essayModel,
+const createMockContent = (model, essayModel, options = {}) => require('./mock-content-assessment').createMockContentAssessment({
+  model, essayModel, ...options,
   onAttemptError:details=>console.warn('[mock-content] assessment failed:',JSON.stringify(details)),
   onAssessment:details=>console.info('[mock-content]',JSON.stringify(details))
 });
@@ -6597,8 +6597,15 @@ const previousScoreSpokenSummary = scoreSpokenSummaryFor(previousMockContent);
 const createPortalMockAdapters = options => require('./full-mock/adapters').createAdapters({
   ...speakingProviders, assessLegacyDelivery: assessAzureSpeaking, assessNativeDelivery: assessNativeAzure, ...options
 });
+const fullMockSwt = createMockContent(lunaModel, lunaModel, {recoverSwtOutputLimit:true});
+const fullMockDescribeImageRecovery = createTranscriptGrader({
+  ...speakingContentOptions,
+  gradeContent:speakingLabModule.gradePracticeContent
+});
 const openaiMockAdapters = createPortalMockAdapters({ speakingContentModel:mockContent.speaking,
-  writingContentModel:scoreSpokenSummary, swtGrader:mockContent.swt, essayGrader:mockContent.essay });
+  gradePearsonContent:(question, recording, options) => (question.type === 'di'
+    ? fullMockDescribeImageRecovery : speakingProviders.gradePearsonContent)(question, recording, options),
+  writingContentModel:scoreSpokenSummary, swtGrader:fullMockSwt.swt, essayGrader:mockContent.essay });
 const previousLunaMockAdapters = createPortalMockAdapters({ speakingContentModel:previousLunaMockContent.speaking,
   writingContentModel:scoreSpokenSummaryFor(previousLunaMockContent), swtGrader:previousLunaMockContent.swt, essayGrader:previousLunaMockContent.essay });
 const previousMockAdapters = createPortalMockAdapters({ speakingContentModel:previousMockContent.speaking,

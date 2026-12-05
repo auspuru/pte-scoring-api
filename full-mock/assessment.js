@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/full-mock-pending-content-compatible-pins.json'),
   require('../content/full-mock/writing-mock-swt-budget-compatible-pins.json'),
   require('../content/full-mock/writing-mock-swt-recovery-compatible-pins.json'),
   require('../content/full-mock/practice-prosody-feedback-compatible-pins.json'),
@@ -1352,6 +1353,16 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       await store.update(uid, id, current => { if (current.assessment.lease?.id === lease) delete current.assessment.lease; return current; });
       const result = aggregate(savedPaper, state);
       console.info('[full-mock-assessment]', JSON.stringify({ uid, id, status:state.assessment.status, assessedCount:result.assessedCount, pendingReasons:[...new Set(Object.values(state.assessment.items).filter(item => item.status !== 'assessed').map(item => item.result?.reason || item.reason || item.status))] }));
+      if (!result.ready && !closing) {
+        const pending = savedPaper.questions.flatMap((question, index) => {
+          const job = state.assessment.items[question.id];
+          if (job?.status !== 'failed') return [];
+          const stages = Object.entries(job.stages || {}).filter(([, stage]) => stage?.status === 'failed')
+            .map(([name, stage]) => ({name, code:stage.failureCode, uncertain:stage.uncertain === true, blocked:stage.recoveryBlocked === true}));
+          return [{number:index+1, task:question.question.type, reason:job.result?.reason || job.reason, stages}];
+        });
+        console.info('[full-mock-pending]', JSON.stringify({ id, nextRetryAt:state.assessment.recovery?.nextAt, pending }));
+      }
     } finally { clearInterval(heartbeat); }
   }
   async function results(uid, id) {
