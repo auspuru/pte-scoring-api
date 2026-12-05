@@ -871,8 +871,8 @@
   "fullMockPendingContent": {
     "scope": "Recover incomplete Full Mock DI and SWT assessments within their saved grading policies.",
     "files": {
-      "content/full-mock/scoring-lock.json": "892384e9e5568e6bc45780c5a38fc68f75aae28fb154cad0a8dba42fae4e8a14",
-      "content/full-mock/full-mock-pending-content-compatible-pins.json": "b6c72dcc0d5769894a3e35eeb4d5f8b0672b066746ac4a80e89b896d8263c43c"
+      "content/full-mock/scoring-lock.json": "3b629b9c35e4cf55f605ca3334f08877433a7926e718fa5d9ed69ae88fa86eb6",
+      "content/full-mock/full-mock-pending-content-compatible-pins.json": "9fe3a0cac295077b6361add808807f001840b222144964c3b60335857d192b0f"
     }
   }
 }

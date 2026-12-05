@@ -6600,12 +6600,11 @@ const createPortalMockAdapters = options => require('./full-mock/adapters').crea
 const fullMockSwt = createMockContent(lunaModel, lunaModel, {recoverSwtOutputLimit:true});
 const fullMockDescribeImageRecovery = createTranscriptGrader({
   ...speakingContentOptions,
-  gradeContent: (question, transcript, review, policy) => question.type === 'di'
-    ? speakingLabModule.gradePracticeContent(question, transcript, review, policy)
-    : require('./speaking-scoring').grade(question, transcript, review)
+  gradeContent:speakingLabModule.gradePracticeContent
 });
 const openaiMockAdapters = createPortalMockAdapters({ speakingContentModel:mockContent.speaking,
-  gradePearsonContent:fullMockDescribeImageRecovery,
+  gradePearsonContent:(question, recording, options) => (question.type === 'di'
+    ? fullMockDescribeImageRecovery : speakingProviders.gradePearsonContent)(question, recording, options),
   writingContentModel:scoreSpokenSummary, swtGrader:fullMockSwt.swt, essayGrader:mockContent.essay });
 const previousLunaMockAdapters = createPortalMockAdapters({ speakingContentModel:previousLunaMockContent.speaking,
   writingContentModel:scoreSpokenSummaryFor(previousLunaMockContent), swtGrader:previousLunaMockContent.swt, essayGrader:previousLunaMockContent.essay });
