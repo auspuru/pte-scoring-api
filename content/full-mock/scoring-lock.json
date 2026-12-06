@@ -124,7 +124,7 @@
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
-        "sha256": "9469d2af726cd9081bac9b6b3185b74421e1421834cc3398ff8dcf584fd5d15c",
+        "sha256": "45b85d18c146b8f220d4acf53351135c09f449fd4690449d885a3c245224b735",
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "f4d5d63daf09bbea9797ec08476d2419065f3068df1237b3019bd5e9c48622cf",
+        "sha256": "eb66a6034c61e54d4a7ec9f94f3e61c12e1ecdbd4cf335668ad044a27441a8d7",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -152,7 +152,7 @@
         "version": null
       },
       "full-mock/exclusions.js": {
-        "sha256": "ae888dbad6994576a1f6f48ecc2a5fbec7a35d31b8e96525f7aac8e5fd7424f1",
+        "sha256": "68bd179df9d065282f73c59086e3cff1b9fef09a5ae0e13c2fab2ebc927399de",
         "version": null
       },
       "full-mock/independent-recovery.js": {
@@ -184,7 +184,7 @@
         "version": "full-mock-session-2026-10-29.2"
       },
       "full-mock/store.js": {
-        "sha256": "9ed3b7502e61ce62883ca9aa1f4d3818a0603a00c92aee01f6f7ba5b57dc2793",
+        "sha256": "b79410a4cdce8be98c3ec9af7978ce06cef643c3c2f31acbe044f1120545edb1",
         "version": null
       },
       "gpt-speaking-delivery.js": {

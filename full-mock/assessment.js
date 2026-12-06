@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json'),
   require('../content/full-mock/full-mock-pending-content-compatible-pins.json'),
   require('../content/full-mock/writing-mock-swt-budget-compatible-pins.json'),
   require('../content/full-mock/writing-mock-swt-recovery-compatible-pins.json'),
@@ -1060,7 +1061,8 @@ function hasRecoverableItems(assessment,requireAll) {
   const recovery=assessment.excludedRecovery;
   if(recovery?.status==='reopened')return recovery.questionIds.some(id=>
     require('./exclusions').certainExcludedFailure(assessment,assessment.items[id]).eligible);
-  return Object.values(assessment.items).some(job=>canRecover(job,requireAll));
+  return Object.entries(assessment.items).some(([id,job])=>
+    canRecover(job,requireAll)&&assessment.exclusions?.[id]?.previousJobHash!==digest(job));
 }
 function scheduleRecovery(assessment, at, requireAll=false) {
   const recovery = assessment.recovery;
@@ -1324,6 +1326,11 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         const assessment=current.assessment;
         const reopened=recoveringExclusions(current);
         const coverageRequired=needsAllQuestions(current)||reopened;
+        const exclusions=require('./exclusions');
+        if(!closing&&!reopened){
+          assessment.status='needs-attention';
+          if(exclusions.releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease})&&assessment.status==='complete')return;
+        }
         if(require('../mock-result-review').held(current)){
           if(!closing){
             current.instructorReview.rounds.at(-1).completedAt=now();
@@ -1334,9 +1341,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           }
           return;
         }
-        const exclusions=require('./exclusions');
         if(!closing&&!coverageRequired&&(savedPaper.module==='listening'||assessment.recovery.retries>=RECOVERY_DELAYS.length||
-            !Object.values(assessment.items).some(job=>canRecover(job)))){
+            !hasRecoverableItems(assessment))){
           exclusions.releaseAvailable(current,savedPaper,now(),{leaseId:lease});
         }
         assessment.status=aggregate(savedPaper,current).ready?'complete':closing?'processing':'needs-attention';
@@ -1345,7 +1351,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           assessment.finishedAt=now();
           scheduleRecovery(assessment,now(),coverageRequired);
           if(!coverageRequired){
-            exclusions.releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease});
             exclusions.releaseExhausted(current,savedPaper,now(),{leaseId:lease});
           }
         }
@@ -1372,11 +1377,21 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   async function resumeAutomatically(uid, id) {
     const record=await store.get(uid,id);if(!record)return false;
+    let audioReleased=false;
     const state = await store.update(uid, id, state => {
       const a = state.assessment, r = a?.recovery;
+      const reopened=recoveringExclusions(state);
+      if(!reopened&&state.status==='submitted'&&a?.status==='needs-attention'){
+        validate(state);
+        const exclusions=require('./exclusions');
+        if(a.lease?.expiresAt>now())return state;
+        const needsReview=exclusions.needsUnclearAudioReview(a);
+        audioReleased=exclusions.releaseUnclearAudio(state,record.paper,now());
+        if(needsReview)a.unusableAudioReview=exclusions.UNCLEAR_AUDIO_VERSION;
+        if(audioReleased&&a.status==='complete')return state;
+      }
       if(require('../mock-result-review').held(state))return state;
-      const coverageRequired=needsAllQuestions(state)||recoveringExclusions(state);
-      if(!coverageRequired&&state.status==='submitted'&&a?.status==='needs-attention'){validate(state);if(require('./exclusions').releaseUnclearAudio(state,record.paper,now()))return state;}
+      const coverageRequired=needsAllQuestions(state)||reopened;
       if(!coverageRequired&&state.status==='submitted'&&a?.status==='needs-attention'&&r?.status==='exhausted'){
         validate(state);require('./exclusions').releaseExhausted(state,record.paper,now());return state;
       }
@@ -1391,6 +1406,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       r.retries++; r.status = 'running'; r.automaticRun = a.run; delete r.nextAt;
       return state;
     });
+    if(audioReleased){
+      const {ready,assessedCount,excludedCount}=aggregate(record.paper,state);
+      console.info('[full-mock-unusable-audio-recovery]',JSON.stringify({id,ready,assessedCount,excludedCount}));
+    }
     if (state.assessment?.status === 'processing') queue(uid, id);
     return state.assessment?.status === 'processing';
   }

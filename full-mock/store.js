@@ -216,9 +216,15 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
               CASE WHEN jsonb_typeof(state#>'{assessment,recovery,nextAt}')='number' THEN (state#>>'{assessment,recovery,nextAt}')::numeric <= $1 ELSE false END)
             OR (state#>>'{assessment,recovery,status}'='exhausted' AND
               (state#>>'{assessment,recovery,finalQuestionReview,version}') IS DISTINCT FROM $2)
+            OR (state#>>'{assessment,recovery,status}'='held'
+              AND (state#>>'{assessment,unusableAudioReview}') IS DISTINCT FROM $5
+              AND EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
+                WHERE job.value->>'status'='failed' AND job.value#>>'{stages,transcription,status}'='failed'
+                  AND job.value#>'{stages,transcription,uncertain}'='false'::jsonb
+                  AND job.value#>>'{stages,transcription,failureCode}' IN ('unintelligible_audio','quiet_audio')))
             OR EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
               WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording'))))
-      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
+      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
     const rows = [];
     for (const dir of await fs.readdir(directory, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;
@@ -232,7 +238,8 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
         const due = assessment?.recovery?.status === 'scheduled' && Number.isFinite(assessment.recovery.nextAt) && assessment.recovery.nextAt <= at;
         const lateMedia = Object.values(assessment?.items || {}).some(job => job.status === 'pending' && job.reason === 'late-recording');
         const exhausted=assessment?.recovery?.status==='exhausted'&&assessment.recovery.finalQuestionReview?.version!==require('./exclusions').AUTOMATIC_VERSION;
-        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted)))
+        const unclearAudio=require('./exclusions').needsUnclearAudioReview(assessment);
+        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted || unclearAudio)))
           rows.push({ uid:index.value.owner, id, status:assessment.status });
         else if(saved?.value&&require('./exclusions').pendingExcludedRecovery(saved.value))
           rows.push({uid:index.value.owner,id,status:'recover-exclusions'});

@@ -24,8 +24,9 @@ const automaticOperation = (state,candidate,response,job) => 'automatic-final:'+
 const unclearOperation = (state,candidate,response,job) => 'unclear-audio:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
 const responseIdentity = response => digest({token:response.token,sealed:response.sealed,reason:response.reason,answer:response.answer});
 function validExclusion(state, candidate, response, job) {
-  if(require('./aggregation').needsAllQuestions(state))return false;
   const value = state.assessment?.exclusions?.[candidate.id];
+  if(require('./aggregation').needsAllQuestions(state) &&
+    ![VERSION, UNCLEAR_AUDIO_VERSION].includes(value?.version)) return false;
   if (value?.version === AVAILABLE_VERSION) return !!(require('./aggregation').availableMarks(state)
     && response?.sealed && job && value.responseIdentity === responseIdentity(response) && value.snapshotHash === state.assessment.snapshotHash
     && value.previousJobHash === digest(job) && typeof value.inputHash === 'string' && typeof value.note === 'string'
@@ -196,35 +197,58 @@ function evidenceHash(state) {
   return digest({ paperHash:state.paperHash, snapshotHash:state.assessment?.snapshotHash,
     responses:state.responses.map(inputHash), items:state.assessment?.items || {}, exclusions:state.assessment?.exclusions || {} });
 }
-// One confirmed unusable recording must not hold an otherwise assessed paper.
-// No timeout, unknown provider error, unfinished upload or absent result is
-// classified as unclear speech. Keep all original jobs and successful stages.
-function releaseUnclearAudio(state,paper,at,{leaseId}={}) {
+// Discover older held attempts once. The release check still validates the
+// paper, saved input, complete media and a scored sample of the same task.
+function needsUnclearAudioReview(assessment) {
+  return assessment?.status==='needs-attention'&&assessment.recovery?.status==='held'&&
+    assessment.unusableAudioReview!==UNCLEAR_AUDIO_VERSION&&
+    Object.values(assessment.items||{}).some(job=>job.status==='failed'&&
+      job.stages?.transcription?.status==='failed'&&job.stages.transcription.uncertain===false&&
+      ['unintelligible_audio','quiet_audio'].includes(job.stages.transcription.failureCode));
+}
+// Use only explicit audio-quality evidence bound to complete saved media.
+function unclearRecording(state,paper,result,candidate) {
   const a=state.assessment;
-  if(state.status!=='submitted'||a?.status!=='needs-attention'||a.lease?.expiresAt>at&&a.lease.id!==leaseId)return false;
-  const result=require('./aggregation').aggregate(paper,state);
-  if(paper.questions.length!==65||result.assessedCount!==64||result.excludedCount!==0)return false;
-  const row=result.items.find(item=>item.status!=='assessed'),candidate=paper.questions.find(item=>item.id===row?.id);
-  if(!candidate||!spoken.has(candidate.question.type))return false;
+  if(!candidate||!spoken.has(candidate.question.type))return null;
   const response=state.responses[paper.questions.indexOf(candidate)+1],job=a.items[candidate.id];
-  if(!response?.sealed||job?.status!=='failed'||job.inputHash!==inputHash(response)||job.snapshotHash!==a.snapshotHash)return false;
+  if(!response?.sealed||job?.status!=='failed'||job.inputHash!==inputHash(response)||job.snapshotHash!==a.snapshotHash)return null;
   const reason=job.result?.reason||job.reason,stages=job.stages||{};
   const empty=reason==='transcription-unavailable'&&stages.transcription?.status==='failed'
-    &&stages.transcription.failureCode==='unintelligible_audio'&&stages.transcription.uncertain===false;
+    &&['unintelligible_audio','quiet_audio'].includes(stages.transcription.failureCode)&&stages.transcription.uncertain===false;
   const insufficient=reason==='delivery-unavailable'&&stages.transcription?.status==='complete'
     &&stages.content?.status==='complete'&&stages.delivery?.status==='partial'
     &&stages.delivery.audioQuality==='insufficient-speech'&&stages.delivery.uncertain===false;
   if(!empty&&!insufficient||Object.values(stages).some(s=>!s||s.status==='running'||s.uncertain||s.recoveryBlocked
-    ||s.failureCode!=null&&require('../mock-recovery-policy').failure({status:s.failureCode}).blocked))return false;
+    ||s.failureCode!=null&&require('../mock-recovery-policy').failure({status:s.failureCode}).blocked))return null;
   const segments=(response.segments||[]).filter(s=>!s.cancelled&&s.chunkCount!==0);
-  if(!segments.length||!segments.every(s=>s.finished&&s.chunkCount>0&&Object.keys(s.chunks||{}).length===s.chunkCount&&Object.values(s.chunks||{}).every(c=>c?.stored)))return false;
-  if(!result.items.some(item=>item.type===candidate.question.type&&item.status==='assessed'))return false;
-  const before=evidenceHash(state),operation=unclearOperation(state,candidate,response,job);
-  a.exclusions||={};a.exclusions[candidate.id]={version:UNCLEAR_AUDIO_VERSION,reason:'automatic-unusable-audio',operation,at,
-    note:empty?'This recording was excluded automatically because speech recognition returned no intelligible words. The original recording is retained; this question contributes no marks or penalty.':'This recording was excluded automatically because there was insufficient usable speech for delivery assessment. The original recording and completed stages are retained; this question contributes no marks or penalty.',
-    inputHash:inputHash(response),snapshotHash:a.snapshotHash,previousJobHash:digest(job)};
-  a.exclusionOperations||={};a.exclusionOperations[operation]={requestHash:digest({version:UNCLEAR_AUDIO_VERSION,question:candidate.id,evidence:before}),at,beforeEvidenceHash:before,afterEvidenceHash:evidenceHash(state),questionIds:[candidate.id],automatic:true};
-  a.status='complete';a.finishedAt=at;a.recovery={...a.recovery,status:'complete'};delete a.recovery.nextAt;
+  if(!segments.length||!segments.every(s=>s.finished&&s.chunkCount>0&&Object.keys(s.chunks||{}).length===s.chunkCount&&Object.values(s.chunks||{}).every(c=>c?.stored)))return null;
+  if(!result.items.some(item=>item.type===candidate.question.type&&item.status==='assessed'))return null;
+  return {candidate,response,job,note:empty
+    ? stages.transcription.failureCode==='quiet_audio'
+      ? 'This recording was too quiet to assess and was excluded automatically.'
+      : 'This recording was excluded automatically because speech recognition returned no intelligible words.'
+    : 'This recording was excluded automatically because there was insufficient usable speech for delivery assessment.'};
+}
+function releaseUnclearAudio(state,paper,at,{leaseId}={}) {
+  const a=state.assessment;
+  if(state.status!=='submitted'||a?.status!=='needs-attention'||a.lease?.expiresAt>at&&a.lease.id!==leaseId)return false;
+  const result=require('./aggregation').aggregate(paper,state);
+  const pending=result.items.filter(row=>!['assessed','excluded'].includes(row.status));
+  if(paper.questions.length!==65||!pending.length)return false;
+  const exclusions=pending.map(row=>unclearRecording(state,paper,result,paper.questions.find(item=>item.id===row.id))).filter(Boolean);
+  if(!exclusions.length)return false;
+  for(const {candidate,response,job,note} of exclusions){
+    const before=evidenceHash(state),operation=unclearOperation(state,candidate,response,job);
+    a.exclusions||={};
+    a.exclusions[candidate.id]={version:UNCLEAR_AUDIO_VERSION,reason:'automatic-unusable-audio',operation,at,
+      note:note+' The original recording is retained and the question is left out of the score.',
+      inputHash:inputHash(response),snapshotHash:a.snapshotHash,previousJobHash:digest(job)};
+    a.exclusionOperations||={};
+    a.exclusionOperations[operation]={requestHash:digest({version:UNCLEAR_AUDIO_VERSION,question:candidate.id,evidence:before}),at,beforeEvidenceHash:before,afterEvidenceHash:evidenceHash(state),questionIds:[candidate.id],automatic:true};
+  }
+  if(require('./aggregation').aggregate(paper,state).ready){
+    a.status='complete';a.finishedAt=at;a.recovery={...a.recovery,status:'complete'};delete a.recovery.nextAt;
+  }
   return true;
 }
 // Called only inside a validated, owner-bound store transaction. The worker may
@@ -323,7 +347,6 @@ function createSupport({ store, validate, now = Date.now }) {
     return inspectRecord(owner,record,{snapshotUnavailable:record.snapshotUnavailable});
   }
   async function exclude(owner, id, body = {}, kind = 'audio') {
-    const check=await read(owner,id);if(require('../mock-result-review').held(check.state))throw fail('Use Publish results to finish the instructor review.');
     const delivery = kind === 'delivery';
     const transcription = !delivery && body.mode === 'failed-transcription';
     const { operation, questionIds, note, evidenceHash:expected, confirmUnusableAudio, confirmInstructorExclusion } = body;
@@ -335,6 +358,7 @@ function createSupport({ store, validate, now = Date.now }) {
       ...(delivery || transcription ? {kind:transcription?'failed-transcription':kind,confirmInstructorExclusion} : {confirmUnusableAudio}) });
     record.state = await store.update(owner, id, state => {
       validate(state);
+      if ((delivery || transcription) && require('../mock-result-review').held(state)) throw fail('Use Publish results to finish the instructor review.');
       const previous = state.assessment.exclusionOperations?.[operation];
       if (previous) {
         if (previous.requestHash !== requestHash) throw fail('This operation belongs to a different review.', 409);
@@ -369,4 +393,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
