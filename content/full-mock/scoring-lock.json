@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "4d3189b73fadeaa2d6d624e816c8bcbf32f8658bdd7a699de561620cba36baf8",
+        "sha256": "eb66a6034c61e54d4a7ec9f94f3e61c12e1ecdbd4cf335668ad044a27441a8d7",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -152,7 +152,7 @@
         "version": null
       },
       "full-mock/exclusions.js": {
-        "sha256": "217b0fb8b596cb16c32438b6050867fbb054623403a99659fdacade2b4df6f04",
+        "sha256": "68bd179df9d065282f73c59086e3cff1b9fef09a5ae0e13c2fab2ebc927399de",
         "version": null
       },
       "full-mock/independent-recovery.js": {
@@ -184,7 +184,7 @@
         "version": "full-mock-session-2026-10-29.2"
       },
       "full-mock/store.js": {
-        "sha256": "9ed3b7502e61ce62883ca9aa1f4d3818a0603a00c92aee01f6f7ba5b57dc2793",
+        "sha256": "b79410a4cdce8be98c3ec9af7978ce06cef643c3c2f31acbe044f1120545edb1",
         "version": null
       },
       "gpt-speaking-delivery.js": {

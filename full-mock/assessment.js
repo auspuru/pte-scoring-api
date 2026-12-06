@@ -1377,12 +1377,18 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   async function resumeAutomatically(uid, id) {
     const record=await store.get(uid,id);if(!record)return false;
+    let audioReleased=false;
     const state = await store.update(uid, id, state => {
       const a = state.assessment, r = a?.recovery;
       const reopened=recoveringExclusions(state);
       if(!reopened&&state.status==='submitted'&&a?.status==='needs-attention'){
         validate(state);
-        if(require('./exclusions').releaseUnclearAudio(state,record.paper,now())&&a.status==='complete')return state;
+        const exclusions=require('./exclusions');
+        if(a.lease?.expiresAt>now())return state;
+        const needsReview=exclusions.needsUnclearAudioReview(a);
+        audioReleased=exclusions.releaseUnclearAudio(state,record.paper,now());
+        if(needsReview)a.unusableAudioReview=exclusions.UNCLEAR_AUDIO_VERSION;
+        if(audioReleased&&a.status==='complete')return state;
       }
       if(require('../mock-result-review').held(state))return state;
       const coverageRequired=needsAllQuestions(state)||reopened;
@@ -1400,6 +1406,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       r.retries++; r.status = 'running'; r.automaticRun = a.run; delete r.nextAt;
       return state;
     });
+    if(audioReleased){
+      const {ready,assessedCount,excludedCount}=aggregate(record.paper,state);
+      console.info('[full-mock-unusable-audio-recovery]',JSON.stringify({id,ready,assessedCount,excludedCount}));
+    }
     if (state.assessment?.status === 'processing') queue(uid, id);
     return state.assessment?.status === 'processing';
   }

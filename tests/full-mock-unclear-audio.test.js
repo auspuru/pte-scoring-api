@@ -127,12 +127,13 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  a.snapshotHash=digest(a.snapshot);
  a.completionPolicy.snapshotHash=a.snapshotHash;
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
- a.recovery.nextAt=3000;
+ a.recovery={version:1,status:'held',retries:0};
  let providerCalls=0;
  const engine=assessment.createEngine({store,paper,now:()=>3000,adapters:{assess:async()=>{providerCalls++;throw Error('No provider');}}});
  t.after(()=>engine.stop());
  await store.create(owner,state.id,paper,()=>state,1000);
  await engine.recover();
+ assert.equal((await store.assessmentQueue(3000)).length,0);
  const result=await engine.results(owner,state.id);
  assert.equal(result.ready,true);
  assert.equal(result.excludedCount,2);

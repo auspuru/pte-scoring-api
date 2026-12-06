@@ -197,6 +197,15 @@ function evidenceHash(state) {
   return digest({ paperHash:state.paperHash, snapshotHash:state.assessment?.snapshotHash,
     responses:state.responses.map(inputHash), items:state.assessment?.items || {}, exclusions:state.assessment?.exclusions || {} });
 }
+// Discover older held attempts once. The release check still validates the
+// paper, saved input, complete media and a scored sample of the same task.
+function needsUnclearAudioReview(assessment) {
+  return assessment?.status==='needs-attention'&&assessment.recovery?.status==='held'&&
+    assessment.unusableAudioReview!==UNCLEAR_AUDIO_VERSION&&
+    Object.values(assessment.items||{}).some(job=>job.status==='failed'&&
+      job.stages?.transcription?.status==='failed'&&job.stages.transcription.uncertain===false&&
+      ['unintelligible_audio','quiet_audio'].includes(job.stages.transcription.failureCode));
+}
 // Use only explicit audio-quality evidence bound to complete saved media.
 function unclearRecording(state,paper,result,candidate) {
   const a=state.assessment;
@@ -384,4 +393,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
