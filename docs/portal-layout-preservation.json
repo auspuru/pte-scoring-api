@@ -835,21 +835,21 @@
     }
   },
   "practiceProsodyFeedback": {
-    "scope": "Display recording-bound Azure intonation flags and local pitch feedback for older Speaking Practice results.",
+    "scope": "Display recording-bound Azure intonation flags and local pitch feedback. Show saved Read Aloud and Repeat Sentence Oral Fluency marks out of 90.",
     "files": {
       "full-mock/assessment.js": "b7b6e3a4b94a0463697b0034d2f279ddb14ffd6472332f07c96dfc83ec096168",
       "speaking-delivery.js": "c881a0d244c382ef2c0c5399974cd59a61a87a5497117525dde0e2c0914d20c4",
       "speaking-lab.js": "ec8c2c33f8f5cc9204e8113ede4a9724a895ce678be1abac20529bab8a478024",
       "content/full-mock/scoring-lock.json": "2666ba766fa93708030e16b50ff22a9790e9deb129a753997415048f21fff343",
       "content/full-mock/practice-prosody-feedback-compatible-pins.json": "48efa2ecf2bac2a0cb00ce320282865dc655bd4e38a3cc6aba41c5fa6310ec76",
-      "public/speaking-practice.js": "7afe1a733f46b2178ab4706e23aa10411b6eb8bbba62ed445434727bc65947c9",
+      "public/speaking-practice.js": "657bcbee273ec0e7443728be1a1f8e50a8b9444a08afe63fd73e41c0269fec3f",
       "public/mock-speech-feedback.js": "d6536c2622ea7c53e2f21a48aa9438676aa17a083881981aab750c808d463a80"
     },
     "speakingFunctions": {
       "releasePlayback": "308109f631abdd7168433462bc472d30a297e89b9b5be9b1440b271b8621f88b",
       "loadPlayback": "c5b3354b2ff6434c786c0f3349eed89e00220727157abecdb7d840debd3fd0d8",
       "mountPlayback": "5571070166ae589e4cd6cf2493d4d3f56ef12360f3dab9225dbcac4156c1da7c",
-      "scoreCards": "bbdc96d498bf29603eb7cff5155dbd5392fb3fa1bfebb0d4b11d46975ca446b2",
+      "scoreCards": "c3ed85859f895fdd74066d276c36f27d50816c68811e968f94a213bf0b1ac0f2",
       "uploadRecording": "573b4674bc8bd168fbe8513e12d71c6686a782c14e01f67304beabb4d95d179a"
     }
   },
