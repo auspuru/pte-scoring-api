@@ -113,7 +113,7 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
       practiceIndexRange: { low: Math.floor(index(interval.low) + 1e-9), high: Math.ceil(index(interval.high) - 1e-9) } }];
   }));
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
-  const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid)||
+  const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid&&!row.excluded)||
     recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid);
   if(publicationHeld||hideIncomplete)for(const profile of Object.values(profiles)){
     Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});

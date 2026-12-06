@@ -20,14 +20,14 @@ for(const type of ['asq','rs'])test('One confirmed unusable '+type+' releases wi
  assert(validExclusion(f.state,f.selected,f.state.responses[f.position],f.state.assessment.items[f.selected.id]));
  assert.equal(releaseUnclearAudio(f.state,paper,3001),false);
 });
-for(const condition of ['unknown-error','server-error','auth','quota','uncertain','running','blocked','incomplete-upload','wrong-input','wrong-snapshot','active','lease','multiple','already-scored','no-same-task'])test('Unclear-audio policy holds '+condition,()=>{
+for(const condition of ['unknown-error','server-error','auth','quota','uncertain','running','blocked','incomplete-upload','wrong-input','wrong-snapshot','active','lease','already-scored','no-same-task'])test('Unclear-audio policy holds '+condition,()=>{
  const f=fixture(condition==='no-same-task'?'essay':'asq'),s=f.state,a=s.assessment,j=a.items[f.selected.id],stage=j.stages.transcription;
  if(condition==='unknown-error')stage.failureCode='provider';if(condition==='server-error')stage.failureCode=503;
  if(condition==='auth')stage.failureCode=401;if(condition==='quota')stage.failureCode='insufficient_quota';
  if(condition==='uncertain')stage.uncertain=true;if(condition==='running')stage.status='running';if(condition==='blocked')stage.recoveryBlocked=true;
  if(condition==='incomplete-upload'){s.responses[f.position].segments[0].chunks[0].stored=false;j.inputHash=inputHash(s.responses[f.position]);}
  if(condition==='wrong-input')j.inputHash='wrong';if(condition==='wrong-snapshot')j.snapshotHash='wrong';if(condition==='active')s.status='active';if(condition==='lease')a.lease={id:'another',expiresAt:9000};
- if(condition==='multiple')a.items[paper.questions[0].id].status='failed';
+
  if(condition==='already-scored'){j.status='assessed';j.result=adapters.result(f.selected.question,{content:0});}
  const selectedPaper=paper;
  const before=digest({responses:s.responses,jobs:a.items});assert.equal(releaseUnclearAudio(s,selectedPaper,3000),false);assert.equal(a.exclusions,undefined);assert.equal(digest({responses:s.responses,jobs:a.items}),before);
@@ -67,4 +67,74 @@ test('A confirmed insufficient-speech delivery receipt retains its partial trait
  const previous={transcription:{status:'complete',value:'Retained text'},content:{status:'complete',value:{total:2,maximum:3}},delivery:{status:'partial',traits:{pronunciation:{score:4}},uncertain:false}};
  const value=await engine.assess({type:'rs',text:'Retained text'},{sealed:true,segments:[{chunkCount:1}]},{recording:{},previous,run:2});
  assert.equal(value.reason,'delivery-unavailable');assert.equal(value.stages.delivery.audioQuality,'insufficient-speech');assert.equal(value.stages.delivery.traits.pronunciation.score,4);assert.equal(value.stages.delivery.uncertain,false);
+});
+
+function twoFailedAsqs(secondCode='quiet_audio'){
+ const f=fixture(),a=f.state.assessment;
+ a.completionPolicy={version:require('../full-mock/aggregation').ALL_QUESTIONS_POLICY,snapshotHash:a.snapshotHash};
+ const index=paper.questions.findIndex(q=>q.id!==f.selected.id&&q.question.type==='asq');
+ const candidate=paper.questions[index],response=f.state.responses[index+1];
+ response.segments=structuredClone(f.state.responses[f.position].segments);
+ a.items[candidate.id]={...structuredClone(a.items[f.selected.id]),inputHash:inputHash(response)};
+ a.items[candidate.id].stages.transcription.failureCode=secondCode;
+ return {...f,second:candidate};
+}
+test('Two confirmed unusable ASQs are excluded under the all-questions policy',()=>{
+ const {state,selected,second}=twoFailedAsqs();
+ const before=digest({responses:state.responses,jobs:state.assessment.items});
+ assert.equal(releaseUnclearAudio(state,paper,3000),true);
+ const result=aggregate(paper,state);
+ assert.equal(result.ready,true);
+ assert.equal(result.assessedCount,63);
+ assert.equal(result.excludedCount,2);
+ assert.equal(result.accountedCount,65);
+ assert.equal(result.groups.asq.possible,result.groups.asq.count-2);
+ assert.deepEqual(result.items.filter(row=>row.status==='excluded').map(row=>row.id),[selected.id,second.id]);
+ assert.equal(digest({responses:state.responses,jobs:state.assessment.items}),before);
+ assert.equal(releaseUnclearAudio(state,paper,3001),false);
+});
+test('An unavailable transcription does not qualify as confirmed unusable audio',()=>{
+ const {state,selected,second}=twoFailedAsqs(503);
+ assert.equal(releaseUnclearAudio(state,paper,3000),true);
+ assert.equal(aggregate(paper,state).ready,false);
+ assert.equal(aggregate(paper,state).items.find(row=>row.id===second.id).status,'failed');
+ assert.deepEqual(Object.keys(state.assessment.exclusions),[selected.id]);
+});
+test('An instructor can exclude two reviewed ASQs under the all-questions policy',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'reviewed-audio-'));
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=createStore({directory}),{state,selected,second}=twoFailedAsqs(503);
+ const engine=assessment.createEngine({store,paper,now:()=>3000,adapters:{assess:async()=>{throw Error('No provider');}}});
+ t.after(()=>engine.stop());
+ await store.create(owner,state.id,paper,()=>state,1000);
+ const support=createSupport({store,validate:engine.validate,now:()=>3000});
+ const before=await support.inspect(owner,state.id);
+ const after=await support.exclude(owner,state.id,{operation:'two-reviewed-recordings',questionIds:[selected.id,second.id],
+   note:'Reviewed and confirmed unusable recordings.',evidenceHash:before.evidenceHash,confirmUnusableAudio:true});
+ assert.equal(after.ready,true);
+ assert.equal(after.accountedFor,65);
+ assert.equal(after.excludedCount,2);
+ assert.equal(after.responsesHash,before.responsesHash);
+ assert.equal(after.confirmedHash,before.confirmedHash);
+});
+
+test('Recovery settles saved confirmed unusable audio from the previous release without a provider call',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'confirmed-audio-recovery-'));
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=createStore({directory}),{state}=twoFailedAsqs();
+ const a=state.assessment;
+ Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').previousFiles);
+ a.snapshotHash=digest(a.snapshot);
+ a.completionPolicy.snapshotHash=a.snapshotHash;
+ for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
+ a.recovery.nextAt=3000;
+ let providerCalls=0;
+ const engine=assessment.createEngine({store,paper,now:()=>3000,adapters:{assess:async()=>{providerCalls++;throw Error('No provider');}}});
+ t.after(()=>engine.stop());
+ await store.create(owner,state.id,paper,()=>state,1000);
+ await engine.recover();
+ const result=await engine.results(owner,state.id);
+ assert.equal(result.ready,true);
+ assert.equal(result.excludedCount,2);
+ assert.equal(providerCalls,0);
 });
