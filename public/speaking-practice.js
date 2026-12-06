@@ -511,7 +511,10 @@
       }
       const showDelivery=!pending&&!result?.contentGate;
       const pronunciation=showDelivery?(imageSample?.deliveryMark(delivery.pronunciation)??delivery.pronunciation):null;
-      const fluency=showDelivery?(imageSample?.deliveryMark(delivery.fluency)??delivery.fluency):null;
+      let fluency=showDelivery?(imageSample?.deliveryMark(delivery.fluency)??delivery.fluency):null;
+      if (['ra','rs'].includes(attempt.question.type) && hasScore(fluency) && Number(fluency.maximum??5)===5) {
+        fluency={...fluency,score:Math.round(fluency.score*180)/10,maximum:90};
+      }
       const prosody=showDelivery&&Number.isFinite(result?.prosodyScore90)
         ? {score:result.prosodyScore90,maximum:90,descriptor:'Stress, rhythm and intonation'} : null;
       let intonation='';

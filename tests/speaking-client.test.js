@@ -51,8 +51,8 @@ function harness({includePredictions=false,audioCue=false}={}) {
     click:data=>host.onclick({target:{closest:()=>({dataset:data,disabled:false})}})};
 }
 async function flush(){for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));}
-async function deliveryReport(h,result){
- await h.controller.open('rts');await h.click({speakingQuestion:bank.questions.find(q=>q.type==='rts').id});
+async function deliveryReport(h,result,type='rts'){
+ await h.controller.open(type);await h.click({speakingQuestion:bank.questions.find(q=>q.type===type).id});
  const a=[...h.attempts.values()][0];Object.assign(a,{status:'submitted',transcript:'A saved response explaining the technical problem and asking for an extension.',recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},result:{total:6,maximum:6,overview:'Content assessed.',strengths:[],improvements:[],scoringMode:'ai',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:'test-delivery',...result}});
  await h.click({speakingAttempt:a.id});return a;
 }
@@ -78,6 +78,20 @@ test('Speaking saved feedback presents original question, scores and feedback be
  assert.match(h.host.innerHTML,/speaking-metric pronunciation is-pending[^]*?Pronunciation[^]*?Unavailable<\/span>/);
  assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong>/);
  h.controller.reset();
+});
+
+test('Read Aloud and Repeat Sentence show saved oral fluency out of 90',async()=>{
+ for(const type of ['ra','rs']){
+  const h=harness();
+  const attempt=await deliveryReport(h,{pronunciation:{score:3,maximum:5},fluency:{score:4,maximum:5}},type);
+  assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>72<\/strong><span>\/ 90/);
+  assert.match(h.host.innerHTML,/speaking-metric pronunciation is-ready[^]*?Pronunciation[^]*?<strong>3<\/strong><span>\/ 5/);
+  assert.deepEqual(attempt.result.fluency,{score:4,maximum:5});
+  attempt.result.fluency={score:78.7,maximum:90};
+  await h.click({speakingAttempt:attempt.id});
+  assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?<strong>78.7<\/strong><span>\/ 90/);
+  h.controller.reset();
+ }
 });
 
 test('An audio service failure never blames speech length, even with stale insufficient evidence',async()=>{
