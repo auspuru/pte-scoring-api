@@ -53,7 +53,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.writingMockSwtBudget.files,
   ...require('../content/full-mock/full-mock-pending-content-compatible-pins.json').currentFiles,
   ...require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').currentFiles,
-  ...preservation.fullMockPendingContent.files
+  ...preservation.fullMockPendingContent.files,
+  ...preservation.confirmedUnusableAudio.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

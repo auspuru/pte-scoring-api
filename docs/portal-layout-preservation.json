@@ -874,5 +874,12 @@
       "content/full-mock/scoring-lock.json": "3b629b9c35e4cf55f605ca3334f08877433a7926e718fa5d9ed69ae88fa86eb6",
       "content/full-mock/full-mock-pending-content-compatible-pins.json": "9fe3a0cac295077b6361add808807f001840b222144964c3b60335857d192b0f"
     }
+  },
+  "confirmedUnusableAudio": {
+    "scope": "Account for confirmed unusable recordings while retaining the frozen scoring sources and marks.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "d670ebc5896f57b895beffde211604d8dae8313620fd0ba3b9a6714871dfbd5e",
+      "content/full-mock/confirmed-unusable-audio-compatible-pins.json": "d5dbaa5ed9d8880816868f919ac0f26f49dd1bfd73116214c2d51e0b948f10f9"
+    }
   }
 }
