@@ -88,7 +88,7 @@
         "version": null
       },
       "essay-assessment-service.js": {
-        "sha256": "1414969d77cdd87e1d2dd7383d8713d86614415a3a65301be141a1dc1a733033",
+        "sha256": "a2780fabd075c3d643a96b895d81022e5c982105b164d1c04219fd1479e1b1ba",
         "version": "essay-one-reader-v1"
       },
       "essay-call-budget.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "7f92dcc13ad6990a96894af53fe4443dd76897560ed10786a2c5594b75e89781",
+        "sha256": "a731fce76767fa56786c346247cd3895df6012e163a67b41d8aff5fcb07bc657",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {

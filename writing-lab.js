@@ -275,7 +275,12 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             return value;
           });
           failedAt.delete(key);
-          if(updated.status==='submitted'&&updated.questions.every((q,i)=>updated.results[i]&&!retryableResult(updated.results[i],q,updated)))void reviewer.ensure(uid,updated).catch(()=>{});
+          const scoresReady=updated.status==='submitted'&&updated.questions.every((q,i)=>updated.results[i]&&!retryableResult(updated.results[i],q,updated));
+          if (updated.kind === 'mock' && updated.questions[index].type === 'essay' && receipt
+            && updated.assessmentRecovery?.[index]?.status === 'complete') {
+            console.info('[writing-lab] essay grade saved', JSON.stringify({attemptId:updated.id,question:index+1,scoresReady}));
+          }
+          if(scoresReady)void reviewer.ensure(uid,updated).catch(()=>{});
           resolve(updated.results[index]);
         } catch (error) {
           if (a.kind === 'sst' && receipt) {

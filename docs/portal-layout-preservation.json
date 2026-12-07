@@ -897,5 +897,15 @@
       "writing-lab.js": "e970673bc9ebca9eb729c57407eaf000f3ec728050a610cda67f8b6f018cc114",
       "writing-lab-recovery.js": "e6a7ec8f2bbab98f87910df465b5b8e58d3190dadeffaac6a9196c51fdd6d836"
     }
+  },
+  "essayCoverageRetry": {
+    "files": {
+      "content/full-mock/essay-coverage-retry-compatible-pins.json": "e3880c8dd2eb8812db9ccfb99b8183b831158e34f12ace6877cccc6a687a2091",
+      "content/full-mock/scoring-lock.json": "1195f532af0aa185189b7320019a45febffb865cb919f33256606fb0197fdba3",
+      "tests/full-mock-unclear-audio.test.js": "767276b1d54edd22c73b959f16a0d083ebf859a4e32ac8fa183d8fdee9045588",
+      "writing-lab-recovery.js": "0323ad3a7c0cda702a8c06b8e6c74e8c1bfc098d12a59c2a2ddf682ed1ca8361",
+      "writing-lab.js": "126c888727d0d356fa86e7dc9b646cf7e55ee008328641d927a1a25c56774a81",
+      "public/essay-feedback.js": "c4ccbf8b132bd2d40fd2dd4be9e55521f5168a57c38be0c827802924ce6c5cff"
+    }
   }
 }

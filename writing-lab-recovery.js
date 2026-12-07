@@ -4,12 +4,15 @@ const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a
 const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
 const leaseMs = (a,index) => ({essay:660000,swt:960000,sst:600000}[a.questions[index]?.type] ?? 180000);
 const ESSAY_BUDGET_VERSION = '2026-12-07.2';
+const ESSAY_COVERAGE_RETRY_VERSION = '2026-12-07.1';
 function canRearmEssay(a,index) {
   const prior = a.assessmentRecovery?.[index];
   return a.kind === 'mock' && a.status === 'submitted' && a.questions[index]?.type === 'essay'
-    && !!a.completed[index] && prior?.status === 'held' && prior.code === 'ESSAY_OPENAI_OUTPUT_LIMIT'
-    && prior.uncertain === false && prior.essayBudgetVersion !== ESSAY_BUDGET_VERSION
-    && prior.fingerprint === input(a,index);
+    && !!a.completed[index] && prior?.uncertain === false && prior.fingerprint === input(a,index)
+    && ((prior.status === 'held' && prior.code === 'ESSAY_OPENAI_OUTPUT_LIMIT'
+        && prior.essayBudgetVersion !== ESSAY_BUDGET_VERSION)
+      || (['retry_wait','held','exhausted'].includes(prior.status) && prior.code === 'feedback_contract'
+        && prior.essayBudgetVersion === ESSAY_BUDGET_VERSION && !prior.essayCoverageRetryVersion));
 }
 function assessmentRetry(a,error,attempts,at){
   const state=retryState(error,attempts,at);
@@ -38,7 +41,10 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
         }
       }
       receipt={lease,fingerprint,attempts:prior?.fingerprint===fingerprint?(prior.attempts||0)+1:1};
-      if (a.questions[index]?.type === 'essay') receipt.essayBudgetVersion = ESSAY_BUDGET_VERSION;
+      if (a.questions[index]?.type === 'essay') {
+        receipt.essayBudgetVersion = ESSAY_BUDGET_VERSION;
+        receipt.essayCoverageRetryVersion = ESSAY_COVERAGE_RETRY_VERSION;
+      }
       a.assessmentRecovery[index]={...receipt,status:'calling',startedAt:now(),expiresAt:now()+leaseMs(a,index)};return a;
     });
     return receipt;

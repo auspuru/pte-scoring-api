@@ -691,3 +691,27 @@ test('An old OpenAI essay budget hold gets one new Writing Mock assessment', asy
  assert.deepEqual(after.answers,a.answers);
  assert.deepEqual(after.results,a.results);
 });
+
+test('A saved Writing Mock feedback conflict gets one recovery pass with revised assessment instructions', async t => {
+ const {directory,store}=await setup(t), a=saved();
+ const {input,ESSAY_BUDGET_VERSION}=require('../writing-lab-recovery');
+ const at=Date.now();
+ a.assessmentRecovery={0:{status:'retry_wait',fingerprint:input(a,0),code:'feedback_contract',
+  essayBudgetVersion:ESSAY_BUDGET_VERSION,uncertain:false,attempts:7,nextAt:at+12*3600000}};
+ let calls=0;
+ const worker=require('../writing-lab').installWritingLab(express(),{directory,now:()=>at,verifyToken:()=>null,
+  getAccount:async()=>({}),essayGrader:{grade:async()=>{
+   calls++;
+   throw Object.assign(Error('Feedback conflict'),{code:'feedback_contract'});
+  }}
+ });
+ await store.update('alice',a.id,()=>a);
+ for(let i=0;i<2;i++){await worker.recover();await worker.waitForJobs();}
+ const after=await store.get('alice',a.id);
+ assert.equal(calls,1);
+ assert.equal(after.assessmentRecovery[0].attempts,8);
+ assert.ok(after.assessmentRecovery[0].essayCoverageRetryVersion);
+ assert.equal(after.assessmentRecovery[0].status,'retry_wait');
+ assert.deepEqual(after.answers,a.answers);
+ assert.deepEqual(after.results,a.results);
+});

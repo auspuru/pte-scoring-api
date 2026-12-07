@@ -421,3 +421,22 @@ for(const stage of ['assessment','subjective-review','subjective-resolver'])test
  assert.equal(assessment.scores.content,6);assert.equal(assessment.promptCoverage[0].status,'addressed');
  assert(assessment.subjectiveReview.independent);
 });
+
+test('A durable mock retries a missing-requirement contradiction from the original essay', async () => {
+ const rejected=raw(), req=F.requirements(question)[0];
+ rejected.scores.content=5;
+ rejected.feedbackIssues=[issue({code:'missing_requirement',category:'coverage',requirementId:req.id,
+  explanation:'Rejected claim that the requirement was absent.'})];
+ const prompts=[];
+ const {assessment}=await assessEssay(question,essay,async(prompt,options)=>{
+  assert.equal(options.stage,'assessment');
+  prompts.push(prompt);
+  return prompts.length===1?rejected:raw();
+ },{feedbackV3:true,durableEssay:true,singleReview:true});
+ assert.equal(prompts.length,2);
+ assert.match(prompts[0],/If coverage is partial, credit the supporting passage/);
+ assert.match(prompts[1],/VALIDATION RETRY: Reassess the original essay independently/);
+ assert.doesNotMatch(prompts[1],/Rejected claim that the requirement was absent/);
+ assert.equal(assessment.scores.content,6);
+ assert.deepEqual(assessment.feedbackIssues,[]);
+});

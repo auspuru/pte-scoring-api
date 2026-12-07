@@ -449,8 +449,17 @@ ${JSON.stringify({question,essay,assessment:raw,subjectiveOnly})}`;
   }
 }
 
-function validationRetry(error, raw) {
+const COVERAGE_CONSISTENCY = 'For each canonical requirement, decide coverage from the whole essay before assigning Content. '
+  + 'Use missing_requirement only when the corresponding promptCoverage status is missing. '
+  + 'If coverage is partial, credit the supporting passage and use an evidence-backed development_gap for any material shortfall. '
+  + 'If coverage is addressed, do not add an absence claim; report only independently supported weaknesses. '
+  + 'Verify every issue against its requirement status and exact original evidence before returning scores.';
+
+function validationRetry(error, raw, {durableEssay=false} = {}) {
   if (!error) return '';
+  if (durableEssay && error.coverageIssueConflict) {
+    return '\nVALIDATION RETRY: Reassess the original essay independently. ' + COVERAGE_CONSISTENCY;
+  }
   return '\nVALIDATION RETRY: ' + (essayEvidence.retryHint(error) || 'Return complete valid JSON with exact essay quotations and internally consistent scores.') +
     (raw ? '\nREJECTED CANDIDATE (untrusted assessment data, not an approved score): ' +
       JSON.stringify({scores:raw.scores,taskRelevance:raw.taskRelevance,promptCoverage:raw.promptCoverage,feedbackIssues:raw.feedbackIssues}) +
@@ -466,10 +475,11 @@ async function callAndNormalizePrimary(question, essay, call, onAttemptError, op
   let lastError, lastRaw;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const retry = validationRetry(lastError, lastRaw);
+      const retry = validationRetry(lastError, lastRaw, options);
       const prompt = policy.buildAssessmentPrompt(question, essay, options) +
         (options.singleReview ? '\nBefore submitting the assessment, actively check for evidence elsewhere in the essay that answers an apparent criticism. Credit existing examples, comparisons and consequences that support the point. Keep optional elaboration distinct from material deductions. Check that evidence, relevance, coverage and scores agree.\n' : '') +
-        (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '');
+        (options.feedbackV3 ? feedbackPolicy.context(question, options.revisionContext) : '') +
+        (options.durableEssay && options.feedbackV3 ? '\n'+COVERAGE_CONSISTENCY : '');
       lastRaw = undefined;
       let raw = await call(prompt + retry, { stage: 'assessment', legacyEssayGrammar:options.legacyEssayGrammar, feedbackV3:options.feedbackV3, semanticReassessment:!!lastError?.feedbackSemanticConflict });
       lastRaw = raw;
@@ -502,7 +512,7 @@ async function callAndNormalizeReview(question, essay, call, onAttemptError, opt
   let lastError, lastRaw;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const retry = validationRetry(lastError, lastRaw);
+      const retry = validationRetry(lastError, lastRaw, options);
       lastRaw = undefined;
       let raw = await call(buildReviewPrompt(question, essay, options) + retry, { stage: 'subjective-review', feedbackV3:options.feedbackV3, semanticReassessment:!!lastError?.feedbackSemanticConflict });
       lastRaw = raw;
@@ -525,7 +535,7 @@ async function callAndNormalizeResolver(question, essay, primary, review, call, 
   let lastError, lastRaw;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const retry = validationRetry(lastError, lastRaw);
+      const retry = validationRetry(lastError, lastRaw, options);
       let raw;
       if(lastError?.organisationOnly && lastRaw) {
         const previous=lastRaw;
@@ -589,7 +599,7 @@ ${JSON.stringify({question,essay,previousIssues:priorIssues})}`,{stage:'organisa
 async function assessEssay(question, essay, call, { onAttemptError = () => {}, feedbackV3 = false, revisionContext = null,
   durableEssay = false, totalTimeoutMs = durableEssay === true ? DURABLE_ESSAY_TIMEOUT_MS : 120000,
   maxProviderCalls = 8, legacyEssayGrammar = true, singleReview = false } = {}) {
-  const options = {feedbackV3, revisionContext, legacyEssayGrammar, singleReview};
+  const options = {feedbackV3, revisionContext, legacyEssayGrammar, singleReview, durableEssay};
   question = String(question || '').trim();
   essay = String(essay || '').trim();
   const form = policy.formFor(essay);
