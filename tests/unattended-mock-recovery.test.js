@@ -667,3 +667,27 @@ test('A submitted essay with an invalid provider receipt stays pending and recov
  assert.equal(after.assessmentRecovery[0].status,'complete');
  assert.deepEqual(after.answers,a.answers);
 });
+
+test('An old OpenAI essay budget hold gets one new Writing Mock assessment', async t => {
+ const {directory,store}=await setup(t), a=saved();
+ const {input}=require('../writing-lab-recovery');
+ a.assessmentRecovery={0:{status:'held',fingerprint:input(a,0),code:'ESSAY_OPENAI_OUTPUT_LIMIT',uncertain:false,attempts:6}};
+ let calls=0;
+ const worker=require('../writing-lab').installWritingLab(express(),{
+  directory,verifyToken:()=>null,getAccount:async()=>({}),
+  essayGrader:{grade:async (_question,_answer,_band,options)=>{
+   calls++;
+   assert.equal(options.durableEssay,true);
+   throw Object.assign(Error('Output limit'),{code:'ESSAY_OPENAI_MOCK_OUTPUT_LIMIT'});
+  }}
+ });
+ await store.update('alice',a.id,()=>a);
+ for(let i=0;i<2;i++){await worker.recover();await worker.waitForJobs();}
+ const after=await store.get('alice',a.id);
+ assert.equal(calls,1);
+ assert.equal(after.assessmentRecovery[0].attempts,7);
+ assert.equal(after.assessmentRecovery[0].status,'held');
+ assert.equal(after.assessmentRecovery[0].code,'ESSAY_OPENAI_MOCK_OUTPUT_LIMIT');
+ assert.deepEqual(after.answers,a.answers);
+ assert.deepEqual(after.results,a.results);
+});

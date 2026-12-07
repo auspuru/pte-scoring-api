@@ -604,7 +604,7 @@ async function assessEssay(question, essay, call, { onAttemptError = () => {}, f
   const requirements = feedbackV3 ? feedbackPolicy.requirements(question) : undefined;
   const previousIssueIds = feedbackV3 ? (revisionContext?.issues || []).map(issue=>issue.id) : undefined;
   call = async (prompt, callOptions) => essayEvidence.callWithRepair(providerCall, feedbackV3 ? feedbackPolicy.enrichPrompt(prompt, question, {independentReview:callOptions?.stage==='subjective-review'}) : prompt, essay,
-    feedbackV3 ? {...callOptions, requirements, previousIssueIds:callOptions?.previousIssueIds ?? previousIssueIds} : callOptions);
+    {...callOptions, durableEssay, ...(feedbackV3 ? {requirements, previousIssueIds:callOptions?.previousIssueIds ?? previousIssueIds} : {})});
 
   try {
     if (singleReview) {

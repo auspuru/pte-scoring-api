@@ -3,6 +3,14 @@ const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELA
 const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a.completed[i]});
 const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
 const leaseMs = (a,index) => ({essay:660000,swt:960000,sst:600000}[a.questions[index]?.type] ?? 180000);
+const ESSAY_BUDGET_VERSION = '2026-12-07.2';
+function canRearmEssay(a,index) {
+  const prior = a.assessmentRecovery?.[index];
+  return a.kind === 'mock' && a.status === 'submitted' && a.questions[index]?.type === 'essay'
+    && !!a.completed[index] && prior?.status === 'held' && prior.code === 'ESSAY_OPENAI_OUTPUT_LIMIT'
+    && prior.uncertain === false && prior.essayBudgetVersion !== ESSAY_BUDGET_VERSION
+    && prior.fingerprint === input(a,index);
+}
 function assessmentRetry(a,error,attempts,at){
   const state=retryState(error,attempts,at);
   if(!persistent(a)||state.blocked||state.status!=='exhausted')return state;
@@ -18,7 +26,7 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
       if(!a||!a.completed[index])throw unavailable();
       if(isConfirmed(a,index))return a;
       a.assessmentRecovery||={};const prior=a.assessmentRecovery[index],fingerprint=input(a,index);
-      if(prior?.fingerprint===fingerprint){
+      if(prior?.fingerprint===fingerprint && !canRearmEssay(a,index)){
         if(prior.status==='calling'){
           if(prior.expiresAt<=now())a.assessmentRecovery[index]={...prior,status:'held',uncertain:true,code:'uncertain_provider_outcome'};
           return a;
@@ -30,6 +38,7 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
         }
       }
       receipt={lease,fingerprint,attempts:prior?.fingerprint===fingerprint?(prior.attempts||0)+1:1};
+      if (a.questions[index]?.type === 'essay') receipt.essayBudgetVersion = ESSAY_BUDGET_VERSION;
       a.assessmentRecovery[index]={...receipt,status:'calling',startedAt:now(),expiresAt:now()+leaseMs(a,index)};return a;
     });
     return receipt;
@@ -56,4 +65,4 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
   }
   return{claim,save,fail};
 }
-module.exports={createRecovery,input,persistent};
+module.exports={createRecovery,input,persistent,canRearmEssay,ESSAY_BUDGET_VERSION};

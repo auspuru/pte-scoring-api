@@ -11,6 +11,9 @@ test('OpenAI uses the same essay contracts with strict Responses tools, no stora
     const request=format.request('Assess this essay.',options,{}),tool=request.tools[0];
     assert.equal(request.model,'gpt-6.1-sol');assert.equal(request.store,false);assert.equal(request.temperature,undefined);
     assert.equal(request.max_output_tokens,12000);
+    const mockRequest=format.request('Assess this essay.',{...options,durableEssay:true},{ESSAY_OPENAI_REASONING_EFFORT:'high'});
+    assert.equal(mockRequest.max_output_tokens,32000);
+    assert.equal(mockRequest.reasoning.effort,'high');
     assert.equal(request.reasoning.effort,'medium');assert.equal(request.parallel_tool_calls,false);assert.equal(tool.strict,true);
     assert.deepEqual(tool.parameters,claude.toolFor(stage,options).input_schema);
     assert.deepEqual(request.tool_choice,{type:'function',name:tool.name});
@@ -145,4 +148,27 @@ test('An incomplete OpenAI grade stops local retries and holds background recove
     });
     assert.deepEqual(calls.sort(), ['submit_essay_assessment','submit_essay_subjective_review']);
   }
+});
+
+
+test('Durable essay grading uses the new budget and holds another confirmed output limit', async () => {
+  const {failure} = require('../mock-recovery-policy');
+  const {createEssayGrader} = require('../essay-grading');
+  const {question,essay} = require('./essay-fixtures');
+  let calls = 0;
+  const provider = createEssayProvider({apiKey:'fixture', env:{ESSAY_SCORING_PROVIDER:'openai'},
+    fetch:async (_url, options) => {
+      calls++;
+      assert.equal(JSON.parse(options.body).max_output_tokens,32000);
+      return {ok:true,json:async()=>({status:'incomplete',incomplete_details:{reason:'max_output_tokens'},output:[]})};
+    }
+  });
+  await assert.rejects(createEssayGrader(provider).grade(question,essay,'9',{
+    feedbackV3:true,includeSample:false,durableEssay:true,singleReview:true
+  }), error => {
+    assert.equal(error.code,'ESSAY_OPENAI_MOCK_OUTPUT_LIMIT');
+    assert.equal(failure(error).blocked,true);
+    return true;
+  });
+  assert.equal(calls,1);
 });

@@ -222,6 +222,13 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
                 WHERE job.value->>'status'='failed' AND job.value#>>'{stages,transcription,status}'='failed'
                   AND job.value#>'{stages,transcription,uncertain}'='false'::jsonb
                   AND job.value#>>'{stages,transcription,failureCode}' IN ('unintelligible_audio','quiet_audio')))
+            OR (state#>>'{assessment,recovery,status}'='held'
+              AND state#>>'{assessment,essayBudgetRecovery}' IS NULL
+              AND state->'instructorReview' IS NULL
+              AND EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
+                WHERE job.value->>'status'='failed'
+                  AND job.value#>>'{stages,writing,failureCode}'='ESSAY_OPENAI_OUTPUT_LIMIT'
+                  AND job.value#>>'{stages,writing,uncertain}'='false'))
             OR EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
               WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording'))))
       ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
@@ -238,8 +245,12 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
         const due = assessment?.recovery?.status === 'scheduled' && Number.isFinite(assessment.recovery.nextAt) && assessment.recovery.nextAt <= at;
         const lateMedia = Object.values(assessment?.items || {}).some(job => job.status === 'pending' && job.reason === 'late-recording');
         const exhausted=assessment?.recovery?.status==='exhausted'&&assessment.recovery.finalQuestionReview?.version!==require('./exclusions').AUTOMATIC_VERSION;
+        const essayBudget = assessment?.recovery?.status === 'held' && !assessment.essayBudgetRecovery
+          && !saved.value.instructorReview && Object.values(assessment.items || {}).some(job =>
+            job.status === 'failed' && job.stages?.writing?.failureCode === 'ESSAY_OPENAI_OUTPUT_LIMIT'
+            && job.stages.writing.uncertain === false);
         const unclearAudio=require('./exclusions').needsUnclearAudioReview(assessment);
-        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted || unclearAudio)))
+        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted || unclearAudio || essayBudget)))
           rows.push({ uid:index.value.owner, id, status:assessment.status });
         else if(saved?.value&&require('./exclusions').pendingExcludedRecovery(saved.value))
           rows.push({uid:index.value.owner,id,status:'recover-exclusions'});

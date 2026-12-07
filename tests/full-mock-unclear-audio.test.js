@@ -124,6 +124,7 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  const store=createStore({directory}),{state}=twoFailedAsqs();
  const a=state.assessment;
  Object.assign(a.snapshot.scoringSources.files,
+   require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles,
    require('../content/full-mock/essay-openai-output-budget-compatible-pins.json').previousFiles,
    require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').previousFiles);
  a.snapshotHash=digest(a.snapshot);
@@ -140,4 +141,35 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  assert.equal(result.ready,true);
  assert.equal(result.excludedCount,2);
  assert.equal(providerCalls,0);
+});
+
+test('The durable essay budget reopens only the old failed Full Mock essay', async t => {
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'durable-essay-recovery-'));
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=createStore({directory}),{state,selected}=make(paper,{type:'essay'});
+ const a=state.assessment;
+ a.recovery={version:1,status:'held',retries:6};
+ a.items[selected.id].stages.writing={status:'failed',uncertain:false,recoveryBlocked:true,failureCode:'ESSAY_OPENAI_OUTPUT_LIMIT'};
+ Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles);
+ a.snapshotHash=digest(a.snapshot);
+ for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
+ const companion=structuredClone(Object.fromEntries(Object.entries(a.items).filter(([id])=>id!==selected.id)));
+ let calls=0;
+ const engine=assessment.createEngine({store,paper,now:()=>3000,
+  adapters:{assess:async(q,_response,options)=>{
+   calls++;
+   assert.equal(q.type,'essay');
+   assert.equal(options.durableEssay,true);
+   return adapters.result(q,adapters.maxima(q));
+  }}
+ });
+ t.after(()=>engine.stop());
+ await store.create(owner,state.id,paper,()=>state,1000);
+ await engine.recover();await engine.drain();
+ const saved=(await store.get(owner,state.id)).state;
+ assert.equal((await engine.results(owner,state.id)).ready,true);
+ assert.equal(calls,1);
+ assert.deepEqual(saved.responses,state.responses);
+ assert.deepEqual(Object.fromEntries(Object.entries(saved.assessment.items).filter(([id])=>id!==selected.id)),companion);
+ assert.equal((await store.assessmentQueue(3000)).length,0);
 });

@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/durable-essay-budget-compatible-pins.json'),
   require('../content/full-mock/essay-openai-output-budget-compatible-pins.json'),
   require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json'),
   require('../content/full-mock/full-mock-pending-content-compatible-pins.json'),
@@ -1275,13 +1276,16 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         const saved = await store.get(uid, id), response = saved.state.responses[position + 1];
         if (!response?.sealed) continue;
         const fingerprint = inputHash(response), previous = saved.state.assessment.items[candidate.id];
+        const budgetRecovery = state.assessment.essayBudgetRecovery;
+        const recoveringEssay = budgetRecovery?.run === state.assessment.run;
+        if (recoveringEssay && !budgetRecovery.questionIds.includes(candidate.id)) continue;
         const reopening=recoveringExclusions(state);
         if(reopening&&(!state.assessment.excludedRecovery.questionIds.includes(candidate.id)
           ||previous?.inputHash!==fingerprint||previous.snapshotHash!==attemptHash
           ||previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))continue;
         if (require('./exclusions').validExclusion(saved.state, candidate, response, previous)) continue;
         if (previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash && previous.status === 'assessed') continue;
-        if (!reopening&&state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
+        if (!recoveringEssay&&!reopening&&state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
           && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state))) continue;
         if(require('../mock-result-review').held(state)&&!state.instructorReview.rounds.at(-1)?.targets.includes(candidate.id))continue;
         const stages = previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash ? previous.stages : {};
@@ -1392,6 +1396,26 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         if(audioReleased&&a.status==='complete')return state;
       }
       if(require('../mock-result-review').held(state))return state;
+      if (state.status === 'submitted' && a?.status === 'needs-attention' && r?.status === 'held'
+        && a.snapshot.configuration.essay.provider === 'openai'
+        && !a.essayBudgetRecovery && !state.instructorReview && !reopened) {
+        const questionIds = record.paper.questions.flatMap((candidate, index) => {
+          const job = a.items[candidate.id], response = state.responses[index + 1];
+          const writing = job?.stages?.writing;
+          return candidate.question.type === 'essay' && response?.sealed && job?.status === 'failed'
+            && writing?.status === 'failed' && writing.failureCode === 'ESSAY_OPENAI_OUTPUT_LIMIT' && writing.uncertain === false
+            && !job.uncertain && job.inputHash === inputHash(response) && job.snapshotHash === a.snapshotHash
+            && !a.exclusions?.[candidate.id] ? [candidate.id] : [];
+        });
+        if (questionIds.length) {
+          validate(state);
+          a.status = 'processing';
+          a.run++;
+          a.requestedAt = now();
+          a.essayBudgetRecovery = { run: a.run, questionIds };
+          return state;
+        }
+      }
       const coverageRequired=needsAllQuestions(state)||reopened;
       if(!coverageRequired&&state.status==='submitted'&&a?.status==='needs-attention'&&r?.status==='exhausted'){
         validate(state);require('./exclusions').releaseExhausted(state,record.paper,now());return state;

@@ -888,5 +888,14 @@
       "content/full-mock/scoring-lock.json": "7895d60e9e4d654c9b6bcec82485796b99a5f39a2b7621bf9ffa41293a9e4ebd",
       "tests/full-mock-unclear-audio.test.js": "ffaedf790e80d9ebb1bc1eb141d1707f9e03fe3165e6e78e59ef2e934c03ae21"
     }
+  },
+  "durableEssayBudget": {
+    "files": {
+      "content/full-mock/durable-essay-budget-compatible-pins.json": "8ccc7d830b09ddd0b417a1e71f9596cdc517b66d6345fb8749df525ca5ca45ee",
+      "content/full-mock/scoring-lock.json": "b229530cfe513c24c80bea6637acb226ab5152f5035d685afbf8b8418c656a5e",
+      "tests/full-mock-unclear-audio.test.js": "bbecdcb513d4e68ddc19fe39f05a7724782d517eac23cf8439c73267812fd05a",
+      "writing-lab.js": "e970673bc9ebca9eb729c57407eaf000f3ec728050a610cda67f8b6f018cc114",
+      "writing-lab-recovery.js": "e6a7ec8f2bbab98f87910df465b5b8e58d3190dadeffaac6a9196c51fdd6d836"
+    }
   }
 }

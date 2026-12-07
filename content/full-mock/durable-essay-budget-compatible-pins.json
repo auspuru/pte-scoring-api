@@ -1,0 +1,32 @@
+{
+  "previousDigest": "b479f29e8b9723a3dbeafa40f8f25dbe2c7dc86612b903a2b049f5e50a7cebb2",
+  "previousFiles": {
+    "essay-assessment-service.js": {
+      "sha256": "09c4d4c821bc72100e4d24a90aea58c758fdc5cec4f6e77f16bc7ec14bec4890",
+      "version": "essay-one-reader-v1"
+    },
+    "essay-openai-format.js": {
+      "sha256": "597de42c3bb613dc67f079c384ad800d2ec7955f00062428c132d07b54e3d7b4",
+      "version": null
+    },
+    "full-mock/assessment.js": {
+      "sha256": "46a905504903c277f9a1a31fec4bfb09f339cf1ced98a19dc670e8eaa76f16a1",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/store.js": {
+      "sha256": "b79410a4cdce8be98c3ec9af7978ce06cef643c3c2f31acbe044f1120545edb1",
+      "version": null
+    },
+    "mock-recovery-policy.js": {
+      "sha256": "be00971ca62d418c4fbcce3be8e6a63846274b0a1daeb8e557323c4f4dd8e0ef",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "essay-assessment-service.js": "1414969d77cdd87e1d2dd7383d8713d86614415a3a65301be141a1dc1a733033",
+    "essay-openai-format.js": "aca483534382b3581d8138eb25fe5fdd43238cf8aa45078a2b1c4b2596e7bad8",
+    "full-mock/assessment.js": "7f92dcc13ad6990a96894af53fe4443dd76897560ed10786a2c5594b75e89781",
+    "full-mock/store.js": "35055404c2a473c8ee2c32d1e674ebe45e384b2c00996b22c37551430050bc5e",
+    "mock-recovery-policy.js": "4942334d27df7e3a030286ef388a7794db1e2c60c600173fc70a2181346307a0"
+  }
+}

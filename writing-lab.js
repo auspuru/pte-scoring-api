@@ -191,7 +191,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   const reviewer = overall.createReviewer({ store, callModel:overallGrader, now });
   const retryableSwt = (result,question) => !!(swtGrader && question?.type === 'swt' && result
     && (result.score_provisional === true || result.needs_semantic_review === true));
-  const {persistent,createRecovery}=require('./writing-lab-recovery');
+  const {persistent,createRecovery,canRearmEssay}=require('./writing-lab-recovery');
   const retryableResult = (result,question,attempt) => (persistent(attempt) && report.needsReview(result,question)) || retryableSwt(result,question)
     || (attempt.kind === 'sst' && result?.sstCoveragePending === true) || pendingSstPractice(attempt,result);
   const recovery = createRecovery({store,now,isConfirmed:(a,i)=>!!a.results[i]&&!retryableResult(a.results[i],a.questions[i],a)});
@@ -309,7 +309,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     a.questions.forEach((q, index) => {
       const key = uid + ':' + a.id + ':' + index;
       const saved=a.assessmentRecovery?.[index];
-      if(saved&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
+      if(saved&&!canRearmEssay(a,index)&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
         ||saved.nextAt>now()||saved.status==='calling'&&saved.expiresAt>now()))return;
       if (a.completed[index] && (!a.results[index] || retryableResult(a.results[index],q,a)) && now() - (failedAt.get(key) || -Infinity) > 30000)
         assess(uid, a, index).catch(error => {

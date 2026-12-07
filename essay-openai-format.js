@@ -26,10 +26,11 @@ function request(prompt, options={}, env=process.env) {
   // provider's wire format. Reasoning models use Responses, without temperature.
   const original=claudeFormat.request(prompt,claudeFormat.essayModel(env),options);
   const tool=original.tools?.[0];
+  const mockAssessment = tool && options.durableEssay === true;
   return {model:model(env),store:false,input:original.messages,
     reasoning:{effort:env.ESSAY_OPENAI_REASONING_EFFORT || 'medium'},
     // Structured grades need room for both reasoning and the tool arguments.
-    max_output_tokens:Math.max(tool ? 12000 : 4500,original.max_tokens),
+    max_output_tokens:Math.max(mockAssessment ? 32000 : tool ? 12000 : 4500,original.max_tokens),
     ...(tool ? {parallel_tool_calls:false,
       tools:[{type:'function',name:tool.name,description:tool.description,parameters:wireSchema(tool.input_schema),strict:true}],
       tool_choice:{type:'function',name:tool.name}}
@@ -40,7 +41,8 @@ function invalid(code,message) { return Object.assign(new Error(message),{code})
 function response(value, options={}) {
   if (value?.status === 'incomplete') {
     const reason = value.incomplete_details?.reason;
-    const code = reason === 'max_output_tokens' ? 'ESSAY_OPENAI_OUTPUT_LIMIT'
+    const outputLimitCode = options.durableEssay === true ? 'ESSAY_OPENAI_MOCK_OUTPUT_LIMIT' : 'ESSAY_OPENAI_OUTPUT_LIMIT';
+    const code = reason === 'max_output_tokens' ? outputLimitCode
       : reason === 'content_filter' ? 'ESSAY_OPENAI_CONTENT_FILTER'
       : 'ESSAY_OPENAI_INCOMPLETE';
     throw Object.assign(invalid(code, 'Incomplete OpenAI essay assessment'), { retryable: false });
