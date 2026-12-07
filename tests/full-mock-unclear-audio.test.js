@@ -123,7 +123,9 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const store=createStore({directory}),{state}=twoFailedAsqs();
  const a=state.assessment;
- Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').previousFiles);
+ Object.assign(a.snapshot.scoringSources.files,
+   require('../content/full-mock/essay-openai-output-budget-compatible-pins.json').previousFiles,
+   require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').previousFiles);
  a.snapshotHash=digest(a.snapshot);
  a.completionPolicy.snapshotHash=a.snapshotHash;
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;

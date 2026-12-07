@@ -881,5 +881,12 @@
       "content/full-mock/scoring-lock.json": "d670ebc5896f57b895beffde211604d8dae8313620fd0ba3b9a6714871dfbd5e",
       "content/full-mock/confirmed-unusable-audio-compatible-pins.json": "d5dbaa5ed9d8880816868f919ac0f26f49dd1bfd73116214c2d51e0b948f10f9"
     }
+  },
+  "essayOpenAiOutputBudget": {
+    "files": {
+      "content/full-mock/essay-openai-output-budget-compatible-pins.json": "4299b05f1da1d2956b125ceec5393d9dff1ea4f986fda9369373768c37c02e92",
+      "content/full-mock/scoring-lock.json": "7895d60e9e4d654c9b6bcec82485796b99a5f39a2b7621bf9ffa41293a9e4ebd",
+      "tests/full-mock-unclear-audio.test.js": "ffaedf790e80d9ebb1bc1eb141d1707f9e03fe3165e6e78e59ef2e934c03ae21"
+    }
   }
 }

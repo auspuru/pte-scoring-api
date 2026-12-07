@@ -4,6 +4,7 @@ const DELAYS=Object.freeze([30000,120000,600000,1800000,7200000,21600000,4320000
 const BACKGROUND_REQUEST_MS=240000;
 const MAX_BACKGROUND_RECOVERY_ROUNDS=12;
 const BILLING_CODES=new Set(['insufficient_quota','billing_hard_limit_reached']);
+const OPENAI_ESSAY_INCOMPLETE_CODES=new Set(['ESSAY_OPENAI_OUTPUT_LIMIT','ESSAY_OPENAI_CONTENT_FILTER','ESSAY_OPENAI_INCOMPLETE']);
 const LIMIT_CODES=new Set([...BILLING_CODES,'rate_limit_exceeded']);
 const MAX_RETRY_AFTER_MS=86400000;
 const boundedRetryAfter=value=>Number.isFinite(value)&&value>=0?Math.min(MAX_RETRY_AFTER_MS,Math.ceil(value)):undefined;
@@ -33,7 +34,7 @@ function failure(error={}) {
   const retryAfterMs=Number(code)===429?boundedRetryAfter(error.retryAfterMs):undefined;
   const uncertain=!!error.uncertain||/timeout|abort|apiconnection/i.test(error.name||'')||['ETIMEDOUT','ECONNRESET'].includes(code);
   const blocked=uncertain||[400,401,403,404,409,413,422].includes(Number(code))||BILLING_CODES.has(providerCode)||
-    BILLING_CODES.has(code)||BILLING_CODES.has(error.code)||code==='invalid_api_key'||error.code==='invalid_api_key';
+    OPENAI_ESSAY_INCOMPLETE_CODES.has(code)||BILLING_CODES.has(code)||BILLING_CODES.has(error.code)||code==='invalid_api_key'||error.code==='invalid_api_key';
   return {code:typeof code==='number'||/^[a-zA-Z0-9_:-]{1,80}$/.test(String(code))?code:'provider',uncertain,blocked,
     ...(providerCode?{providerCode}:{}),...(retryAfterMs===undefined?{}:{retryAfterMs})};
 }

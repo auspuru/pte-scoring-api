@@ -10,6 +10,7 @@ test('OpenAI uses the same essay contracts with strict Responses tools, no stora
     const options={stage,feedbackV3:stage!=='support-audit',requirements:[{id:'req_1',label:'What is your opinion?'}],previousIssueIds:[]};
     const request=format.request('Assess this essay.',options,{}),tool=request.tools[0];
     assert.equal(request.model,'gpt-6.1-sol');assert.equal(request.store,false);assert.equal(request.temperature,undefined);
+    assert.equal(request.max_output_tokens,12000);
     assert.equal(request.reasoning.effort,'medium');assert.equal(request.parallel_tool_calls,false);assert.equal(tool.strict,true);
     assert.deepEqual(tool.parameters,claude.toolFor(stage,options).input_schema);
     assert.deepEqual(request.tool_choice,{type:'function',name:tool.name});
@@ -21,7 +22,7 @@ test('OpenAI uses the same essay contracts with strict Responses tools, no stora
 });
 
 test('OpenAI rejects incomplete, refused, malformed and duplicate output rather than releasing a partial grade',()=>{
-  assert.throws(()=>format.response({status:'incomplete',output:[]},{stage:'assessment'}),{code:'ESSAY_TRUNCATED'});
+  assert.throws(()=>format.response({status:'incomplete',output:[]},{stage:'assessment'}),{code:'ESSAY_OPENAI_INCOMPLETE',retryable:false});
   for(const value of [{status:'failed',output:[]},{status:'completed',output:[]},completed([]),{...completed({}),output:[...completed({}).output,...completed({}).output]},
     {status:'completed',output:[{type:'function_call',name:'wrong',status:'completed',arguments:'{}'}]},
     {status:'completed',output:[{type:'function_call',name:'submit_essay_assessment',status:'completed',arguments:'bad JSON'}]}])
@@ -116,4 +117,32 @@ test('A complete GPT response still passes independent essay validation and cach
   assert.equal(a.feedbackVersion,feedback.VERSION);assert.deepEqual(a.scoringEvidence.linguisticExamples,['mass media supports learning','Schools can respond by teaching students']);
   assert.equal((await grader.grade(question,essay,'9',{feedbackV3:true,includeSample:false})).scores.total,26);
   assert.deepEqual(stages,['assessment','subjective-review']);
+});
+
+
+test('An incomplete OpenAI grade stops local retries and holds background recovery', async () => {
+  const {retryState} = require('../mock-recovery-policy');
+  const {createEssayGrader} = require('../essay-grading');
+  const {question,essay} = require('./essay-fixtures');
+  const cases = [
+    ['max_output_tokens', 'ESSAY_OPENAI_OUTPUT_LIMIT'],
+    ['content_filter', 'ESSAY_OPENAI_CONTENT_FILTER'],
+    ['unrecognised', 'ESSAY_OPENAI_INCOMPLETE'],
+  ];
+  for (const [reason, code] of cases) {
+    const calls = [];
+    const provider = createEssayProvider({apiKey:'fixture', env:{ESSAY_SCORING_PROVIDER:'openai'},
+      fetch:async (_url, options) => {
+        calls.push(JSON.parse(options.body).tool_choice.name);
+        return {ok:true, json:async () => ({status:'incomplete', incomplete_details:{reason}, output:[]})};
+      }
+    });
+    await assert.rejects(createEssayGrader(provider).grade(question,essay,'9',{feedbackV3:true,includeSample:false}), error => {
+      assert.equal(error.code,code);
+      assert.equal(error.retryable,false);
+      assert.deepEqual(retryState(error,1,0),{code,uncertain:false,blocked:true,attempts:1,status:'held'});
+      return true;
+    });
+    assert.deepEqual(calls.sort(), ['submit_essay_assessment','submit_essay_subjective_review']);
+  }
 });

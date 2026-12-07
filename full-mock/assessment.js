@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/essay-openai-output-budget-compatible-pins.json'),
   require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json'),
   require('../content/full-mock/full-mock-pending-content-compatible-pins.json'),
   require('../content/full-mock/writing-mock-swt-budget-compatible-pins.json'),

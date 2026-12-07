@@ -28,7 +28,8 @@ function request(prompt, options={}, env=process.env) {
   const tool=original.tools?.[0];
   return {model:model(env),store:false,input:original.messages,
     reasoning:{effort:env.ESSAY_OPENAI_REASONING_EFFORT || 'medium'},
-    max_output_tokens:Math.max(4500,original.max_tokens),
+    // Structured grades need room for both reasoning and the tool arguments.
+    max_output_tokens:Math.max(tool ? 12000 : 4500,original.max_tokens),
     ...(tool ? {parallel_tool_calls:false,
       tools:[{type:'function',name:tool.name,description:tool.description,parameters:wireSchema(tool.input_schema),strict:true}],
       tool_choice:{type:'function',name:tool.name}}
@@ -37,7 +38,13 @@ function request(prompt, options={}, env=process.env) {
 
 function invalid(code,message) { return Object.assign(new Error(message),{code}); }
 function response(value, options={}) {
-  if(value?.status==='incomplete')throw invalid('ESSAY_TRUNCATED','Incomplete essay assessment');
+  if (value?.status === 'incomplete') {
+    const reason = value.incomplete_details?.reason;
+    const code = reason === 'max_output_tokens' ? 'ESSAY_OPENAI_OUTPUT_LIMIT'
+      : reason === 'content_filter' ? 'ESSAY_OPENAI_CONTENT_FILTER'
+      : 'ESSAY_OPENAI_INCOMPLETE';
+    throw Object.assign(invalid(code, 'Incomplete OpenAI essay assessment'), { retryable: false });
+  }
   if(value?.status!=='completed' || !Array.isArray(value.output))throw invalid('ESSAY_OUTPUT_FORMAT','Missing completed essay assessment');
   const tool=claudeFormat.toolFor(options.stage);
   let data;

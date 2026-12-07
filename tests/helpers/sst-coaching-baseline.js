@@ -39,11 +39,12 @@ function restoreSnapshot(current, snapshotPins) {
 }
 
 const writingMockSwtRecoveryPins = require('../../content/full-mock/writing-mock-swt-recovery-compatible-pins.json');
+const essayOutputBudgetPins = require('../../content/full-mock/essay-openai-output-budget-compatible-pins.json');
 const confirmedUnusableAudioPins = require('../../content/full-mock/confirmed-unusable-audio-compatible-pins.json');
 const fullMockPendingContentPins = require('../../content/full-mock/full-mock-pending-content-compatible-pins.json');
 const writingMockSwtBudgetPins = require('../../content/full-mock/writing-mock-swt-budget-compatible-pins.json');
 const practiceProsodyFeedbackBaseline = current => restoreSnapshot(
-  [confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins].reduce(restoreSnapshot,current),
+  [essayOutputBudgetPins,confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins].reduce(restoreSnapshot,current),
   require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
 );
 const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
