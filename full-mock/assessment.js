@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/full-mock-recording-review-compatible-pins.json'),
   require('../content/full-mock/essay-practice-sample-compatible-pins.json'),
   require('../content/full-mock/essay-coverage-retry-compatible-pins.json'),
   require('../content/full-mock/durable-essay-budget-compatible-pins.json'),
@@ -1050,20 +1051,20 @@ function compatibleTransportUpgrade(saved, current) {
 }
 const ALERT_SERVER_SHA256='a952f788eb10c493a3614796bf5b5d8f9af985a51f23e6ffb681e6cd22886459';
 function recoverableUploadDelay(job, response) {
-  const segments = response?.segments.filter(value => !value.cancelled && value.chunkCount !== 0) || [];
-  return job?.status === 'pending' && job.reason === 'late-recording' && segments.length === 1
-    && !segments[0].lateActivation && segments[0].finished && segments[0].chunkCount > 0;
+  const segments = media.retainedSegments(response);
+  return job?.status === 'pending' && ['late-recording','interrupted-recording','recording-not-ready'].includes(job.reason)
+    && segments.length === 1 && !segments[0].lateActivation && media.completeSegment(segments[0]);
 }
 const {DELAYS:RECOVERY_DELAYS,MAX_BACKGROUND_RECOVERY_ROUNDS}=require('../mock-recovery-policy');
 const RECOVERY_REASONS = new Set(['transcription-unavailable','content-unavailable','delivery-unavailable','writing-unavailable']);
 function canRecover(job, requireAll=false) {
   const reason=job?.result?.reason||job?.reason;
   return job?.status === 'failed' && (RECOVERY_REASONS.has(reason) || requireAll && reason==='assessment-unavailable')
-    && !job.uncertain && !job.recoveryBlocked && !Object.values(job.stages || {}).some(stage => stage.uncertain || stage.recoveryBlocked || ['quiet_audio','unintelligible_audio'].includes(stage.failureCode));
+    && !job.uncertain && !job.recoveryBlocked && !Object.values(job.stages || {}).some(stage => !stage || stage.uncertain || stage.recoveryBlocked || stage.status==='running' || stage.audioQuality==='insufficient-speech' || ['quiet_audio','unintelligible_audio'].includes(stage.failureCode) || stage.failureCode!=null&&require('../mock-recovery-policy').failure({status:stage.failureCode}).blocked);
 }
 function hasRecoverableItems(assessment,requireAll) {
   const recovery=assessment.excludedRecovery;
-  if(recovery?.status==='reopened')return recovery.questionIds.some(id=>
+  if(recovery?.status==='reopened')return recovery.questionIds.some(id=>!assessment.exclusions?.[id]&&
     require('./exclusions').certainExcludedFailure(assessment,assessment.items[id]).eligible);
   return Object.entries(assessment.items).some(([id,job])=>
     canRecover(job,requireAll)&&assessment.exclusions?.[id]?.previousJobHash!==digest(job));
@@ -1185,6 +1186,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       a.retryUnavailableOperations||={};
       a.retryUnavailableOperations[operation]={requestHash,at:now(),questionIds:[...questionIds],beforeEvidenceHash:expected,
         beforeResponsesHash,beforeConfirmedHash,priorExclusions:Object.fromEntries(questionIds.map(key=>[key,a.exclusions[key]]))};
+      a.excludedRecovery={version:exclusions.EXCLUDED_RECOVERY_VERSION,status:'reopened',snapshotHash:a.snapshotHash,
+        at:now(),questionIds:[...questionIds],operation,
+        priorExclusions:a.retryUnavailableOperations[operation].priorExclusions,
+        priorJobs:Object.fromEntries(questionIds.map(key=>[key,a.items[key]]))};
       for(const questionId of questionIds)delete a.exclusions[questionId];
       a.recovery||={version:1,retries:0};a.recovery.retries=0;a.recovery.status='armed';
       delete a.recovery.nextAt;delete a.recovery.automaticRun;
@@ -1228,7 +1233,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       const questionIds=exclusions.recoverableExcludedQuestions(current,record.paper)
         .filter(key=>ready.get(key)===a.items[key].inputHash);
       if(!questionIds.length)return markChecked('no-eligible-questions',{recordingChecks});
-      markChecked('reopened',{questionIds,recordingChecks,priorExclusions:Object.fromEntries(questionIds.map(key=>[key,a.exclusions[key]]))});
+      markChecked('reopened',{questionIds,recordingChecks,priorExclusions:Object.fromEntries(questionIds.map(key=>[key,a.exclusions[key]])),
+        priorJobs:Object.fromEntries(questionIds.map(key=>[key,a.items[key]]))});
       for(const key of questionIds)delete a.exclusions[key];
       a.recovery={version:1,retries:0,status:'armed'};
       a.status='processing';a.run++;a.requestedAt=now();
@@ -1284,11 +1290,13 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         const reopening=recoveringExclusions(state);
         if(reopening&&(!state.assessment.excludedRecovery.questionIds.includes(candidate.id)
           ||previous?.inputHash!==fingerprint||previous.snapshotHash!==attemptHash
-          ||previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))continue;
+          ||!state.assessment.excludedRecovery.operation&&previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))continue;
         if (require('./exclusions').validExclusion(saved.state, candidate, response, previous)) continue;
         if (previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash && previous.status === 'assessed') continue;
         if (!recoveringEssay&&!reopening&&state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
           && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state))) continue;
+        if(savedPaper.module!=='listening'&&previous?.inputHash===fingerprint&&previous.snapshotHash===attemptHash
+          &&media.recoveryStatus(response,previous)?.status==='unrecoverable')continue;
         if(require('../mock-result-review').held(state)&&!state.instructorReview.rounds.at(-1)?.targets.includes(candidate.id))continue;
         const stages = previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash ? previous.stages : {};
         const persist = async patch => save(current => {
@@ -1301,7 +1309,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           let recording;
           if (SPOKEN.has(q.type) && response.segments.some(value => !value.cancelled && value.chunkCount !== 0)) {
             const audio = await assemble(uid, id, q, response, { getChunk: store.getChunk });
-            if (audio.status !== 'ready') { await persist({ status: 'pending', reason: audio.reason || 'recording-not-ready' }); continue; }
+            if (audio.status !== 'ready') { await persist({ status: 'pending', result:null, reason: audio.reason || 'recording-not-ready' }); continue; }
             recording = audio.recording;
           }
           const swtPolicyVersion = state.assessment.snapshot.scoringSources.files['swt-scoring-policy.js']?.version;
@@ -1351,6 +1359,24 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         if(!closing&&!coverageRequired&&(savedPaper.module==='listening'||assessment.recovery.retries>=RECOVERY_DELAYS.length||
             !hasRecoverableItems(assessment))){
           exclusions.releaseAvailable(current,savedPaper,now(),{leaseId:lease});
+        }
+        if(!closing&&reopened){
+          const recovery=assessment.excludedRecovery;
+          for(const [id,original] of Object.entries(recovery.priorJobs||{})){
+            const attempted=assessment.items[id];
+            if(attempted?.status==='assessed'||(!recovery.operation&&assessment.recovery.retries<MAX_BACKGROUND_RECOVERY_ROUNDS
+              &&exclusions.certainExcludedFailure(assessment,attempted).eligible))continue;
+            const index=savedPaper.questions.findIndex(candidate=>candidate.id===id);
+            const excluded=recovery.priorExclusions[id];
+            if(index<0||excluded?.previousJobHash!==digest(original)
+              ||original.inputHash!==inputHash(current.responses[index+1]))continue;
+            assessment.unavailableReassessmentJobs||={};
+            assessment.unavailableReassessmentJobs[id]=attempted;
+            recovery.unavailableJobs||={};
+            recovery.unavailableJobs[id]=attempted;
+            assessment.items[id]=original;
+            assessment.exclusions[id]=excluded;
+          }
         }
         assessment.status=aggregate(savedPaper,current).ready?'complete':closing?'processing':'needs-attention';
         if(reopened&&assessment.status==='complete')Object.assign(assessment.excludedRecovery,{status:'published',finishedAt:now()});
@@ -1520,4 +1546,4 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, reassessCurrent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
 }
-module.exports = { VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };
+module.exports = { canRecover, VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };

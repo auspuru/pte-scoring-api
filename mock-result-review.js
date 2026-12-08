@@ -27,7 +27,10 @@ function verify(a,kind){const review=a.instructorReview,inputs=kind==='full'?ful
  if(review?.version!==VERSION||review.inputsHash!==inputs||Object.entries(review.confirmed).some(([key,value])=>marks[key]!==value))throw fail('Saved inputs or confirmed marks changed. Retain this attempt for review.');
 }
 function publicationValid(a,kind){try{verify(a,kind);const r=a.instructorReview,p=r.publication,ex=kind==='full'?a.assessment?.exclusions:a.assessmentExclusions;
- return r.status==='published'&&p?.operation&&p.exclusionsHash===hash(ex||{})&&Array.isArray(p.questionIds);
+ return r.status==='published'&&p?.operation&&Array.isArray(p.questionIds)
+  &&(kind==='full'&&p.reviewedExclusions
+   ?p.questionIds.every(id=>ex?.[id]&&p.reviewedExclusions[id]===hash(ex[id]))
+   :p.exclusionsHash===hash(ex||{}));
  }catch{return false;}}
 function speakingExclusion(a,q,response,index,value){return publicationValid(a,'speaking')&&a.instructorReview.publication.questionIds.includes(q.id)
  &&value?.reason==='instructor-review-unavailable'&&value.operation===a.instructorReview.publication.operation
@@ -74,6 +77,33 @@ function speakingPlan(a,hydrated,rows,at){
  if(rows.some(row=>!a.questions[row.data.index]||row.data.recordingHash!==a.responses[row.data.index]?.recording?.hash||row.data.questionHash!==hash(a.questions[row.data.index])))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,integrityIssue:true,problem:'Saved assessment inputs do not match the retained question or recording. Input recovery is required.'};
  return plan;
 }
+const recordingReasons = {
+ 'missing-recording':'No original recording has been uploaded.',
+ 'recording-not-ready':'The original recording upload is incomplete.',
+ 'interrupted-recording':'The recording was interrupted. The original pause between saved segments cannot be verified for fluency scoring.',
+ 'late-recording':'Recording began outside the permitted response window.',
+ 'recording-integrity':'The original recording bytes do not match the saved upload receipts.',
+ 'recording-decode':'The original recording could not be decoded.',
+ 'recording-duration':'The original recording duration could not be verified.',
+ 'quiet_audio':'The recording was too quiet to assess.',
+ 'unintelligible_audio':'No intelligible speech was recognised.',
+ 'insufficient-speech':'The recording contains insufficient speech for delivery assessment.'
+};
+function fullQuestionStatus(type,response,job){
+ const media=require('./full-mock/recording');
+ const recording=require('./full-mock/adapters').SPOKEN.has(type)&&media.recoveryStatus(response,job);
+ const stages=Object.values(job?.stages||{});
+ const code=job?.result?.reason||job?.reason||'not-assessed';
+ const providerCode=stages.find(s=>s?.status==='failed'||s?.status==='partial')?.failureCode;
+ if(recording)return {...recording,retryable:false,reason:recordingReasons[recording.code]};
+ const retryable=!!response?.sealed&&!job || !!response?.sealed&&(
+   require('./full-mock/assessment').canRecover(job,true) ||
+   job.status==='pending'&&['interrupted-recording','late-recording','recording-not-ready'].includes(code))
+   && !stages.some(s=>!s||s.uncertain||s.recoveryBlocked||s.status==='running'
+     ||s.failureCode!=null&&require('./mock-recovery-policy').failure({status:s.failureCode}).blocked);
+ return {status:retryable?'retryable':job?.status==='failed'?'on hold':'pending',retryable,code,
+  reason:(recordingReasons[code]||code)+(providerCode!=null?' ('+providerCode+')':'')};
+}
 function fullPlan(a,paper,at){
  const result=require('./full-mock/aggregation').aggregate(paper,a,{ignorePublication:true});
  const unresolved=result.items.filter(row=>!['assessed','excluded'].includes(row.status)).map(row=>{
@@ -81,17 +111,18 @@ function fullPlan(a,paper,at){
   return {id:row.id,index,number:index+1,type:row.type,response,job};
  });
  for(const row of unresolved){const {response,job}=row;delete row.response;delete row.job;
-  const spoken=require('./full-mock/adapters').SPOKEN.has(row.type),segments=(response?.segments||[]).filter(s=>!s.cancelled&&s.chunkCount!==0);
-  const mediaReady=!spoken||segments.length>0&&segments.every(s=>s.finished&&s.chunkCount>0&&Object.keys(s.chunks||{}).length===s.chunkCount&&Object.values(s.chunks).every(c=>c?.stored));
-  row.retryable=!!response?.sealed&&mediaReady&&(!job||job.status==='failed')&&!Object.values(job?.stages||{}).some(s=>!s||s.uncertain||s.recoveryBlocked||s.status==='running'||s.failureCode!=null&&require('./mock-recovery-policy').failure({status:s.failureCode}).blocked);
-  row.reason=!mediaReady?'Recording unavailable':row.retryable?'Assessment unavailable':'Assessment requires review';
+  Object.assign(row,fullQuestionStatus(row.type,response,job));
  }
  const busy=a.status!=='submitted'||a.assessment.status==='processing'||a.assessment.lease?.expiresAt>at;
  const plan=common(a,'full',result,unresolved,!!busy,hash({attempt:metadata(a)}));
- if(require('./full-mock/aggregation').needsAllQuestions(a)||require('./full-mock/aggregation').recoveringExclusions(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
+ const permanentOnly=unresolved.length>0&&unresolved.every(row=>row.status==='unrecoverable');
+ if((require('./full-mock/aggregation').needsAllQuestions(a)&&!permanentOnly&&!plan.started)||require('./full-mock/aggregation').recoveringExclusions(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
   problem:unresolved.length?'This report is waiting for all responses to be scored. Saved marks and answers are retained.':null};
  if(unresolved.some(row=>{const job=a.assessment.items[row.id],response=a.responses[row.index+1];return !response?.sealed||job&&(job.inputHash!==require('./full-mock/aggregation').inputHash(response)||job.snapshotHash!==a.assessment.snapshotHash||job.status==='assessed');}))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,integrityIssue:true,problem:'Saved assessment inputs or native results could not be verified. Input recovery is required.'};
- return plan;
+ const uploadsPending=unresolved.some(row=>['missing-recording','recording-not-ready'].includes(row.code));
+ const omittedTask=Object.values(result.groups).some(group=>group.omitted);
+ return {...plan,canAnalyse:plan.canAnalyse&&!uploadsPending,canPublish:plan.canPublish&&!uploadsPending&&!omittedTask,
+  problem:plan.problem||(uploadsPending?'An original recording is missing or still uploading.':omittedTask?'A whole task has no verified assessment.':null)};
 }
 function begin(a,kind,plan,body,at){
  if(plan.integrityIssue)throw fail(plan.problem);
@@ -143,12 +174,13 @@ async function fullAction({store,uid,id,body,at,validate,queue}){
   }
   if(body.action!=='publish')throw fail('Unknown review action.',400);
   if(!publication(a,'full',plan,body,at))return a;
-  a.assessment.exclusions||={};for(const row of plan.questions){const response=a.responses[row.index+1],job=a.assessment.items[row.id];a.assessment.exclusions[row.id]={reason:'instructor-review-unavailable',operation:body.operation,at,note:body.note.trim()+' '+row.reason+'.',inputHash:require('./full-mock/aggregation').inputHash(response),snapshotHash:a.assessment.snapshotHash,previousJobHash:hash(job||null)};}
+  a.assessment.exclusions||={};for(const row of plan.questions){const response=a.responses[row.index+1],job=a.assessment.items[row.id];a.assessment.exclusions[row.id]={reason:'instructor-review-unavailable',operation:body.operation,at,note:body.note.trim()+' '+row.reason.replace(/\.?$/,'.'),failureCode:row.code,inputHash:require('./full-mock/aggregation').inputHash(response),snapshotHash:a.assessment.snapshotHash,previousJobHash:hash(job||null)};}
   a.instructorReview.publication.exclusionsHash=hash(a.assessment.exclusions);
+  a.instructorReview.publication.reviewedExclusions=Object.fromEntries(plan.questions.map(row=>[row.id,hash(a.assessment.exclusions[row.id])]));
   if(!require('./full-mock/aggregation').aggregate(record.paper,a).ready)throw fail('The remaining report could not be verified.');
   a.assessment.status='complete';a.assessment.finishedAt=at;a.assessment.recovery={...a.assessment.recovery,status:'complete'};delete a.assessment.recovery.nextAt;return a;
  });
  if(saved.assessment.status==='processing')queue(uid,id);
  return saved;
 }
-module.exports={VERSION,LIMIT,held,publicationValid,speakingExclusion,fullExclusion,speakingPlan,fullPlan,applySpeaking,fullAction,confirmed,verify};
+module.exports={VERSION,LIMIT,held,publicationValid,speakingExclusion,fullExclusion,speakingPlan,fullPlan,fullQuestionStatus,applySpeaking,fullAction,confirmed,verify};

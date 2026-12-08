@@ -114,7 +114,7 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
   }));
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
   const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid&&!row.excluded)||
-    recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid);
+    recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid&&!row.excluded);
   if(publicationHeld||hideIncomplete)for(const profile of Object.values(profiles)){
     Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
     if(hideIncomplete){delete profile.weightedFraction;delete profile.weightedFractionRange;delete profile.low;delete profile.high;}

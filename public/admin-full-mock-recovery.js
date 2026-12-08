@@ -86,23 +86,39 @@
     return 'The report is published with '+value.excludedCount+' excluded '+noun+'.';
   }
   const staffRetryable = row => row.retryableUnavailable&&!row.automaticRecovery?.eligible;
-  function mount(host,{username,request,operationId=()=>crypto.randomUUID()}){
+  function mount(host,{username,request,requestAudio,operationId=()=>crypto.randomUUID()}){
     let diagnostic=null,busy=false,operation=null,delivery=null;const deliveryOperations=new Map();const reviewOperations=new Map();const unavailableOperations=new Map();
     host.innerHTML='<h4>Full mock recording review</h4><p>Choose and inspect the exact submitted attempt. Reassess saved speaking recordings or resolve unavailable assessments. Review proposed changes before publishing; original recordings and score history are retained.</p><button type="button" class="btn-sm" data-full-list>Find submitted Full Mocks</button><div data-full-attempts></div><label>Full mock attempt ID<input data-full-attempt autocomplete="off" placeholder="Choose a saved attempt or enter its ID"></label><button type="button" class="btn-sm" data-full-inspect>Inspect full mock</button><p role="status" aria-live="polite" data-full-notice></p><div data-full-diagnostics></div>';
     const input=host.querySelector('[data-full-attempt]'),notice=host.querySelector('[data-full-notice]'),details=host.querySelector('[data-full-diagnostics]');
     const path=id=>'/api/admin/full-mocks/'+encodeURIComponent(username)+'/'+encodeURIComponent(id)+'/scoring';
     function lock(value){busy=value;input.disabled=value;host.querySelectorAll('button, select').forEach(button=>button.disabled=value);}
+    let audioUrl=null;
+    const releaseAudio=()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;};
+    const observer=requestAudio&&typeof MutationObserver!=='undefined'&&new MutationObserver(()=>{
+      if(!host.isConnected){releaseAudio();observer.disconnect();}
+    });
+    if(observer)observer.observe(host.ownerDocument.body,{childList:true,subtree:true});
     function paint(){
-      const d=diagnostic,eligible=d.questions.filter(row=>row.eligible&&!row.transcriptionEligible),held=d.questions.find(row=>row.deliveryEligible),heldTranscription=d.questions.find(row=>row.transcriptionEligible),unavailable=d.questions.filter(staffRetryable);
+      releaseAudio();
+      const d=diagnostic,reviewHeld=d.review?.started&&!d.review.published,eligible=reviewHeld?[]:d.questions.filter(row=>row.eligible&&!row.transcriptionEligible),held=!reviewHeld&&d.questions.find(row=>row.deliveryEligible),heldTranscription=!reviewHeld&&d.questions.find(row=>row.transcriptionEligible),unavailable=reviewHeld?[]:d.questions.filter(staffRetryable);
       details.innerHTML='<p><strong>'+esc(d.assessedCount)+' assessed · '+esc(d.excludedCount)+' excluded · '+esc(d.accountedFor)+'/'+esc(d.total)+' accounted for</strong></p>'
         +(d.busy?'<p>Assessment work is active. Inspect again when it has settled.</p>':d.recovery.status==='scheduled'?'<p>Automatic recovery is scheduled. An explicit audio exclusion replaces recovery only for the selected recordings.</p>':'')
-        +d.questions.map(row=>'<p>'+(row.eligible&&!row.transcriptionEligible&&!d.busy?'<label><input type="checkbox" data-full-question value="'+esc(row.id)+'"> ':'')+'Q'+esc(row.number)+' · '+esc(row.type)+' · '+esc(row.status)+(row.reason?' · '+esc(row.reason):'')+(row.exclusion?' · '+esc(row.exclusion.note):'')+(row.eligible&&!row.transcriptionEligible&&!d.busy?'</label>':'')+'</p>').join('')
+        +d.questions.map(row=>'<p>'+(eligible.includes(row)&&!d.busy?'<label><input type="checkbox" data-full-question value="'+esc(row.id)+'"> ':'')+'Q'+esc(row.number)+' · '+esc(row.type)+' · '+esc(row.reviewStatus||row.status)+((row.failureDetail||row.reason)?' · '+esc(row.failureDetail||row.reason):'')+(row.exclusion?' · '+esc(row.exclusion.note):'')+(eligible.includes(row)&&!d.busy?'</label>':'')+'</p>').join('')
         +(unavailable.length&&!d.busy?'<h5>Retry unavailable scores</h5><p>'+esc(unavailable.length)+' saved responses have a confirmed failed assessment, including provider 429 or a rejected provisional Writing grade. Retry their missing assessments after API credit is available. Existing confirmed marks stay saved.</p><label><input type="checkbox" data-full-retry-confirm> API credit is available; retry these exact unavailable questions.</label><button type="button" class="btn-sm" data-full-retry-unavailable>Retry '+esc(unavailable.length)+' unavailable assessments</button>':'')
         +(eligible.length&&!d.busy?'<label>Exclusion note<textarea data-full-note rows="3">Recording too quiet to assess. Excluded at instructor request; the original recording is retained.</textarea></label><label><input type="checkbox" data-full-reviewed> I reviewed the selected saved recordings and confirm the audio is unusable.</label><button type="button" class="btn-sm" data-full-exclude>Exclude selected unusable recordings</button>':'')
         +(heldTranscription&&!d.busy?'<h5>Final unavailable transcription</h5><p>Only Question '+esc(heldTranscription.number)+' will be excluded at instructor request. This records an unavailable assessment, without claiming a listening review.</p><label>Transcription exclusion note<textarea data-full-transcription-note rows="3">Excluded at instructor request because automatic transcription could not be completed. The original recording and all other confirmed assessments are retained.</textarea></label><label><input type="checkbox" data-full-transcription-confirm> I confirm the instructor requested exclusion of Question '+esc(heldTranscription.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-transcription>Exclude Question '+esc(heldTranscription.number)+' and release report</button>':'')
         +(held&&!d.busy?'<h5>Final Repeat Sentence delivery assessment</h5><p>Only Question '+esc(held.number)+' will be excluded. Its recording and completed stages stay saved. The other 64 assessments are retained.</p><label>Instructor exclusion note<textarea data-full-delivery-note rows="3">Excluded at instructor request because the delivery assessment could not be completed. The saved response and completed assessment stages are retained.</textarea></label><label><input type="checkbox" data-full-instructor-confirm> I confirm the instructor requested exclusion of Question '+esc(held.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-delivery>Exclude Question '+esc(held.number)+' and release report</button>':'');
     }
-    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+(diagnostic.review?.started?'':saved)+independentRecovery(diagnostic)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
+    function recordings(d){
+      if(!requestAudio)return '';
+      const rows=d.questions.filter(row=>row.recordings?.length);
+      if(!rows.length)return '';
+      return '<section><h5>Original recordings</h5>'+rows.map(row=>row.recordings.map(segment=>
+        '<p>Q'+esc(row.number)+' · Segment '+esc(segment.number)+' · '+esc(segment.storedChunks)+'/'+esc(segment.expectedChunks??'?')+' chunks'
+        +(segment.ready?' <button type="button" class="btn-sm" data-full-recording="'+esc(segment.id)+'" data-full-recording-question="'+esc(row.id)+'">Load original audio</button>':' · Upload incomplete')+'</p>').join('')).join('')
+        +'<div data-full-audio-player></div></section>';
+    }
+    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+saved+recordings(diagnostic)+independentRecovery(diagnostic)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
     async function inspect(){
       if(busy)return;const id=input.value.trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){notice.textContent='Enter the exact Full Mock attempt ID.';return;}
@@ -117,10 +133,24 @@
         const select=list.querySelector('select');if(select)select.onchange=()=>{input.value=select.value;input.oninput();};notice.textContent='Choose the exact saved attempt, then inspect it.';
       }catch(error){notice.textContent=error.message;}finally{if(host.isConnected)lock(false);}
     };
-    input.oninput=()=>{diagnostic=null;delivery=null;operation=null;details.innerHTML='';notice.textContent='';};
+    input.oninput=()=>{releaseAudio();diagnostic=null;delivery=null;operation=null;details.innerHTML='';notice.textContent='';};
     host.querySelector('[data-full-inspect]').onclick=inspect;
     details.onclick=async event=>{
       if(busy)return;
+      const recording=event.target.closest('[data-full-recording]');
+      if(recording&&diagnostic&&requestAudio){
+        const {fullRecordingQuestion,fullRecording}=recording.dataset;
+        lock(true);notice.textContent='Loading original audio…';
+        try{
+          const blob=await requestAudio(path(diagnostic.attemptId)+'/recordings/'+encodeURIComponent(fullRecordingQuestion)+'/'+encodeURIComponent(fullRecording));
+          if(!host.isConnected)return;
+          releaseAudio();audioUrl=URL.createObjectURL(blob);
+          const audio=host.ownerDocument.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=audioUrl;
+          details.querySelector('[data-full-audio-player]').replaceChildren(audio);
+          notice.textContent='Original audio is ready to play.';
+        }catch(error){notice.textContent=error.message;}finally{lock(false);}
+        return;
+      }
       if(event.target.closest('[data-full-retry-unavailable]')){
         if(!diagnostic)return;
         const before=diagnostic,questionIds=before.questions.filter(staffRetryable).map(row=>row.id);

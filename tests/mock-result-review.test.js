@@ -232,3 +232,68 @@ test('Recovered Full Mock scores remain withheld until Publish results, without 
  const summary=require('../full-mock/report').summary(r.paper,r.state);assert.equal(summary.ready,false);assert.equal(summary.assessmentStatus,'awaiting-instructor');
  await f.engine.review('owner',f.state.id,command(plan,'publish','review:recovered-publish'));assert.equal((await f.engine.results('owner',f.state.id)).ready,true);assert.equal(f.calls(),1);
 });
+
+test('Full Mock Q15 interrupted recording can be excluded after five existing transcription exclusions',async t=>{
+ const f=await fullFixture(t),aggregation=require('../full-mock/aggregation');
+ const exclusions=require('../full-mock/exclusions'),{digest}=require('../full-mock/paper');
+ const adapters=require('../full-mock/adapters'),{wav}=require('../full-mock/recording');
+ const numbers=[16,24,25,26,27],candidate=f.paper.questions[14],owner='owner',id=f.state.id;
+ const bytes=wav(Buffer.alloc(32000)),sha256=require('../full-mock/store').hash(bytes);
+ const segments=[1,2].map(()=>({id:randomUUID(),mime:'audio/wav',finished:true,chunkCount:1,chunks:{0:{stored:true,sha256,bytes:bytes.length}}}));
+ for(const segment of segments)await f.store.putChunk(owner,id,segment.id,0,segment.mime,bytes);
+ const before=await f.store.update(owner,id,state=>{
+  const a=state.assessment;
+  a.completionPolicy={version:aggregation.COMPLETION_POLICY,snapshotHash:a.snapshotHash};
+  a.items[f.selected.id]={status:'assessed',inputHash:aggregation.inputHash(state.responses[f.index+1]),snapshotHash:a.snapshotHash,result:adapters.result(f.selected.question,adapters.maxima(f.selected.question))};
+  for(const number of numbers){
+   const q=f.paper.questions[number-1];
+   state.responses[number].segments=[{...segments[0],id:randomUUID()}];
+   a.items[q.id]={status:'failed',reason:'transcription-unavailable',inputHash:aggregation.inputHash(state.responses[number]),snapshotHash:a.snapshotHash,
+    stages:{transcription:{status:'failed',failureCode:'unintelligible_audio',uncertain:false}}};
+  }
+  assert(exclusions.releaseAvailable(state,f.paper,2500));
+  state.responses[15].segments=segments;
+  a.items[candidate.id]={status:'pending',reason:'interrupted-recording',inputHash:aggregation.inputHash(state.responses[15]),snapshotHash:a.snapshotHash,stages:{}};
+  return state;
+ });
+ const view=()=>exclusions.createSupport({store:f.store,validate:f.engine.validate,now:()=>3000}).inspect(owner,id);
+ let d=await view();assert.deepEqual([d.assessedCount,d.excludedCount,d.accountedFor],[59,5,64]);
+ assert.deepEqual(d.review.questions.map(q=>[q.number,q.status,q.code,q.retryable]),[[15,'unrecoverable','interrupted-recording',false]]);
+ const response=before.responses[15];
+ const retained=await require('../full-mock/recording').assemble(owner,id,candidate.question,response,{getChunk:f.store.getChunk});
+ assert.equal(retained.reason,'interrupted-recording');assert.equal(retained.recording.seconds,2);
+ await f.engine.review(owner,id,command(d.review,'analyse','review:interrupted'));
+ d=await view();assert.equal(d.review.retries,0);assert.equal(d.review.canPublish,true);
+ const body=command(d.review,'publish','review:interrupted-publish');
+ await assert.rejects(f.engine.review(owner,id,{...body,confirmPublish:false}),{status:400});
+ await Promise.all([f.engine.review(owner,id,body),f.engine.review(owner,id,body)]);
+ const saved=(await f.store.get(owner,id)).state,result=await f.engine.results(owner,id);
+ assert.deepEqual([result.ready,result.assessedCount,result.excludedCount,result.accountedCount],[true,59,6,65]);
+ assert.equal(result.items[14].exclusion.reason,'instructor-review-unavailable');
+ assert.equal(saved.assessment.exclusions[candidate.id].failureCode,'interrupted-recording');
+ assert.deepEqual(saved.responses,before.responses);
+ assert.deepEqual(saved.assessment.items,before.assessment.items);
+ for(const number of numbers){const key=f.paper.questions[number-1].id;assert.deepEqual(saved.assessment.exclusions[key],before.assessment.exclusions[key]);}
+ assert.equal(result.groups.rs.possible,8*adapters.result(candidate.question,adapters.maxima(candidate.question)).maximum);
+ const report=require('../full-mock/report').buildReport(f.paper,saved);
+ assert.equal(report.ready,true);
+ assert.equal(Object.values(result.profiles).length,5);
+ assert(Object.values(result.profiles).every(profile=>profile.status==='complete'&&Number.isFinite(profile.practiceIndexRange.low)));
+ assert.equal(f.calls(),0);
+});
+
+test('Full Mock review distinguishes incomplete uploads, recoverable interruptions and provider failures',async t=>{
+ const f=await fullFixture(t),a=f.state,q=f.selected,r=a.responses[f.index+1],job=a.assessment.items[q.id];
+ const classify=()=>review.fullPlan(a,f.paper,3000);
+ job.status='pending';job.result=null;job.reason='interrupted-recording';job.stages={};
+ assert.equal(classify().questions[0].status,'retryable','A verified single remaining container can use normal assembly');
+ r.segments[0].chunks={};job.inputHash=require('../full-mock/aggregation').inputHash(r);
+ assert.equal(classify().questions[0].code,'recording-not-ready');
+ assert.equal(classify().canAnalyse,false);
+ r.segments[0].chunks={0:{stored:true}};job.inputHash=require('../full-mock/aggregation').inputHash(r);
+ job.status='failed';job.reason='transcription-unavailable';job.stages={transcription:{status:'failed',uncertain:false,failureCode:503}};
+ assert.equal(classify().questions[0].status,'retryable');
+ assert.match(classify().questions[0].reason,/503/);
+ job.stages.transcription.failureCode='unintelligible_audio';
+ assert.equal(classify().questions[0].status,'unrecoverable');
+});

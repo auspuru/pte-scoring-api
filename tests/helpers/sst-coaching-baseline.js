@@ -47,7 +47,7 @@ const confirmedUnusableAudioPins = require('../../content/full-mock/confirmed-un
 const fullMockPendingContentPins = require('../../content/full-mock/full-mock-pending-content-compatible-pins.json');
 const writingMockSwtBudgetPins = require('../../content/full-mock/writing-mock-swt-budget-compatible-pins.json');
 const practiceProsodyFeedbackBaseline = current => restoreSnapshot(
-  [essayPracticeSamplePins,essayCoverageRetryPins,durableEssayBudgetPins,essayOutputBudgetPins,confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins].reduce(restoreSnapshot,current),
+  [require('../../content/full-mock/full-mock-recording-review-compatible-pins.json'),essayPracticeSamplePins,essayCoverageRetryPins,durableEssayBudgetPins,essayOutputBudgetPins,confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins].reduce(restoreSnapshot,current),
   require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
 );
 const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));

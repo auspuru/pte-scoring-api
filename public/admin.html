@@ -911,17 +911,18 @@ function viewUser(username){
       }
 
       document.getElementById('detailContent').innerHTML=html+'<div id="mockRecoveryPanel" class="detail-section"></div><div id="fullMockRecoveryPanel" class="detail-section"></div>';
-      if(hasAccount)AdminMockRecovery.mount(document.getElementById('mockRecoveryPanel'),{username,requestAudio:async(path)=>{
+      const requestAudio=async(path)=>{
         const r=await fetch(API+path,{cache:'no-store',headers:{'x-admin-key':adminKey}});
         if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Recording could not be loaded.');
         const audio=await r.blob();
         if(!audio.type.startsWith('audio/'))throw Error('The saved recording format could not be verified.');
         return audio;
-      },request:async(path,body)=>{
+      };
+      if(hasAccount)AdminMockRecovery.mount(document.getElementById('mockRecoveryPanel'),{username,requestAudio,request:async(path,body)=>{
         const r=await fetch(API+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'x-admin-key':adminKey,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
         const value=await r.json().catch(()=>null);if(!r.ok||!value)throw Error(value?.error||'The saved Speaking Mock could not be loaded. Try again.');return value;
       }});
-      if(hasAccount)AdminFullMockRecovery.mount(document.getElementById('fullMockRecoveryPanel'),{username,request:async(path,body)=>{
+      if(hasAccount)AdminFullMockRecovery.mount(document.getElementById('fullMockRecoveryPanel'),{username,requestAudio,request:async(path,body)=>{
         const r=await fetch(API+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'x-admin-key':adminKey,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
         const value=await r.json();if(!r.ok)throw Error(value.error||'Full mock review failed.');return value;
       }});
@@ -1461,9 +1462,9 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 </script>
 <script src="/practice-catalogue.js?v=sha256-2a95c649b31a"></script>
 <script src="/admin-learning.js?v=1"></script>
-<script src="/admin-result-review.js?v=sha256-f99803c3fc93"></script>
+<script src="/admin-result-review.js?v=sha256-1ac84f1e1ef3"></script>
 <script src="/admin-azure-reassessment.js?v=sha256-22fb628bc8d5"></script>
-<script src="/admin-full-mock-recovery.js?v=sha256-6318e29e01ce"></script>
+<script src="/admin-full-mock-recovery.js?v=sha256-a614146af662"></script>
 <script src="/admin-mock-recovery.js?v=sha256-4c5da7715d41"></script>
 </body>
 </html>

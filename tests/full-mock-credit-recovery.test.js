@@ -143,3 +143,31 @@ test('Only the protected administrator route can start an unavailable-score retr
   await service.assessor.drain();
   assert((await f.store.get(f.owner,f.id)).state.assessment.retryUnavailableOperations[body.operation]);
 });
+
+test('A failed reassessment restores the published exclusion and retains the uncertain retry evidence',async t=>{
+  const f=await fixture(t,async()=>{});
+  await f.store.update(f.owner,f.id,state=>{
+    const a=state.assessment,job=a.items[f.q.id];
+    a.run=1;a.completionPolicy={version:COMPLETION_POLICY,snapshotHash:a.snapshotHash};
+    job.status='failed';job.result={status:'failed',reason:'transcription-unavailable'};
+    job.stages={transcription:{status:'failed',failureCode:503,uncertain:false}};
+    assert(exclusions.releaseAvailable(state,f.paper,1234));return state;
+  });
+  const before=(await f.store.get(f.owner,f.id)).state;
+  let calls=0;
+  const engine=assessment.createEngine({store:f.store,paper:f.paper,
+    assemble:async()=>({status:'ready',recording:{mime:'audio/wav',data:'synthetic'}}),
+    adapters:{assess:async()=>{calls++;return {status:'failed',reason:'transcription-unavailable',
+      stages:{transcription:{status:'failed',failureCode:'ETIMEDOUT',uncertain:true}}};}}});
+  t.after(()=>engine.stop());
+  const support=exclusions.createSupport({store:f.store,validate:engine.validate});
+  const view=await support.inspect(f.owner,f.id);
+  const body={operation:'staff:failed-reassessment',evidenceHash:view.evidenceHash,questionIds:[f.q.id],confirmRetry:true};
+  await engine.retryUnavailable(f.owner,f.id,body);await engine.drain();
+  const after=(await f.store.get(f.owner,f.id)).state;
+  assert.equal(calls,1);assert.equal(aggregate(f.paper,after).ready,true);
+  assert.deepEqual(after.assessment.items,before.assessment.items);
+  assert.deepEqual(after.assessment.exclusions,before.assessment.exclusions);
+  assert.equal(after.assessment.unavailableReassessmentJobs[f.q.id].stages.transcription.uncertain,true);
+  assert.equal((await support.inspect(f.owner,f.id)).questions.find(q=>q.id===f.q.id).retryableUnavailable,false);
+});
