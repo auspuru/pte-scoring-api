@@ -16,13 +16,14 @@ const {deliveryTrait,azureScore90}=require('./speaking-feedback-view');
 const PRACTICE_PROSODY_LOCALE='en-US';
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const contentVersionFor=a=>contextualFluency.contentVersionFor(a.fluencyPolicy);
-const usesStrictAzure=a=>!!contentVersionFor(a)&&a.deliveryBandPolicy===delivery.STRICT_VERSION;
+const usesStrictAzure=a=>!!contentVersionFor(a)&&delivery.strictAzurePolicy(a.deliveryBandPolicy);
 const usesRecordingContent=a=>contentVersionFor(a)||a.fluencyPolicy===contextualFluency.QUICK_RECOVERY_VERSION;
 const confirmedRecordingContent=a=>pearsonContent.confirmed(a.result,a.recording,{singleReview:contentVersionFor(a)});
 function savedAzureDelivery(a){
   const cached=a.result?.deliveryComparisons?.azure;
   return a.recording?.hash&&cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
-    &&cached.deliveryProvider==='azure-speech-pronunciation'&&!cached.score_provisional?cached:null;
+    &&cached.deliveryProvider==='azure-speech-pronunciation'&&!cached.score_provisional
+    &&(a.deliveryBandPolicy!==delivery.PRACTICE_PROSODY_VERSION||cached.deliveryVersion===a.deliveryBandPolicy)?cached:null;
 }
 function azureTrait(assessed,name){
   const trait=assessed?.[name],score=trait?.score;
@@ -133,12 +134,14 @@ function azureResult(a,q){
     const image=confirmed&&q.type==='di';
     const azure=savedAzureDelivery(a);
     const strictAzure=usesStrictAzure(a);
+    const prosodyFluency=a.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION;
     const prosodyScore90=strictAzure&&azure?.prosodyLocale===PRACTICE_PROSODY_LOCALE&&azure.deliveryEvidence?.sufficient!==false
-      ? azureScore90(azure.pronunciation?.prosody) : null;
+      ? azureScore90(prosodyFluency?azureTrait(azure,'fluency')?.raw:azure.pronunciation?.prosody) : null;
     const monotone=azure?.pronunciation?.monotone;
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
       scoringMode:confirmed?'ai':'unavailable',contentStatus:confirmed?'assessed':'unavailable',
       ...(strictAzure ? {deliveryScale:90} : {}),
+      ...(prosodyFluency?{fluencyLabel:'Fluency'}:{}),
       ...(!confirmed&&q.type==='di'?{score_provisional:true}:{}),
       assessment:source.assessment,
       ...(image ? imageFeedback
@@ -232,7 +235,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const current=approvedAudio.current(source);
     const q=current.type==='rts'?{...current,rtsContentPolicyVersion:rtsContent.VERSION}:current;
     const practiceMode=req.body.practiceMode??'timed';if(!['timed','untimed'].includes(practiceMode))throw fail('Choose timed or untimed practice.');
-    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:delivery.STRICT_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
+    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:process.env.PTE_PRACTICE_PROSODY==='true'?delivery.PRACTICE_PROSODY_VERSION:delivery.STRICT_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
   }));
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{

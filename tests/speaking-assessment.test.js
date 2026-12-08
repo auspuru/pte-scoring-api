@@ -45,6 +45,22 @@ test('Azure aggregation retains explicit monotone evidence without deriving it f
  }
 });
 
+test('The practice pilot scores Prosody as Fluency and preserves the independent pronunciation signal', () => {
+ const options={bandPolicy:delivery.PRACTICE_PROSODY_VERSION,questionType:'rs'};
+ const chunk={accuracy:96.4,fluency:91.1,prosody:81.6,monotone:true};
+ const result=delivery.aggregate([chunk],options);
+ assert.equal(result.pronunciation.raw,96.4);
+ assert.equal(result.pronunciation.monotone,true);
+ assert.equal(result.fluency.raw,81.6);
+ assert.equal(result.fluency.score,2);
+ assert.equal(require('../speaking-feedback-view').deliveryTrait(result.fluency,{strictAzure:true}).score90,73.4);
+ const partial=delivery.aggregate([chunk,{...chunk,prosody:null}],options);
+ assert.equal(partial.pronunciation.score,4);
+ assert.equal(partial.fluency.score,null);
+ assert.deepEqual(partial.deliveryFailureTraits,['fluency']);
+ assert.equal(delivery.aggregate([{...chunk,prosody:0}],options).fluency.score,0);
+});
+
 test('New Speaking Practice uses US English Azure marks and publishes optional Prosody without contextual retry', async t => {
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'strict-speaking-practice-'));
  const express=require('express'),app=express();app.use(express.json());

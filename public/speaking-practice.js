@@ -517,17 +517,19 @@
       }
       const prosody=showDelivery&&Number.isFinite(result?.prosodyScore90)
         ? {score:result.prosodyScore90,maximum:90,descriptor:'Stress, rhythm and intonation'} : null;
+      const prosodyFluency=result?.fluencyLabel==='Fluency';
+      const pitchScored=prosodyFluency?hasScore(fluency):hasScore(prosody);
       let intonation='';
-      if(prosody&&typeof result.prosodyMonotone==='boolean'){
+      if(pitchScored&&typeof result.prosodyMonotone==='boolean'){
         const label=result.prosodyMonotone?'Monotone detected':'Monotone not detected';
         intonation='<small><strong>'+label+'</strong></small>';
-      }else if(prosody){
+      }else if(pitchScored){
         intonation='<small role="status"><strong id="speaking-pitch-feedback"></strong></small>';
       }
       return card('Content',content,'content',contentStatus)
         +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus)
-        +card('Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus)
-        +(result?.deliveryScale===90?card('Prosody',prosody,'prosody',deliveryStatus,intonation):'');
+        +card(prosodyFluency?'Fluency':'Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus,prosodyFluency?intonation:'')
+        +(result?.deliveryScale===90&&!prosodyFluency?card('Prosody',prosody,'prosody',deliveryStatus,intonation):'');
     }
     function render() {
       if(!attempt)return;
@@ -552,7 +554,7 @@
       const repeat=reviewing&&q.type==='rs'?repeatSentenceComparison(q,pending?null:r):null;
       const summary=reviewing
         ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Scores</h3>'
-          +'<div class="speaking-metrics'+(r?.deliveryScale===90?' has-prosody':'')+'" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
+          +'<div class="speaking-metrics'+(r?.deliveryScale===90&&r.fluencyLabel!=='Fluency'?' has-prosody':'')+'" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
       const reference=q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
       const review=reviewing
         ? reviewQuestion(q,repeat)+summary
@@ -651,7 +653,7 @@
         attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
       const deliveryStatus=r.quickRecovery
         ? contentPending?'':r.contentGate?'<p class="speaking-footnote">This answer earned no Content marks. Pronunciation and fluency do not earn marks on this answer.</p>'
-          : '<div class="speaking-delivery-coaching">'+(pronunciationReady?simpleDelivery('Pronunciation',pronunciationCurrent):'')+(fluencyReady?simpleDelivery('Oral fluency',fluencyCurrent):'')+'</div>'
+          : '<div class="speaking-delivery-coaching">'+(pronunciationReady?simpleDelivery('Pronunciation',pronunciationCurrent):'')+(fluencyReady?simpleDelivery(r.fluencyLabel==='Fluency'?'Fluency':'Oral fluency',fluencyCurrent):'')+'</div>'
             +(deliveryReady?'':'<div class="speaking-delivery-callout"><div><strong>Audio marks are incomplete</strong><p>'+esc(coverageLimited?'Too little of the recording could be recognised to assess fluency.':insufficientSpeech?'The recording has too little speech to assess both audio marks.':'Your saved recording can be reviewed again for any missing audio marks.')+'</p></div>'+retryDelivery+'</div>')
         : staleDelivery
         ? '<div class="speaking-delivery-callout"><div><strong>Delivery scoring has been recalibrated</strong><p>Update this saved recording to use the current pronunciation and oral-fluency method.</p></div><button class="portal-button" data-speaking-action="submit">Update audio score</button></div>'

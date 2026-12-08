@@ -331,15 +331,16 @@ async function fixture(t, options = {}) {
   return { id, store, engine, engines, directory, state:async () => (await store.get('alice', id)).state };
 }
 
-test('Background scoring resumes submissions frozen before and during the practice SWT rollout', async t => {
+test('Background scoring resumes submissions frozen before the prosody pilot and the practice SWT rollout', async t => {
   const { stateFor } = require('../full-mock/assessment');
   const { LUNA_MODEL } = require('../mock-content-provider');
-  const pins = require('../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
+  const practiceProsodyPins = require('../content/full-mock/practice-prosody-fluency-compatible-pins.json');
+  const practiceSwtPins = require('../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
   const providerConfiguration = configuration({}, LUNA_MODEL, LUNA_MODEL);
-  for (const release of ['during', 'before']) {
+  for (const pins of [[practiceProsodyPins], [practiceProsodyPins,practiceSwtPins[0]], [practiceProsodyPins,...practiceSwtPins]]) {
     const f = await fixture(t, { providerConfiguration });
     const snapshot = structuredClone(f.engine.snapshot);
-    for (const pin of (release === 'before' ? pins : pins.slice(0, 1))) {
+    for (const pin of pins) {
       Object.assign(snapshot.scoringSources.files, pin.previousFiles);
       assert.equal(digest(snapshot.scoringSources), pin.previousDigest);
     }

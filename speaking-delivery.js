@@ -8,6 +8,8 @@ const run = promisify(execFile);
 
 const VERSION = 'azure-delivery-2026-11-06.2';
 const STRICT_VERSION = 'azure-delivery-2026-12-02.1';
+const PRACTICE_PROSODY_VERSION = 'azure-practice-prosody-v1';
+const strictAzurePolicy = policy => policy===STRICT_VERSION || policy===PRACTICE_PROSODY_VERSION;
 const NATURAL_PAUSES_VERSION = 'azure-delivery-contextual-fluency-v1';
 const CONTEXTUAL_DELIVERY_VERSION = 'azure-delivery-contextual-traits-v1';
 const EVIDENCE_DELIVERY_VERSION = 'azure-praat-contextual-delivery-v1';
@@ -16,7 +18,7 @@ const EVIDENCE_DELIVERY_V3 = 'azure-praat-contextual-delivery-v3';
 const evidenceDelivery = policy => [EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3].includes(policy);
 const contextualPronunciation = policy => policy===CONTEXTUAL_DELIVERY_VERSION||evidenceDelivery(policy);
 const contextualBands = policy => policy===NATURAL_PAUSES_VERSION||contextualPronunciation(policy);
-const strictBands = policy => policy === STRICT_VERSION || contextualBands(policy);
+const strictBands = policy => strictAzurePolicy(policy) || contextualBands(policy);
 const FREE_RESPONSE_VERSION = 'azure-delivery-2026-11-06.1';
 const PREVIOUS_VERSION = 'azure-delivery-2026-10-27.1';
 const CALIBRATED_TASKS = new Set(['ra','rs','di','rl','sgd','rts']);
@@ -60,7 +62,7 @@ function band5(raw,policy=VERSION,{trait,type}={}) {
   if(raw==null||raw==='')return null;
   const value=Number(raw);
   if(!Number.isFinite(value)) return null;
-  if(![EVIDENCE_DELIVERY_V3,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
+  if(![EVIDENCE_DELIVERY_V3,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_VERSION,CONTEXTUAL_DELIVERY_VERSION,NATURAL_PAUSES_VERSION,STRICT_VERSION,PRACTICE_PROSODY_VERSION,VERSION,FREE_RESPONSE_VERSION,PREVIOUS_VERSION].includes(policy))throw Error('Unknown Azure delivery calibration.');
   // New attempts use the trait-specific bands for all six speaking tasks.
   // Frozen older attempts and whole-audio diagnostics retain their policy.
   const calibrated=policy===VERSION||strictBands(policy)?CALIBRATED_TASKS.has(type):policy===FREE_RESPONSE_VERSION&&FREE_RESPONSE_TASKS.has(type);
@@ -226,7 +228,9 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
   // must not create another penalty for otherwise clear sounds or connected flow.
   // Preserve native evidence and the disclosed acoustic mapping; no score bonus.
   const pronunciationRaw=accuracy;
-  const fluencyRaw=fluency;
+  const usesProsody=bandPolicy===PRACTICE_PROSODY_VERSION;
+  const completeProsody=usesProsody&&chunks.every(item=>Number.isFinite(item?.prosody)&&item.prosody>=0&&item.prosody<=100);
+  const fluencyRaw=usesProsody?(completeProsody?prosody:null):fluency;
   const issues=[];
   for(const item of usable)for(const word of item.words||[]) {
     if(word.errorType!=='None'||(Number.isFinite(word.accuracy)&&word.accuracy<70))issues.push(word);
@@ -243,7 +247,8 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
   return {
     deliveryVersion:bandPolicy,
     deliveryRubricVersion:DELIVERY_RUBRIC_VERSION,
-    deliveryCalibration:'Independent Azure trait signals; prosody and weak-word flags are diagnostic only.',
+    deliveryCalibration:usesProsody?'Fluency uses Azure prosody.':'Independent Azure trait signals; prosody and weak-word flags are diagnostic only.',
+    ...(usesProsody&&enough&&fluencyBand===null?{deliveryFailureTraits:['fluency']}:{}),
     pronunciation:{
       score:pronunciationBand,maximum:5,raw:pronunciationRaw,
       descriptor:enough?descriptor('pronunciation',pronunciationBand):'',
@@ -253,8 +258,11 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
     },
     fluency:{
       score:fluencyBand,maximum:5,raw:fluencyRaw,
-      descriptor:enough?descriptor('fluency',fluencyBand):'',
-      coaching:enough?coaching('fluency',{score:fluencyBand,fluency,prosody}):'',
+      descriptor:usesProsody?(fluencyBand===null?'':'Stress, rhythm and intonation'):enough?descriptor('fluency',fluencyBand):'',
+      coaching:usesProsody
+        ? (fluencyBand===null?'':'Practise one sentence. Stress the words that carry the main idea and vary your pitch as the meaning changes.')
+        : enough?coaching('fluency',{score:fluencyBand,fluency,prosody}):'',
+      ...(usesProsody?{measure:'prosody'}:{}),
       acousticFluency:fluency,prosody
     },
     deliveryEvidence:evidence||null,
@@ -408,7 +416,8 @@ async function assessRecording(recording,{
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
   const contextual=contextualBands(bandPolicy)&&CALIBRATED_TASKS.has(question?.type);
   const combineEvidence=evidenceDelivery(bandPolicy);
-  const usePraat=combineEvidence||(acousticEvidence&&bandPolicy!==STRICT_VERSION);
+  const usesProsody=bandPolicy===PRACTICE_PROSODY_VERSION;
+  const usePraat=combineEvidence||(acousticEvidence&&!strictAzurePolicy(bandPolicy));
   const requestBudget=()=>remainingTimeout?remainingTimeout():timeoutMs;
   const reviewDelivery=(wav,seconds,q,options)=>reviewNaturalPauses(wav,seconds,q,{
     ...options,timeoutMs:requestBudget(),remainingTimeout,strictReviewErrors
@@ -423,7 +432,9 @@ async function assessRecording(recording,{
   const scriptedReference=['ra','rs'].includes(question?.type)?String(question?.text||'').trim():'';
   const results=[];let fallbackCursor=0,totalSeconds=0;
   for(let i=0;i<chunks.length;i++){
-    const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex'),cached=chunkCache[chunkHash]||{};let reference=cached.transcript||'',scripted=false;
+    const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex');
+    const cacheKey=usesProsody?bandPolicy+':'+chunkHash:chunkHash,cached=chunkCache[cacheKey]||{};
+    let reference=cached.transcript||'',scripted=false;
     const seconds=wavSeconds(wav)||1,offset=totalSeconds;totalSeconds+=seconds;
     if(cached.result){results.push({...cached.result,weight:seconds,offset});continue;}
     if(chunks.length===1&&scriptedReference){reference=scriptedReference;scripted=true;}
@@ -444,9 +455,11 @@ async function assessRecording(recording,{
       }
     }
     if(!reference)continue;
-    await checkpointChunk(chunkHash,{transcript:reference});
-    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale,scripted,request,timeoutMs:requestBudget()});
-    await checkpointChunk(chunkHash,{transcript:reference,result:assessed});
+    await checkpointChunk(cacheKey,{transcript:reference});
+    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale:usesProsody?'en-US':locale,scripted,request,timeoutMs:requestBudget()});
+    if(!usesProsody||Number.isFinite(assessed.prosody)&&assessed.prosody>=0&&assessed.prosody<=100&&assessed.duration>0){
+      await checkpointChunk(cacheKey,{transcript:reference,result:assessed});
+    }
     assessed.weight=seconds;
     assessed.offset=offset;
     results.push(assessed);
@@ -457,19 +470,24 @@ async function assessRecording(recording,{
   if(shortSpeechReview)result.deliveryEvidence={...result.deliveryEvidence,shortSpeechReview:true};
   const observations=await acoustic;
   if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
-    const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds,{azureOnly:bandPolicy===STRICT_VERSION});
+    const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds,{azureOnly:strictAzurePolicy(bandPolicy)});
     if(contextual)evidence.fluency.push(...observations);
     for(const trait of ['pronunciation','fluency']){
-      if(Number.isInteger(result[trait].score)&&evidence[trait].length)result[trait].evidence=evidence[trait];
+      if((!usesProsody||trait==='pronunciation')&&Number.isInteger(result[trait].score)&&evidence[trait].length)result[trait].evidence=evidence[trait];
     }
   }
   // Azure Duration is in 100-nanosecond ticks. A strong score from a
   // recognized fragment cannot establish a strong score for the whole answer.
-  const fluencyResults=results.filter(item=>Number.isFinite(item.fluency));
-  if(strictBands(bandPolicy)&&fluencyResults.length&&totalSeconds>0&&fluencyResults.every(item=>Number.isFinite(item.duration)&&item.duration>0)){
-    const ratio=fluencyResults.reduce((seconds,item)=>seconds+Math.min(item.weight,item.duration/1e7),0)/totalSeconds;
+  const fluencyResults=results.filter(item=>Number.isFinite(usesProsody?item.prosody:item.fluency));
+  const ratio=fluencyResults.length&&totalSeconds>0&&fluencyResults.every(item=>Number.isFinite(item.duration)&&item.duration>0)
+    ? fluencyResults.reduce((seconds,item)=>seconds+Math.min(item.weight,item.duration/1e7),0)/totalSeconds : null;
+  if(usesProsody&&evidence.sufficient&&(ratio===null||results.length!==chunks.length)){
+    Object.assign(result.fluency,{score:null,status:'unassessed',descriptor:'',coaching:''});
+    result.deliveryFailureTraits=['fluency'];
+  }
+  if(strictBands(bandPolicy)&&ratio!==null){
     result.deliveryEvidence.azureRecognizedFraction=ratio;
-    if(band5(result.fluency.raw,VERSION,{trait:'fluency',type:question?.type})>=4&&
+    if((usesProsody||band5(result.fluency.raw,VERSION,{trait:'fluency',type:question?.type})>=4)&&
         Number.isInteger(result.fluency.score)&&ratio<.5){
       Object.assign(result.fluency,{score:null,status:'unassessed',descriptor:'',coaching:''});
       result.deliveryFailureTraits=['fluency'];
@@ -543,4 +561,4 @@ async function retryContextualFluency(recording,cached,{question,reviewNaturalPa
   return confirmContextualDelivery(fullWav,structuredClone(cached),question,review,{missingOnly:true});
 }
 
-module.exports={VERSION,STRICT_VERSION,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={VERSION,STRICT_VERSION,PRACTICE_PROSODY_VERSION,strictAzurePolicy,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
