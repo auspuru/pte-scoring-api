@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {cap} = require('../rts-practice-content');
+const {PRACTICE_PROSODY_VERSION} = require('../speaking-delivery');
 const {confirmed,SINGLE_REVIEW_V3} = require('../speaking-pearson-content');
 const questions = require('../content/user-rts-20261124.json');
 
@@ -81,9 +82,11 @@ test('Recording-based practice persists and reopens the capped café score witho
     },
     deliveryAssessmentAvailable:true,
     azureComparisonAvailable:false,
-    assessDelivery:async ()=>{
+    assessDelivery:async (_, {bandPolicy})=>{
       deliveryCalls++;
-      return {deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:5},
+      assert.equal(bandPolicy,PRACTICE_PROSODY_VERSION);
+      return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:bandPolicy,
+        pronunciation:{score:4,raw:96},fluency:{score:5,raw:95,measure:'prosody'},
         deliveryEvidence:{sufficient:true}};
     }
   });
@@ -116,6 +119,7 @@ test('Recording-based practice persists and reopens the capped café score witho
   assert.deepEqual(saved.result.contentReview,{marks:[3],modelMarks:[5]});
   const first=await request('/'+id);
   assert.equal(first.assessment.status,'complete');
+  assert.equal(first.result.fluencyLabel,'Fluency');
   assert.deepEqual([first.result.total,first.result.pronunciation.score,first.result.fluency.score],[3,4,5]);
   assert.equal((await request(''))[0].result.total,3);
   await request('/'+id+'/submit',{background:true},202);

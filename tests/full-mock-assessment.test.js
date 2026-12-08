@@ -331,13 +331,15 @@ async function fixture(t, options = {}) {
   return { id, store, engine, engines, directory, state:async () => (await store.get('alice', id)).state };
 }
 
-test('Background scoring resumes submissions frozen before the prosody pilot and the practice SWT rollout', async t => {
+test('Background scoring resumes submissions frozen before the prosody fix, pilot and practice SWT rollout', async t => {
   const { stateFor } = require('../full-mock/assessment');
   const { LUNA_MODEL } = require('../mock-content-provider');
+  const prosodyRetryPins = require('../content/full-mock/practice-prosody-retry-compatible-pins.json');
   const practiceProsodyPins = require('../content/full-mock/practice-prosody-fluency-compatible-pins.json');
   const practiceSwtPins = require('../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
   const providerConfiguration = configuration({}, LUNA_MODEL, LUNA_MODEL);
-  for (const pins of [[practiceProsodyPins], [practiceProsodyPins,practiceSwtPins[0]], [practiceProsodyPins,...practiceSwtPins]]) {
+  for (const remainingPins of [[], [practiceProsodyPins], [practiceProsodyPins,practiceSwtPins[0]], [practiceProsodyPins,...practiceSwtPins]]) {
+    const pins = [prosodyRetryPins,...remainingPins];
     const f = await fixture(t, { providerConfiguration });
     const snapshot = structuredClone(f.engine.snapshot);
     for (const pin of pins) {

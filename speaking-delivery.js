@@ -208,29 +208,41 @@ function extractAssessment(json) {
   };
 }
 
+const chunkSeconds = item => item.weight>0 ? item.weight : 1;
+const recognizedSeconds = item => Math.min(chunkSeconds(item),item.duration/1e7);
+const hasRecognizedSpeech = item => Number.isFinite(item.duration)&&item.duration>0;
+const validAzureScore = value => Number.isFinite(value)&&value>=0&&value<=100;
+const hasProsody = item => validAzureScore(item?.prosody);
+
 function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
+  const usesProsody=bandPolicy===PRACTICE_PROSODY_VERSION;
+  const completeProsody=usesProsody&&chunks.length>0&&chunks.every(item=>hasProsody(item)&&hasRecognizedSpeech(item));
   const usable=chunks.filter(item=>Number.isFinite(item?.fluency)||Number.isFinite(item?.accuracy));
-  if(!usable.length) throw Error('Azure pronunciation assessment returned no usable delivery scores.');
-  const weight=item=>item.weight>0?item.weight:1;
-  const average=key=>{
-    const rows=usable.filter(item=>Number.isFinite(item[key]));
+  if(!usable.length&&!completeProsody) throw Error('Azure pronunciation assessment returned no usable delivery scores.');
+  const average=(key,values=usable,weight=chunkSeconds)=>{
+    const rows=values.filter(item=>Number.isFinite(item[key]));
     if(!rows.length)return null;
     const total=rows.reduce((sum,item)=>sum+weight(item),0);
     return round1(rows.reduce((sum,item)=>sum+item[key]*weight(item),0)/total);
   };
   const accuracy=average('accuracy'),fluency=average('fluency'),prosody=average('prosody'),completeness=average('completeness');
+  const intonation=completeProsody?chunks:usable;
   let monotone;
-  if(usable.some(item=>item.monotone===true))monotone=true;
-  else if(usable.every(item=>item.monotone===false))monotone=false;
-  // Pearson's Pronunciation and Oral Fluency are distinct traits. Keep them
-  // separate instead of using Azure PronScore, which also mixes completeness.
-  // Apply the Academy's independent-trait policy: a secondary prosody signal
-  // must not create another penalty for otherwise clear sounds or connected flow.
-  // Preserve native evidence and the disclosed acoustic mapping; no score bonus.
+  if(intonation.some(item=>item.monotone===true))monotone=true;
+  else if(intonation.length&&intonation.every(item=>item.monotone===false))monotone=false;
   const pronunciationRaw=accuracy;
-  const usesProsody=bandPolicy===PRACTICE_PROSODY_VERSION;
-  const completeProsody=usesProsody&&chunks.every(item=>Number.isFinite(item?.prosody)&&item.prosody>=0&&item.prosody<=100);
-  const fluencyRaw=usesProsody?(completeProsody?prosody:null):fluency;
+  // Keep Pronunciation on Azure AccuracyScore. Only the practice pilot
+  // uses ProsodyScore, weighted by the speech Azure actually recognized.
+  const fluencyRaw=usesProsody
+    ? (completeProsody?average('prosody',chunks,recognizedSeconds):null)
+    : fluency;
+  const completeComposite=completeProsody&&chunks.every(item=>validAzureScore(item.pronScore)&&validAzureScore(item.accuracy));
+  // Keep the composite and its comparison scores from the same Azure assessment.
+  const comparison=completeComposite?{
+    pronunciationComposite:average('pronScore',chunks,recognizedSeconds),
+    pronunciationAccuracy:pronunciationRaw,
+    prosody:fluencyRaw
+  }:null;
   const issues=[];
   for(const item of usable)for(const word of item.words||[]) {
     if(word.errorType!=='None'||(Number.isFinite(word.accuracy)&&word.accuracy<70))issues.push(word);
@@ -249,6 +261,7 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
     deliveryRubricVersion:DELIVERY_RUBRIC_VERSION,
     deliveryCalibration:usesProsody?'Fluency uses Azure prosody.':'Independent Azure trait signals; prosody and weak-word flags are diagnostic only.',
     ...(usesProsody&&enough&&fluencyBand===null?{deliveryFailureTraits:['fluency']}:{}),
+    ...(enough&&comparison?{azurePronunciationComparison:comparison}:{}),
     pronunciation:{
       score:pronunciationBand,maximum:5,raw:pronunciationRaw,
       descriptor:enough?descriptor('pronunciation',pronunciationBand):'',
@@ -262,11 +275,12 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       coaching:usesProsody
         ? (fluencyBand===null?'':'Practise one sentence. Stress the words that carry the main idea and vary your pitch as the meaning changes.')
         : enough?coaching('fluency',{score:fluencyBand,fluency,prosody}):'',
-      ...(usesProsody?{measure:'prosody'}:{}),
-      acousticFluency:fluency,prosody
+      ...(usesProsody?{measure:'prosody',monotone:monotone??null}:{acousticFluency:fluency,prosody})
     },
     deliveryEvidence:evidence||null,
-    deliveryStatus:enough?'Audio assessed — PTE-style practice estimate':'Not enough speech for a reliable pronunciation or oral-fluency estimate. '+evidenceText,
+    deliveryStatus:enough
+      ? (usesProsody&&fluencyBand===null?'Fluency assessment unavailable for this recording.':'Audio assessed — PTE-style practice estimate')
+      : 'Not enough speech for a reliable pronunciation or oral-fluency estimate. '+evidenceText,
     deliveryAssessment:enough
       ? 'Independent practice estimate from the saved recording; not Pearson scoring.'
       : 'Delivery scores are withheld when the response is too short or too incomplete to support a reliable PTE-style estimate.',
@@ -457,7 +471,7 @@ async function assessRecording(recording,{
     if(!reference)continue;
     await checkpointChunk(cacheKey,{transcript:reference});
     const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale:usesProsody?'en-US':locale,scripted,request,timeoutMs:requestBudget()});
-    if(!usesProsody||Number.isFinite(assessed.prosody)&&assessed.prosody>=0&&assessed.prosody<=100&&assessed.duration>0){
+    if(!usesProsody||hasProsody(assessed)&&hasRecognizedSpeech(assessed)){
       await checkpointChunk(cacheKey,{transcript:reference,result:assessed});
     }
     assessed.weight=seconds;
@@ -478,12 +492,14 @@ async function assessRecording(recording,{
   }
   // Azure Duration is in 100-nanosecond ticks. A strong score from a
   // recognized fragment cannot establish a strong score for the whole answer.
-  const fluencyResults=results.filter(item=>Number.isFinite(usesProsody?item.prosody:item.fluency));
-  const ratio=fluencyResults.length&&totalSeconds>0&&fluencyResults.every(item=>Number.isFinite(item.duration)&&item.duration>0)
-    ? fluencyResults.reduce((seconds,item)=>seconds+Math.min(item.weight,item.duration/1e7),0)/totalSeconds : null;
+  const fluencyResults=results.filter(usesProsody?hasProsody:item=>Number.isFinite(item.fluency));
+  const ratio=fluencyResults.length&&totalSeconds>0&&fluencyResults.every(hasRecognizedSpeech)
+    ? fluencyResults.reduce((seconds,item)=>seconds+recognizedSeconds(item),0)/totalSeconds : null;
   if(usesProsody&&evidence.sufficient&&(ratio===null||results.length!==chunks.length)){
     Object.assign(result.fluency,{score:null,status:'unassessed',descriptor:'',coaching:''});
     result.deliveryFailureTraits=['fluency'];
+    result.deliveryStatus='Fluency assessment unavailable for this recording.';
+    delete result.azurePronunciationComparison;
   }
   if(strictBands(bandPolicy)&&ratio!==null){
     result.deliveryEvidence.azureRecognizedFraction=ratio;
@@ -493,6 +509,7 @@ async function assessRecording(recording,{
       result.deliveryFailureTraits=['fluency'];
       result.deliveryStatus='Fluency unavailable: too little of the recording was recognized to confirm a reliable mark.';
       result.deliveryEvidence.fluencyCoverageHold=true;
+      if(usesProsody)delete result.azurePronunciationComparison;
     }
   }
   if(combineEvidence&&(result.deliveryEvidence.sufficient||shortSpeechReview)){

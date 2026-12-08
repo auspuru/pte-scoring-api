@@ -58,6 +58,8 @@
     const cueType=type=>['rs','rl','sgd'].includes(type);
     const modeName=mode=>mode==='untimed'?'Untimed practice':'Timed practice';
     const matchingMode=a=>modeOf(a)===practiceMode;
+    const retryBlocked=a=>a?.assessment?.retryBlocked===true;
+    const blockedNotice='This assessment could not be confirmed. Your recording and any confirmed marks are saved.';
     function releasePromptSource(){promptRequest?.abort();promptRequest=null;if(promptSource)env.URL.revokeObjectURL(promptSource);promptSource='';promptAttemptId='';}
     function modePicker(){
       const timed=practiceMode==='timed';
@@ -270,7 +272,7 @@
         const rows=doc.getElementById('speaking-library-list');if(rows)rows.scrollTop=f.libraryScrollTop||0;
       }
       restoreListPosition();
-      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?'Saved — assessment needs retry':a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':contentScoreLabel(a.result)+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
+      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?(retryBlocked(a)?'Saved — feedback unavailable':'Saved — assessment needs retry'):a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':contentScoreLabel(a.result)+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
     }
     async function start(questionId) {
       stopComparisonPoll();stopAssessmentPoll();
@@ -379,7 +381,7 @@
       try{const rows=await loadHistory();if(!valid(ticket,user)||attempt?.id!==id||!visible)return;
         const node=doc.getElementById('speaking-question-history');if(!node)return;
         const matching=rows.filter(a=>a.questionId===questionId&&(!reviewQuestionId||completed(a))).sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt)||(String(a.id).localeCompare(String(b.id))));
-        node.innerHTML=studio.attemptHistory(matching.map((a,i)=>({a,i})).filter(({a})=>a.id!==id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:modeName(modeOf(a)),status:a.assessment?.status==='pending'?'Scoring':a.assessment?.status==='error'?'Saved — feedback needs retry':a.status==='submitted'?'Completed':'Saved draft',actions:'<button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" data-speaking-feedback-question="'+esc(questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button>'})),{label:reviewQuestionId?'Other submitted attempts · all modes':'Other attempts · all modes'});
+        node.innerHTML=studio.attemptHistory(matching.map((a,i)=>({a,i})).filter(({a})=>a.id!==id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:modeName(modeOf(a)),status:a.assessment?.status==='pending'?'Scoring':a.assessment?.status==='error'?(retryBlocked(a)?'Saved — feedback unavailable':'Saved — feedback needs retry'):a.status==='submitted'?'Completed':'Saved draft',actions:'<button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" data-speaking-feedback-question="'+esc(questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button>'})),{label:reviewQuestionId?'Other submitted attempts · all modes':'Other attempts · all modes'});
       }catch(error){const node=doc.getElementById('speaking-question-history');if(node&&attempt?.id===id)node.textContent='Previous attempts could not load. Return to questions and retry.';}
     }
     async function openSelectedQuestion(questionId,{fresh=false}={}) {
@@ -495,7 +497,9 @@
     }
     const hasScore=trait=>trait?.score!=null&&String(trait.score).trim()!==''&&Number.isFinite(Number(trait.score));
     function scoreCards(result,pending,delivery) {
-      const content=!pending&&!contentNeedsReview(result)&&result?contentMark(result):null;
+      const prosodyFluency=(attempt.fluencyLabel||result?.fluencyLabel)==='Fluency';
+      const showSavedMarks=!pending||prosodyFluency;
+      const content=showSavedMarks&&!contentNeedsReview(result)&&result?contentMark(result):null;
       const contentPending=pending||result?.scoringMode==='local'||result?.needs_semantic_review
         ||result?.score_provisional&&result?.contentStatus!=='unavailable';
       const contentStatus=contentPending?'Pending':'Unavailable';
@@ -509,15 +513,22 @@
             :'<span class="speaking-metric-status">'+status+'</span>')
           +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+feedback+'</article>';
       }
-      const showDelivery=!pending&&!result?.contentGate;
+      const showDelivery=showSavedMarks&&!result?.contentGate;
       const pronunciation=showDelivery?(imageSample?.deliveryMark(delivery.pronunciation)??delivery.pronunciation):null;
-      let fluency=showDelivery?(imageSample?.deliveryMark(delivery.fluency)??delivery.fluency):null;
-      if (['ra','rs'].includes(attempt.question.type) && hasScore(fluency) && Number(fluency.maximum??5)===5) {
-        fluency={...fluency,score:Math.round(fluency.score*180)/10,maximum:90};
+      let fluency=null;
+      if(showDelivery){
+        if(prosodyFluency){
+          const score=delivery.fluency?.score90;
+          if(Number.isFinite(score))fluency={score,maximum:90,descriptor:'Stress, rhythm and intonation'};
+        }else{
+          fluency=imageSample?.deliveryMark(delivery.fluency)??delivery.fluency;
+          if(['ra','rs'].includes(attempt.question.type)&&hasScore(fluency)&&Number(fluency.maximum??5)===5){
+            fluency={...fluency,score:Math.round(fluency.score*180)/10,maximum:90};
+          }
+        }
       }
-      const prosody=showDelivery&&Number.isFinite(result?.prosodyScore90)
+      const prosody=!prosodyFluency&&showDelivery&&Number.isFinite(result?.prosodyScore90)
         ? {score:result.prosodyScore90,maximum:90,descriptor:'Stress, rhythm and intonation'} : null;
-      const prosodyFluency=result?.fluencyLabel==='Fluency';
       const pitchScored=prosodyFluency?hasScore(fluency):hasScore(prosody);
       let intonation='';
       if(pitchScored&&typeof result.prosodyMonotone==='boolean'){
@@ -560,7 +571,7 @@
         ? reviewQuestion(q,repeat)+summary
           +'<section class="speaking-card speaking-result-card" aria-labelledby="speaking-feedback-heading"><h3 id="speaking-feedback-heading">Feedback</h3>'
           +(pending?'<p role="status">Feedback pending. Your response is saved.</p>'
-            :r?feedback(r,delivery):'<p role="status">Feedback unavailable. Your recording is saved.</p>'+(attempt.recording?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
+            :r?feedback(r,delivery):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
           +reference
@@ -615,7 +626,8 @@
       const c=r.coaching;
       const valid=c&&Array.isArray(c.changes)&&typeof c.revisedResponse==='string';
       const update=!valid||(catalog.describeFeedbackVersion&&c.version!==catalog.describeFeedbackVersion);
-      const refresh=update?'<button type="button" class="portal-button" data-speaking-action="refresh-di-feedback">'+(valid?'Update image feedback':'Get image feedback')+'</button>':'';
+      const refresh=update&&!retryBlocked(attempt)?'<button type="button" class="portal-button" data-speaking-action="refresh-di-feedback">'+(valid?'Update image feedback':'Get image feedback')+'</button>':'';
+      if(!valid&&retryBlocked(attempt))return '';
       if(!valid)return '<div class="speaking-delivery-callout speaking-image-feedback-pending"><div><strong>Personalised image feedback</strong><p>Get a quoted strength, specific changes and your next practice step for this saved response. Your existing scores and recording are retained.</p></div>'+refresh+'</div>';
       const focus={accuracy:'Accuracy',selection:'Selecting key features',grouping:'Grouping ideas',relationship:'Connecting ideas',expression:'Clear expression',none:'Keep these strengths'};
       return '<section class="speaking-image-coaching" aria-labelledby="speaking-image-coaching-title"><div class="speaking-section-head"><div><span class="speaking-kicker">Describe Image feedback</span><h3 id="speaking-image-coaching-title">Keep · Change · Try</h3><p class="speaking-footnote">'+esc(focus[c.priority]||'Your next practice focus')+'</p></div>'+refresh+'</div>'
@@ -640,22 +652,25 @@
         : '';
       const evidence=r.deliveryEvidence||{};
       const coverageLimited=r.deliveryScale===90&&evidence.fluencyCoverageHold===true;
+      const blocked=retryBlocked(attempt);
+      const retryPronunciation=!blocked&&coverageLimited&&r.fluencyLabel==='Fluency'&&!pronunciationReady&&
+        catalog.deliveryAssessmentAvailable!==false;
       const evidenceNote=evidence.coverage!==null&&evidence.coverage!==undefined&&Number.isFinite(Number(evidence.coverage))
         ? '<div class="speaking-delivery-summary"><span>Matched <strong>'+esc(evidence.matchedWords)+' / '+esc(evidence.referenceWords)+' words</strong></span><span>Audio <strong>'+esc(evidence.durationSeconds)+'s</strong></span></div>'
         : (Number.isFinite(Number(evidence.spokenWords))?'<div class="speaking-delivery-summary"><span>Spoken words <strong>'+esc(evidence.spokenWords)+'</strong></span><span>Audio <strong>'+esc(evidence.durationSeconds)+'s</strong></span></div>':'');
       const serviceUnavailable=/unavailable|not configured|assessment is needed/i.test(r.deliveryStatus||'');
       const insufficientSpeech=evidence.sufficient===false&&!serviceUnavailable&&!r.deliveryFailureTraits?.length;
       const unavailableTitle=r.deliveryFailureTraits?.length?'Some audio feedback could not be verified':insufficientSpeech?'Not enough speech for a reliable delivery score':'Audio assessment unavailable';
-      const unavailableMessage=insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
+      const unavailableMessage=blocked?blockedNotice:insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
         :catalog.deliveryAssessmentAvailable===false?'Your recording and content feedback are saved. Please contact your teacher to restore audio assessment.'
         :'We could not complete pronunciation and oral fluency assessment. Your recording and content feedback are saved. You can retry this recording without recording again.';
-      const retryDelivery=insufficientSpeech||coverageLimited?'<button class="portal-button" data-speaking-action="reattempt">Record a new attempt</button>':
-        attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">Retry audio assessment</button>':'';
+      const retryDelivery=blocked||insufficientSpeech||(coverageLimited&&!retryPronunciation)?'<button class="portal-button" data-speaking-action="reattempt">Record a new attempt</button>':
+        attempt?.recording&&(r.quickRecovery||catalog.deliveryAssessmentAvailable!==false)?'<button class="portal-button" data-speaking-action="submit">'+(retryPronunciation?'Retry pronunciation':'Retry audio assessment')+'</button>':'';
       const deliveryStatus=r.quickRecovery
         ? contentPending?'':r.contentGate?'<p class="speaking-footnote">This answer earned no Content marks. Pronunciation and fluency do not earn marks on this answer.</p>'
           : '<div class="speaking-delivery-coaching">'+(pronunciationReady?simpleDelivery('Pronunciation',pronunciationCurrent):'')+(fluencyReady?simpleDelivery(r.fluencyLabel==='Fluency'?'Fluency':'Oral fluency',fluencyCurrent):'')+'</div>'
-            +(deliveryReady?'':'<div class="speaking-delivery-callout"><div><strong>Audio marks are incomplete</strong><p>'+esc(coverageLimited?'Too little of the recording could be recognised to assess fluency.':insufficientSpeech?'The recording has too little speech to assess both audio marks.':'Your saved recording can be reviewed again for any missing audio marks.')+'</p></div>'+retryDelivery+'</div>')
-        : staleDelivery
+            +(deliveryReady?'':'<div class="speaking-delivery-callout"><div><strong>Audio marks are incomplete</strong><p>'+esc(blocked?blockedNotice:retryPronunciation?'Too little speech was recognised to assess Fluency. You can retry Pronunciation using the saved recording.':coverageLimited?'Too little of the recording could be recognised to assess fluency.':insufficientSpeech?'The recording has too little speech to assess both audio marks.':'Your saved recording can be reviewed again for any missing audio marks.')+'</p></div>'+retryDelivery+'</div>')
+        : staleDelivery&&!blocked
         ? '<div class="speaking-delivery-callout"><div><strong>Delivery scoring has been recalibrated</strong><p>Update this saved recording to use the current pronunciation and oral-fluency method.</p></div><button class="portal-button" data-speaking-action="submit">Update audio score</button></div>'
         : deliveryReady
           ? '<div class="speaking-delivery-coaching">'
@@ -671,7 +686,8 @@
             +'</details>'
           : '<div class="speaking-delivery-callout'+(insufficientSpeech?' speaking-delivery-insufficient':'')+'"><div><strong>'+esc(unavailableTitle)+'</strong><p>'+esc(unavailableMessage)+'</p></div>'+retryDelivery+'</div>'+(!serviceUnavailable?evidenceNote:'');
       const contentFallback=contentPending
-        ? '<div class="speaking-delivery-callout speaking-content-fallback"><div><strong>Content review pending</strong><p>'+esc(r.quickRecovery?'Your recording is saved. Retry the review without recording again.':'The semantic reviewer could not complete this assessment. Your transcript and audio feedback are retained; retry content review without re-recording.')+'</p></div><button class="portal-button" data-speaking-action="submit">Retry content review</button></div>'
+        ? '<div class="speaking-delivery-callout speaking-content-fallback"><div><strong>'+(blocked?'Content review unavailable':'Content review pending')+'</strong><p>'+esc(blocked?blockedNotice:r.quickRecovery?'Your recording is saved. Retry the review without recording again.':'The semantic reviewer could not complete this assessment. Your transcript and audio feedback are retained; retry content review without re-recording.')+'</p></div>'
+          +(blocked?'':'<button class="portal-button" data-speaking-action="submit">Retry content review</button>')+'</div>'
         : '';
       const imageCoaching=describeImageCoaching(r);
       const hasImageCoaching=attempt?.question.type==='di'&&r.coaching&&Array.isArray(r.coaching.changes)&&!contentPending;
@@ -729,7 +745,7 @@
       }
       if(finish){finish.hidden=phase!=='recording';finish.disabled=busy;}
       if(retrySave)retrySave.hidden=!(uploadBlob&&!attempt?.recording&&!busy);
-      if(retryAssess){retryAssess.hidden=!(attempt?.recording&&attempt?.status!=='submitted'&&attempt?.assessment?.status!=='pending'&&!uploadBlob&&!busy);retryAssess.textContent=phase==='error'||attempt?.assessment?.status==='error'?'Retry assessment':'Submit saved recording';}
+      if(retryAssess){retryAssess.hidden=!(!retryBlocked(attempt)&&attempt?.recording&&attempt?.status!=='submitted'&&attempt?.assessment?.status!=='pending'&&!uploadBlob&&!busy);retryAssess.textContent=phase==='error'||attempt?.assessment?.status==='error'?'Retry assessment':'Submit saved recording';}
       if(retryMic){
         const technicalRetry=['idle','error','paused'].includes(phase)&&!attempt?.recording&&!uploadBlob;
         retryMic.hidden=!technicalRetry;
@@ -928,8 +944,10 @@
     }
     function assessmentFinished(a){
       let text=a.assessment?.error||'';
-      if(imageRetries.delete(a.id))text=a.result?.coachingStatus==='assessed'?'Your image feedback has been updated.':'Image coaching could not be completed. Your existing scores, words and recording are retained. Try updating the feedback again later.';
-      else if(contentRetries.delete(a.id))text=(!a.result||contentNeedsReview(a.result))?'Content review is still unavailable. Your audio feedback is saved; retry later.':'Content review completed. Your saved recording was reused.';
+      const imageRetry=imageRetries.delete(a.id),contentRetry=contentRetries.delete(a.id);
+      if(retryBlocked(a))text=blockedNotice;
+      else if(imageRetry)text=a.result?.coachingStatus==='assessed'?'Your image feedback has been updated.':'Image coaching could not be completed. Your existing scores, words and recording are retained. Try updating the feedback again later.';
+      else if(contentRetry)text=(!a.result||contentNeedsReview(a.result))?'Content review is still unavailable. Your audio feedback is saved; retry later.':'Content review completed. Your saved recording was reused.';
       if(a.status==='submitted'&&typeof env.CustomEvent==='function')env.dispatchEvent?.(new env.CustomEvent('pte:attempt-completed',{detail:{engine:'speaking',questionId:a.questionId}}));
       return text;
     }
@@ -952,6 +970,7 @@
     function requestAssessment(saved,user,refreshDescribeFeedback=false,retryAssessment=false){
       const key=user+':'+saved.id,existing=assessmentRequests.get(key);if(existing)return existing;
       if(owner!==user||identity()!==user)return Promise.resolve();
+      if(retryBlocked(saved)){if(attempt?.id===saved.id)message(blockedNotice);return Promise.resolve(saved);}
       if(refreshDescribeFeedback)imageRetries.add(saved.id);
       else if(contentNeedsReview(saved.result))contentRetries.add(saved.id);
       saved.assessment={status:'pending'};

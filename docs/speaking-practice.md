@@ -1,5 +1,3 @@
-> For new Speaking assessments, the portal independently reviews pronunciation and fluency from the full recording. Each grade uses Azure word-level and coverage observations, Praat timing and pitch measurements, and contextual review of the original audio. The reviewer verifies the severity and effect on listening before assigning a band. A proposed 4/5 for fluency receives a second contextual review, as does a proposed 5/5 when Praat flags multiple quiet intervals. Natural phrase-boundary pauses and brief, smoothly recovered slips can earn full fluency marks. Praat observations support playback. Older attempt profiles retain their saved policy.
-
 # Speaking practice
 
 Thirty original questions: five each of Read Aloud, Repeat Sentence, Describe Image,
@@ -21,20 +19,23 @@ until submission for RS, RL and SGD.
 
 ## Assessment boundary
 
-This is **independent practice feedback**, not Pearson's official scoring engine.
-Content remains scored separately from delivery. No overall /90 score is generated.
-When Azure Speech pronunciation assessment is configured, the saved recording can
-also receive pronunciation and oral-fluency practice estimates on a 0–5 scale plus
-0–100 diagnostic detail. Those delivery scores come from the audio, never from the
-confirmed transcript alone, and are labelled as practice estimates. Pronunciation
-uses Azure's pronunciation accuracy; oral fluency uses Azure's separate fluency
-signal. Prosody and weak-word flags remain diagnostic and do not create extra
-trait deductions. The portal uses a conservative mapping
-from Azure's 0–100 signals to the six Pearson-style descriptor levels rather than
-treating Azure percentages as Pearson marks. Without Azure
-configuration, delivery remains available for teacher review.
+New Speaking Practice attempts use three marks. **Content** follows the task
+rubric. **Pronunciation** uses Azure AccuracyScore. **Fluency** uses Azure
+ProsodyScore for stress, rhythm and intonation. Delivery comes from the saved
+recording and uses US English Azure assessment. Fluency uses the duration of
+recognized speech to weight prosody across longer recordings. The portal shows
+the individual delivery marks on a /90 practice scale.
 
-From 6 November 2026, new Describe Image, Retell Lecture, Summarise Group
+When Azure returns usable composite evidence, the portal saves PronScore,
+AccuracyScore and ProsodyScore together in the recording's assessment for
+comparison. The student result presents the three scored traits. If a delivery
+trait is missing, recovery keeps any confirmed companion mark for the same
+recording.
+
+Existing attempts follow their saved policy. The practice rollout covers Read Aloud, Repeat Sentence, Describe Image,
+Retell Lecture, Summarise Group Discussion and Respond to a Situation.
+
+In the earlier native FluencyScore policy, from 6 November 2026 new Describe Image, Retell Lecture, Summarise Group
 Discussion and Respond to a Situation assessments use task-specific bands.
 Azure accuracy maps to pronunciation: 97–100 gives 5/5, 94–<97 gives 4/5,
 84–<94 gives 3/5, 75–<84 gives 2/5, 40–<75 gives 1/5, and below 40 gives 0/5.

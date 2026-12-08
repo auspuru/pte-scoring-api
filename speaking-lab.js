@@ -31,7 +31,19 @@ function azureTrait(assessed,name){
     &&!trait?.score_provisional&&!['unavailable','pending','failed','error'].includes(trait?.status)
     &&Number.isInteger(score)&&score>=0&&score<=5&&(trait.maximum==null||trait.maximum===5)?trait:null;
 }
+function fluencyMonotone(azure){
+  const fluency=azure?.fluency;
+  if(fluency?.monotone!==undefined)return fluency.monotone;
+  // Earlier pilot snapshots stored the intonation evidence on Pronunciation.
+  if(Number.isFinite(fluency?.raw)&&fluency.raw===azure.pronunciation?.prosody)return azure.pronunciation.monotone;
+  return null;
+}
 function needsAzureDelivery(azure){
+  if(azure?.deliveryVersion===delivery.PRACTICE_PROSODY_VERSION){
+    if(azure.deliveryEvidence?.sufficient===false)return false;
+    return !azureTrait(azure,'pronunciation')||
+      (!azure.deliveryEvidence?.fluencyCoverageHold&&!azureTrait(azure,'fluency'));
+  }
   return azure?.deliveryEvidence?.sufficient!==false&&
     (!azure?.deliveryEvidence?.fluencyCoverageHold||delivery.contextualBands(azure.deliveryVersion))&&
     (!azureTrait(azure,'pronunciation')||!azureTrait(azure,'fluency'));
@@ -79,12 +91,16 @@ function question(q,reveal=false) {
     ...(reveal?{sample:q.type==='di'?practiceImageFeedback.example(q):q.sample,reference:q.text,
       facts:q.type==='di'?practiceImageFeedback.evidence(q).facts:q.facts,visual:q.visual}:{})};
 }
+function assessmentForClient(a){
+  return a.assessment&&a.practiceReviewBlocked?{...a.assessment,retryBlocked:true}:a.assessment||null;
+}
 function present(a) {
   const q=attemptQuestion(a),shown=question(q,a.status==='submitted');
   if(q.type==='rts'&&!shown.audioUrl)shown.audioUrl='/api/speaking/attempts/'+a.id+'/prompt';
   return {practiceMode:a.practiceMode||'timed',id:a.id,questionId:a.questionId,status:a.status,startedAt:a.startedAt,transcript:a.transcript||'',revision:a.revision||0,
     recording:a.recording?{mime:a.recording.mime,bytes:Buffer.byteLength(a.recording.data,'base64')}:null,
-    assessment:a.assessment||null,
+    assessment:assessmentForClient(a),
+    ...(a.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION?{fluencyLabel:'Fluency'}:{}),
     transcribed:!!a.transcription,result:azureResult(a,q),question:shown};
 }
 function attemptQuestion(a){
@@ -137,7 +153,7 @@ function azureResult(a,q){
     const prosodyFluency=a.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION;
     const prosodyScore90=strictAzure&&azure?.prosodyLocale===PRACTICE_PROSODY_LOCALE&&azure.deliveryEvidence?.sufficient!==false
       ? azureScore90(prosodyFluency?azureTrait(azure,'fluency')?.raw:azure.pronunciation?.prosody) : null;
-    const monotone=azure?.pronunciation?.monotone;
+    const monotone=prosodyFluency?fluencyMonotone(azure):azure?.pronunciation?.monotone;
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
       scoringMode:confirmed?'ai':'unavailable',contentStatus:confirmed?'assessed':'unavailable',
       ...(strictAzure ? {deliveryScale:90} : {}),
@@ -153,7 +169,8 @@ function azureResult(a,q){
         deliveryEvidence:azure?.deliveryEvidence??null,deliveryFailureTraits:azure?.deliveryFailureTraits??null,
         pronunciation:deliveryTrait(alignedPracticeReplay(azure?.retainedPronunciation||practiceDeliveryTrait(azure,'pronunciation',q.type),azure?.reviewEvidence,'pronunciation'),{strictAzure}),
         fluency:deliveryTrait(alignedPracticeReplay(azure?.retainedFluency||practiceDeliveryTrait(azure,'fluency',q.type),azure?.reviewEvidence,'fluency'),{strictAzure}),
-        ...(strictAzure ? {prosodyScore90,prosodyMonotone:prosodyScore90!=null&&typeof monotone==='boolean'?monotone:null} : {})
+        ...(strictAzure ? {prosodyMonotone:prosodyScore90!=null&&typeof monotone==='boolean'?monotone:null} : {}),
+        ...(strictAzure&&!prosodyFluency?{prosodyScore90}:{})
       }:{
         deliveryVersion:contextualFluency.VERSION,deliveryProvider:'openai',
         pronunciation:deliveryTrait(source.pronunciation),
@@ -229,13 +246,13 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   const limiter=rateLimit({...limits,message:{error:'Please wait before starting another speaking action.'}});
   // Protect captured audio from the quota for opening questions and requesting assessments.
   const recordingLimiter=rateLimit({...limits,message:{error:'Too many recording uploads. Wait a few minutes, then retry saving this response.'}});
-  router.get('/attempts',wrap(async(req,res)=>{const entries=await store.list(req.speakingUser);res.json(entries.map(a=>({id:a.id,questionId:a.questionId,title:bank.questions.find(q=>q.id===a.questionId)?.title,type:bank.questions.find(q=>q.id===a.questionId)?.type,status:a.status,practiceMode:a.practiceMode||'timed',assessment:a.assessment||null,startedAt:a.startedAt,result:a.result?{total:a.result.scoringMode==='local'?null:a.result.total,maximum:a.result.maximum,scoringMode:a.result.scoringMode,score_provisional:a.result.scoringMode==='local'||a.result.score_provisional===true,...(usesStrictAzure(a)?{deliveryScale:90}:{})}:null})));}));
+  router.get('/attempts',wrap(async(req,res)=>{const entries=await store.list(req.speakingUser);res.json(entries.map(a=>({id:a.id,questionId:a.questionId,title:bank.questions.find(q=>q.id===a.questionId)?.title,type:bank.questions.find(q=>q.id===a.questionId)?.type,status:a.status,practiceMode:a.practiceMode||'timed',assessment:assessmentForClient(a),startedAt:a.startedAt,result:a.result?{total:a.result.scoringMode==='local'?null:a.result.total,maximum:a.result.maximum,scoringMode:a.result.scoringMode,score_provisional:a.result.scoringMode==='local'||a.result.score_provisional===true,...(usesStrictAzure(a)?{deliveryScale:90}:{})}:null})));}));
   router.post('/attempts',limiter,wrap(async(req,res)=>{
     const source=bank.questions.find(q=>q.id===req.body?.questionId);if(!source)throw fail('Question not found.',404);
     const current=approvedAudio.current(source);
     const q=current.type==='rts'?{...current,rtsContentPolicyVersion:rtsContent.VERSION}:current;
     const practiceMode=req.body.practiceMode??'timed';if(!['timed','untimed'].includes(practiceMode))throw fail('Choose timed or untimed practice.');
-    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:process.env.PTE_PRACTICE_PROSODY==='true'?delivery.PRACTICE_PROSODY_VERSION:delivery.STRICT_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
+    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:delivery.PRACTICE_PROSODY_VERSION,questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
   }));
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{
@@ -369,14 +386,33 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(assessed?.deliveryProvider!=='azure-speech-pronunciation')return a;
     const next=snapshot(assessed,a.recording.hash);
     if(prosodyLocale)next.prosodyLocale=prosodyLocale;
+    const prosodyFluency=next.deliveryVersion===delivery.PRACTICE_PROSODY_VERSION;
     if(cached?.deliveryEvidence?.sufficient!==false&&next.deliveryEvidence?.sufficient!==false){
       for(const trait of ['pronunciation','fluency']){
-        if(!azureTrait(next,trait)&&azureTrait(cached,trait)){
+        if(azureTrait(cached,trait)&&(prosodyFluency||!azureTrait(next,trait))){
           next[trait]=cached[trait];
           if(trait==='pronunciation'&&next.prosodyLocale!==cached.prosodyLocale)delete next.prosodyLocale;
+          if(prosodyFluency&&trait==='fluency'){
+            // Coverage and intonation describe the assessment that supplied the saved mark.
+            next.fluency={...next.fluency,monotone:fluencyMonotone(cached)??null};
+            if(next.deliveryFailureTraits?.includes('fluency'))next.deliveryStatus=cached.deliveryStatus;
+            next.deliveryEvidence={...next.deliveryEvidence,
+              azureRecognizedFraction:cached.deliveryEvidence?.azureRecognizedFraction};
+            delete next.deliveryEvidence.fluencyCoverageHold;
+          }
           next.deliveryFailureTraits=next.deliveryFailureTraits?.filter(name=>name!==trait);
         }
       }
+    }
+    if(prosodyFluency&&cached?.deliveryEvidence?.fluencyCoverageHold===true&&
+        next.deliveryEvidence?.sufficient!==false&&!next.deliveryEvidence?.fluencyCoverageHold&&!azureTrait(next,'fluency')){
+      // An inconclusive retry cannot replace the coverage confirmed on this recording.
+      next.fluency=cached.fluency;
+      next.deliveryEvidence={...next.deliveryEvidence,fluencyCoverageHold:true,
+        azureRecognizedFraction:cached.deliveryEvidence.azureRecognizedFraction};
+      next.deliveryFailureTraits=[...new Set([...(next.deliveryFailureTraits||[]),'fluency'])];
+      next.deliveryStatus=cached.deliveryStatus||next.deliveryStatus;
+      delete next.azurePronunciationComparison;
     }
     const count=value=>['pronunciation','fluency'].filter(trait=>azureTrait(value,trait)).length;
     if(!cached||count(next)>=count(cached))a.result.deliveryComparisons={...a.result.deliveryComparisons,azure:next};
