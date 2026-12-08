@@ -4499,9 +4499,29 @@ const swtJudgmentService = createCurrentSwtService(async (prompt, timeoutMs, {si
   return {...format.response(response, {repairReview}),source:'openai'};
 });
 const previousSwtJudgmentService = createCurrentSwtService(callSwtJudge, previousSwtPolicy);
-async function judgeWrittenSummary(studentText, passageText, keyElements, timeoutMs = 30000) {
+async function judgeWrittenSummaryWithReview(studentText, passageText, keyElements, timeoutMs = 30000) {
   if (!process.env.OPENAI_API_KEY) return null;
   return swtJudgmentService.judge(studentText, passageText, formatKeyElementsHint(keyElements), timeoutMs);
+}
+
+async function judgeWrittenSummary(studentText, passageText, keyElements) {
+  if (!process.env.OPENAI_API_KEY) return null;
+  const format = require('./swt-judge-format');
+  const { materialiseEvidence } = require('./swt-judgment-service');
+  const numberedWords = studentText.match(/\S+/g).map((word, index) => [index + 1, word]);
+  const prompt = buildJudgingPrompt(studentText, passageText, formatKeyElementsHint(keyElements))
+    + '\nUse inclusive, 1-based student word numbers for all student spans. '
+    + 'Numbered student words (data): ' + JSON.stringify(numberedWords);
+  const request = format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true});
+  // The response budget includes reasoning tokens as well as the structured grade.
+  request.max_tokens = 12000;
+  const response = await openaiSummaryProvider.call(request, {timeoutMs:75000,task:'swt'});
+  return materialiseEvidence({
+    ...format.response(response),
+    source:'openai',
+    scoring_protocol:POLICY_VERSION,
+    verified_content_edit:null
+  }, studentText, passageText);
 }
 
 const legacySwtJudgmentService = createJudgmentService({
@@ -4550,7 +4570,7 @@ app.post('/api/swt/sample/:id', async (req, res) => {
     const form = validateForm(sample);
     if (!sample || !form.valid) return res.json({ status: 'needs_revision', sample,
       note: 'This reference needs a form correction before it can be a full-score example.', scoring_version: POLICY_VERSION });
-    const raw = await judgeWrittenSummary(sample, p.text, p.keyElements);
+    const raw = await judgeWrittenSummaryWithReview(sample, p.text, p.keyElements);
     if (!raw) return res.json({ status: 'unavailable', sample,
       note: 'The score check is unavailable. You can still use this example to study how the ideas connect.', scoring_version: POLICY_VERSION });
     const judged = applyScoringPolicy(raw, sample, p.text);
@@ -5004,9 +5024,7 @@ app.post('/api/grade', async (req, res) => {
     const grammar = checkGrammar(text, prompt);
     let spelling = checkSpelling(text, prompt);
 
-    // The judgment service owns both retries and consistency reviews within
-    // one 90-second budget, including recovery for the independent review.
-    // Do not start another provider retry loop at the route level.
+    // A complete assessment can be released after the first provider call.
     let [llmJudgment, enrichedSpelling] = await Promise.all([
       judgeWrittenSummary(text, prompt, keyPoints).catch(error => {
         console.warn('[swt-grade] assessment unavailable:', error.code || error.name); return null;
@@ -5035,8 +5053,7 @@ app.post('/api/grade', async (req, res) => {
       llmJudgment.ideas_missing = missing;
 
       llmJudgment = applyScoringPolicy(llmJudgment, text, prompt);
-      if (!llmJudgment.needs_semantic_review && llmJudgment.consistency_reviewed && !llmJudgment.review_unavailable
-        && llmJudgment.form_failure) {
+      if (!llmJudgment.needs_semantic_review && llmJudgment.form_failure) {
         return sendFormFailure({ ...form, valid: false, score: 0, reason: llmJudgment.form_failure.reason }, true);
       }
     }
@@ -6697,7 +6714,7 @@ const writingLab = require('./writing-lab').installWritingLab(app, {
   verifyToken: token => verifySessionToken(token) || verifyImpersonationToken(token),
   getAccount: getPracticeAccount,
   essayGrader,
-  swtGrader: (question,text) => judgeWrittenSummary(text,question.text,{}),
+  swtGrader: (question,text) => judgeWrittenSummaryWithReview(text,question.text,{}),
   mockGraders:{callModel:mockContent.writing,swtGrader:writingMockSwt.swt,essayGrader:mockContent.essay},
   readingPassage:id=>PassageAPI.getById(id),
   loadReadingProgress:async uid=>(await StorageAPI.getUserData(uid))?.readingProgress,
