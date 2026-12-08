@@ -240,6 +240,7 @@ if (rateLimit) {
   app.use('/api/swt/sample', gradeLimiter);
   app.use('/api/swt/response-examples', gradeLimiter);
   app.use('/api/essay/grade', gradeLimiter);
+  app.use('/api/essay/sample', gradeLimiter);
   app.use('/api/spellcheck', gradeLimiter);
   app.use('/api/interventions/help', gradeLimiter);
   app.use('/api/interventions/screen-help', gradeLimiter);
@@ -254,7 +255,7 @@ if (rateLimit) {
 app.use('/api',async(req,res,next)=>{
   const token=req.headers['x-session-token']||req.query.token||'';
   const sessionUser=verifySessionToken(token),uid=sessionUser||verifyImpersonationToken(token);
-  const grading=['/grade','/essay/grade'].includes(req.path) || req.path.toLowerCase().startsWith('/swt/response-examples/');
+  const grading=['/grade','/essay/grade','/essay/sample'].includes(req.path) || req.path.toLowerCase().startsWith('/swt/response-examples/');
   if(!uid)return grading?res.status(401).json({error:'Please sign in to your practice account.'}):next();
   try{
     const account=await getPracticeAccount(uid,{fresh:true}),parts=AccountSecurity.signedParts(token);
@@ -292,6 +293,11 @@ app.post('/api/essay/grade', require('./essay-feedback-handler').createEssayGrad
   verifyToken:token=>verifySessionToken(token) || verifyImpersonationToken(token),
   getUserData:uid=>StorageAPI.getUserData(uid),
   onError:error=>console.error('[essay-grade] assessment failed:',error?.message || 'unknown')
+}));
+app.post('/api/essay/sample', require('./essay-feedback-handler').createEssaySampleHandler({
+  grader:essayGrader,
+  verifyToken:token=>verifySessionToken(token) || verifyImpersonationToken(token),
+  getUserData:uid=>StorageAPI.getUserData(uid)
 }));
 
 // ─── STORAGE ─────────────────────────────────────────────────────────────────

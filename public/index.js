@@ -14744,15 +14744,14 @@ async function retryPracticeSample() {
   practiceSamplePendingId = attempt.id;
   renderPracticeMain();
   try {
+    if (!await flushSyncDirect() || !sameOwner()) throw new Error('Your score is saved on this device. Try the sample again after syncing.');
     const sampleBand = practiceSampleBand(attempt.sampleBand);
-    const data = await GradingRequest.request(API_URL + '/api/essay/grade', {
+    const data = await GradingRequest.request(API_URL + '/api/essay/sample', {
       method: 'POST', headers: {
         'Content-Type': 'application/json',
-        'X-Essay-Scoring-Version': EssayScoring.VERSION || '',
-        'X-Essay-Sample-Contract': EssayScoring.SAMPLE_CONTRACT_VERSION || '',
         'X-Session-Token': owner.token || ''
       },
-      body: JSON.stringify({ question: attempt.questionText, essay: attempt.essayText, sampleBand, attemptId:attempt.id, parentAttemptId:attempt.parentAttemptId, includeSample:true })
+      body: JSON.stringify({ sampleBand, attemptId:attempt.id })
     }, { canRetry: sameOwner });
     const sample = EssayScoring.normalizeSample(data, attempt.essayText, attempt, { sampleBand });
     if (!sameOwner()) return;

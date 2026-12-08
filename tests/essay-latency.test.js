@@ -176,3 +176,81 @@ test('the resolver receives judgement evidence without derived client payloads',
   assert(prompt.includes('Both effects are explained.'));
   assert(prompt.includes('Schools can respond by teaching students'));
 });
+
+
+test('Normal practice allows a slow OpenAI assessment to return validated scores and feedback', async () => {
+  const {createEssayGradeHandler,createEssaySampleHandler}=require('../essay-feedback-handler');
+  const {createEssayProvider}=require('../essay-provider');
+  const words=[...essay.matchAll(/\S+/g)];
+  function span(quote) {
+    const first=essay.indexOf(quote), last=first+quote.length;
+    return [words.findIndex(word=>word.index===first)+1,
+      words.findIndex(word=>word.index+word[0].length===last)+1];
+  }
+  const raw=candidate();
+  raw.scoringEvidence.grammarExamples=["Schools can respond by teaching students"];
+  raw.taskRelevance.evidence_span=span(raw.taskRelevance.evidence);
+  delete raw.taskRelevance.evidence;
+  for(const item of raw.promptCoverage) {
+    item.evidence_span=span(item.evidence);
+    delete item.evidence;
+  }
+  for(const [key, quotes] of Object.entries(raw.scoringEvidence))
+    raw.scoringEvidence[key]=quotes.map(quote=>({span:span(quote)}));
+  let calls=0;
+  const provider=createEssayProvider({apiKey:'fixture',env:{ESSAY_SCORING_PROVIDER:'openai'},
+    fetch:async (_url, request)=>{
+      calls++;
+      assert.equal(JSON.parse(request.body).max_output_tokens,32000);
+      return {ok:true,json:async()=>({status:'completed',output:[{
+        type:'function_call',name:'submit_essay_assessment',status:'completed',arguments:JSON.stringify(raw)
+      }]})};
+    }});
+  const grader=createEssayGrader((prompt, options)=>{
+    // Check the deadline delivered to the provider without a real-time sleep.
+    assert(options.timeoutMs>50000 && options.timeoutMs<=180000);
+    return provider(prompt,options);
+  });
+  let assessmentError;
+  const handler=createEssayGradeHandler({grader,verifyToken:()=> 'student',onError:error=>{assessmentError=error;},
+    env:{ESSAY_FEEDBACK_V3:'true',ESSAY_FEEDBACK_V3_PERCENT:'100'}});
+  let status=200, payload;
+  await handler({body:{question,essay,includeSample:false},
+    get:name=>name==='x-essay-sample-contract'?policy.SAMPLE_CONTRACT_VERSION:''},{
+    status(code){status=code;return this;},
+    json(value){payload=value;}
+  });
+  assert.ifError(assessmentError);
+  assert.equal(status,200);
+  assert.deepEqual(policy.normalizeResult(payload,essay).scores,payload.scores);
+  assert.equal(payload.scores.total,26);
+  assert.equal(payload.overallVerdict,raw.overallVerdict);
+  assert.equal(payload.sampleStatus,'not-requested');
+  assert.equal(calls,1);
+
+  let sampleCalls=0;
+  const saved={...payload,id:'saved-essay',questionText:question,essayText:essay};
+  const coldGrader=createEssayGrader(async (_prompt, options)=>{
+    assert.equal(options,undefined);
+    sampleCalls++;
+    return {sampleStatus:'ready',sampleResponse:essay,sampleSourceIdeas:['mass media supports learning']};
+  });
+  const sampleHandler=createEssaySampleHandler({grader:coldGrader,verifyToken:token=>token,
+    getUserData:async uid=>({practiceHistory:uid==='student'?[saved]:[]})});
+  async function sampleAs(owner) {
+    let status=200, body;
+    await sampleHandler({body:{attemptId:saved.id,sampleBand:'9'},get:()=>owner},{
+      status(code){status=code;return this;},
+      json(value){body=value;}
+    });
+    return {status,body};
+  }
+  assert.equal((await sampleAs('other-student')).status,404);
+  assert.equal(sampleCalls,0);
+  const sample=await sampleAs('student');
+  assert.equal(sample.status,200);
+  assert.equal(sample.body.sampleStatus,'ready');
+  assert.equal(sample.body.scores,undefined);
+  assert.equal(sampleCalls,1);
+  assert.equal(saved.scores.total,26);
+});

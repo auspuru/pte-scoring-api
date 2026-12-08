@@ -4,8 +4,12 @@ const feedback = require('./public/essay-feedback');
 const {enabledFor} = require('./essay-feedback-rollout');
 const essayPolicy = require('./public/essay-scoring');
 const {essayResultForClient} = require('./essay-grading');
+const PRACTICE_ESSAY_TIMEOUT_MS = 180000;
 function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env,onError=()=>{}}) {
+  const sample = createEssaySampleHandler({grader,verifyToken,getUserData});
   return async (req,res) => {
+    // An already-open client can still request a sample for an existing grade.
+    if (req.body?.includeSample === true && req.body.attemptId) return sample(req,res);
     const {question,essay} = req.body || {};
     const sampleBand=String(req.body?.sampleBand ?? '9').trim().toLowerCase().replace(/^band\s*/,'');
     if(typeof question!=='string' || !question.trim() || question.length>5000 || typeof essay!=='string' || !essay.trim() || essay.length>20000) return res.status(400).json({error:'Provide an essay question and response within the size limits.'});
@@ -27,7 +31,8 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const clientVersion = req.get('x-essay-scoring-version') || '';
       // An already-open older browser would recalculate Grammar under the old rule.
       const legacyEssayGrammar = /^essay-unified-2\.[0-6]$/.test(clientVersion) && clientVersion !== essayPolicy.VERSION;
-      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:req.body.includeSample!==false,legacyEssayGrammar,singleReview:true});
+      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
+        durableEssay:true,totalTimeoutMs:PRACTICE_ESSAY_TIMEOUT_MS});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
       res.json(essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || ''));
     } catch(error) {
@@ -38,4 +43,23 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
     }
   };
 }
-module.exports={createEssayGradeHandler};
+function createEssaySampleHandler({grader,verifyToken,getUserData}) {
+  return async (req,res) => {
+    const uid=verifyToken(req.get('x-session-token') || '');
+    if(!uid)return res.status(401).json({error:'Please sign in to your practice account.'});
+    const {attemptId,sampleBand='9'}=req.body || {};
+    if(typeof attemptId!=='string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(attemptId) || !['6','7','8','9'].includes(sampleBand))
+      return res.status(400).json({error:'Choose a saved essay and a sample band from 6, 7, 8 or 9.'});
+    try {
+      const {practiceHistory=[]}=await getUserData(uid);
+      const attempt=practiceHistory.find(item=>item.id===attemptId);
+      if(!attempt?.questionText || !attempt?.essayText || !Number.isInteger(attempt.scores?.total))
+        return res.status(404).json({error:'The scored essay is not in your saved history yet. Try again after it syncs.',retryable:false});
+      const assessment=essayPolicy.normalizeResult(attempt,attempt.essayText);
+      return res.json(await grader.sample(attempt.questionText,attempt.essayText,assessment,sampleBand));
+    } catch (_) {
+      return res.status(503).json({error:'The sample could not be prepared. Your score is still saved.',retryable:false});
+    }
+  };
+}
+module.exports={createEssayGradeHandler,createEssaySampleHandler};

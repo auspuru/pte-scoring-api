@@ -907,5 +907,13 @@
       "writing-lab.js": "126c888727d0d356fa86e7dc9b646cf7e55ee008328641d927a1a25c56774a81",
       "public/essay-feedback.js": "c4ccbf8b132bd2d40fd2dd4be9e55521f5168a57c38be0c827802924ce6c5cff"
     }
+  },
+  "essayPracticeDeadline": {
+    "files": {
+      "content/full-mock/essay-practice-sample-compatible-pins.json": "25a10dc09ae034fcb0ab4054c7775da17bedf3598e624dcfc6781425eba72025",
+      "content/full-mock/scoring-lock.json": "2854dca4c2412d670368ac452efde510dd0926fe4b71b5ccbe1b7d3a95294365",
+      "tests/full-mock-unclear-audio.test.js": "a8fbf62ac51bbfccf96d67577864242d56dd13e01f3f3b2a4f7a4aee06e6bb99",
+      "essay-feedback-handler.js": "8f6d00b1d5bd972ef915ef6d19a211f0a75dce1c7f58880bac2884621b5de60e"
+    }
   }
 }

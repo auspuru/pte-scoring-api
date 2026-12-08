@@ -1,0 +1,22 @@
+{
+  "previousDigest": "858f8c23a3cff7e81bd35c668a2260bafa295819ab23ff66fce86b387d0397cf",
+  "previousFiles": {
+    "essay-grading.js": {
+      "sha256": "8850f4c75acc4dcaef302f9439cc6cb9370361612ed7e76b7589483d7bf980f0",
+      "version": null
+    },
+    "full-mock/assessment.js": {
+      "sha256": "a731fce76767fa56786c346247cd3895df6012e163a67b41d8aff5fcb07bc657",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "server.js": {
+      "sha256": "97fad77ac06d109693745d33abe07e84ca2210406f558a634406e668b3f13543",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "essay-grading.js": "10bfb363a43641e5ce9c3267bb36ddf3e90df726cd10a0ccc57c8d023172364a",
+    "full-mock/assessment.js": "59c046c2cd8638412c467b8a503b963b970a77d0964f19a605ef92bcf950b4e2",
+    "server.js": "205f52cf6946a5eb87ee1968735ce3f8b30708320b51a31763f97eaaaaaa05f1"
+  }
+}

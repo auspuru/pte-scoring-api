@@ -146,7 +146,17 @@ function createEssayGrader(call, { onAttemptError = () => {}, onAssessment = () 
     return structuredClone(await pending.get(key));
   }
 
-  return { grade };
+  async function sample(question, essay, assessment, sampleBand) {
+    const key = 'sample:' + createHash('sha256').update(JSON.stringify([question,essay,assessment,sampleBand])).digest('hex');
+    if (!pending.has(key)) {
+      const task = prepareSample(question,essay,assessment,sampleBand);
+      pending.set(key,task);
+      task.finally(() => pending.delete(key)).catch(() => {});
+    }
+    return structuredClone(await pending.get(key));
+  }
+
+  return { grade, sample };
 }
 
 function essayResultForClient(result, clientVersion, sampleContractVersion = '') {

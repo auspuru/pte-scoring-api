@@ -40,7 +40,7 @@ function harness(scoring = policy) {
     startLoadingMessages() {}, stopLoadingMessages() {}, renderPracticeHistory() {}, updatePracticeStats() {},
     renderPracticeMain: () => views.push(ctx.practiceState.view), toast: text => messages.push(text),
     portalDraftStore: { read: () => null }, consumeQuota: async () => { quota++; },
-    getPracticeHistory: () => history,
+    getPracticeHistory: () => history, flushSyncDirect: async () => true,
     savePracticeHistory: next => { history = next; return new Promise(resolve => saves.push({ next, finish: resolve })); },
     fetch: (url, options) => new Promise(resolve => requests.push({ url, options,
       reply: body => resolve({ ok: true, json: async () => body }),
@@ -130,7 +130,9 @@ test('Retrying a sample updates the same attempt without changing scores or quot
     sampleKind: 'unavailable', sampleStatus: 'unavailable', sampleResponse: '' };
   h.setHistory([attempt]); h.ctx.practiceState.currentAttempt = attempt; h.ctx.practiceState.view = 'results';
   const retry = h.ctx.retryPracticeSample();
-  assert.equal(JSON.parse(h.requests[0].options.body).sampleBand, '6');
+  await until(() => h.requests.length === 1);
+  assert.equal(h.requests[0].url, '/api/essay/sample');
+  assert.deepEqual(JSON.parse(h.requests[0].options.body), { sampleBand:'6', attemptId:'attempt' });
   h.requests[0].reply({ ...result(), scores: { total: 0 }, sampleBand: '6' });
   await until(() => h.saves.length === 1);
   assert.equal(h.ctx.practiceState.currentAttempt.sampleKind, 'full-essay');
@@ -147,6 +149,7 @@ test('A sample arriving after an account switch cannot update the next account',
   const attempt = { ...result(), id: 'attempt', questionText: question, essayText: essay, sampleKind: 'unavailable' };
   h.setHistory([attempt]); h.ctx.practiceState.currentAttempt = attempt;
   const retry = h.ctx.retryPracticeSample();
+  await until(() => h.requests.length === 1);
   h.ctx.currentUserId = 'other'; h.ctx.sessionToken = 'session-b'; h.setHistory([]);
   h.ctx.practiceState.currentAttempt = null;
   h.requests[0].reply(result()); await retry;

@@ -58,9 +58,11 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...require('../content/full-mock/essay-openai-output-budget-compatible-pins.json').currentFiles,
   ...preservation.essayOpenAiOutputBudget.files,
   ...require('../content/full-mock/durable-essay-budget-compatible-pins.json').currentFiles,
-   ...preservation.durableEssayBudget.files,
+  ...preservation.durableEssayBudget.files,
   ...require('../content/full-mock/essay-coverage-retry-compatible-pins.json').currentFiles,
-  ...preservation.essayCoverageRetry.files
+  ...preservation.essayCoverageRetry.files,
+  ...require('../content/full-mock/essay-practice-sample-compatible-pins.json').currentFiles,
+  ...preservation.essayPracticeDeadline.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
