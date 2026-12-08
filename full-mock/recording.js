@@ -31,10 +31,32 @@ async function convert(segments, maximumSeconds) {
     return { bytes: wav(pcm), seconds };
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 }
+const retainedSegments = response => (response?.segments || []).filter(segment => !segment.cancelled && segment.chunkCount !== 0);
+const completeSegment = segment => segment.finished && Number.isInteger(segment.chunkCount)
+  && segment.chunkCount > 0 && segment.chunkCount <= 256 && Object.keys(segment.chunks || {}).length === segment.chunkCount
+  && Array.from({ length: segment.chunkCount }, (_, sequence) => segment.chunks[sequence]?.stored).every(Boolean);
+const permanentFailure = code => ['interrupted-recording','late-recording','recording-integrity','recording-decode','recording-duration'].includes(code);
+
+function recoveryStatus(response, job) {
+  const segments = retainedSegments(response), reason = job?.result?.reason || job?.reason;
+  if (!segments.length) return { status:'pending', code:'missing-recording' };
+  if (!segments.every(completeSegment)) return { status:'pending', code:'recording-not-ready' };
+  if (segments.some(segment => segment.lateActivation)) return { status:'unrecoverable', code:'late-recording' };
+  if (permanentFailure(reason) && !['interrupted-recording','late-recording'].includes(reason))
+    return { status:'unrecoverable', code:reason };
+  if (segments.length > 1) return { status:'unrecoverable', code:'interrupted-recording' };
+  const stages = job?.stages || {};
+  if (stages.transcription?.uncertain === false && ['unintelligible_audio','quiet_audio'].includes(stages.transcription.failureCode))
+    return { status:'unrecoverable', code:stages.transcription.failureCode };
+  if (stages.delivery?.audioQuality === 'insufficient-speech')
+    return { status:'unrecoverable', code:'insufficient-speech' };
+  return null;
+}
+
 async function assemble(uid, id, q, response, { getChunk, decode = convert }) {
-  const segments = response.segments.filter(value => !value.cancelled && value.chunkCount !== 0);
+  const segments = retainedSegments(response);
   if (!segments.length) return { status: 'missing' };
-  if (segments.some(segment => !segment.finished || !segment.chunkCount)) return { status: 'pending' };
+  if (!segments.every(completeSegment)) return { status: 'pending' };
   // Network arrival is not recording time. Final MediaRecorder bytes normally
   // arrive after the timer; retain integrity and decoded-duration checks.
   if (segments.some(segment => segment.lateActivation)) return { status: 'needs-review', reason: 'late-recording' };
@@ -59,4 +81,4 @@ async function assemble(uid, id, q, response, { getChunk, decode = convert }) {
       recording: { mime: 'audio/wav', data: value.bytes.toString('base64'), hash: hash(value.bytes), seconds: value.seconds, assemblyVersion: VERSION } };
   } catch { return { status: 'needs-review', reason: 'recording-decode' }; }
 }
-module.exports = { VERSION, wav, convert, assemble };
+module.exports = { VERSION, wav, convert, assemble, retainedSegments, completeSegment, permanentFailure, recoveryStatus };

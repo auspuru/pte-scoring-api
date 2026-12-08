@@ -25,13 +25,13 @@ const unclearOperation = (state,candidate,response,job) => 'unclear-audio:'+dige
 const responseIdentity = response => digest({token:response.token,sealed:response.sealed,reason:response.reason,answer:response.answer});
 function validExclusion(state, candidate, response, job) {
   const value = state.assessment?.exclusions?.[candidate.id];
+  if(value?.reason==='instructor-review-unavailable')return require('../mock-result-review').fullExclusion(state,candidate,response,job,value);
   if(require('./aggregation').needsAllQuestions(state) &&
     ![VERSION, UNCLEAR_AUDIO_VERSION].includes(value?.version)) return false;
   if (value?.version === AVAILABLE_VERSION) return !!(require('./aggregation').availableMarks(state)
     && response?.sealed && job && value.responseIdentity === responseIdentity(response) && value.snapshotHash === state.assessment.snapshotHash
     && value.previousJobHash === digest(job) && typeof value.inputHash === 'string' && typeof value.note === 'string'
     && value.note.length >= 10 && Number.isFinite(value.at) && value.operation === 'available-marks:'+digest({attempt:state.id,question:candidate.id,input:value.inputHash,snapshot:value.snapshotHash,job:value.previousJobHash}).slice(0,40));
-  if(value?.reason==='instructor-review-unavailable')return require('../mock-result-review').fullExclusion(state,candidate,response,job,value);
   const supported = value && response && job && (value.version === VERSION && value.reason === 'unusable-audio' && candidate.question.type === 'asq'
     || value.version === DELIVERY_VERSION && value.reason === 'instructor-delivery-exclusion' && candidate.question.type === 'rs'
     || value.version === TRANSCRIPTION_VERSION && value.reason === 'instructor-transcription-exclusion' && candidate.question.type === 'asq'
@@ -62,6 +62,9 @@ function retryableUnavailable(state, candidate, response, job) {
   if (excluded?.version!==AVAILABLE_VERSION || excluded.reason!=='assessment-unavailable'
     || !validExclusion(state,candidate,response,job) || job?.status!=='failed' || job.uncertain || job.recoveryBlocked
     || job.inputHash!==inputHash(response) || job.snapshotHash!==state.assessment.snapshotHash) return false;
+  const latest=state.assessment.unavailableReassessmentJobs?.[candidate.id];
+  if(latest?.inputHash===job.inputHash&&latest.snapshotHash===job.snapshotHash
+    && (latest.uncertain||latest.recoveryBlocked||Object.values(latest.stages||{}).some(stage=>stage?.uncertain||stage?.recoveryBlocked)))return false;
   const stages=Object.values(job.stages||{});
   // Older SWT/SST adapters converted provider errors into a provisional local
   // grade. Full Mock rejected that grade, so the persisted stage has the
@@ -156,7 +159,13 @@ function releaseAvailable(state,paper,at,{leaseId}={}) {
   const a=state.assessment;
   if (!require('./aggregation').availableMarks(state) || state.status!=='submitted'
     || a.lease?.expiresAt>at && a.lease.id!==leaseId) return false;
-  const result=require('./aggregation').aggregate(paper,state), pending=result.items.filter(row=>!['assessed','excluded'].includes(row.status));
+  const result=require('./aggregation').aggregate(paper,state), pending=result.items.filter((row,index)=>{
+    if(['assessed','excluded'].includes(row.status))return false;
+    const job=a.items[row.id],reason=job?.result?.reason||job?.reason;
+    return paper.module==='listening'||!spoken.has(row.type)
+      ||!require('./recording').permanentFailure(reason)
+      &&require('./recording').recoveryStatus(state.responses[index+1],job)?.code!=='interrupted-recording';
+  });
   if (!pending.length) return false;
   for (const row of pending) {
     const index=paper.questions.findIndex(q=>q.id===row.id),candidate=paper.questions[index],response=state.responses[index+1],job=a.items[row.id];
@@ -321,11 +330,18 @@ function createSupport({ store, validate, now = Date.now }) {
       busy:state.assessment.status === 'processing' || state.assessment.lease?.expiresAt > now(),
       questions:paper.questions.map((candidate, index) => {
         const job = state.assessment.items[candidate.id], response = state.responses[index + 1], row = result.items[index];
+        const failure=row.status==='assessed'?null:require('../mock-result-review').fullQuestionStatus(row.type,response,job);
         return { id:candidate.id, number:index + 1, type:candidate.question.type, status:row.status,
+          reviewStatus:row.status==='assessed'||row.status==='excluded'?row.status:failure.status,
+          recordings:require('./recording').retainedSegments(response).map((segment,position)=>({
+            id:segment.id,number:position+1,ready:require('./recording').completeSegment(segment),
+            expectedChunks:segment.chunkCount??null,storedChunks:Object.values(segment.chunks||{}).filter(chunk=>chunk.stored).length
+          })),
           inputHash:inputHash(response), eligible:!snapshotUnavailable&&eligible(state,candidate,response,job),
           deliveryEligible:!snapshotUnavailable&&deliveryEligible(state,paper,candidate,response,job),
           transcriptionEligible:!snapshotUnavailable&&transcriptionEligible(state,paper,candidate,response,job),
-          reason:job?.result?.reason || job?.reason || null, exclusion:row.exclusion || null,
+          reason:row.status==='excluded'?(job?.result?.reason||job?.reason||null):failure?.code||null,
+          failureDetail:row.status==='excluded'?null:failure?.reason||null, exclusion:row.exclusion || null,
           retryableUnavailable:!snapshotUnavailable&&retryableUnavailable(state,candidate,response,job),
           automaticRecovery:row.exclusion||reopened.includes(candidate.id)
             ? (snapshotUnavailable?recoveryCheck('snapshot-unavailable'):classifyExcludedRecovery(state,paper,candidate,index)) : null,
@@ -358,7 +374,7 @@ function createSupport({ store, validate, now = Date.now }) {
       ...(delivery || transcription ? {kind:transcription?'failed-transcription':kind,confirmInstructorExclusion} : {confirmUnusableAudio}) });
     record.state = await store.update(owner, id, state => {
       validate(state);
-      if ((delivery || transcription) && require('../mock-result-review').held(state)) throw fail('Use Publish results to finish the instructor review.');
+      if (require('../mock-result-review').held(state)) throw fail('Use Publish results to finish the instructor review.');
       const previous = state.assessment.exclusionOperations?.[operation];
       if (previous) {
         if (previous.requestHash !== requestHash) throw fail('This operation belongs to a different review.', 409);

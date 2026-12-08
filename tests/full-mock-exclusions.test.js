@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {randomUUID}=require('node:crypto');
 const {loadPaper,digest}=require('../full-mock/paper'),session=require('../full-mock/session'),assessment=require('../full-mock/assessment');
 const adapters=require('../full-mock/adapters'),{aggregate,inputHash}=require('../full-mock/aggregation');
-const {createSupport,evidenceHash}=require('../full-mock/exclusions'),{createStore}=require('../full-mock/store');
+const {createSupport,evidenceHash}=require('../full-mock/exclusions'),{createStore,hash}=require('../full-mock/store');
 const paper=loadPaper(),owner='synthetic-audio-review';
 async function fixture(t,{historical=false,returnFull=false,delivery=false}={}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-audio-review-')),store=createStore({directory}),id=randomUUID();
@@ -88,7 +88,12 @@ test('Full Mock review endpoints require admin authentication and preserve owner
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-audio-api-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const service=require('../full-mock/api').installFullMock(app,{directory,paper,assessment:{adapters:{assess:async()=>{throw Error('No provider work');}}},
     verifyToken:()=>null,getAccount:async()=>null,requireAdmin:(req,res,next)=>req.headers['x-admin-key']==='test-only-admin'?next():res.status(403).json({error:'Forbidden'})});
+  const candidate=f.selected[0],savedResponse=f.state.responses[paper.questions.indexOf(candidate)+1],segment=savedResponse.segments[0];
+  const bytes=require('../full-mock/recording').wav(Buffer.alloc(32000));
+  segment.mime='audio/wav';segment.chunks={0:{sha256:hash(bytes),stored:true,bytes:bytes.length}};
+  f.state.assessment.items[candidate.id].inputHash=inputHash(savedResponse);
   await service.store.create(owner,f.id,paper,()=>f.state,1000);t.after(()=>service.stop());
+  await service.store.putChunk(owner,f.id,segment.id,0,segment.mime,bytes);
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
   const base='http://127.0.0.1:'+server.address().port+'/api/admin/full-mocks/';
@@ -97,8 +102,24 @@ test('Full Mock review endpoints require admin authentication and preserve owner
   assert.equal((await fetch(base+'wrong/'+f.id+'/scoring',{headers})).status,404);
   const response=await fetch(base+owner+'/'+f.id+'/scoring',{headers});assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/no-store/);
   const diagnostic=await response.json();assert.equal(diagnostic.owner,owner);
+  const audioPath=(candidateId,segmentId)=>f.id+'/scoring/recordings/'+encodeURIComponent(candidateId)+'/'+segmentId;
+  const row=diagnostic.questions.find(row=>row.id===candidate.id);
+  assert.deepEqual(row.recordings,[{id:segment.id,number:1,ready:true,expectedChunks:1,storedChunks:1}]);
+  const audioUrl=base+owner+'/'+audioPath(row.id,segment.id);
+  assert.equal((await fetch(audioUrl)).status,403);
+  assert.equal((await fetch(base+'wrong/'+audioPath(row.id,segment.id),{headers})).status,404);
+  assert.equal((await fetch(base+owner+'/'+audioPath(f.selected[1].id,segment.id),{headers})).status,404);
+  const missing=diagnostic.questions.find(row=>row.id===f.selected[1].id);
+  assert.equal((await fetch(base+owner+'/'+audioPath(missing.id,missing.recordings[0].id),{headers})).status,503);
+  const audio=await fetch(audioUrl,{headers});
+  assert.equal(audio.status,200);
+  assert.equal(audio.headers.get('content-type'),'audio/wav');
+  assert.equal(audio.headers.get('cache-control'),'no-store');
+  assert.equal(audio.headers.get('x-content-type-options'),'nosniff');
+  assert.deepEqual(Buffer.from(await audio.arrayBuffer()),bytes);
   const done=await fetch(base+owner+'/'+f.id+'/scoring/exclude-audio',{method:'POST',headers,body:JSON.stringify({...f.body(),evidenceHash:diagnostic.evidenceHash})});
   assert.equal(done.status,200);assert.equal((await done.json()).ready,true);
+  const stillSaved=await fetch(audioUrl,{headers});assert.deepEqual(Buffer.from(await stillSaved.arrayBuffer()),bytes);
 });
 test('Instructor exclusion of the final failed Repeat Sentence publishes 64 assessed plus one exclusion without regrading or changing saved evidence',async t=>{
  const f=await fixture(t,{delivery:true,historical:'instructor'}),before=await f.support.inspect(owner,f.id),candidate=f.selected[0];

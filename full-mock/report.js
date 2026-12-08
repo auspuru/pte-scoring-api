@@ -140,7 +140,8 @@ function swtReportReference(q, scored, snapshotVersion) {
 function reasonFor(job, trusted, recovering = false, automatic = false) {
   if (!trusted) return { code:'not-assessed', label:'Assessment pending', action:'Your saved response has not received a verified assessment.' };
   const code = job.result?.reason || job.reason || 'not-assessed';
-  if (['late-recording','interrupted-recording','recording-integrity','recording-decode','recording-duration'].includes(code)) return { code, label:'Recording needs recovery', action:'Keep the original recording device online so pending audio can finish uploading. A score needs a usable recording; the saved evidence is retained.' };
+  if (code==='late-recording') return {code,label:'Recording needs recovery',action:'The recording arrived late. Assessment will continue if the original upload can be verified.'};
+  if (require('./recording').permanentFailure(code)) return { code, label:'Recording requires instructor review', action:'The saved recording could not be verified for scoring. The original recording is retained.' };
   if (['recording-not-ready','missing-recording'].includes(code)) return { code, label:'Recording pending', action:automatic?'Keep the original device online so the upload can finish. Assessment continues once the recording is saved.':'Keep the recording device online and retry pending saves. Missing audio is not scored as zero.' };
   if(job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain))return{code:'assessment-confirmation-pending',label:'Assessment confirmation pending',action:'Your response is saved. The earlier assessment request must be confirmed before it can be repeated.'};
   if (job.status === 'failed' && recovering) return {code:'assessment-pending',label:'Assessment pending',action:'Your response is saved. Feedback is being prepared automatically.'};

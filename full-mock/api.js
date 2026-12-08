@@ -24,6 +24,16 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     admin.use(requireAdmin, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     admin.get('/:username/attempts', wrap(async(req,res)=>{if(!await getAccount(req.params.username))throw fail('Account not found.',404);res.json({owner:req.params.username,attempts:(await store.list(req.params.username)).filter(s=>s.status==='submitted').map(s=>({id:s.id,submittedAt:s.submittedAt,paperId:s.paperId,paperVersion:s.paperVersion}))});}));
     admin.get('/:username/:id/scoring', wrap(async (req, res) => res.json(await support.inspect(req.params.username, req.params.id))));
+    admin.get('/:username/:id/scoring/recordings/:questionId/:segment', wrap(async(req,res)=>{
+      const {username,id,questionId,segment}=req.params;
+      const record=await store.get(username,id);
+      if(!record||record.state.status!=='submitted')throw fail('Submitted attempt not found.',404);
+      const candidate=record.paper.questions.find(row=>row.id===questionId);
+      if(!candidate)throw fail('Review item not found.',404);
+      const {response}=reports.reviewItem(record.paper,record.state,candidate.question.id);
+      const audio=await reports.recordingBytes(username,id,response,segment,store.getChunk);
+      res.set('X-Content-Type-Options','nosniff').type(audio.mime).send(audio.bytes);
+    }));
     admin.post('/:username/:id/scoring/retry-unavailable', wrap(async(req,res)=>{
       await assessor.retryUnavailable(req.params.username,req.params.id,req.body||{});
       res.json(await support.inspect(req.params.username,req.params.id));
@@ -172,7 +182,8 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     // identical retry can finish it; simultaneous uploads cannot bypass limits.
     await store.update(req.fullMock.uid, req.params.id, state => { session.registerChunk(state, token, req.params.segment, secret, sequence, metadata, now()); return state; });
     await store.putChunk(req.fullMock.uid, req.params.id, req.params.segment, sequence, mime, bytes);
-    await store.update(req.fullMock.uid, req.params.id, state => { const { segment: saved } = session.findSegment(state, token, req.params.segment, secret, now()); saved.chunks[sequence].stored = true; return state; });
+    record.state = await store.update(req.fullMock.uid, req.params.id, state => { const { segment: saved } = session.findSegment(state, token, req.params.segment, secret, now()); saved.chunks[sequence].stored = true; return state; });
+    await settle(record,req.fullMock.uid);
     res.json({ saved: true, ...metadata, stored: true });
   }));
   router.post('/attempts/:id/segments/:segment/finish', wrap(async (req, res) => res.json(view(await change(req, state => session.finishSegment(state, req.body.itemToken, req.params.segment, req.body.segmentToken, req.body.chunks, now()), { controlling: false })))));

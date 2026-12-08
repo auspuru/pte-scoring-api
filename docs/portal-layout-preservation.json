@@ -915,5 +915,20 @@
       "tests/full-mock-unclear-audio.test.js": "a8fbf62ac51bbfccf96d67577864242d56dd13e01f3f3b2a4f7a4aee06e6bb99",
       "essay-feedback-handler.js": "8f6d00b1d5bd972ef915ef6d19a211f0a75dce1c7f58880bac2884621b5de60e"
     }
+  },
+  "fullMockRecordingReview": {
+    "files": {
+      "full-mock/aggregation.js": "73a356dec63e291995cb1a7c785ca4d389bbe4b7aa1a8e490bf881341ac7ef7b",
+      "full-mock/api.js": "121f4ff23dc1c048caf0b5d0e29caa303d942b9be2d0c3dc20b178c4e4f642e2",
+      "full-mock/assessment.js": "d8d6f3ca895820a44b607212f57c614085969de875d599e8e5dea9b17bc552c3",
+      "full-mock/exclusions.js": "35857f114e9b4376317fc08acd36c46af1c2a340f980ae8a51d7c4336e2b0a84",
+      "full-mock/recording.js": "6d94adeaf9f29a0b5a503dbcc201cbf65c6f12373206c9d68ecfd674231d781b",
+      "full-mock/report.js": "bc58534d36787df6a6d31523c013928f4a61f5c650c65ad776d51a3488348547",
+      "mock-result-review.js": "78d325292ba4f1806b59e5f68ab7f41f9b2ec68a27e97c60a4b37ce130f18aab",
+      "content/full-mock/scoring-lock.json": "2dd1ab02ae5c9563d14ff45d298f606da8deb68851c20e704a02d5b960de5ca9",
+      "public/admin.html": "856e1bd33a603838d8a3593d239409f0e3ff20a49cb69a2138c954044fcf3970",
+      "public/admin-full-mock-recovery.js": "a614146af6624c906e69d7fdbf71ad05e106aab88a9777068c142fd53a5b901c",
+      "public/admin-result-review.js": "98bd774818d758e4151570545eadabeb2bba834247b4c0a538916117035d51ce"
+    }
   }
 }
