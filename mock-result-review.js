@@ -117,7 +117,9 @@ function fullPlan(a,paper,at){
   ||a.assessment.independentRecovery?.status==='running';
  const plan=common(a,'full',result,unresolved,!!busy,hash({attempt:metadata(a)}));
  const permanentOnly=unresolved.length>0&&unresolved.every(row=>row.status==='unrecoverable');
- if((require('./full-mock/aggregation').needsAllQuestions(a)&&!permanentOnly&&!plan.started)||require('./full-mock/aggregation').recoveringExclusions(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
+ const activeExcludedRecovery=require('./full-mock/aggregation').recoveringExclusions(a)
+  && (busy||['armed','running','scheduled'].includes(a.assessment.recovery?.status));
+ if((require('./full-mock/aggregation').needsAllQuestions(a)&&!permanentOnly&&!plan.started)||activeExcludedRecovery)return {...plan,canAnalyse:false,canRetry:false,canPublish:false,
   problem:unresolved.length?'This report is waiting for all responses to be scored. Saved marks and answers are retained.':null};
  if(unresolved.some(row=>{const job=a.assessment.items[row.id],response=a.responses[row.index+1];return !response?.sealed||job&&(job.inputHash!==require('./full-mock/aggregation').inputHash(response)||job.snapshotHash!==a.assessment.snapshotHash||job.status==='assessed');}))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,integrityIssue:true,problem:'Saved assessment inputs or native results could not be verified. Input recovery is required.'};
  const uploadsPending=unresolved.some(row=>['missing-recording','recording-not-ready'].includes(row.code));
@@ -179,6 +181,8 @@ async function fullAction({store,uid,id,body,at,validate,queue}){
   a.instructorReview.publication.exclusionsHash=hash(a.assessment.exclusions);
   a.instructorReview.publication.reviewedExclusions=Object.fromEntries(plan.questions.map(row=>[row.id,hash(a.assessment.exclusions[row.id])]));
   if(!require('./full-mock/aggregation').aggregate(record.paper,a).ready)throw fail('The remaining report could not be verified.');
+  if(require('./full-mock/aggregation').recoveringExclusions(a))
+   Object.assign(a.assessment.excludedRecovery,{status:'published',finishedAt:at});
   a.assessment.status='complete';a.assessment.finishedAt=at;a.assessment.recovery={...a.assessment.recovery,status:'complete'};delete a.assessment.recovery.nextAt;return a;
  });
  if(saved.assessment.status==='processing')queue(uid,id);

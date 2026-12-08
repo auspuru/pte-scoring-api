@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "42e06b593a93f435b9569d3f43f6bb9ba0bd4dbf4646fa74dbea62baa085d1d4",
+        "sha256": "bc58534d36787df6a6d31523c013928f4a61f5c650c65ad776d51a3488348547",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -216,7 +216,7 @@
         "version": null
       },
       "mock-result-review.js": {
-        "sha256": "f9132ae61825c23d62a1703621517bbd899f19df365aeabfcc862932c47b3511",
+        "sha256": "78d325292ba4f1806b59e5f68ab7f41f9b2ec68a27e97c60a4b37ce130f18aab",
         "version": null
       },
       "public/essay-scoring.js": {

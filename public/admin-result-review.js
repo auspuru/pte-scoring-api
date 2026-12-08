@@ -28,7 +28,7 @@
    for(let poll=0;poll<450&&host.isConnected;poll++){
     const r=current.review;
     if(r.published)break;
-    if(!r.started||!r.busy&&r.canRetry){current=check(await request({action:'analyse',operation:operation('analyse:'+r.evidenceHash),evidenceHash:r.evidenceHash}));commit(current);}
+    if(!r.busy&&(!r.started&&r.canAnalyse!==false||r.canRetry)){current=check(await request({action:'analyse',operation:operation('analyse:'+r.evidenceHash),evidenceHash:r.evidenceHash}));commit(current);}
     if(current.review.canPublish||!current.review.busy&&!current.review.canRetry)break;
     await pause();if(!host.isConnected)break;current=check(await request());commit(current);notice('Retry rounds '+current.review.retries+'/2 · '+current.review.assessedCount+' assessed. Waiting for missing assessments…');
    }
