@@ -113,7 +113,8 @@ function fullPlan(a,paper,at){
  for(const row of unresolved){const {response,job}=row;delete row.response;delete row.job;
   Object.assign(row,fullQuestionStatus(row.type,response,job));
  }
- const busy=a.status!=='submitted'||a.assessment.status==='processing'||a.assessment.lease?.expiresAt>at;
+ const busy=a.status!=='submitted'||a.assessment.status==='processing'||a.assessment.lease?.expiresAt>at
+  ||a.assessment.independentRecovery?.status==='running';
  const plan=common(a,'full',result,unresolved,!!busy,hash({attempt:metadata(a)}));
  const permanentOnly=unresolved.length>0&&unresolved.every(row=>row.status==='unrecoverable');
  if((require('./full-mock/aggregation').needsAllQuestions(a)&&!permanentOnly&&!plan.started)||require('./full-mock/aggregation').recoveringExclusions(a))return {...plan,canAnalyse:false,canRetry:false,canPublish:false,

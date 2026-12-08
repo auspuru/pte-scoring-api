@@ -182,7 +182,8 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     // identical retry can finish it; simultaneous uploads cannot bypass limits.
     await store.update(req.fullMock.uid, req.params.id, state => { session.registerChunk(state, token, req.params.segment, secret, sequence, metadata, now()); return state; });
     await store.putChunk(req.fullMock.uid, req.params.id, req.params.segment, sequence, mime, bytes);
-    await store.update(req.fullMock.uid, req.params.id, state => { const { segment: saved } = session.findSegment(state, token, req.params.segment, secret, now()); saved.chunks[sequence].stored = true; return state; });
+    record.state = await store.update(req.fullMock.uid, req.params.id, state => { const { segment: saved } = session.findSegment(state, token, req.params.segment, secret, now()); saved.chunks[sequence].stored = true; return state; });
+    await settle(record,req.fullMock.uid);
     res.json({ saved: true, ...metadata, stored: true });
   }));
   router.post('/attempts/:id/segments/:segment/finish', wrap(async (req, res) => res.json(view(await change(req, state => session.finishSegment(state, req.body.itemToken, req.params.segment, req.body.segmentToken, req.body.chunks, now()), { controlling: false })))));

@@ -1244,15 +1244,21 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   async function wakeMedia(uid, id) {
     const record = await store.get(uid, id); if (!record?.state.assessment) return;
-    if(require('../mock-result-review').held(record.state))return record.state;
-    const changed = record.paper.questions.some((candidate, index) => {
-      const job = record.state.assessment.items[candidate.id], response=record.state.responses[index+1];
-      if (require('./exclusions').validExclusion(record.state,candidate,response,job)) return false;
-      return SPOKEN.has(candidate.question.type) && ['pending','assessed'].includes(job?.status) && (job.inputHash !== inputHash(response) || recoverableUploadDelay(job, response));
+    const needsMedia = state => !require('../mock-result-review').held(state)
+      && !recoveringExclusions(state) && record.paper.questions.some((candidate, index) => {
+        const job=state.assessment.items[candidate.id],response=state.responses[index+1];
+        return SPOKEN.has(candidate.question.type) && ['pending','assessed'].includes(job?.status)
+          && !require('./exclusions').validExclusion(state,candidate,response,job)
+          && (job.inputHash!==inputHash(response)||recoverableUploadDelay(job,response));
+      });
+    if (!needsMedia(record.state)) return record.state;
+    const state = await store.update(uid,id,state=>{
+      validate(state);
+      if(needsMedia(state))state.assessment.status='processing';
+      return state;
     });
-    if (!changed) return record.state;
-    const state = await store.update(uid, id, state => { validate(state); if (state.assessment.status !== 'processing') state.assessment.status = 'processing'; return state; });
-    queue(uid, id); return state;
+    if(state.assessment.status==='processing')queue(uid,id);
+    return state;
   }
   function queue(uid, id) {
     const key = uid + ':' + id; if (closing || jobs.has(key) || jobs.size >= concurrency) return jobs.get(key);
@@ -1374,6 +1380,11 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             assessment.unavailableReassessmentJobs[id]=attempted;
             recovery.unavailableJobs||={};
             recovery.unavailableJobs[id]=attempted;
+            if(recovery.operation){
+              const operation=assessment.retryUnavailableOperations[recovery.operation];
+              operation.unavailableJobs||={};
+              operation.unavailableJobs[id]=attempted;
+            }
             assessment.items[id]=original;
             assessment.exclusions[id]=excluded;
           }
