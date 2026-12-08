@@ -331,6 +331,36 @@ async function fixture(t, options = {}) {
   return { id, store, engine, engines, directory, state:async () => (await store.get('alice', id)).state };
 }
 
+test('Background scoring resumes submissions frozen before and during the practice SWT rollout', async t => {
+  const { stateFor } = require('../full-mock/assessment');
+  const { LUNA_MODEL } = require('../mock-content-provider');
+  const pins = require('../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
+  const providerConfiguration = configuration({}, LUNA_MODEL, LUNA_MODEL);
+  for (const release of ['during', 'before']) {
+    const f = await fixture(t, { providerConfiguration });
+    const snapshot = structuredClone(f.engine.snapshot);
+    for (const pin of (release === 'before' ? pins : pins.slice(0, 1))) {
+      Object.assign(snapshot.scoringSources.files, pin.previousFiles);
+      assert.equal(digest(snapshot.scoringSources), pin.previousDigest);
+    }
+    const original = stateFor(snapshot);
+    await f.store.update('alice', f.id, state => { state.assessment = original; return state; });
+    const unexpected = structuredClone(snapshot);
+    unexpected.scoringSources.files['server.js'].sha256 = '0'.repeat(64);
+    assert.throws(() => f.engine.validate({ paperHash:unexpected.paperHash, assessment:stateFor(unexpected) }), { status:409 });
+    const responses = (await f.state()).responses;
+    await f.engine.recover();
+    await f.engine.drain();
+    const report = await f.engine.results('alice', f.id);
+    assert.equal(report.ready, true);
+    assert.equal(report.assessedCount, 65);
+    const recovered = await f.state();
+    assert.deepEqual(recovered.responses, responses);
+    assert.deepEqual(recovered.assessment.snapshot, snapshot);
+    assert.equal(recovered.assessment.snapshotHash, original.snapshotHash);
+  }
+});
+
 function snapshotBeforeSwtVocabulary(current) {
   const snapshot = require('./helpers/sst-coaching-baseline').sstCoachingBaseline(current);
   const pins = require('../content/full-mock/swt-vocabulary-upgrade-pins.json');

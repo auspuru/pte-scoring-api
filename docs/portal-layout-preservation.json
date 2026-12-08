@@ -930,5 +930,18 @@
       "public/admin-full-mock-recovery.js": "a614146af6624c906e69d7fdbf71ad05e106aab88a9777068c142fd53a5b901c",
       "public/admin-result-review.js": "98bd774818d758e4151570545eadabeb2bba834247b4c0a538916117035d51ce"
     }
+  },
+  "recordingRecoveryFixtureUpdate": {
+    "files": {
+      "tests/full-mock-unclear-audio.test.js": "2164209440ce874cba0ae4d25634298b430d2eb6299fd1f681c7de7bb36eb7f9"
+    }
+  },
+  "practiceSwtAssessmentCompatibility": {
+    "files": {
+      "server.js": "386e82565105ff7a16b555317fc5ac3519d1259476da1c187240097a8627633e",
+      "full-mock/assessment.js": "fa6f895ce2cf0bbc9de151d0c01822074e59aa5ced2f6eac4bc0f3ca5fc848b2",
+      "content/full-mock/scoring-lock.json": "bf187aae68130dad9287fa2b7aa8e8248f9d00637dc26cb0e29257eec731e65c",
+      "content/full-mock/practice-swt-first-assessment-compatible-pins.json": "445aa734cd8d42248490af89275f782db9914bc35b916696f7666b2446af893b"
+    }
   }
 }
