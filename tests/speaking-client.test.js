@@ -124,6 +124,60 @@ test('Speaking Practice shows decimal /90 delivery and US Prosody with recording
  assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);
  h.controller.reset();
 });
+test('Prosody is the only Fluency mark and a retry keeps confirmed marks visible',async()=>{
+ const h=harness();
+ const attempt=await deliveryReport(h,{},'rs');
+ const delivery=require('../speaking-delivery');
+ const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+ const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+ const hash='verified-fixture-recording';
+ attempt.recording.hash=hash;
+ attempt.deliveryBandPolicy=delivery.PRACTICE_PROSODY_VERSION;
+ attempt.fluencyPolicy=AZURE_CONTENT_VERSION;
+ attempt.assessment={status:'pending'};
+ attempt.result=null;
+ await h.click({speakingAttempt:attempt.id});
+ const html=()=>h.host.innerHTML;
+ assert.match(html(),/speaking-metric fluency is-pending[^]*?\>Fluency</);
+ assert.doesNotMatch(html(),/speaking-metric prosody|\>Oral fluency</);
+ const azure={status:'assessed',recordingHash:hash,deliveryVersion:attempt.deliveryBandPolicy,
+  deliveryProvider:'azure-speech-pronunciation',prosodyLocale:'en-US',deliveryEvidence:{sufficient:true},
+  pronunciation:{score:4,maximum:5,raw:94},fluency:{score:null,maximum:5}};
+ attempt.result={version:SINGLE_REVIEW_VERSION,recordingHash:hash,total:2,maximum:3,scoringMode:'ai',
+  contentReview:{marks:[2]},deliveryComparisons:{azure}};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/speaking-metric content is-ready[^]*?<strong>4<\/strong>/);
+ assert.match(html(),/speaking-metric pronunciation is-ready[^]*?<strong>84\.6<\/strong>/);
+ assert.match(html(),/speaking-metric fluency is-pending[^]*?Pending<\/span>/);
+ attempt.assessment.status='complete';
+ azure.fluency={score:2,maximum:5,raw:80,monotone:true};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/speaking-metric fluency is-ready[^]*?\>Fluency<[^]*?<strong>72<\/strong><span>\/ 90/);
+ assert.match(html(),/Monotone detected/);
+ assert.doesNotMatch(html(),/speaking-metric prosody|\>Oral fluency</);
+ azure.fluency={score:5,maximum:5};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/speaking-metric fluency is-pending[^]*?Unavailable<\/span>/);
+ azure.fluency={score:null,maximum:5};
+ azure.pronunciation=null;
+ azure.deliveryEvidence.fluencyCoverageHold=true;
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/Retry pronunciation/);
+ assert.doesNotMatch(html(),/Record a new attempt<\/button>/);
+ attempt.assessment={status:'error',error:'Saved fixture.',retryBlocked:true};
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/Your recording and any confirmed marks are saved/);
+ assert.match(html(),/Record a new attempt/);
+ assert.doesNotMatch(html(),/Retry pronunciation|Retry audio assessment/);
+ await h.click({speakingAction:'submit'});
+ assert.equal(h.requests.filter(request=>request.url.endsWith('/submit')).length,0);
+ attempt.result=null;
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(html(),/Your recording and any confirmed marks are saved/);
+ assert.doesNotMatch(html(),/Retry assessment<\/button>/);
+ h.controller.reset();
+});
+
 test('Only explicit insufficient audio evidence displays the speech-length message',async()=>{
  const h=harness();await deliveryReport(h,{deliveryEvidence:{sufficient:false,spokenWords:2,durationSeconds:1},deliveryStatus:'Not enough speech for a reliable estimate.'});
  assert.match(h.host.innerHTML,/Not enough speech/);assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);h.controller.reset();

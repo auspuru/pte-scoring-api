@@ -47,9 +47,10 @@ test('Azure aggregation retains explicit monotone evidence without deriving it f
 
 test('The practice pilot scores Prosody as Fluency and preserves the independent pronunciation signal', () => {
  const options={bandPolicy:delivery.PRACTICE_PROSODY_VERSION,questionType:'rs'};
- const chunk={accuracy:96.4,fluency:91.1,prosody:81.6,monotone:true};
+ const chunk={accuracy:96.4,fluency:91.1,prosody:81.6,pronScore:89.2,monotone:true,duration:4e7,weight:4};
  const result=delivery.aggregate([chunk],options);
  assert.equal(result.pronunciation.raw,96.4);
+ assert.deepEqual(result.azurePronunciationComparison,{pronunciationComposite:89.2,pronunciationAccuracy:96.4,prosody:81.6});
  assert.equal(result.pronunciation.monotone,true);
  assert.equal(result.fluency.raw,81.6);
  assert.equal(result.fluency.score,2);
@@ -61,7 +62,119 @@ test('The practice pilot scores Prosody as Fluency and preserves the independent
  assert.equal(delivery.aggregate([{...chunk,prosody:0}],options).fluency.score,0);
 });
 
-test('New Speaking Practice uses US English Azure marks and publishes optional Prosody without contextual retry', async t => {
+test('Pilot Fluency weights recognized speech and counts chunks with only Prosody', () => {
+ const options={bandPolicy:delivery.PRACTICE_PROSODY_VERSION,questionType:'di'};
+ const first={accuracy:98,fluency:99,prosody:80,duration:28e7,weight:28};
+ const last={accuracy:null,fluency:null,prosody:100,duration:2e7,weight:28};
+ const assessed=delivery.aggregate([first,last],options);
+ assert.equal(assessed.fluency.raw,81.3);
+ assert.equal(assessed.pronunciation.raw,98);
+ assert.equal(delivery.aggregate([{...first,prosody:100},{...last,prosody:80}],options).fluency.raw,98.7);
+ assert.equal(delivery.aggregate([first,{...last,duration:0}],options).fluency.score,null);
+});
+
+test('Pilot practice retries recover missing traits without replacing confirmed marks or evidence',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'prosody-retry-practice-'));
+ const express=require('express'),app=express();app.use(express.json());
+ const {questions}=require('../content/speaking-bank');
+ const question=questions.find(q=>q.type==='rs');
+ const assessed=(accuracy,prosody,duration,monotone=false)=>({
+  RecognitionStatus:'Success',Duration:duration*1e7,NBest:[{
+   PronunciationAssessment:{AccuracyScore:accuracy,FluencyScore:99,ProsodyScore:prosody,PronScore:85},
+   Words:[{Word:'students',PronunciationAssessment:{Feedback:{Intonation:{ErrorTypes:monotone?['Monotone']:[]}}}}],
+  }],
+ });
+ const cases=[
+  {results:[assessed(98,undefined,4),assessed(94,80,4,true)],first:[88.2,undefined],final:[88.2,72],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,80,1)],first:[undefined,undefined],final:[88.2,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,90,4,true),assessed(98,80,1)],first:[undefined,81],final:[88.2,81],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,undefined,4)],first:[undefined,undefined],final:[88.2,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,80,1),assessed(98,90,4)],first:[undefined,undefined],final:[88.2,81],monotone:false,hold:false,fraction:1},
+ ];
+ const calls=cases.map(()=>0);
+ let uncertainCalls=0;
+ let contentCalls=0;
+ const lab=require('../speaking-lab').installSpeakingLab(app,{
+  directory,verifyToken:()=> 'alice',getAccount:async()=>({}),deliveryAssessmentAvailable:true,
+  gradePearsonContent:async(q,recording,{singleReview})=>{
+   contentCalls++;
+   return {version:singleReview,recordingHash:recording.hash,total:2,maximum:3,transcript:q.text,
+    scoringMode:'ai',contentStatus:'assessed',contentReview:{marks:[2]}};
+  },
+  assessDelivery:(recording,options)=>{
+   const fixture=delivery.pcmData(Buffer.from(recording.data,'base64'))[0];
+   assert.equal(options.bandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+   return delivery.assessRecording(recording,{...options,apiKey:'test',endpoint:'https://fixture.invalid',
+    request:async()=>{
+     if(fixture===cases.length){
+      uncertainCalls++;
+      throw Error('Connection lost after the request might have started.');
+     }
+     return {ok:true,json:async()=>cases[fixture].results[calls[fixture]++]};
+    }});
+  },
+ });
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(async()=>{lab.stopPracticeAssessments();await lab.waitForAssessments();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port+'/api/speaking/attempts';
+ const post=async(route,body,type='application/json')=>{
+  const response=await fetch(base+route,{method:'POST',headers:{'Content-Type':type},body:type==='application/json'?JSON.stringify(body):body});
+  const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value;
+ };
+ for(const type of ['ra','rs','di','rl','sgd','rts']){
+  const id=randomUUID(),questionId=questions.find(q=>q.type===type).id;
+  await post('',{id,questionId});
+  assert.equal((await lab.store.get('alice',id)).deliveryBandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+ }
+ const savedDraftId=randomUUID();
+ await post('',{id:savedDraftId,questionId:question.id});
+ await lab.store.update('alice',savedDraftId,saved=>({...saved,deliveryBandPolicy:delivery.STRICT_VERSION}));
+ await post('',{id:savedDraftId,questionId:question.id});
+ assert.equal((await lab.store.get('alice',savedDraftId)).deliveryBandPolicy,delivery.STRICT_VERSION);
+ const marks=result=>[result.pronunciation?.score90,result.fluency?.score90];
+ for(const [index,scenario] of cases.entries()){
+  const id=randomUUID();await post('',{id,questionId:question.id});
+  await post('/'+id+'/recording',delivery.pcmWav(Buffer.alloc(4*16000*2,index)),'audio/wav');
+  await lab.waitForAssessments();
+  const first=await (await fetch(base+'/'+id)).json();
+  assert.equal(first.assessment.status,'pending');
+  assert.deepEqual(marks(first.result),scenario.first);
+  await require('node:timers/promises').setTimeout(1100);
+  await lab.waitForAssessments();
+  const final=await (await fetch(base+'/'+id)).json();
+  assert.equal(final.assessment.status,'complete');
+  assert.equal(final.result.fluencyLabel,'Fluency');
+  assert.equal(final.result.total,2);
+  assert.equal(final.result.azurePronunciationComparison,undefined);
+  assert.equal(final.result.prosodyScore90,undefined);
+  assert.deepEqual(marks(final.result),scenario.final);
+  assert.equal(final.result.prosodyMonotone,scenario.monotone);
+  assert.equal(Boolean(final.result.deliveryEvidence.fluencyCoverageHold),scenario.hold);
+  assert.equal(final.result.deliveryEvidence.azureRecognizedFraction,scenario.fraction);
+  const saved=await lab.store.get('alice',id);
+  assert.equal(saved.deliveryBandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+  assert.equal(saved.result.deliveryComparisons.azure.fluency.acousticFluency,undefined);
+  if(index===0)assert.deepEqual(saved.result.deliveryComparisons.azure.azurePronunciationComparison,
+    {pronunciationComposite:85,pronunciationAccuracy:94,prosody:80});
+  assert.deepEqual((await post('/'+id+'/submit',{})).result,final.result);
+ }
+ assert.deepEqual(calls,cases.map(()=>2));
+ assert.equal(contentCalls,cases.length);
+ const blockedId=randomUUID();
+ await post('',{id:blockedId,questionId:question.id});
+ await post('/'+blockedId+'/recording',delivery.pcmWav(Buffer.alloc(4*16000*2,cases.length)),'audio/wav');
+ await lab.waitForAssessments();
+ const blocked=await (await fetch(base+'/'+blockedId)).json();
+ assert.equal(blocked.assessment.status,'error');
+ assert.equal(blocked.assessment.retryBlocked,true);
+ assert.equal(blocked.result.total,2);
+ assert.deepEqual((await post('/'+blockedId+'/submit',{retryAssessment:true})).assessment,blocked.assessment);
+ const history=await (await fetch(base)).json();
+ assert.equal(history.find(a=>a.id===blockedId).assessment.retryBlocked,true);
+ assert.equal(uncertainCalls,1);
+});
+
+test('Saved Speaking Practice attempts keep native Fluency and separate Prosody feedback', async t => {
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'strict-speaking-practice-'));
  const express=require('express'),app=express();app.use(express.json());
  const q=require('../content/speaking-bank').questions.find(q=>q.type==='rs');
@@ -95,6 +208,7 @@ test('New Speaking Practice uses US English Azure marks and publishes optional P
  };
  for(const [audio,expectedFluency,expectedProsody] of [[6,82,73.4],[7,undefined,null]]){
   const id=randomUUID();await post('',{id,questionId:q.id});
+  await lab.store.update('alice',id,saved=>({...saved,deliveryBandPolicy:delivery.STRICT_VERSION}));
   const uploaded=await post('/'+id+'/recording',Buffer.alloc(200,audio),'audio/webm');
   assert.equal(uploaded.assessment.status,'pending');
   await lab.waitForAssessments();

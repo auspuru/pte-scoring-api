@@ -1,0 +1,22 @@
+{
+  "previousDigest": "86a4025c825933685058be8d41b479d4748a1b21d237386674db3d80973b1bb5",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "ec04cd23290c79d9ff97231353cdd648a27b49932531a4fb808153add327894b",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "c4bf607d44999379ca71173adadd39108711f3e576f903e8625f562ebd5810e9",
+      "version": "azure-delivery-2026-12-02.1"
+    },
+    "speaking-lab.js": {
+      "sha256": "c0dd4705c625ff33625477b186e5e74c60b18437241f7b78fd9ef18d77415aee",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "fcb830c3e56ce58587268db5c2a3cc07e7b57dbdf1d47d6f42a2b3489c4bfddf",
+    "speaking-delivery.js": "5dbe72f0161d043db0d453fdb0d216a1373cd1634c90526c1b6ba12a7657fc11",
+    "speaking-lab.js": "9f27a0958a4f42b776ba91c10683c6db1236edaa10ab194ce75fe883ce17ed48"
+  }
+}
