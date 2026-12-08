@@ -60,7 +60,7 @@ test('The worker releases the final confirmed unclear recording as soon as other
  const store=createStore({directory}),f=fixture();await store.create(owner,f.state.id,paper,()=>f.state,1000);let calls=0;
  const engine=assessment.createEngine({store,paper,now:()=>3000,assemble:async()=>({status:'ready',recording:{}}),adapters:{assess:async(q,r,{previous})=>{calls++;return {status:'failed',reason:'transcription-unavailable',stages:previous};}}});t.after(()=>engine.stop());
  await engine.request(owner,f.state.id,{retry:true});await engine.drain();const saved=(await store.get(owner,f.state.id)).state;
- assert.equal(saved.assessment.status,'complete');assert.equal(aggregate(paper,saved).excludedCount,1);assert.equal(saved.assessment.recovery.retries,0);assert.equal(calls,1);
+ assert.equal(saved.assessment.status,'complete');assert.equal(aggregate(paper,saved).excludedCount,1);assert.equal(saved.assessment.recovery.retries,0);assert.equal(calls,0,'Confirmed unusable audio does not need another paid assessment');
 });
 test('A confirmed insufficient-speech delivery receipt retains its partial trait and marks audio quality',async()=>{
  const engine=adapters.createAdapters({transcribe:async()=>{throw Error('Reuse transcript');},gradeSpeaking:async()=>{throw Error('Reuse content');},assessDelivery:async()=>({deliveryEvidence:{sufficient:false},pronunciation:{status:'scored',score:3},fluency:{status:'unavailable'}})});
@@ -124,6 +124,7 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  const store=createStore({directory}),{state}=twoFailedAsqs();
  const a=state.assessment;
  Object.assign(a.snapshot.scoringSources.files,
+   require('../content/full-mock/full-mock-recording-review-compatible-pins.json').previousFiles,
    require('../content/full-mock/essay-practice-sample-compatible-pins.json').previousFiles, require('../content/full-mock/essay-coverage-retry-compatible-pins.json').previousFiles,
    require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles,
    require('../content/full-mock/essay-openai-output-budget-compatible-pins.json').previousFiles,
@@ -151,7 +152,8 @@ test('The durable essay budget reopens only the old failed Full Mock essay', asy
  const a=state.assessment;
  a.recovery={version:1,status:'held',retries:6};
  a.items[selected.id].stages.writing={status:'failed',uncertain:false,recoveryBlocked:true,failureCode:'ESSAY_OPENAI_OUTPUT_LIMIT'};
- Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/essay-practice-sample-compatible-pins.json').previousFiles, require('../content/full-mock/essay-coverage-retry-compatible-pins.json').previousFiles,require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles);
+ Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/full-mock-recording-review-compatible-pins.json').previousFiles,
+   require('../content/full-mock/essay-practice-sample-compatible-pins.json').previousFiles, require('../content/full-mock/essay-coverage-retry-compatible-pins.json').previousFiles,require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles);
  a.snapshotHash=digest(a.snapshot);
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
  const companion=structuredClone(Object.fromEntries(Object.entries(a.items).filter(([id])=>id!==selected.id)));
