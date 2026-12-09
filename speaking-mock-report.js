@@ -172,6 +172,16 @@ function summarize(a,{includeArchived=false,provisional=false}={}){
     assessment:'Provisional Speaking practice estimate. Pearson item difficulty and proprietary scaling are not available.',
     provider:azure.provider,requiredProviders:['azure'],...(includeArchived?{openai:providerReport(a,'gpt')}:{}),azure};
 }
+const RESPONSE_WAIT_MS=10*60*1000;
+function assessmentProgress(a,at,azure=summarize(a).azure){
+  const {assessedCount,excludedCount,missingQuestions}=azure;
+  const delayedItems=missingQuestions.flatMap(({index,missing})=>{
+    const response=a.responses?.[index];
+    if(!response?.recording?.hash||!Number.isFinite(response.savedAt)||at-response.savedAt<RESPONSE_WAIT_MS)return [];
+    return [{number:a.questions.slice(0,index+1).filter(question=>question.type!=='intro').length,missing}];
+  });
+  return {assessedCount,excludedCount,pendingCount:missingQuestions.length,delayedItems};
+}
 function provisionalWait(a){
   return fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&
     !require('./mock-result-review').held(a) ? FAST_PROVISIONAL_AFTER_MS : PROVISIONAL_AFTER_MS;
@@ -187,4 +197,4 @@ function provisionalReport(a,now,{awaitingPublication=false}={}){
     return {...report,azure:{...report.azure,status:'provisional'}};
   return report.azure.status==='provisional'?report:null;
 }
-module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,provisionalWait,dueForProvisional,provisionalReport};
+module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,assessmentProgress,provisionalWait,dueForProvisional,provisionalReport};

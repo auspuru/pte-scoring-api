@@ -533,17 +533,16 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
   }
   async function status(uid,a,{hydrated,storedRows}={}){
     if(require('./mock-result-review').held(a)){
-      const saved=report.summarize(hydrated??await hydrate(uid,a)).azure;
-      return{status:'awaiting-instructor',ready:false,accountedFor:saved.assessedCount+saved.excludedCount,total:a.questionCount,delayed:true};
+      const candidate=hydrated??await hydrate(uid,a),progress=report.assessmentProgress(candidate,now());
+      return {status:'awaiting-instructor',ready:false,accountedFor:progress.assessedCount+progress.excludedCount,total:a.questionCount,delayed:true,...progress};
     }
-    if(submission.blocked(a))return submission.progress(a);const ready=a.status==='submitted'&&complete(a);if(ready)return{status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount};
-    const candidate=hydrated??await hydrate(uid,a),rows=storedRows??await jobs.list(uid,a.id),s=report.summarize({...candidate,status:'submitted'}),held=rows.some(r=>r.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[r.data.index],r.data.index));
-    const accountedFor=s.azure.assessedCount+s.azure.excludedCount;
-    const delayed=held||now()-(a.finishedAt||now())>=report.provisionalWait(a);
-    const delayedItems=delayed?s.azure.missingQuestions.map(({index,missing})=>({
-      number:candidate.questions.slice(0,index+1).filter(question=>question.type!=='intro').length,missing
-    })):[];
-    return{status:held?'delayed':'preparing',ready:false,accountedFor,total:a.questionCount,delayed,...(delayedItems.length?{delayedItems}:{})};
+    if(submission.blocked(a))return submission.progress(a);
+    if(a.status==='submitted'&&complete(a))return {status:'ready',ready:true,accountedFor:a.questionCount,total:a.questionCount,...report.assessmentProgress(a,now())};
+    const candidate=hydrated??await hydrate(uid,a),rows=storedRows??await jobs.list(uid,a.id);
+    const progress=report.assessmentProgress(candidate,now());
+    const held=rows.some(row=>row.status==='needs_attention'&&!report.exclusionFor(candidate,candidate.questions[row.data.index],row.data.index));
+    return {status:held?'delayed':'preparing',ready:false,accountedFor:progress.assessedCount+progress.excludedCount,
+      total:a.questionCount,delayed:held||progress.delayedItems.length>0,...progress};
   }
   async function sweep(){
     if(sweeping)return;

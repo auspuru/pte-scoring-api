@@ -1,0 +1,22 @@
+{
+  "previousDigest": "5997e374cfe349321bdccd1691a6fe81c0230a8c562e0f910a156ce27480edfc",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "3eaa53acde517141943bf8244b33b8ea0a9fe153e48d63f4e49fbcad804fa8d9",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/exclusions.js": {
+      "sha256": "35857f114e9b4376317fc08acd36c46af1c2a340f980ae8a51d7c4336e2b0a84",
+      "version": null
+    },
+    "full-mock/report.js": {
+      "sha256": "bc58534d36787df6a6d31523c013928f4a61f5c650c65ad776d51a3488348547",
+      "version": "full-mock-report-2026-10-29.1"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "3b2d48f274896a980911f4e8d90b6e4d85f681decb9fcba271a197fc03b635d5",
+    "full-mock/exclusions.js": "35c0276321154dc8c461350b9f0be53a804e7e4f1c7b479592440c483a3f132c",
+    "full-mock/report.js": "02a29f4eaa67f4c8ccdc9e80dcb92fc9841c76903b98dc1d5529a7b8523c7d09"
+  }
+}

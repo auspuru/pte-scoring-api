@@ -1001,5 +1001,17 @@
     "listeningFunctions": {
       "nextQuestion": "b6c5355445d6dedd7107c06f4a093cd8da35c4db8a4b7b9eae50f08ff6c16bb8"
     }
+  },
+  "verifiedInterruptionPublication": {
+    "scope": "Phase 4B verified interruption and saved assessment progress presentation.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "2c8edd2ac4d0a06f09934f2ae66657ae9a882bd1e8825cbb1f679e8f6e565308",
+      "public/full-mock-report.js": "701fc6c5ce63b35605eeb0cd341de932d62b74543db3486921c077e7338f3268",
+      "public/speaking-mock-client.js": "beeda7d0cc0dbd8c32e767c451463d890657528eda387fabd6b90c1c9dfb4729",
+      "speaking-mock-report.js": "c09f397537044fce5452c94ccf03b8628693534b9bb36eae190f4ea129cb1443",
+      "speaking-mock-jobs.js": "3475e56c4a75f95897ec2ced3e0d1027efc2311f1c7cc72552579686c223a0d9",
+      "speaking-mock.js": "1f2475c656b82f999ac8b87ef35700403d075673daa53307cbfd2e2a886ff317",
+      "tests/full-mock-unclear-audio.test.js": "ee479fc754058140db49ba986bf308ba9f84171ec0dcdcc06ef4a7c803d0c63a"
+    }
   }
 }

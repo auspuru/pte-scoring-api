@@ -5,6 +5,8 @@ const VERSION = 'full-mock-audio-exclusion-2026-11-01.1';
 const DELIVERY_VERSION = 'full-mock-instructor-delivery-exclusion-2026-11-02.1';
 const AUTOMATIC_VERSION = 'full-mock-final-question-release-2026-11-02.1';
 const UNCLEAR_AUDIO_VERSION = 'full-mock-unclear-audio-release-2026-11-04.1';
+const INTERRUPTED_VERSION = 'full-mock-verified-interruption-v1';
+const INTERRUPTION_ASSEMBLY_VERSION = 'full-mock-recording-2026-10-29.2';
 const TRANSCRIPTION_VERSION = 'full-mock-instructor-transcription-exclusion-2026-11-04.1';
 const AVAILABLE_VERSION = 'full-mock-available-marks-exclusion-2026-11-06.1';
 const EXCLUDED_RECOVERY_VERSION = 'full-mock-excluded-recovery-v2';
@@ -23,8 +25,20 @@ const inputHash = response => require('./aggregation').inputHash(response);
 const automaticOperation = (state,candidate,response,job) => 'automatic-final:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
 const unclearOperation = (state,candidate,response,job) => 'unclear-audio:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
 const responseIdentity = response => digest({token:response.token,sealed:response.sealed,reason:response.reason,answer:response.answer});
+const interruptedOperation = (state,candidate,response,job) => 'verified-interruption:'+digest({attempt:state.id,question:candidate.id,input:inputHash(response),snapshot:state.assessment.snapshotHash,job:digest(job)}).slice(0,40);
+function verifiedInterruption(state,candidate,response,job) {
+  const a=state.assessment,proof=job?.recordingInterruption;
+  return spoken.has(candidate.question.type)&&response?.sealed&&job?.status==='pending'&&job.reason==='interrupted-recording'
+      &&job.inputHash===inputHash(response)&&job.snapshotHash===a.snapshotHash&&!job.result&&!job.uncertain&&!job.recoveryBlocked
+      &&!Object.keys(job.stages||{}).length&&proof?.version===INTERRUPTED_VERSION&&/^[a-f0-9]{64}$/.test(proof.recordingHash)
+      &&proof.assemblyVersion===INTERRUPTION_ASSEMBLY_VERSION&&Number.isFinite(proof.seconds)&&proof.seconds>0&&proof.seconds<=candidate.question.seconds+0.5
+    && require('./recording').recoveryStatus(response,job)?.code==='interrupted-recording';
+}
 function validExclusion(state, candidate, response, job) {
   const value = state.assessment?.exclusions?.[candidate.id];
+  if(value?.version===INTERRUPTED_VERSION)return !!(value.reason==='interrupted-recording'&&verifiedInterruption(state,candidate,response,job)
+    &&value.inputHash===job.inputHash&&value.snapshotHash===job.snapshotHash&&value.previousJobHash===digest(job)
+    &&value.operation===interruptedOperation(state,candidate,response,job)&&Number.isFinite(value.at)&&typeof value.note==='string'&&value.note.length>=10);
   if(value?.reason==='instructor-review-unavailable')return require('../mock-result-review').fullExclusion(state,candidate,response,job,value);
   if(require('./aggregation').needsAllQuestions(state) &&
     ![VERSION, UNCLEAR_AUDIO_VERSION].includes(value?.version)) return false;
@@ -260,6 +274,28 @@ function releaseUnclearAudio(state,paper,at,{leaseId}={}) {
   }
   return true;
 }
+// Only a worker-verified interruption can release the last unresolved item.
+function releaseInterrupted(state,paper,at,{leaseId}={}) {
+  const a=state.assessment;
+  if(state.status!=='submitted'||paper.module==='listening'||paper.questions.length!==65
+    ||!a||require('../mock-result-review').held(state)||a.lease?.expiresAt>at&&a.lease.id!==leaseId)return false;
+  const result=require('./aggregation').aggregate(paper,state);
+  const pending=result.items.filter(row=>!['assessed','excluded'].includes(row.status));
+  if(pending.length!==1||!result.items.some(row=>row.status==='assessed'&&row.type===pending[0].type))return false;
+  const index=paper.questions.findIndex(q=>q.id===pending[0].id),candidate=paper.questions[index];
+  if(!candidate||a.exclusions?.[candidate.id])return false;
+  const response=state.responses[index+1],job=a.items[candidate.id];
+  if(!verifiedInterruption(state,candidate,response,job))return false;
+  const operation=interruptedOperation(state,candidate,response,job),previousJobHash=digest(job);
+  a.exclusions||={};
+  a.exclusions[candidate.id]={version:INTERRUPTED_VERSION,reason:'interrupted-recording',failureCode:'interrupted-recording',at,operation,
+    note:'The recording was interrupted. The timing between saved segments cannot be verified for fluency scoring. The original recording is retained and this question is excluded.',
+    inputHash:job.inputHash,snapshotHash:job.snapshotHash,previousJobHash};
+  if(!require('./aggregation').aggregate(paper,state).ready){delete a.exclusions[candidate.id];return false;}
+  a.exclusionOperations||={};
+  a.exclusionOperations[operation]={at,questionIds:[candidate.id],automatic:true,inputHash:job.inputHash,previousJobHash};
+  return true;
+}
 // Called only inside a validated, owner-bound store transaction. The worker may
 // finish its own lease; a scanner must never release another worker's lease.
 function releaseExhausted(state,paper,at,{leaseId}={}) {
@@ -409,4 +445,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, INTERRUPTED_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseInterrupted, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };

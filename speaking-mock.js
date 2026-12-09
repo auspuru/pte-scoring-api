@@ -41,9 +41,9 @@ function imageFeedbackAvailable(a,q,response,result){
   return Number.isInteger(result.content) && !result.excluded && !!response?.recording && imageFeedback.available(q,response.transcript)
     && speakingReport.validResponseContent(q,response,a.assessmentProfile?.fluencyPolicy);
 }
-function provisionalStatus(report){
+function provisionalStatus(report,attempt,at){
   const {assessedCount,excludedCount,originalQuestionCount}=report.azure;
-  return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount};
+  return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount,...speakingReport.assessmentProgress(attempt,at,report.azure)};
 }
 function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}={}){
   if(require('./mock-result-review').held(a)){
@@ -59,7 +59,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
   if(!provisional&&(submitted||completeOnly)&&!mockJobs.complete(a))return{serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),integrity:a.integrity,grading:{status:'processing'},resultsReady:false,resultStatus:progress||{status:'preparing',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null,combinedOverall:null,overallFeedback:null,combinedComparisons:null,...continuation,...(a.status==='active'&&a.index<a.questions.length?{question:bank.publicQuestion(a.questions[a.index],false),timing:timing(a,now)}:{})};
 
   const currentReport=provisional||(submitted?speakingReport.summarize(a):null);
-  const readiness=provisional?provisionalStatus(provisional):{status:'ready',ready:true};
+  const readiness=provisional?provisionalStatus(provisional,a,now):{status:'ready',ready:true};
   const hasExclusions=!!currentReport?.azure.excludedCount;
   const savedContent=!provisional&&!hasExclusions&&!a.questions.some(q=>q.type==='di')&&a.combinedOverall?.status==='assessed'&&a.combinedOverall.sourceFingerprint===combined.fingerprint(a)?a.combinedOverall.content:null;
   return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,
@@ -360,7 +360,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   }));
   router.get('/attempts/:id/status',wrap(async(req,res)=>{
     const a=await readResults(req.mockUser,req.params.id),available=await availableResults(req.mockUser,a);
-    if(available.report)return res.json(provisionalStatus(available.report));
+    if(available.report)return res.json(provisionalStatus(available.report,available.attempt,now()));
     res.json(await progressive.status(req.mockUser,a));
   }));
   router.get('/attempts/:id',wrap(async(req,res)=>{

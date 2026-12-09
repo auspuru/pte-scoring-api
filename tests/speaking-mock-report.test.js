@@ -35,6 +35,21 @@ test('new Speaking mocks show verified interim marks at 60 seconds without publi
   assert.equal(report.summarize(a).azure.overallScore,null);
   assert.deepEqual(a,before);
 });
+test('Speaking delays track individual durable recording times without changing marks',()=>{
+ const a=attempt(),first=a.questions.findIndex(q=>q.type==='ra'),second=first+1;
+ delete a.responses[first].azure;delete a.responses[second].azure;
+ a.responses[first].savedAt=1000;a.responses[second].savedAt=5000;
+ const before=structuredClone(a);
+ assert.equal(report.assessmentProgress(a,600999).delayedItems.length,0);
+ const progress=report.assessmentProgress(a,601000);
+ assert.equal(progress.pendingCount,2);
+ assert.equal(progress.assessedCount,25);
+ assert.equal(progress.excludedCount,0);
+ assert.equal(progress.delayedItems.length,1);
+ assert.equal(report.assessmentProgress(a,605000).delayedItems.length,2);
+ assert.deepEqual(a,before);
+});
+
 test('One perfect Read Aloud does not receive credit for the rest of the mock',()=>{
   const a=attempt();
   const completion=require('../speaking-mock-completion');

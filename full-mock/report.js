@@ -248,11 +248,19 @@ function reportProfiles(paper, state, result) {
     return [name, omitted ? {...profile,status:'unavailable',practiceIndex:null,practiceIndexRange:null} : profile];
   }));
 }
+const RESPONSE_WAIT_MS=10*60*1000;
+function assessmentProgress(state,result,at) {
+  const pending=result.items.filter(row=>!['assessed','excluded'].includes(row.status));
+  return {pendingCount:pending.length,delayedCount:pending.filter(row=>{
+    const startedAt=state.assessment?.items?.[row.id]?.assessmentStartedAt;
+    return Number.isFinite(startedAt)&&at-startedAt>=RESPONSE_WAIT_MS;
+  }).length};
+}
 function summary(paper, state, at = Date.now()) {
   const common = metadata(paper, state, at);
   if (state.status !== 'submitted') return { ...common, section:TASKS.find(task => task.type === state.responses[state.index]?.type)?.section || 'introduction' };
   const result = aggregate(paper, state);
-  return { ...common, ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
+  return { ...common, ...assessmentProgress(state,result,at), ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
     calibrated:false, official:false, profiles:Object.fromEntries(Object.entries(reportProfiles(paper, state, result)).map(([key, profile]) => [key, { status:profile.status, practiceIndex:profile.practiceIndex, practiceIndexRange:profile.practiceIndexRange }])) };
 }
 function scoreChanges(paper,state,strictAzure) {
@@ -341,7 +349,7 @@ function buildReport(paper, state, at = Date.now()) {
   const assessmentStatus = statusFor(state, result);
   const {needsAllQuestions,recoveringExclusions}=require('./aggregation');
   const automaticAssessment=needsAllQuestions(state)||recoveringExclusions(state);
-  return { ...result, automaticAssessment, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
+  return { ...result, ...assessmentProgress(state,result,at), automaticAssessment, profiles:reportProfiles(paper, state, result), ...metadata(paper, state, at), version:VERSION, aggregationVersion:result.version, assessmentStatus,
     retryAvailable:!automaticAssessment&&!require('../mock-result-review').held(state)&&!Object.values(state.assessment?.items||{}).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)) && !result.ready && assessmentStatus !== 'processing' && assessmentStatus !== 'version-mismatch' && items.some(item => item.status !== 'assessed' && item.assessment.label !== 'Recording needs recovery'),
     recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state,strictAzure), groups, items, priorities, impactFeedback,
     interpretation:{ label:'Provisional', calibration:'Not yet calibrated', description:'These are IPT practice indices out of 90. They are not official Pearson scores or predictions of an exam result.',

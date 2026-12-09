@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/verified-interruption-compatible-pins.json'),
   require("../content/full-mock/practice-list-navigation-compatible-pins.json"),
   require('../content/full-mock/read-only-practice-compatible-pins.json'),
   require('../content/full-mock/practice-prosody-retry-compatible-pins.json'),
@@ -1320,9 +1321,18 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           let recording;
           if (SPOKEN.has(q.type) && response.segments.some(value => !value.cancelled && value.chunkCount !== 0)) {
             const audio = await assemble(uid, id, q, response, { getChunk: store.getChunk });
-            if (audio.status !== 'ready') { await persist({ status: 'pending', result:null, reason: audio.reason || 'recording-not-ready' }); continue; }
+            if (audio.status !== 'ready') {
+              const recordingInterruption=audio.reason==='interrupted-recording'&&audio.recording
+                ? {version:require('./exclusions').INTERRUPTED_VERSION,recordingHash:audio.recording.hash,
+                  assemblyVersion:audio.recording.assemblyVersion,seconds:audio.recording.seconds}
+                : null;
+              await persist({status:'pending',result:null,reason:audio.reason||'recording-not-ready',recordingInterruption});
+              continue;
+            }
             recording = audio.recording;
           }
+          if(!Number.isFinite(previous?.assessmentStartedAt)||previous.inputHash!==fingerprint||previous.snapshotHash!==attemptHash)
+            await persist({assessmentStartedAt:now()});
           const swtPolicyVersion = state.assessment.snapshot.scoringSources.files['swt-scoring-policy.js']?.version;
           const value = await assessWithSnapshot(activeAdapters, state, q, response, { recording, previous: stages, run: state.assessment.run,
             ...(reopening?{requireCompleteResult:true}:{}),
@@ -1353,13 +1363,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         const reopened=recoveringExclusions(current);
         const coverageRequired=needsAllQuestions(current)||reopened;
         const exclusions=require('./exclusions');
-        if(!closing&&!reopened){
-          assessment.status='needs-attention';
-          if(exclusions.releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease})&&assessment.status==='complete')return;
-        }
         if(require('../mock-result-review').held(current)){
           if(!closing){
-            current.instructorReview.rounds.at(-1).completedAt=now();
+            const round=current.instructorReview.rounds.at(-1);
+            if(round)round.completedAt=now();
             current.instructorReview.status='awaiting-publication';
             assessment.status='needs-attention';
             assessment.recovery={...assessment.recovery,status:'instructor-review'};
@@ -1367,6 +1374,11 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           }
           return;
         }
+        if(!closing&&!reopened){
+          assessment.status='needs-attention';
+          if(exclusions.releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease})&&assessment.status==='complete')return;
+        }
+        if(!closing&&!reopened)exclusions.releaseInterrupted(current,savedPaper,now(),{leaseId:lease});
         if(!closing&&!coverageRequired&&(savedPaper.module==='listening'||assessment.recovery.retries>=RECOVERY_DELAYS.length||
             !hasRecoverableItems(assessment))){
           exclusions.releaseAvailable(current,savedPaper,now(),{leaseId:lease});
@@ -1430,6 +1442,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const state = await store.update(uid, id, state => {
       const a = state.assessment, r = a?.recovery;
       const reopened=recoveringExclusions(state);
+      if(require('../mock-result-review').held(state))return state;
       if(!reopened&&state.status==='submitted'&&a?.status==='needs-attention'){
         validate(state);
         const exclusions=require('./exclusions');
@@ -1439,7 +1452,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         if(needsReview)a.unusableAudioReview=exclusions.UNCLEAR_AUDIO_VERSION;
         if(audioReleased&&a.status==='complete')return state;
       }
-      if(require('../mock-result-review').held(state))return state;
       if (state.status === 'submitted' && a?.status === 'needs-attention' && r?.status === 'held'
         && a.snapshot.configuration.essay.provider === 'openai'
         && !a.essayBudgetRecovery && !state.instructorReview && !reopened) {

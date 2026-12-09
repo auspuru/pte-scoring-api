@@ -4,6 +4,7 @@ const {loadPaper,digest}=require('../full-mock/paper'),{aggregate,inputHash}=req
 const adapters=require('../full-mock/adapters'),assessment=require('../full-mock/assessment');
 const {createStore}=require('../full-mock/store'),{make}=require('./helpers/full-mock-final-question');
 const {releaseUnclearAudio,validExclusion,createSupport}=require('../full-mock/exclusions');
+const {confirmedUnusableAudioBaseline,durableEssayBudgetBaseline}=require('./helpers/sst-coaching-baseline');
 const paper=loadPaper(),owner='synthetic-unclear-audio';
 function fixture(type='asq'){
  const f=make(paper,{type}),a=f.state.assessment,j=a.items[f.selected.id];
@@ -123,12 +124,7 @@ test('Recovery settles saved confirmed unusable audio from the previous release 
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const store=createStore({directory}),{state}=twoFailedAsqs();
  const a=state.assessment;
- Object.assign(a.snapshot.scoringSources.files,
-   require('../content/full-mock/full-mock-recording-review-compatible-pins.json').previousFiles,
-   require('../content/full-mock/essay-practice-sample-compatible-pins.json').previousFiles, require('../content/full-mock/essay-coverage-retry-compatible-pins.json').previousFiles,
-   require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles,
-   require('../content/full-mock/essay-openai-output-budget-compatible-pins.json').previousFiles,
-   require('../content/full-mock/confirmed-unusable-audio-compatible-pins.json').previousFiles);
+ a.snapshot=confirmedUnusableAudioBaseline(a.snapshot);
  a.snapshotHash=digest(a.snapshot);
  a.completionPolicy.snapshotHash=a.snapshotHash;
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
@@ -152,8 +148,7 @@ test('The durable essay budget reopens only the old failed Full Mock essay', asy
  const a=state.assessment;
  a.recovery={version:1,status:'held',retries:6};
  a.items[selected.id].stages.writing={status:'failed',uncertain:false,recoveryBlocked:true,failureCode:'ESSAY_OPENAI_OUTPUT_LIMIT'};
- Object.assign(a.snapshot.scoringSources.files,require('../content/full-mock/full-mock-recording-review-compatible-pins.json').previousFiles,
-   require('../content/full-mock/essay-practice-sample-compatible-pins.json').previousFiles, require('../content/full-mock/essay-coverage-retry-compatible-pins.json').previousFiles,require('../content/full-mock/durable-essay-budget-compatible-pins.json').previousFiles);
+ a.snapshot=durableEssayBudgetBaseline(a.snapshot);
  a.snapshotHash=digest(a.snapshot);
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
  const companion=structuredClone(Object.fromEntries(Object.entries(a.items).filter(([id])=>id!==selected.id)));

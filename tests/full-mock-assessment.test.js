@@ -1035,11 +1035,11 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
  assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
-for(const phase of ['practice-list-navigation','read-only-practice'])test(phase+' preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
+for(const phase of ['verified-interruption','practice-list-navigation','read-only-practice'])test(phase+' preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
  let calls=0;
  const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
  const original=structuredClone(f.engine.snapshot);
- for(const name of ['practice-list-navigation','read-only-practice']){
+ for(const name of ['verified-interruption','practice-list-navigation','read-only-practice']){
   const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
   Object.assign(original.scoringSources.files,pins.previousFiles);
   assert.equal(digest(original.scoringSources),pins.previousDigest);

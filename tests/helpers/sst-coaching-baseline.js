@@ -47,9 +47,16 @@ const confirmedUnusableAudioPins = require('../../content/full-mock/confirmed-un
 const fullMockPendingContentPins = require('../../content/full-mock/full-mock-pending-content-compatible-pins.json');
 const writingMockSwtBudgetPins = require('../../content/full-mock/writing-mock-swt-budget-compatible-pins.json');
 const practiceSwtFirstAssessmentPins = require('../../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
-const practiceProsodyFeedbackBaseline = current => restoreSnapshot(
-  [require('../../content/full-mock/practice-list-navigation-compatible-pins.json'),require('../../content/full-mock/read-only-practice-compatible-pins.json'),require('../../content/full-mock/practice-prosody-retry-compatible-pins.json'),require('../../content/full-mock/practice-prosody-fluency-compatible-pins.json'),...practiceSwtFirstAssessmentPins,require('../../content/full-mock/full-mock-recording-review-compatible-pins.json'),essayPracticeSamplePins,essayCoverageRetryPins,durableEssayBudgetPins,essayOutputBudgetPins,confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins].reduce(restoreSnapshot,current),
-  require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
+const practiceReleasePins = [require('../../content/full-mock/verified-interruption-compatible-pins.json'),require('../../content/full-mock/practice-list-navigation-compatible-pins.json'),require('../../content/full-mock/read-only-practice-compatible-pins.json'),require('../../content/full-mock/practice-prosody-retry-compatible-pins.json'),require('../../content/full-mock/practice-prosody-fluency-compatible-pins.json'),...practiceSwtFirstAssessmentPins,require('../../content/full-mock/full-mock-recording-review-compatible-pins.json'),essayPracticeSamplePins,essayCoverageRetryPins,durableEssayBudgetPins,essayOutputBudgetPins,confirmedUnusableAudioPins,fullMockPendingContentPins,writingMockSwtBudgetPins,writingMockSwtRecoveryPins];
+function practiceReleaseBaseline(current,target) {
+  const index=practiceReleasePins.indexOf(target);
+  assert.ok(index>=0);
+  return practiceReleasePins.slice(0,index+1).reduce(restoreSnapshot,current);
+}
+const confirmedUnusableAudioBaseline=current=>practiceReleaseBaseline(current,confirmedUnusableAudioPins);
+const durableEssayBudgetBaseline=current=>practiceReleaseBaseline(current,durableEssayBudgetPins);
+const practiceProsodyFeedbackBaseline=current=>restoreSnapshot(
+  practiceReleasePins.reduce(restoreSnapshot,current),require('../../content/full-mock/practice-prosody-feedback-compatible-pins.json')
 );
 const retiredAudioReviewBaseline = current => restoreSnapshot(practiceProsodyFeedbackBaseline(current),require('../../content/full-mock/retired-audio-review-compatible-pins.json'));
 const nativeAzurePins = require('../../content/full-mock/native-azure-feedback-compatible-pins.json');
@@ -113,3 +120,6 @@ function transcriptionBeforeBackgroundDeadline() {
 
 module.exports = { practiceProsodyFeedbackBaseline, retiredAudioReviewBaseline, strictAzureDeliveryBaseline, speakingRecordingUploadBaseline, releaseVerificationBaseline, lunaSnapshotActivationBaseline, lunaActivationBaseline, reassessmentPolicyBaseline,
   pearsonPronunciationGuideBaseline, sharedDeliveryReplayBaseline, rtsPracticeScoringBaseline, savedFullMockReceiptBaseline, confirmedRateLimitBaseline, backgroundDeadlineBaseline, transcriptionBeforeBackgroundDeadline, independentRecoveryBaseline, historicalRecoveryBaseline, completeCoverageBaseline, deliveryActivationBaseline, speakingVersionBaseline, fluencyRecoveryBaseline, naturalPauseBaseline, singleReviewAzureBaseline, practiceNextBaseline, speakingMockRepeatBaseline, imageFeedbackBaseline, legacyReportBaseline, practiceQuestionFirstBaseline, practiceFeedbackBaseline, summaryHighlightsBaseline, sstCoachingBaseline, swtReviewBaseline, sstTranscriptReviewBaseline, sstVocabularyBaseline, contextualFluencyBaseline, praatFluencyBaseline, fluencySecondReviewBaseline, quickRecoveryFluencyBaseline };
+
+module.exports.confirmedUnusableAudioBaseline=confirmedUnusableAudioBaseline;
+module.exports.durableEssayBudgetBaseline=durableEssayBudgetBaseline;
