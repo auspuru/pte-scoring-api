@@ -83,3 +83,43 @@ test('production-style progressive reports publish a completed single-task set w
  await f.speaking.store.update('alice',id,a=>{a.status='submitted';a.index=5;a.responses=a.questions.map(()=>({skipped:true}));a.assessment={status:'ready',omissions:require('../speaking-mock-completion').omissions(a,Date.now())};a.grading={status:'complete'};return a;});
  const response=await f.request('/api/speaking-mocks/attempts/'+id);assert.equal(response.body.resultsReady,true);assert.equal(response.body.speakingReport.azure.overallScore,10);assert.equal(response.body.speakingReport.azure.unansweredCount,5);assert.equal(response.body.responses.length,5);
 });
+
+test('curated catalogue publishes only complete approved sets in manifest order',()=>{
+ const manifest=require('../content/curated-practice-sets.json');
+ assert.deepEqual(random.curatedCatalogue(true).map(q=>q.setId),manifest.map(set=>set.id));
+ assert(random.curatedCatalogue(false).every(q=>q.type==='wfd'));
+ for(const set of manifest){
+   const config={setId:set.id,type:set.type,count:5};
+   const first=random.make(config);
+   const repeat=random.make(config,[first],()=>{throw Error('Curated sets must not shuffle');});
+   assert.deepEqual(first.questions.map(q=>q.id),set.questionIds);
+   assert.deepEqual(repeat,first);
+ }
+ assert.throws(()=>random.options({type:'rs',count:5,setId:'expired'}),{status:410});
+ assert.throws(()=>random.options({type:'rs',count:10,setId:manifest[0].id}),{status:400});
+ const pool=random.pools().rs,index=pool.findIndex(q=>q.id===manifest[0].questionIds[0]);
+ const [removed]=pool.splice(index,1);
+ try{
+   assert(!random.curatedCatalogue(true).some(q=>q.setId===manifest[0].id));
+   assert.throws(()=>random.options({type:'rs',count:5,setId:manifest[0].id}),{status:422});
+ }finally{pool.splice(index,0,removed);}
+});
+
+test('curated speaking reattempts keep ordered questions and cannot reuse a different set’s attempt ID',async t=>{
+ const f=await fixture(t),id=crypto.randomUUID();
+ const config={type:'rs',count:5,setId:'weekly-2026-12-07-rs'};
+ const route='/api/speaking-mocks/attempts';
+ const started=await f.request(route,{id,practiceSet:config});
+ assert.equal(started.status,200);
+ assert.equal(started.body.integrity.protected,true);
+ assert.equal((await f.request(route,{id,practiceSet:{...config,setId:'exam-week-01-rs'}})).status,409);
+ const original=await f.speaking.store.get('alice',id);
+ assert.equal((await f.request(route+'/'+id)).body.question.id,original.questions[0].id);
+ assert.equal((await f.request(route+'/'+id,undefined,'bob')).status,404);
+ await f.speaking.store.update('alice',id,a=>({...a,status:'submitted',index:5,responses:a.questions.map(()=>({skipped:true})),grading:{status:'complete'}}));
+ const retake=await f.request(route+'/'+id+'/reattempt',{id:crypto.randomUUID()});
+ assert.equal(retake.status,200);
+ assert.deepEqual(retake.body.practiceSet,started.body.practiceSet);
+ assert.deepEqual((await f.speaking.store.get('alice',retake.body.id)).questions,original.questions);
+ assert((await f.request('/api/practice-sets/attempts')).body.some(a=>a.id===id&&a.setId===config.setId));
+});

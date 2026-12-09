@@ -1013,5 +1013,19 @@
       "speaking-mock.js": "1f2475c656b82f999ac8b87ef35700403d075673daa53307cbfd2e2a886ff317",
       "tests/full-mock-unclear-audio.test.js": "ee479fc754058140db49ba986bf308ba9f84171ec0dcdcc06ef4a7c803d0c63a"
     }
+  },
+  "curatedPracticePublication": {
+    "scope": "Phase 5 curated practice set launchers, catalogue and public entry copy.",
+    "files": {
+      "content/curated-practice-sets.json": "46f738bdebd05e916b5bc1f90b82ae4c2ada47d30ef28073a70de5169e7f025a",
+      "public/portal-workspace.js": "0cd56a06c7d0a6b7d20ad2da4496b270101f5f6d938446e8758461093ed08012",
+      "public/random-practice.css": "2590c913826a84fa097ed27d6396b1ea023c0aeeef4d8bfd2bef7f23c9635094",
+      "public/random-practice.js": "1a895d47f4d85b7d5629e6f57bf14f05c2e72c5ad124d25ae9fa24249b5ca50b",
+      "public/speaking-mock-client.js": "d50c3736e564d865f61502fce416a9b697d38ea8e5b1615a2572624600d78a2c",
+      "public/writing-lab-client.js": "04d55452be7fd1e32f383b47d1b9a0843744ee8ab24a42be82942ebfb5bb800c",
+      "random-practice.js": "925fb8e8b063fd70f12992f60c3c8f8dbd51c84af7a9eee1c6868bd2c33eaddc",
+      "speaking-mock.js": "bf2389c646df89993d817e0ef4bef1894cb1193aef9c29d89cb7d64e19e3e95a",
+      "writing-lab.js": "4d596532002edf15608071c34846bf7b6c02ece214c0e3a915857469e75cac19"
+    }
   }
 }

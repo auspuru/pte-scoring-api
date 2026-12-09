@@ -330,8 +330,8 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     const fixed=config?null:bank.papers.find(p=>p.id===req.body?.paperId);if(!config&&!fixed)throw fail('Speaking mock not found.',404);
     const previous=config?await store.list(req.mockUser,{omitMockAudio:true}):[];
     const a=await store.update(req.mockUser,req.body.id,old=>{
-      const paperId=config?'practice-set-'+config.type+'-'+config.count:fixed.id;
-      if(old){if(old.paperId!==paperId||config&&(!old.practiceSet||old.practiceSet.type!==config.type||old.practiceSet.count!==config.count))throw fail('This attempt belongs to another paper.',409);return old;}
+      const paperId=config?randomPractice.paperId(config):fixed.id;
+      if(old){if(old.paperId!==paperId||config&&(!old.practiceSet||old.practiceSet.type!==config.type||old.practiceSet.count!==config.count||old.practiceSet.setId!==config.setId))throw fail('This attempt belongs to another paper.',409);return old;}
       const paper=config?randomPractice.make(config,previous):fixed;
       const startedAt=now();
       return {...profile(req.mockUser,paper.questions),id:req.body.id,paperId:paper.id,title:paper.title,...(paper.practiceSet?{practiceSet:paper.practiceSet}:{}),version:bank.VERSION,questionCount:paper.questionCount,questions:structuredClone(paper.questions),responses:[],index:0,status:'active',startedAt,deadline:startedAt+paper.minutes*60000,integrity:{protected:true,events:[]}};

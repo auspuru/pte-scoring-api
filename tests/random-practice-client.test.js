@@ -14,3 +14,17 @@ test('saved sets show overall results and reopen the existing attempt instead of
 test('a delayed history response cannot expose the previous account after switching users',async()=>{
  let release;const h=harness(async(url,options)=>({ok:true,json:()=>url.endsWith('/catalog')?Promise.resolve({types}):options.headers['x-session-token']==='alice'?new Promise(resolve=>release=resolve):Promise.resolve([])}));const before=h.controller.open();await new Promise(resolve=>setImmediate(resolve));h.setOwner('bob');await h.controller.open();release([{id:'private',title:'Alice private practice',type:'ra',count:5,status:'submitted',ready:true,score90:90,startedAt:1}]);await before;assert(!h.host.textContent.includes('Alice private'));assert(!h.host.querySelector('[data-rp="resume"]'));
 });
+
+test('curated cards and saved repeats use the fixed set ID while resume uses the attempt ID',async()=>{
+ const curated=[{setId:'weekly-di',group:'Weekly practice',title:'Describe Image · This week',source:'IPT question bank',type:'di',count:5,studentExamReports:3}];
+ const rows=[{...curated[0],id:'saved',startedAt:1,status:'submitted',ready:true}];
+ const h=harness(async url=>({ok:true,json:async()=>url.endsWith('/catalog')?{types,curated}:rows}));
+ await h.controller.open();
+ assert.match(h.host.textContent,/IPT question bank · 5 questions/);
+ assert.match(h.host.textContent,/Student exam reports across these questions · 3/);
+ assert.equal(h.host.querySelector('[data-rp="curated"]').textContent,'Start this set');
+ assert.equal(h.host.querySelector('[data-rp="again"]').textContent,'Repeat this set');
+ for(const action of ['curated','again','resume'])await h.click('[data-rp="'+action+'"]');
+ const fixed={engine:'speaking',request:{practiceSet:{type:'di',count:5,setId:'weekly-di'}}};
+ assert.deepEqual(h.launched,[fixed,fixed,{engine:'speaking',request:{attemptId:'saved'}}]);
+});

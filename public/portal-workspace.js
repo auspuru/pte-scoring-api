@@ -17,9 +17,9 @@
     progress: { pane:'progressPane',nav:'nav-progress',title:'My Progress',path:'progress',eyebrow:'Your activity',context:'' },
     'saved-results': {pane:'savedResultsPane',nav:'nav-saved-results',title:'Results',path:'results',eyebrow:'Saved attempts',context:''},
     'practice-hub': { pane: 'practiceHubPane', nav: 'nav-practice-hub', title: 'Practice', path: 'practice', eyebrow: 'Individual questions', context: '' },
-    'speaking-practice-set': {pane:'speakingMockPane',nav:'nav-practice-hub',speakingMock:true,title:'Speaking practice set',path:'speaking-practice-set',eyebrow:'Random practice',context:''},
-    'listening-practice-set': {pane:'writingLabScreen',nav:'nav-practice-hub',labTab:'mocks',title:'Dictation practice set',path:'dictation-practice-set',eyebrow:'Random practice',context:''},
-    'practice-sets': {pane:'randomPracticePane',nav:'nav-practice-hub',title:'Random practice sets',path:'practice-sets',eyebrow:'Practice',context:''},
+    'speaking-practice-set': {pane:'speakingMockPane',nav:'nav-practice-hub',speakingMock:true,title:'Speaking practice set',path:'speaking-practice-set',eyebrow:'Practice',context:''},
+    'listening-practice-set': {pane:'writingLabScreen',nav:'nav-practice-hub',labTab:'mocks',title:'Dictation practice set',path:'dictation-practice-set',eyebrow:'Practice',context:''},
+    'practice-sets': {pane:'randomPracticePane',nav:'nav-practice-hub',title:'Practice sets',path:'practice-sets',eyebrow:'Practice',context:''},
     'mock-tests': { pane: 'mockTestsPane', nav: 'nav-mock-tests', title: 'Mock Tests', path: 'mock-tests', eyebrow: 'Timed tests', context: '' },
     'speaking-mocks': {pane:'mockTestsPane',nav:'nav-mock-tests',catalogueModule:'speaking',title:'Speaking mocks',path:'speaking-mocks',eyebrow:'Mock Tests · Speaking',context:''},
     'speaking-run': {pane:'speakingMockPane',nav:'nav-mock-tests',speakingMock:true,title:'Speaking mock',path:'speaking-attempt',eyebrow:'Mock Tests · Speaking',context:''},
@@ -103,6 +103,12 @@
           win.history.replaceState(questionState(previousHash,{...previous.context,...context,selectedId:context.selectedId??detail.question}),'',previousHash);
         }
         win.history[hash===previousHash?'replaceState':'pushState'](questionState(hash,context),'',hash);
+        lastRoutedHash=hash;
+      },
+      rememberPracticeSet(attemptId){
+        if(!ready||!['speaking-practice-set','listening-practice-set'].includes(current))return;
+        const hash=questionHash(current,{attempt:attemptId});
+        win.history.replaceState(null,'',hash);
         lastRoutedHash=hash;
       },
       updateLibraryPreferences(task,preferences){

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "weekly-2026-12-07-rs",
+    "group": "Weekly practice",
+    "edition": "Week of 7 December 2026",
+    "type": "rs",
+    "questionIds": ["rs-user-20261125-booklet-063", "rs-user-20261125-108", "rs-user-20261125-136", "rs-user-20261125-081", "rs-user-20261125-155"]
+  },
+  {
+    "id": "weekly-2026-12-07-di",
+    "group": "Weekly practice",
+    "edition": "Week of 7 December 2026",
+    "type": "di",
+    "questionIds": ["di-user-20261125038", "di-user-2026111754", "di-user-20261125052", "di-user-20261125044", "di-user-20261125025"]
+  },
+  {
+    "id": "weekly-2026-12-07-wfd",
+    "group": "Weekly practice",
+    "edition": "Week of 7 December 2026",
+    "type": "wfd",
+    "questionIds": ["wfd-practice-01", "wfd-practice-02", "wfd-practice-03", "wfd-practice-04", "wfd-practice-05"]
+  },
+  {
+    "id": "exam-week-01-rs",
+    "group": "Exam-week practice",
+    "edition": "Exam-week practice",
+    "type": "rs",
+    "questionIds": ["rs-user-20261125-booklet-153", "rs-user-20261125-015", "rs-user-20261125-booklet-009", "rs-user-20261125-021", "rs-user-20261125-026"]
+  },
+  {
+    "id": "exam-week-01-di",
+    "group": "Exam-week practice",
+    "edition": "Exam-week practice",
+    "type": "di",
+    "questionIds": ["di-user-20261125047", "di-user-2026111755", "di-user-2026111720", "di-user-2026111703", "di-user-2026111750"]
+  },
+  {
+    "id": "exam-week-01-wfd",
+    "group": "Exam-week practice",
+    "edition": "Exam-week practice",
+    "type": "wfd",
+    "questionIds": ["wfd-practice-06", "wfd-practice-07", "wfd-practice-08", "wfd-practice-09", "wfd-practice-10"]
+  }
+]
