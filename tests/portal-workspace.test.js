@@ -56,6 +56,26 @@ function harness(hash = '') {
   return { controller, nodes, doc, win, events, docEvents, visited };
 }
 
+test('Opening a question snapshots the owner-scoped list and restores its preferences on Back', () => {
+  const h=harness('#/dictation?view=list'),entries=[],restored=[];
+  h.win.currentUserId='student';
+  const preferences={sort:true,revision:false,newOnly:true};
+  h.win.PracticeLibraryActions={preferences:()=>preferences,restorePreferences:(task,value)=>{if(value)restored.push({task,value});}};
+  h.win.history.pushState=(state,_,hash)=>{entries.push({state,hash});h.win.history.state=state;h.win.location.hash=hash;};
+  h.win.history.replaceState=(state,_,hash)=>{entries[entries.length-1]={state,hash};h.win.history.state=state;h.win.location.hash=hash;};
+  entries.push({hash:h.win.location.hash,state:null});
+  h.controller.start();
+  const nav=h.win.PortalQuestionNavigation;
+  nav.update({library:true,context:{search:'sample',page:1}});
+  const context={search:'sample',page:1,queue:['wfd-30','wfd-12'],scrollTop:400};
+  nav.update({question:'wfd-30',attempt:'saved-30',feedback:true,context});
+  assert.deepEqual(entries[0].state.practice.context,{...context,selectedId:'wfd-30',libraryPreferences:preferences});
+  h.win.history.state=entries[0].state;
+  h.win.location.hash=entries[0].hash;
+  h.events.popstate();
+  assert.deepEqual(restored.pop(),{task:'dictation',value:preferences});
+});
+
 test('A section URL opens the requested task after authentication, including on refresh', () => {
   const h = harness('#/essays');
   h.controller.activate('dashboard', { history: 'none' });

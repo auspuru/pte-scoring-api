@@ -86,12 +86,32 @@
     let current = null;
     let ready = false;
     let lastRoutedHash = null;
-    win.PortalQuestionNavigation={update(detail={}){
-      if(!ready||!current||win.PortalExamMode?.isActive())return;
-      const hash=questionHash(current,detail),state={practice:{hash,owner:getUserId(),context:detail.context||null}};
-      win.history[hash===win.location.hash?'replaceState':'pushState'](state,'',hash);
-      lastRoutedHash=hash;
-    }};
+    function questionState(hash, context) {
+      return {practice:{hash,owner:getUserId(),context}};
+    }
+    win.PortalQuestionNavigation={
+      update(detail={}){
+        if(!ready||!current||win.PortalExamMode?.isActive())return;
+        const hash=questionHash(current,detail);
+        const preferences=win.PracticeLibraryActions?.preferences?.(current);
+        const previousHash=win.location.hash;
+        const previous=win.history.state?.practice;
+        const sameList=detail.library&&hash===previousHash&&previous?.hash===hash&&previous.owner===getUserId();
+        const context=detail.context?{...(sameList?previous.context:null),...detail.context,...(preferences?{libraryPreferences:preferences}:null)}:null;
+        if(hash!==previousHash&&detail.question&&context&&previous?.hash===previousHash&&previous.owner===getUserId()
+          &&routeFromHash(previousHash)===current&&/(?:[?&])view=list(?:&|$)/.test(previousHash)){
+          win.history.replaceState(questionState(previousHash,{...previous.context,...context,selectedId:context.selectedId??detail.question}),'',previousHash);
+        }
+        win.history[hash===previousHash?'replaceState':'pushState'](questionState(hash,context),'',hash);
+        lastRoutedHash=hash;
+      },
+      updateLibraryPreferences(task,preferences){
+        if(!ready||current!==task||win.PortalExamMode?.isActive())return;
+        const hash=win.location.hash,entry=win.history.state?.practice;
+        if(entry?.hash!==hash||entry.owner!==getUserId()||!hash.includes('view=list'))return;
+        win.history.replaceState(questionState(hash,{...entry.context,libraryPreferences:preferences}),'',hash);
+      }
+    };
     const container = doc.querySelector('.panes-container');
     ['practiceScreen', 'vocabScreen', 'writingLabScreen'].forEach(id => {
       const pane = doc.getElementById(id);
@@ -124,6 +144,8 @@
         win.WritingLab?.leave?.();
       }
       current = section;
+      const listContext=(options.readingRequest||options.speakingRequest||options.labRequest||options.essayRequest||options.swtRequest)?.context;
+      win.PracticeLibraryActions?.restorePreferences?.(section,listContext?.libraryPreferences);
       const activePaneId = routes[section].pane;
       Object.entries(routes).forEach(([key, route]) => {
         const pane = doc.getElementById(route.pane);

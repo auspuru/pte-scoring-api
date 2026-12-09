@@ -743,7 +743,7 @@ for(const adminView of [false,true])for(const width of [1363,390,320])test('Read
  } catch(error) { t.diagnostic('Reading history screen: '+await page.$eval('body',n=>n.innerText.slice(-2000))); if(process.env.CI){const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','reading-history-failed-'+width+'.png'),fullPage:true});} throw error; }
 });
 
-for(const width of [1366,390])test('Writing workspace: question menus preserve drafts, clocks and exact saved feedback at '+width+'px',{timeout:90000},async t=>{
+for(const width of [1366,390,320])test('Writing workspace: question menus preserve drafts, clocks and exact saved feedback at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),username='writing-workspace-'+width,password='Synthetic-pass-123';const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
  const data=(await f.request('/api/passages')).body,passage=(Array.isArray(data)?data:data.passages)[0];
  const original={text:'An original saved summary stays distinct from the current response.',timestamp:'2026-10-31T01:00:00Z',overall_score:79,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}};
@@ -807,7 +807,7 @@ for(const width of [1366,390])test('Writing workspace: question menus preserve d
  }catch(error){const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-error-'+width+'.png')});console.error(await page.evaluate(()=>({section:document.body.dataset.section,screens:[...document.querySelectorAll('.swt-sub-screen.active')].map(n=>n.id),essayView:practiceState.view,essayStep:practiceState.writeStep})));throw error;}
 });
 
-for(const width of [1366,390])test('Reading workspace: all five task menus preserve attempts, reattempts and exact saved results at '+width+'px',{timeout:90000},async t=>{
+for(const width of [1366,390,320])test('Reading workspace: all five task menus preserve attempts, reattempts and exact saved results at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),username='reading-workspace-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width,height:900});page.setDefaultTimeout(15000);const errors=[],grades=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
  await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.locator('#loginUsername').fill(username);await page.locator('#loginPassword').fill(password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&passages.length>1&&essays.length>1);
@@ -914,6 +914,7 @@ test('SWT Origin of Species Next stays inside the Completed queue', {timeout:600
   const url=new URL(request.url());
   if(url.origin!==f.base)return request.abort();
   if(url.pathname==='/api/passages')return request.respond({status:200,contentType:'application/json',body:JSON.stringify({passages})});
+  if(url.pathname==='/api/practice-library/swt/flags')return request.respond({status:200,contentType:'application/json',body:JSON.stringify({username,questions:{}})});
   return request.continue();
  });
  const grades=[];
@@ -926,12 +927,25 @@ test('SWT Origin of Species Next stays inside the Completed queue', {timeout:600
  await page.evaluate(()=>switchSection('swt'));
  await page.waitForSelector('#swtQuestionLibrary.active');
  await page.select('#swtQuestionFilter','done');
+ await page.waitForSelector('#swtQuestionLibrary [data-library-sort]:enabled');
+ await page.select('#swtQuestionLibrary [data-library-sort]','reported');
  assert.deepEqual(await page.$$eval('#swtQuestionRows [data-question-key]',nodes=>nodes.map(node=>node.dataset.questionKey)),ids.map(String));
  await page.locator('#swtQuestionRows [data-question-key="'+ids[0]+'"] [data-swt-feedback]').click();
  await page.waitForSelector('#swtResultsScreen.active');
  await page.locator('#swtResultsScreen [data-writing-move="1"]').click();
  await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},records[1].text);
  assert.equal(await page.evaluate(()=>timerInterval),null);
+ assert.equal(await page.$eval('#swtResultsScreen .practice-bank-number',node=>node.textContent),'#3');
+ await page.evaluate(()=>history.back());
+ await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},records[0].text);
+ await page.evaluate(()=>history.back());
+ await page.waitForSelector('#swtQuestionLibrary.active');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForSelector('#swtQuestionLibrary.active [data-library-sort]:enabled');
+ assert.equal(await page.$eval('#swtQuestionFilter',node=>node.value),'done');
+ assert.equal(await page.$eval('#swtQuestionLibrary [data-library-sort]',node=>node.value),'reported');
+ await page.evaluate(()=>history.forward());
+ await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},records[0].text);
  assert.deepEqual(grades,[]);
 });
 

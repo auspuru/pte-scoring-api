@@ -198,17 +198,18 @@
       const ticket=++serial,session=token();
       try{
         catalog ||= await api('/catalog');if(!valid(ticket,user)||!visible)return;
-        if(request.context)libraryFilters.set(type,{...request.context});
+        const context=request.context&&(!request.context.type||request.context.type===type)?request.context:null;
+        if(context)libraryFilters.set(type,{...context});
         if(request.library){attempt=null;reviewQuestionId='';releasePromptSource();releasePlayback();phase='idle';return library();}
         if(request.attemptId){
-          if(!request.context)delete filters().queue;
+          if(!context)delete filters().queue;
           return resume(request.attemptId,{capture:false,feedback:request.feedback,questionId});
         }
-        if(request.feedback&&questionId){if(!request.context)delete filters().queue;return showNoFeedback(questionId);}
+        if(request.feedback&&questionId){if(!context)delete filters().queue;return showNoFeedback(questionId);}
         if(!catalog.types[type])return;
         if(questionId){
           const target=catalog.questions.find(q=>String(q.id)===String(questionId)&&q.type===type);
-          if(!target){chrome('<h2>'+esc(catalog.types[type].name)+'</h2><p>This assigned question is no longer available.</p><button class="portal-button" data-speaking-action="list">Open question list</button>');return;}
+          if(!target){chrome('<h2>'+esc(catalog.types[type].name)+'</h2><p>This assigned question is no longer available.</p><button class="portal-button" data-speaking-action="list">Return to questions</button>');return;}
           if(attempt?.questionId===target.id&&modeOf(attempt)===practiceMode){render();return;}
           if(request.navigation){
             const history=await loadHistory();if(!valid(ticket,user)||!visible)return;
@@ -230,10 +231,14 @@
         .sort((a,b)=>(new Date(b.startedAt)-new Date(a.startedAt))||String(b.id).localeCompare(String(a.id)));
     }
     function rememberQuestionList(id,action){
-      Object.assign(filters(),{
-        queue:studio.libraryQueue(host,visibleLibraryQuestions().map(q=>q.id)),
-        selectedId:id,selectedAction:action,scrollTop:host.scrollTop||0,libraryScrollTop:doc.getElementById('speaking-library-list')?.scrollTop||0
+      const list=doc.getElementById('speaking-library-list');
+      if(!list)return;
+      const context=filters();
+      Object.assign(context,{
+        type:activeType,queue:studio.libraryQueue(host,visibleLibraryQuestions().map(q=>q.id)),
+        selectedId:id,selectedAction:action,scrollTop:host.scrollTop||0,libraryScrollTop:list.scrollTop||0
       });
+      env.PortalQuestionNavigation?.update({library:true,mode:practiceMode,context});
     }
     const transcriptSearch=studio.createTranscriptSearch(env,token,renderLibraryList);
     function visibleLibraryQuestions(){
@@ -257,10 +262,13 @@
       const previews=transcriptSearch('speaking-'+activeType,filters().search)?.previews;
       const count=host.querySelector?.('.practice-library-count');if(count)count.textContent=matches.length+' questions';
       node.innerHTML=studio.libraryRows(matches.map(q=>{
-        const rows=questionRecords(q.id),draft=rows.find(a=>!completed(a)),saved=rows.filter(completed),numberOnly=q.type==='rs';
+        const rows=questionRecords(q.id),drafts=rows.filter(a=>!completed(a)),saved=rows.filter(completed),numberOnly=q.type==='rs';
+        const [draft]=drafts;
+        const status=rows.length?[saved.length?'Completed':'In progress',saved.length+' submitted',
+          drafts.length?drafts.length+(drafts.length===1?' draft':' drafts'):'',modeName(practiceMode)].filter(Boolean).join(' · '):'Not attempted';
         return {
           id:q.id,number:all.findIndex(item=>item.id===q.id)+1,title:q.title,numberOnly,passage:numberOnly?null:previews?.get(String(q.id)),
-          status:saved.length?'Completed · '+saved.length+' saved '+(saved.length===1?'response':'responses')+' in '+modeName(practiceMode).toLowerCase():draft?'In progress':'Not attempted',
+          status,
           detail:q.predictionSource?'Weekly Prediction':'',
           actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
             +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
@@ -277,12 +285,13 @@
       env.PortalQuestionNavigation?.update({library:true,mode:practiceMode,context:f});
       function restoreListPosition(){
         const row=[...(host.querySelectorAll?.('[data-question-key]')||[])].find(node=>node.dataset.questionKey===f.selectedId);
-        (row?.querySelector(f.selectedAction==='feedback'?'[data-speaking-feedback]':'[data-speaking-question]')||row?.querySelector('[data-speaking-question]'))?.focus({preventScroll:true});
+        const action={feedback:'[data-speaking-feedback]',resume:'[data-speaking-resume-question]'}[f.selectedAction]||'[data-speaking-question]';
+        (row?.querySelector(action)||row?.querySelector('[data-speaking-question]'))?.focus({preventScroll:true});
         host.scrollTop=f.scrollTop||0;
         const rows=doc.getElementById('speaking-library-list');if(rows)rows.scrollTop=f.libraryScrollTop||0;
       }
       restoreListPosition();
-      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?(retryBlocked(a)?'Saved — feedback unavailable':'Saved — assessment needs retry'):a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':contentScoreLabel(a.result)+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
+      try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?(retryBlocked(a)?'Saved — feedback unavailable':'Saved — assessment needs retry'):a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':contentScoreLabel(a.result)+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" '+(completed(a)?'data-speaking-feedback-question':'data-speaking-resume-question')+'="'+esc(a.questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
     }
     async function start(questionId) {
       stopComparisonPoll();stopAssessmentPoll();
@@ -378,7 +387,13 @@
       const id=selectedQuestionId(),questions=navigationQuestions(),index=questions.findIndex(q=>q.id===id),q=attempt?.question;
       const status=attempt?.assessment?.status==='pending'?'Scoring':attempt?.status==='submitted'?'Completed':attempt?'In progress':'';
       const number=questionNumber(id);
-      return studio.questionToolbar({title:[q?.name||catalog.types[activeType].name,number?'#'+number:''].filter(Boolean).join(' · '),position:index<0?'Open the question list to select a queue':'Question '+(index+1)+' of '+questions.length,mode:modeName(attempt?modeOf(attempt):practiceMode),status,className:'speaking-actions',actions:'<button class="portal-button" data-speaking-action="list" aria-label="Question list">← Return to questions</button>'+(attempt?'<button class="portal-button practice-reattempt" data-speaking-action="reattempt">↻ Reattempt</button>':'')+'<button class="portal-button" data-speaking-move="-1" '+(index<=0?'disabled':'')+'>← Back</button><button class="portal-button" data-speaking-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next →</button>'});
+      const actions='<button type="button" class="portal-button" data-speaking-move="-1" '+(index<=0?'disabled':'')+'>Previous</button>'
+        +'<button type="button" class="portal-button" data-speaking-action="list">Question list</button>'
+        +'<button type="button" class="portal-button" data-speaking-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next</button>'
+        +(attempt?'<button type="button" class="portal-button practice-reattempt" data-speaking-action="reattempt">Reattempt</button>':'');
+      return studio.questionToolbar({title:q?.name||catalog.types[activeType].name,bankNumber:number,
+        position:index<0?'Choose a question from the list':'Question '+(index+1)+' of '+questions.length,
+        mode:modeName(attempt?modeOf(attempt):practiceMode),status,className:'speaking-actions',actions});
     }
     function readClock(a=attempt) {
       if(!a||a.recording||a.status==='submitted')return null;
@@ -1036,7 +1051,7 @@
       }
       if(d.speakingFeedback||d.speakingAttempt){
         const feedback=!!d.speakingFeedback,questionId=d.speakingFeedbackQuestion||d.speakingResumeQuestion;
-        if(!attempt&&!reviewQuestionId&&questionId)rememberQuestionList(questionId,feedback?'feedback':'practise');
+        if(!attempt&&!reviewQuestionId&&questionId)rememberQuestionList(questionId,feedback?'feedback':'resume');
         if(attempt&&!reviewQuestionId&&!await prepareNavigation())return;
         return resume(d.speakingFeedback||d.speakingAttempt,{capture:false,feedback,questionId});
       }

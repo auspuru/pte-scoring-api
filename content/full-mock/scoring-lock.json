@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "02f0935b0160199a80c88b5a21bb928955ff74be",
+  "baseCommit": "b1bf3889b6477586f834d2c882b6f864041af4e3",
   "checkedAt": "2026-12-08",
-  "scope": "Exact compatibility for read-only individual Reading feedback navigation and its source pin. Protected assessments, native scores and providers are preserved.",
+  "scope": "Exact compatibility for shared individual Reading question navigation and source pin.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "7a7636d6490bbbc208b92d547584b60d7af9cf3ad97cd487a9e2d8222a0ba147",
+        "sha256": "3eaa53acde517141943bf8244b33b8ea0a9fe153e48d63f4e49fbcad804fa8d9",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -228,7 +228,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "58daaf6a4dac3fc94fdd467640b5f1381b4105374b905e5d7425bf718b08dc6d",
+        "sha256": "db9a15dbed219e8ab60fb311af181dbfa97d2bc45de06f0e73a3283083497b31",
         "version": null
       },
       "public/writing-lab-report.js": {

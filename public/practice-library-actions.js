@@ -61,6 +61,15 @@
     return session.loading;
   }
 
+  function preferences(task) {
+    const {sort,revision,newOnly}=state(task);
+    return {sort,revision,newOnly};
+  }
+  function savePreferences(library) {
+    const task=library.dataset.practiceLibraryTask;
+    window.PortalQuestionNavigation?.updateLibraryPreferences?.(task,preferences(task));
+  }
+
   const listeningTask = task => task === 'spoken-text' || task === 'dictation' || /^listening-l|^listening-(hcs|hiw|smw)$/.test(task);
   function legacyBookmarks(username) {
     if (!username) return [];
@@ -93,6 +102,11 @@
     }
   }
   window.PracticeLibraryActions = {
+    preferences,
+    restorePreferences(task,value) {
+      if(!value)return;
+      Object.assign(state(task),{sort:value.sort===true,revision:value.revision===true,newOnly:value.newOnly===true});
+    },
     setListeningBookmark,
     async loadListeningBookmarks(task, username) {
       const session = state(task);
@@ -124,6 +138,7 @@
     library.addEventListener('change', event => {
       if (!event.target.matches('[data-library-sort]')) return;
       state(library.dataset.practiceLibraryTask).sort = event.target.value === 'reported';
+      savePreferences(library);
       render(library);
     });
     library.addEventListener('click', async event => {
@@ -136,11 +151,13 @@
       }
       if (button.hasAttribute('data-library-new-only')) {
         session.newOnly = !session.newOnly;
+        savePreferences(library);
         render(library);
         return;
       }
       if (button.dataset.libraryView) {
         session.revision = button.dataset.libraryView === 'revision';
+        savePreferences(library);
         render(library);
         return;
       }

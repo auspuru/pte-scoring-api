@@ -285,7 +285,7 @@ test('Speaking practice restores a failed recording upload after reload for its 
   assert.deepEqual(errors,[]);
 });
 
-test('Speaking saved-answer navigation preserves response identity and never starts an attempt',{timeout:45000},async t=>{
+for(const width of [320,390,1365])test('Speaking saved-answer navigation preserves response identity and never starts an attempt at '+width+'px',{timeout:45000},async t=>{
  const app=express(),requests=[];
  app.use(express.json());
  const questions=Array.from({length:5},(_,index)=>({
@@ -299,7 +299,7 @@ test('Speaking saved-answer navigation preserves response identity and never sta
  const latest=saved('latest',first,'Newest synthetic answer.',2);
  const adjacent=saved('adjacent',second,'Adjacent synthetic answer.',3);
  const draftAttempt={...saved('draft',draft,'Draft synthetic answer.',4),recording:null,status:'draft'};
- const attempts=[earlier,latest,adjacent,draftAttempt];
+ const attempts=[earlier,latest,adjacent,draftAttempt,{...draftAttempt,id:'first-draft',question:first,questionId:first.id}];
  const clip=require('../full-mock/recording').wav(Buffer.alloc(32000));
  app.use('/api/speaking',(req,res,next)=>{requests.push([req.method,req.path,req.query.review,req.get('x-session-token')]);next();});
  app.get('/api/speaking/catalog',(_,res)=>res.json({types:{rs:{name:'Repeat Sentence'}},questions}));
@@ -314,7 +314,9 @@ test('Speaking saved-answer navigation preserves response identity and never sta
  app.post('/api/speaking/attempts',(req,res)=>res.json({
   ...draftAttempt,id:req.body.id,question:first,questionId:first.id,transcript:'',recording:null
  }));
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="speakingPane"></main><script>
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/question-navigation.css">
+  </head><body><main id="speakingPane"></main><script>
   window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');
   window.micCalls=0;window.playCalls=0;window.pauseCalls=0;
   navigator.mediaDevices.getUserMedia=async()=>{window.micCalls++;throw new DOMException('Fixture did not grant a microphone','NotAllowedError');};
@@ -332,7 +334,7 @@ test('Speaking saved-answer navigation preserves response identity and never sta
    }) : network(url,options);
   </script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script>
   <script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script>
-  <script>SpeakingPractice.open('rs');</script>`));
+  <script>SpeakingPractice.open('rs');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');
  await new Promise(resolve=>server.once('listening',resolve));
@@ -340,25 +342,46 @@ test('Speaking saved-answer navigation preserves response identity and never sta
  t.after(async()=>{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
  browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
  const page=await browser.newPage();
- await page.setViewport({width:390,height:844});
+ await page.setViewport({width,height:844});
  page.setDefaultTimeout(10000);
  await page.goto('http://127.0.0.1:'+server.address().port);
  const next='[data-speaking-move="1"]', previous='[data-speaking-move="-1"]';
  const openFeedback=id=>page.locator('[data-speaking-feedback="'+id+'"]').click();
  const loadRecording=()=>page.locator('[data-speaking-action="load-recording"]').click();
  const waitForText=text=>page.waitForFunction(value=>document.querySelector('#speakingPane')?.textContent.includes(value),{},text);
+ await waitForText('2 submitted · 1 draft · Timed practice');
+ assert.equal(await page.$eval('[data-question-key="'+first.id+'"] h3',node=>node.textContent),'#1');
+ await page.type('#speaking-search','#2');
+ await openFeedback(adjacent.id);
+ await waitForText(adjacent.transcript);
+ assert.equal(await page.$eval('.practice-bank-number',node=>node.textContent),'#2');
+ assert.match(await page.$eval('.practice-question-context',node=>node.textContent),/Question 1 of 1/);
+ assert.deepEqual(await page.$$eval('.practice-question-actions button',buttons=>buttons.map(button=>button.textContent)),['Previous','Question list','Next','Reattempt']);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ assert.equal(await page.$eval(previous,button=>button.disabled),true);
+ assert.equal(await page.$eval(next,button=>button.disabled),true);
+ await page.locator('[data-speaking-action="list"]').click();
+ await page.waitForFunction(id=>document.activeElement?.dataset.speakingFeedback===id,{},adjacent.id);
+ assert.equal(await page.$eval('#speaking-search',input=>input.value),'#2');
+ await page.$eval('#speaking-search',input=>{input.value='#999';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.waitForSelector('.practice-library-empty');
+ assert.equal(await page.$$eval('[data-question-key]',rows=>rows.length),0);
+ await page.$eval('#speaking-search',input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));});
  await openFeedback(latest.id);
  await waitForText(latest.transcript);
+ assert.equal(await page.$eval('.practice-bank-number',node=>node.textContent),'#1');
  assert(!requests.some(([,route])=>route.endsWith('/recording')));
  await loadRecording();
  await page.waitForSelector('#speaking-playback audio');
  await page.evaluate(()=>{window.outgoing=document.querySelector('#speaking-playback audio');});
+ const adjacentReads=()=>requests.filter(([method,route])=>method==='GET'&&route==='/attempts/'+adjacent.id).length;
+ const beforeMove=adjacentReads();
  await page.evaluate(selector=>{const button=document.querySelector(selector);button.click();button.click();},next);
  await waitForText(adjacent.transcript);
  await loadRecording();
  await page.waitForSelector('#speaking-playback audio');
  assert(await page.evaluate(()=>window.outgoing.paused&&window.pauseCalls>0));
- assert.equal(requests.filter(([method,route])=>method==='GET'&&route==='/attempts/'+adjacent.id).length,1);
+ assert.equal(adjacentReads(),beforeMove+1);
  await page.locator(next).click();
  await waitForText('No submitted response yet.');
  await page.waitForSelector('[data-speaking-attempt="'+draftAttempt.id+'"]');

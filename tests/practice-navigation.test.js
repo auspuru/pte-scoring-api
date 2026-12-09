@@ -62,3 +62,14 @@ test('Essay navigation leaves a pending review attached to its question and Back
  ctx.practiceState.view='results';ctx.backToEssayQuestions();assert.equal(ctx.practiceState.view,'write');assert.equal(ctx.practiceState.writeStep,1);
  assert.match(source,/onclick="backToEssayQuestions\(\)">← Back to essays/);
 });
+
+test('The full filtered queue keeps the displayed sort across legacy page boundaries and preserves zero results',()=>{
+ const studio=require('../public/practice-studio');
+ const bank=Array.from({length:30},(_,i)=>({id:'wfd-'+(i+1)}));
+ const visible=['wfd-28','wfd-8','wfd-18'];
+ const rendered=[...visible.map(questionKey=>({hidden:false,dataset:{questionKey}})),{hidden:true,dataset:{questionKey:'wfd-9'}}];
+ const ids=studio.libraryQueue({querySelectorAll:()=>rendered},bank.map(question=>question.id));
+ assert.deepEqual(studio.selectedQueue(bank,ids,'wfd-8').map(question=>question.id),visible);
+ assert.deepEqual(studio.selectedQueue(bank,ids,'wfd-9'),[]);
+ assert.deepEqual(studio.libraryQueue({querySelectorAll:()=>[],querySelector:()=>({})},ids),[]);
+});

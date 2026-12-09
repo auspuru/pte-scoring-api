@@ -151,7 +151,7 @@
   const maskPassageBlanks = text => String(text ?? '').replace(/\[\[\d+\]\]/g, '_____');
   function libraryQueue(container, fallback) {
     const rows=container?.querySelectorAll?.('.practice-library-rows > [data-question-key]');
-    if (!rows?.length) return fallback;
+    if (!rows?.length) return container?.querySelector?.('.practice-library-rows > .practice-library-empty')?[]:fallback;
     const keys=new Map(fallback.map(id=>[String(id),id]));
     return [...rows].filter(row=>!row.hidden&&keys.has(row.dataset.questionKey)).map(row=>keys.get(row.dataset.questionKey));
   }

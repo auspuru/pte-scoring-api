@@ -439,9 +439,9 @@ test('Countdown labels round up consistently at minute boundaries',()=>{assert.e
 
 test('Question navigation is available during preparation and after submission',async()=>{
   const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
-  assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/Next →/);
+  assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/>Next<\/button>/);
   await h.click({speakingAction:'skip'});h.tick(40001);await flush();
-  assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/Next →/);
+  assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/>Next<\/button>/);
 });
 
 test('Recorder retries a supported MP4 format when the advertised WebM encoder fails',async()=>{
@@ -731,11 +731,18 @@ test('A failed RTS prompt keeps recording stopped and exposes a retry action',as
 
 test('Speaking direct saved response retains feedback with navigation disabled until a list selection exists',async()=>{
  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
- const a=[...h.attempts.values()][0];h.controller.reset();
- await h.controller.open('ra',null,{attemptId:a.id,navigation:true});
+ const a=[...h.attempts.values()][0];
+ Object.assign(a,{status:'submitted',transcript:'Exact synthetic answer.'});
+ h.controller.reset();
  const writes=h.requests.filter(r=>r.body).length;
- await h.click({speakingMove:'1'});assert.equal(h.attempts.size,1);assert.equal(h.requests.filter(r=>r.body).length,writes);
- assert.match(h.host.innerHTML,/Open the question list to select a queue/);h.controller.reset();
+ for(const context of [undefined,{type:'di',queue:['ra-1','ra-2']},{type:'ra',queue:[]}]){
+  await h.controller.open('ra',a.questionId,{attemptId:a.id,navigation:true,feedback:true,context});
+  await h.click({speakingMove:'1'});
+  assert.match(h.host.innerHTML,/Exact synthetic answer/);
+  assert.match(h.host.innerHTML,/Choose a question from the list/);
+ }
+ assert.equal(h.attempts.size,1);assert.equal(h.requests.filter(r=>r.body).length,writes);
+ h.controller.reset();
 });
 
 for(const type of ['rl','sgd']){

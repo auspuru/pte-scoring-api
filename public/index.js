@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-8f78757cdc59', 'reading review'],
-      ['reading-practice.js?v=sha256-58daaf6a4dac', 'reading practice']
+      ['reading-practice.js?v=sha256-db9a15dbed21', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12546,7 +12546,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
   speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-ab8b403f943b', 'speaking practice'))
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-3282575e635e', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12588,7 +12588,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-8b8c78d794aa', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-7936117a2856', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;

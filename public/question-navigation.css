@@ -120,6 +120,7 @@
 /* Start the question dock above long passages and feedback, so sticky positioning
    is effective from the first screen rather than only after reaching the footer. */
 #readingPane .practice-question-dock,
+.writing-practice-dock,
 #speakingPane nav.practice-question-dock,
 #writingLabScreen .studio-focused .practice-question-dock,
 #writingLabScreen .practice-question-dock {
@@ -137,6 +138,7 @@
 }
 @media(max-width:640px){
   #readingPane .practice-question-dock,
+  .writing-practice-dock,
   #speakingPane nav.practice-question-dock,
   #writingLabScreen .studio-focused .practice-question-dock {gap:6px;padding:8px}
   .practice-question-dock>span {flex-basis:100%;text-align:center;order:-1}

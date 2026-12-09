@@ -59,7 +59,7 @@
   function setListeningStyle(enabled){if(enabled)shell.classList.add('listening-mode');else shell.classList.remove('listening-mode');}
   function bindStudioLibrary(){
     if(!studio)return;
-    const refresh=()=>{if(!attempt){libraryPage=0;if(studio)renderPracticeCards();else return hub(view);rememberContext(view);return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
+    const refresh=()=>{if(!attempt){libraryPage=0;if(studio)renderPracticeCards();else return hub(view);rememberContext(view);window.PortalQuestionNavigation?.update({library:true,context:practiceContext});return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
     const search=document.getElementById('studio-search'),filter=document.getElementById('studio-filter');
     if(search)search.oninput=()=>{studioSearch=search.value;refresh();};
     if(filter)filter.onchange=()=>{studioFilter=filter.value;refresh();};
@@ -1146,6 +1146,7 @@
     if (attempt?.status==='active'||editingHiwPrompt()){await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing questions.');questionChanged();return;}if(saveConflict)return;}
     if (serial!==navigationSerial || !workspaceVisible) return;
     if((request.attemptId||request.testId)&&practiceTypes.includes(tab))view=tab;
+    if(request.feedback&&!request.context)practiceContext=null;
     if(request.context){practiceContext=request.context;studioSearch=practiceContext.search||'';studioFilter=practiceContext.filter==='bookmarked'?'all':practiceContext.filter||'all';libraryPage=practiceContext.page||0;}
     if(request.practiceSet)return start(null,{disabled:false},serial,request.practiceSet);
     if(request.library)return hub(tab);

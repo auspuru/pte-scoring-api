@@ -971,5 +971,20 @@
       "public/listening-studio.js": "f0e45b8cb6f8c600665318a0c65d866f40939ef30685a3a2adad06155b139996",
       "public/practice-studio.css": "aecc8bcd7989510ab80292a1757730ef634ba4e9e54cd292ec36e133ca38e5b2"
     }
+  },
+  "practiceListNavigationCompletion": {
+    "scope": "Shared practice navigation, scoped counts, owner-bound list preferences and exact Reading compatibility.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "10a7ce70b4eac7412836743b1733025227c27b81f5b836bbe2bab61201f17647",
+      "public/portal-workspace.js": "caa2e4b4f01492a9b3d7cd61fddbc5c4ca3b757adf4bdc05cf6133879f84663f",
+      "public/practice-library-actions.js": "fd74ed36e199eeef61e21e92d4331f9c51f4f13e80ab27239c26d43b32736d43",
+      "public/practice-studio.js": "99fba072a1410644a2f187605832c2188905cbbca9baead199c431ffca6f361e",
+      "public/practice-studio.css": "f697325ee27602e1b213a1cd82c3f0f357db7e3f6206d1b15354684de0ea9dd4",
+      "public/question-navigation.css": "67314731a3cb9d4dce81d67424cb2d946cb75e3b38d0e55ea571236b7d0b52e8",
+      "public/practice-writing-workspace.js": "0318e04cc01ecbaafe569b2a64ef90f30a2d9422d19861574bdd03c4071a5128",
+      "public/reading-practice.js": "db9a15dbed219e8ab60fb311af181dbfa97d2bc45de06f0e73a3283083497b31",
+      "public/speaking-practice.js": "3282575e635ed60a07cbab47b31dff932eca838496ea806f999ba5eadac8b8cb",
+      "public/writing-lab-client.js": "7936117a28569b600d65116133e82e75ae6659510a56ab93bd85c438f74d832f"
+    }
   }
 }

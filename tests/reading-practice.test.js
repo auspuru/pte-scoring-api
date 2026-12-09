@@ -910,7 +910,7 @@ test('Question practice supports a shared scrolling list, search, draft recovery
  h.host.onchange({target:{dataset:{answer:'0'},value:q.answers[0]}});h.ctx.ReadingPractice.reset();await h.ctx.ReadingPractice.open();assert.equal(snapshot(h).session.answers[q.uid][0],q.answers[0]);
  q.answers.forEach((value,i)=>h.host.onchange({target:{dataset:{answer:String(i)},value}}));h.click({action:'check'});assert.match(h.host.innerHTML,/Why each answer fits/);h.click({action:'submit'});
  assert.equal(snapshot(h).practiceResults[q.uid].earned,4);assert.match(h.host.innerHTML,/Your answer/);
- h.click({browseLibrary:'dropdown'});assert.match(h.host.innerHTML,/Completed · 1 saved attempts/);assert.match(h.host.innerHTML,/4\/4 points/);
+ h.click({browseLibrary:'dropdown'});assert.match(h.host.innerHTML,/Completed · 1 submitted/);assert.match(h.host.innerHTML,/4\/4 points/);
  h.ctx.currentUserId='second';await h.ctx.ReadingPractice.open();h.click({browseLibrary:'dropdown'});assert.doesNotMatch(h.host.innerHTML,/points · Completed/);assert.equal(h.values.get(storageKey('first')).includes(q.uid),true);
 });
 
