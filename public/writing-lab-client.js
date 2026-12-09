@@ -59,7 +59,7 @@
   function setListeningStyle(enabled){if(enabled)shell.classList.add('listening-mode');else shell.classList.remove('listening-mode');}
   function bindStudioLibrary(){
     if(!studio)return;
-    const refresh=()=>{if(!attempt){libraryPage=0;rememberContext(view);if(studio)renderPracticeCards();else return hub(view);return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
+    const refresh=()=>{if(!attempt){libraryPage=0;if(studio)renderPracticeCards();else return hub(view);rememberContext(view);return;}const target=document.getElementById('studio-question-list');if(target)target.innerHTML=studio.rows({items:questionsFor(attempt?.kind==='mock'?null:attempt?.kind||view),history:listeningHistory,bookmarks:bookmarks(),activeId:attempt?.testId,search:studioSearch,filter:studioFilter});};
     const search=document.getElementById('studio-search'),filter=document.getElementById('studio-filter');
     if(search)search.oninput=()=>{studioSearch=search.value;refresh();};
     if(filter)filter.onchange=()=>{studioFilter=filter.value;refresh();};
@@ -79,6 +79,10 @@
     if(practiceContext?.type!==type)practiceContext={type};
     Object.assign(practiceContext,{search:studioSearch,filter:studioFilter,page:libraryPage,scrollTop:root.scrollTop||0,libraryScrollTop:document.getElementById('studio-question-list')?.scrollTop??practiceContext.libraryScrollTop??0,queue:window.PracticeStudio.libraryQueue(root,visiblePractice(type).map(({q})=>q.id))});
     storage.put('ipt-listening-list:'+username+':'+type,JSON.stringify(practiceContext));
+  }
+  function rememberListSelection(id,action){
+    rememberContext(view);
+    Object.assign(practiceContext,{selectedId:id,selectedAction:action});
   }
   function questionChanged(){
     if(!attempt||attempt.kind==='mock')return;
@@ -277,7 +281,12 @@
     if(practiceTypes.includes(tab)&&studio){
       const library=root.querySelector?.('.studio-library');
       if(library){library.innerHTML=window.PracticeStudio.questionLibrary({skill:'Listening',task:listeningRoute(tab),title:report.labels[tab],total:visiblePractice(tab).length,searchId:'studio-search',searchPlaceholder:tab==='wfd'?'Transcript or #number':'Title, prompt, transcript or #number',search:studioSearch,filterId:'studio-filter',filter:studioFilter,filters:[['all','All questions'],['new','Not attempted'],['draft','In progress'],['done','Completed']],rowsId:'studio-question-list',options:'<label class="practice-library-timer"><input type="checkbox" id="listeningTimed" role="switch" aria-describedby="listening-timed-help" '+(listeningTimed?'checked':'')+'> Timed</label><span id="listening-timed-help" class="sr-only">When on, the question starts automatically. When off, choose Start question. The response is timed in both modes.</span>',extras:'<details><summary>Saved responses &amp; practice help</summary><p>'+esc(studio.help[tab])+'</p><button type="button" class="secondary" data-tab="history">Saved responses</button>'+(['hcs','hiw'].includes(tab)?'<button type="button" class="secondary" data-portal="listening-'+tab+'-bank">Earlier question bank</button>':'')+'</details>'});renderPracticeCards();bindStudioLibrary();
-        const selected=[...(root.querySelectorAll?.('[data-listening-open]')||[])].find(b=>b.dataset.listeningOpen===practiceContext?.selectedId);selected?.focus({preventScroll:true});root.scrollTop=practiceContext?.scrollTop||0;const rows=document.getElementById('studio-question-list');if(rows)rows.scrollTop=practiceContext?.libraryScrollTop||0;
+        const selected=[...(root.querySelectorAll?.('[data-question-key]:not([hidden])')||[])].find(row=>row.dataset.questionKey===practiceContext?.selectedId);
+        const action={feedback:'[data-listening-feedback]',resume:'[data-listening-attempt]',open:'[data-listening-open]'}[practiceContext?.selectedAction];
+        const focus=(action&&selected?.querySelector(action))||selected?.querySelector('[data-listening-open]')||(practiceContext?.selectedId?document.getElementById('studio-search'):null);
+        focus?.focus({preventScroll:true});
+        root.scrollTop=practiceContext?.scrollTop||0;
+        const rows=document.getElementById('studio-question-list');if(rows)rows.scrollTop=practiceContext?.libraryScrollTop||0;
       }
     }
     if(tab==='history') {
@@ -771,7 +780,14 @@
     const questions=practiceQueue(type,testId),index=questions.findIndex(q=>q.id===testId);
     const draft=emptyFeedback&&listeningHistory.find(record=>record.testId===testId&&record.status!=='submitted');
     const resume=draft?'<button type="button" class="secondary" data-listening-attempt="'+esc(draft.id)+'" data-listening-question="'+esc(testId)+'">Resume draft</button>':'';
-    return window.PracticeStudio.questionToolbar({title:report.labels[type],position:index<0?'Choose a question from the list':'Question '+(index+1)+' of '+questions.length,mode:attempt?practiceModeLabel(attempt):'',status:attempt?.status==='submitted'?'Completed':emptyFeedback?'':'In progress',className:'listening-practice-dock',actions:'<button type="button" class="secondary" data-tab="'+esc(type)+'">← Return to questions</button><button type="button" class="secondary" data-reattempt="'+esc(testId)+'">'+(emptyFeedback?'Practise':'Reattempt')+'</button>'+resume+'<button type="button" class="secondary" data-practice-move="-1" '+(index<=0?'disabled':'')+'>← Back</button><button type="button" class="secondary" data-practice-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next →</button>'});
+    const actions='<button type="button" class="secondary" data-practice-move="-1" '+(index<=0?'disabled':'')+'>Previous</button>'
+      +'<button type="button" class="secondary" data-tab="'+esc(type)+'">Question list</button>'
+      +'<button type="button" class="secondary" data-practice-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next</button>'
+      +'<button type="button" class="secondary" data-reattempt="'+esc(testId)+'">'+(emptyFeedback?'Practise':'Reattempt')+'</button>'+resume;
+    return window.PracticeStudio.questionToolbar({title:report.labels[type],bankNumber:bankNumber(type,testId),
+      position:index<0?'Choose a question from the list':'Question '+(index+1)+' of '+questions.length,
+      mode:attempt?practiceModeLabel(attempt):'',status:attempt?.status==='submitted'?'Completed':emptyFeedback?'':'In progress',
+      className:'listening-practice-dock',actions});
   }
   function practiceHistory() {
     if(!attempt||attempt.kind==='mock'||!practiceTypes.includes(attempt.kind))return '';
@@ -1206,9 +1222,9 @@
     if(b.dataset.mockPause!==undefined)return pauseMock(b);
     if(b.dataset.mockUnpause!==undefined)return unpauseMock(b);
     if(b.dataset.listeningType){studioSearch='';studioFilter='all';writeDraft();await saveAnswer(false);if(saveConflict)return;stopAudio();return returnToPortal(b.dataset.listeningRoute);}
-    if(b.dataset.listeningFeedback){if(attempt?.kind==='mock')return;if(!attempt&&practiceTypes.includes(view)){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}return openFeedback(b.dataset.listeningFeedback,b.dataset.listeningQuestion,b,++navigationSerial,practiceTypes.includes(view)?view:historyKind);}
-    if(b.dataset.listeningAttempt){if(attempt?.kind==='mock')return;if(!attempt&&!emptyFeedback){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}const serial=++navigationSerial;writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing attempts.');return;}if(saveConflict||serial!==navigationSerial||!workspaceVisible)return;return resume(b.dataset.listeningAttempt,b,serial);}
-    if(b.dataset.listeningOpen){rememberContext(attempt?.kind||view);practiceContext.selectedId=b.dataset.listeningOpen;return reattempt(b.dataset.listeningOpen,b);}
+    if(b.dataset.listeningFeedback){if(attempt?.kind==='mock')return;if(!attempt&&!emptyFeedback&&practiceTypes.includes(view))rememberListSelection(b.dataset.listeningQuestion,'feedback');return openFeedback(b.dataset.listeningFeedback,b.dataset.listeningQuestion,b,++navigationSerial,practiceTypes.includes(view)?view:historyKind);}
+    if(b.dataset.listeningAttempt){if(attempt?.kind==='mock')return;if(!attempt&&!emptyFeedback)rememberListSelection(b.dataset.listeningQuestion,'resume');const serial=++navigationSerial;writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing attempts.');return;}if(saveConflict||serial!==navigationSerial||!workspaceVisible)return;return resume(b.dataset.listeningAttempt,b,serial);}
+    if(b.dataset.listeningOpen){rememberListSelection(b.dataset.listeningOpen,'open');return reattempt(b.dataset.listeningOpen,b);}
     if(b.dataset.listeningBookmark){
       const id=b.dataset.listeningBookmark,items=bookmarks(),selected=b.getAttribute('aria-pressed')!=='true',route=listeningRoute(attempt?.kind||view);
       if(route&&window.PracticeLibraryActions){

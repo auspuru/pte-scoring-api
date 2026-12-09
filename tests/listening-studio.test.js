@@ -91,7 +91,7 @@ test('Completed and unfinished Listening responses remain discoverable after a f
  const items=[{id:'one',title:'Lecture'}],history=[{id:'old',testId:'one',mode:'practice',status:'submitted',startedAt:1},{id:'new',testId:'one',mode:'practice',status:'active',startedAt:2},{id:'exam',testId:'one',mode:'exam',status:'submitted',startedAt:3}];
  assert.equal(studio.visibleQuestions({items,history,filter:'done'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'draft'}).length,1);assert.equal(studio.visibleQuestions({items,history,filter:'new'}).length,0);
  const practice=studio.rows({items,history});
- assert.match(practice,/Completed · 2 submissions/);
+ assert.match(practice,/Completed · 2 submitted · 1 draft/);
  assert.match(practice,/data-listening-feedback="exam"[^>]*>View feedback</);
  assert.match(practice,/data-listening-attempt="new"[^>]*>Resume draft</);
  assert.match(practice,/data-listening-open="one"[^>]*>Reattempt</);

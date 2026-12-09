@@ -642,7 +642,7 @@ test('Supported listening practice renders the shared workspace, begins untimed 
  h.hooks.setCatalog({mocks:[],spoken:[],dictation:[],listeningPractice:[{id:source.id,type:source.type,minutes:5}]});
  const a=present({id:'studio-attempt',testId:source.id,title:source.title,kind:'lfi',module:'listening',mode:'practice',index:0,status:'ready',startedAt:100000,deadline:null,questions:[source],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
  open(h,a);const html=h.nodes.get('lab').innerHTML;
- assert.match(html,/Listening practice/);assert.doesNotMatch(html,/data-listening-mode=/);assert.match(html,/Check answer/);assert.match(html,/Next →/);
+ assert.match(html,/Listening practice/);assert.doesNotMatch(html,/data-listening-mode=/);assert.match(html,/Check answer/);assert.match(html,/data-practice-move="1"[^>]*>Next<\/button>/);
  const inputs=h.nodes.get('lab').controls.filter(c=>c.dataset.listeningBlank!==undefined);assert.equal(inputs.length,5);assert(inputs.every(i=>i.disabled));
  h.context.reply={...a,status:'active',deadline:null};h.context.replyOnce=true;
  await h.nodes.get('audio-start').onclick();await flush();assert(inputs.every(i=>!i.disabled));
@@ -914,7 +914,7 @@ for(const type of ['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw'])test('Ti
  const h=harness({studioMode:true,portal:true}),source=type==='sst'?bank.spoken[0]:type==='wfd'?bank.dictation[0]:require('../content/listening-mocks').mocks[0].questions.find(q=>q.type===type),q={...source,id:source.id||'fixture-'+type};
  h.hooks.setCatalog({mocks:[],spoken:type==='sst'?[q]:[],dictation:type==='wfd'?[q]:[],listeningPractice:['sst','wfd'].includes(type)?[]:[q]});h.hooks.setContext({type,queue:[q.id],selectedId:q.id});
  const a=present({id:'lead-'+type,testId:q.id,title:q.title,kind:type,module:'listening',mode:'exam',index:0,status:'ready',startedAt:100000,deadline:null,questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});open(h,a);
- assert.match(h.nodes.get('audio-status').textContent,/starts in 5/);assert.equal(h.recordings[0].plays,0);assert.match(h.nodes.get('lab').innerHTML,/Return to questions/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/studio-question-library/);
+ assert.match(h.nodes.get('audio-status').textContent,/starts in 5/);assert.equal(h.recordings[0].plays,0);assert.match(h.nodes.get('lab').innerHTML,/Question list/);assert.doesNotMatch(h.nodes.get('lab').innerHTML,/studio-question-library/);
  h.setNow(102000);for(const task of [...h.intervals.values()])if(task.ms===200)await task.fn();await h.hooks.suspend();assert.equal(h.recordings[0].plays,0);
  h.setNow(150000);await h.hooks.handleRequest({tab:type,testId:q.id,requestId:'resume-'+type});assert.match(h.nodes.get('audio-status').textContent,/starts in 3/);
  h.context.reply={...a,status:'active',deadline:750000,serverNow:153000};h.context.replyOnce=true;h.setNow(153000);for(const task of [...h.intervals.values()])if(task.ms===200)await task.fn();await flush();assert.equal(h.recordings[0].plays,1);assert.equal(h.hooks.current().status,'active');assert.equal(h.hooks.current().deadline,750000);

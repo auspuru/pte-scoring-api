@@ -962,5 +962,14 @@
       "releasePlayback": "b3d947bc63710e4e48b0cce4dfce5b1d3bdd05048bb47771d3b7fba4a4c9545a",
       "scoreCards": "168a27d53d1a9593591a39ddc7c09c8b4cd7b0a2ad3f66a083c46ac1e3c562b9"
     }
+  },
+  "listeningNavigationUpdate": {
+    "scope": "Stable Listening bank numbers, separate queue position, feedback return focus and scoped submission counts.",
+    "files": {
+      "public/writing-lab-client.js": "8b8c78d794aa2ae44f992194ba088e2e9adbd93abbefe65e58dd4594a3cdbf2f",
+      "public/practice-studio.js": "ca4242d0edf4a0002dd4803d9793e4685864a1912acd4ca2e441acc21115180f",
+      "public/listening-studio.js": "f0e45b8cb6f8c600665318a0c65d866f40939ef30685a3a2adad06155b139996",
+      "public/practice-studio.css": "aecc8bcd7989510ab80292a1757730ef634ba4e9e54cd292ec36e133ca38e5b2"
+    }
   }
 }
