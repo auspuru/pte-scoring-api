@@ -198,6 +198,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
   }
   async function assessmentQueue(at = Date.now()) {
     await initialise();
+    // A worker can stop after receipts are saved but before the upload handler wakes assessment.
     if (pool) return (await pool.query(`SELECT username,state->>'id' AS id,
       CASE WHEN state#>>'{assessment,status}'='complete' THEN 'recover-exclusions' ELSE state#>>'{assessment,status}' END AS status
       FROM full_mock_attempts WHERE state->>'status'='submitted' AND (
@@ -230,8 +231,25 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
                   AND job.value#>>'{stages,writing,failureCode}'='ESSAY_OPENAI_OUTPUT_LIMIT'
                   AND job.value#>>'{stages,writing,uncertain}'='false'))
             OR EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
-              WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording'))))
-      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
+              WHERE job.value->>'status'='pending' AND job.value->>'reason'='late-recording')
+            OR (NOT (state#>>'{instructorReview,version}' IS NOT DISTINCT FROM $6
+                     AND state#>>'{instructorReview,status}' IS DISTINCT FROM 'published') AND EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(paper->'questions') WITH ORDINALITY AS question(value, position)
+              CROSS JOIN LATERAL (
+                SELECT count(*) > 0 AND bool_and(
+                  segment->>'finished' IS NOT DISTINCT FROM 'true'
+                  AND (SELECT count(*) FROM jsonb_each(segment->'chunks') AS chunk
+                    WHERE chunk.value->>'stored' = 'true')::text = segment->>'chunkCount'
+                ) AS complete
+                FROM jsonb_array_elements(state->'responses'->(question.position::integer)->'segments') AS segments(segment)
+                WHERE segment->>'cancelled' IS DISTINCT FROM 'true' AND segment->>'chunkCount' IS DISTINCT FROM '0'
+              ) AS media
+              WHERE state->'assessment'->'items'->(question.value->>'id')->>'status'='pending'
+                AND state->'assessment'->'items'->(question.value->>'id')->>'reason'='recording-not-ready'
+                AND media.complete
+            )))))
+      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION,require('../mock-result-review').VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
     const rows = [];
     for (const dir of await fs.readdir(directory, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;
@@ -244,13 +262,25 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
         const processing = assessment?.status === 'processing' && !(assessment.lease?.expiresAt > at);
         const due = assessment?.recovery?.status === 'scheduled' && Number.isFinite(assessment.recovery.nextAt) && assessment.recovery.nextAt <= at;
         const lateMedia = Object.values(assessment?.items || {}).some(job => job.status === 'pending' && job.reason === 'late-recording');
+        let completedMedia = false;
+        if (assessment?.status === 'needs-attention' && !require('../mock-result-review').held(saved.value)
+          && Object.values(assessment.items || {}).some(job => job.status === 'pending' && job.reason === 'recording-not-ready')) {
+          const paper = JSON.parse(await fs.readFile(path.join(directory, dir.name, id, 'paper.json'), 'utf8'));
+          const { retainedSegments, completeSegment } = require('./recording');
+          completedMedia = paper.questions.some((question, position) => {
+            const job = assessment.items[question.id];
+            if (job?.status !== 'pending' || job.reason !== 'recording-not-ready') return false;
+            const segments = retainedSegments(saved.value.responses[position + 1]);
+            return segments.length > 0 && segments.every(completeSegment);
+          });
+        }
         const exhausted=assessment?.recovery?.status==='exhausted'&&assessment.recovery.finalQuestionReview?.version!==require('./exclusions').AUTOMATIC_VERSION;
         const essayBudget = assessment?.recovery?.status === 'held' && !assessment.essayBudgetRecovery
           && !saved.value.instructorReview && Object.values(assessment.items || {}).some(job =>
             job.status === 'failed' && job.stages?.writing?.failureCode === 'ESSAY_OPENAI_OUTPUT_LIMIT'
             && job.stages.writing.uncertain === false);
         const unclearAudio=require('./exclusions').needsUnclearAudioReview(assessment);
-        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || exhausted || unclearAudio || essayBudget)))
+        if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || completedMedia || exhausted || unclearAudio || essayBudget)))
           rows.push({ uid:index.value.owner, id, status:assessment.status });
         else if(saved?.value&&require('./exclusions').pendingExcludedRecovery(saved.value))
           rows.push({uid:index.value.owner,id,status:'recover-exclusions'});

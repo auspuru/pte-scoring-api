@@ -942,3 +942,25 @@ for(const mode of ['session-over-stale-local','session-with-blocked-local','loca
   assert.equal(h.requests.filter(r=>r.url.endsWith('/recording')&&r.body).length,uploads);
   h.controller.reset();
  });
+
+test('A fresh Speaking feedback link looks up its draft without opening or starting it',async()=>{
+ const h=harness(),question=bank.questions.find(q=>q.type==='rs'&&!q.predictionSource);
+ h.attempts.set('saved-draft',{id:'saved-draft',questionId:question.id,status:'draft',practiceMode:'timed',revision:1});
+ await h.controller.open('rs',question.id,{navigation:true,feedback:true});
+ assert.match(h.host.innerHTML,/data-speaking-attempt="saved-draft"[^>]*>Resume draft/);
+ assert.deepEqual(h.requests.map(({url,body})=>[url,body]),[['/api/speaking/catalog',undefined],['/api/speaking/attempts',undefined]]);
+ assert.equal(h.audio.length+h.recorders.length,0);
+ h.controller.reset();
+});
+
+test('Speaking search and status are saved on the list route before selecting a question',async()=>{
+ const h=harness(),updates=[];
+ h.env.PortalQuestionNavigation={update:detail=>updates.push(structuredClone(detail))};
+ await h.controller.open('rs');
+ h.host.oninput({target:{id:'speaking-search',value:'83'}});
+ await h.host.onchange({target:{id:'speaking-status',value:'done'}});
+ assert.equal(updates.at(-1).library,true);
+ assert.equal(updates.at(-1).context.search,'83');
+ assert.equal(updates.at(-1).context.status,'done');
+ h.controller.reset();
+});

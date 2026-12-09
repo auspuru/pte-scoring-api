@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-8f78757cdc59', 'reading review'],
-      ['reading-practice.js?v=sha256-db9a15dbed21', 'reading practice']
+      ['reading-practice.js?v=sha256-e578ec76726b', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12546,7 +12546,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
   speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-266379d13715', 'speaking practice'))
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-0002d8023331', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12588,7 +12588,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-04d55452be7f', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-f79833159535', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12822,7 +12822,7 @@ function switchSection(section, options = {}) {
     const request=options.essayRequest;
     if(request?.questionId&&!request.attemptId){
       if(request.feedback)window.PracticeWritingWorkspace?.openEmptyFeedback('essay',request.questionId,request.context);
-      else window.PracticeWritingWorkspace?.openEssayQuestion(request.questionId,{resume:true,context:request.context});
+      else window.PracticeWritingWorkspace?.openEssayQuestion(request.questionId,{resume:!request.ready,ready:request.ready,context:request.context||{queue:[]}});
     }
     else if(!request||request.library)window.PracticeWritingWorkspace?.openEssayMenu(request?.context);
     return;
@@ -12915,7 +12915,11 @@ function openSavedSwtResponse(entry) {
     && generation === openSavedSwtResponse.generation && portalWorkspace.current() === 'swt';
   const position = passages.findIndex(p => String(p.id) === String(entry.passageId));
   if (position < 0) { toast('This saved SWT passage is no longer available.', true); return; }
-  if (entry.draft) { setSwtPracticeMode('summary'); loadPassage(position + 1); showSwtScreen('swtPracticeScreen'); return; }
+  if (entry.ready || entry.draft) {
+    if (window.PracticeWritingWorkspace?.openSwtRoute) return window.PracticeWritingWorkspace.openSwtRoute(position + 1, entry);
+    if (entry.draft) { setSwtPracticeMode('summary'); loadPassage(position + 1); showSwtScreen('swtPracticeScreen'); }
+    return;
+  }
   globalThis.PracticeWritingWorkspace?.suspendSwtClock();
   const resolve = () => {
     // Use the same owner-bound, reconciled snapshot as My Progress. Cloud
@@ -13572,7 +13576,7 @@ function openPractice(defaultToWelcome = false, options = {}) {
   if (defaultToWelcome && !practiceState.essayText && !practiceSubmissionPending) {
     practiceState.view = 'welcome';
   }
-  if (!(options.essayRequest?.attemptId||options.essayRequest?.feedback) && (defaultToWelcome || !document.getElementById('practiceContent').children.length)) renderPracticeMain();
+  if (!(options.essayRequest?.attemptId||options.essayRequest?.questionId||options.essayRequest?.feedback) && (defaultToWelcome || !document.getElementById('practiceContent').children.length)) renderPracticeMain();
   updatePracticeStats();
   if (options.essayRequest?.attemptId) {
     const {attemptId:id,questionId,context}=options.essayRequest,owner=currentUserId,token=sessionToken;
@@ -13902,12 +13906,16 @@ function essayReviewPending(id) {
 }
 function essayQuestionNavigation() {
   if(!['write','loading','results'].includes(practiceState.view)||(practiceState.view!=='results'&&practiceState.questionSource!=='library'))return '';
-  const questions=Array.isArray(practiceState.questionQueue)?practiceState.questionQueue.map(id=>essays.find(e=>e.id===id)).filter(Boolean):essays.filter(e=>e.question?.trim()),index=questions.findIndex(e=>e.id===(practiceState.view==='results'?practiceState.currentAttempt?.questionId:practiceState.selectedQuestionId));
+  const available=essays.filter(e=>e.question?.trim());
+  const selected=Array.isArray(practiceState.questionQueue)?practiceState.questionQueue.map(id=>available.find(e=>e.id===id)):available;
+  const questions=selected.every(Boolean)?selected:[],index=questions.findIndex(e=>e.id===(practiceState.view==='results'?practiceState.currentAttempt?.questionId:practiceState.selectedQuestionId));
   return `<nav class="speaking-actions" aria-label="Practice questions"><button class="btn" onclick="moveEssayQuestion(-1)" ${index<=0?'disabled':''}>← Back</button><span>${index<0?'Choose a question':'Question '+(index+1)+' of '+questions.length}</span><button class="btn" onclick="moveEssayQuestion(1)" ${index<0||index>=questions.length-1?'disabled':''}>Next →</button></nav>`;
 }
 async function moveEssayQuestion(direction) {
   if(practiceState.view==='results')return window.PracticeWritingWorkspace?.moveEssayFeedback(direction);
-  const questions=Array.isArray(practiceState.questionQueue)?practiceState.questionQueue.map(id=>essays.find(e=>e.id===id)).filter(Boolean):essays.filter(e=>e.question?.trim()),index=questions.findIndex(e=>e.id===(practiceState.view==='results'?practiceState.currentAttempt?.questionId:practiceState.selectedQuestionId)),target=questions[index+direction];
+  const available=essays.filter(e=>e.question?.trim());
+  const selected=Array.isArray(practiceState.questionQueue)?practiceState.questionQueue.map(id=>available.find(e=>e.id===id)):available;
+  const questions=selected.every(Boolean)?selected:[],index=questions.findIndex(e=>e.id===(practiceState.view==='results'?practiceState.currentAttempt?.questionId:practiceState.selectedQuestionId)),target=questions[index+direction];
   if(index<0||!target)return;
   const ta=document.getElementById('practiceEssayInput');if(ta&&practiceState.view==='write')practiceState.essayText=ta.value;
   if(moveEssayQuestion.pending)return;

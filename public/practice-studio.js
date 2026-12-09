@@ -85,7 +85,7 @@
   function selectedQueue(items, ids, selectedId, key = 'id') {
     if (!Array.isArray(ids) || !ids.includes(selectedId)) return [];
     const byId = new Map(items.map(item => [item[key], item]));
-    return [...new Set(ids)].map(id => byId.get(id)).filter(Boolean);
+    return ids.every(id => byId.has(id)) ? [...new Set(ids)].map(id => byId.get(id)) : [];
   }
   function questionToolbar({title='',bankNumber,position='',mode='',status='',attempt='',actions='',className='',label='Practice questions'}={}) {
     return '<nav class="practice-question-toolbar '+esc(className)+'" aria-label="'+esc(label)+'"><div class="practice-question-context"><strong>'+esc(title)+'</strong><div>'+(bankNumber>0?'<span class="practice-bank-number">#'+esc(bankNumber)+'</span>':'')+'<span>'+esc(position)+'</span>'+(attempt?'<span>'+esc(attempt)+'</span>':'')+(mode?'<span>'+esc(mode)+'</span>':'')+(status?'<span class="practice-attempt-status">'+esc(status)+'</span>':'')+'</div></div><div class="practice-question-actions">'+actions+'</div></nav>';

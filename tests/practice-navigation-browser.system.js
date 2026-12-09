@@ -1065,3 +1065,107 @@ for(const width of [1366,390])test('HIW practice uses the viewport and preserves
  await page.waitForFunction(()=>!document.getElementById('next')?.disabled);
  assert.equal(await page.$eval('#answer',node=>node.value),'[1,4]');assert.equal(saved.status,'active');assert(saved.deadline>Date.now());
 });
+
+test('Desktop Writing ready history and draft recovery retain the selected queue and clock',{timeout:70000},async t=>{
+ const fixture=await authFixture(t),username='writing-route-fixture',password='Synthetic-pass-123';
+ const registration=await fixture.request('/api/auth/register',{username,password,email:'writing-route@example.test'});
+ assert.equal(registration.body.success,true);
+ const passages=[991101,991102,991103].map((id,index)=>({
+  id,title:index<2?'Queue fixture '+index:'Outside fixture',category:'Practice',text:'This synthetic passage is for a navigation test.'
+ }));
+ const filtered=passages.slice(0,2).map(question=>question.id);
+ const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.setViewport({width:1365,height:900});
+ await page.setRequestInterception(true);
+ const grades=[];
+ page.on('request',request=>{
+  const url=new URL(request.url());
+  if(url.origin!==fixture.base)return request.abort();
+  if(url.pathname==='/api/passages')return request.respond({status:200,contentType:'application/json',body:JSON.stringify({passages})});
+  if(request.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(url.pathname))grades.push(url.pathname);
+  return request.continue();
+ });
+ const ready=()=>page.waitForFunction(()=>document.getElementById('loadingVeil')?.classList.contains('hidden')&&document.getElementById('appShell')?.style.display==='grid');
+ const click=selector=>page.locator(selector).click();
+ const queue=()=>page.evaluate(()=>history.state?.practice?.context?.queue);
+ const swtEditor=()=>page.waitForSelector('#swtPracticeScreen.active #summaryInput');
+ await page.goto(fixture.base,{waitUntil:'domcontentloaded'});
+ await page.locator('#loginUsername').fill(username);
+ await page.locator('#loginPassword').fill(password);
+ await click('#loginSubmitBtn');
+ await ready();
+ await page.evaluate(()=>switchSection('swt'));
+ await page.locator('#swtQuestionSearch').fill('Queue fixture');
+ await click('#swtQuestionRows [data-swt-open="1"]');
+ await page.waitForSelector('#swtStartScreen.active [data-writing-start="swt"]');
+ assert.match(page.url(),/view=ready/);
+ assert.deepEqual(await queue(),filtered);
+ assert.equal(await page.evaluate(()=>timerInterval),null);
+ await page.evaluate(()=>history.back());
+ await page.waitForSelector('#swtQuestionLibrary.active');
+ assert.equal(await page.$eval('#swtQuestionSearch',node=>node.value),'Queue fixture');
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.swtOpen),'1');
+ await page.evaluate(()=>history.forward());
+ await page.waitForSelector('#swtStartScreen.active [data-writing-start="swt"]');
+ assert.equal(await page.evaluate(()=>timerInterval),null);
+ await click('#swtStartScreen.active [data-writing-start="swt"]');
+ await swtEditor();
+ await page.locator('#summaryInput').fill('This synthetic draft will be retained across reload and a delayed save.');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await ready();await swtEditor();
+ assert.equal(await page.$eval('#summaryInput',node=>node.value),'This synthetic draft will be retained across reload and a delayed save.');
+ assert.match(await page.$eval('#swtQuestionNavigation',node=>node.textContent),/Question 1 of 2/);
+ assert.deepEqual(await queue(),filtered);
+ await page.evaluate(()=>{
+  const durable=practiceStorage.isDurable,flush=practiceStorage.flush;
+  const summaryKey=getPteStorageKey('summaries');
+  practiceStorage.isDurable=key=>key===summaryKey?false:durable(key);
+  practiceStorage.flush=keys=>keys.length===3&&keys[0]===summaryKey
+   ?new Promise(resolve=>{window.resolveWritingFixtureSave=resolve;})
+   :flush(keys);
+  const next=document.getElementById('navNext');next.click();next.click();
+ });
+ await page.waitForFunction(()=>typeof window.resolveWritingFixtureSave==='function');
+ await page.evaluate(()=>window.resolveWritingFixtureSave(false));
+ await page.waitForFunction(id=>swtPassageStorageId()===id&&timerInterval!==null,{},filtered[0]);
+ await page.evaluate(()=>{
+  window.resolveWritingFixtureSave=null;
+  const next=document.getElementById('navNext');next.click();next.click();
+ });
+ await page.waitForFunction(()=>typeof window.resolveWritingFixtureSave==='function');
+ await page.evaluate(()=>window.resolveWritingFixtureSave(true));
+ await page.waitForFunction(id=>swtPassageStorageId()===id&&timerInterval!==null,{},filtered[1]);
+ assert.match(await page.$eval('#swtQuestionNavigation',node=>node.textContent),/Question 2 of 2/);
+
+ await page.evaluate(()=>switchSection('practice'));
+ await page.locator('#practiceQuestionSearch').fill('#1');
+ const essay=await page.$eval('#practiceQuestionPicker [data-essay-open]',node=>node.dataset.essayOpen);
+ await click('#practiceQuestionPicker [data-essay-open="'+essay+'"]');
+ await page.waitForSelector('#practiceContent [data-writing-start="essay"]');
+ assert.match(page.url(),/view=ready/);
+ assert.deepEqual(await queue(),[essay]);
+ assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
+ await page.evaluate(()=>history.back());
+ await page.waitForSelector('#practiceQuestionSearch');
+ assert.equal(await page.$eval('#practiceQuestionSearch',node=>node.value),'#1');
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.essayOpen),essay);
+ await page.evaluate(()=>history.forward());
+ await page.waitForSelector('#practiceContent [data-writing-start="essay"]');
+ assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
+ await click('#practiceContent [data-writing-start="essay"]');
+ await page.waitForFunction(()=>document.querySelector('#practiceEssayInput, .essay-guide-dialog[open]'));
+ if(await page.$('.essay-guide-dialog[open]'))await click('[data-guide-continue]');
+ await page.locator('#practiceEssayInput').fill('A short synthetic essay draft for the restored queue.');
+ await click('#practiceContent [data-writing-return="essay"]');
+ await click('#practiceQuestionPicker [data-essay-resume="'+essay+'"]');
+ await page.waitForSelector('#practiceEssayInput');
+ assert.deepEqual(await queue(),[essay]);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await ready();await page.waitForSelector('#practiceEssayInput');
+ assert.equal(await page.$eval('#practiceEssayInput',node=>node.value),'A short synthetic essay draft for the restored queue.');
+ assert.match(await page.$eval('#essayQuestionNav',node=>node.textContent),/Question 1 of 1/);
+ assert.deepEqual(await queue(),[essay]);
+ assert.deepEqual(grades,[]);
+});

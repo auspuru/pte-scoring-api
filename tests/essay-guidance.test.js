@@ -94,7 +94,7 @@ test('seen and auto-show preferences are bound to account, exact prompt and vers
 
 function integration(){
   const state={view:'write',writeStep:1,questionText:data.guides[0].prompt,questionTitle:'Synthetic question',selectedQuestionId:'q',essayText:'',timerStartedAt:null};
-  const ctx={practiceState:state,currentUserId:'alice',sessionToken:'token-a',portalWorkspace:{current:()=>ctx.section},section:'practice',calls:[],now:10000,Date:{now:()=>ctx.now},document:{getElementById:()=>({focus:()=>ctx.calls.push('focus')})},resetPracticeTimer(){ctx.calls.push('reset');state.timerStartedAt=null;},renderPracticeMain(){ctx.calls.push('render');},toast(){ctx.calls.push('toast');},window:{PortalExamMode:{isActive:()=>ctx.exam},EssayGuide:{shouldShow:()=>true,open(options){ctx.pending=options;return true;}}}};
+  const ctx={practiceState:state,currentUserId:'alice',sessionToken:'token-a',portalWorkspace:{current:()=>ctx.section},section:'practice',calls:[],now:10000,Date:{now:()=>ctx.now},document:{getElementById:()=>({focus:()=>ctx.calls.push('focus')})},resetPracticeTimer(){ctx.calls.push('reset');state.timerStartedAt=null;},renderPracticeMain(){ctx.calls.push('render');},savePortalEssayDraft(){ctx.calls.push('save-editor');},saveEssayQuestionDraft(){ctx.calls.push('save-question');},toast(){ctx.calls.push('toast');},window:{PortalExamMode:{isActive:()=>ctx.exam},EssayGuide:{shouldShow:()=>true,open(options){ctx.pending=options;return true;}}}};
   vm.createContext(ctx);
   for(const name of ['startExamSimulator','openPracticeEssayGuide']){
     const start=source.indexOf('function '+name+'('),end=source.indexOf('\nfunction ',start+1);
@@ -105,7 +105,7 @@ function integration(){
 test('before-start guide does not start the clock; one continuation enters the editor only once',()=>{
   const c=integration();c.startExamSimulator();assert.equal(c.practiceState.writeStep,1);assert.equal(c.practiceState.timerStartedAt,null);assert.deepEqual(c.calls,[]);
   c.now=25000;c.pending.onContinue();assert.equal(c.practiceState.writeStep,2);assert.equal(c.practiceState.responseCountdown,true);assert.equal(c.practiceState.timerStartedAt,25000);
-  assert.deepEqual(c.calls,['reset','render','focus']);c.now=30000;c.pending.onContinue();c.startExamSimulator();assert.equal(c.calls.length,3);assert.equal(c.practiceState.timerStartedAt,25000);
+  assert.deepEqual(c.calls,['reset','render','save-editor','save-question','focus']);c.now=30000;c.pending.onContinue();c.startExamSimulator();assert.equal(c.calls.length,5);assert.equal(c.practiceState.timerStartedAt,25000);
 });
 test('stale callbacks cannot start another account, question, workspace or exam',()=>{
   for(const mutate of [c=>c.currentUserId='bob',c=>c.sessionToken='token-b',c=>c.practiceState.questionText='Changed prompt',c=>c.practiceState.selectedQuestionId='other',c=>c.section='writing-run',c=>c.exam=true]){

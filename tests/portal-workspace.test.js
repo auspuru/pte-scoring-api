@@ -330,3 +330,16 @@ test('Speaking deep links preserve timed and untimed modes without changing List
  for(const mode of ['timed','untimed'])assert.equal(requestFromHash(questionHash('speaking-rts',{question:'rts-1',mode})).speakingRequest.mode,mode);
  assert.equal(requestFromHash(questionHash('spoken-text',{question:'sst-1',mode:'practice'})).labRequest.mode,'practice');
 });
+
+test('Back during a protected practice set keeps the active attempt in the URL',()=>{
+ const h=harness('#/practice-sets');
+ h.controller.start();
+ h.controller.activate('listening-practice-set');
+ h.win.PortalQuestionNavigation.rememberPracticeSet('saved-dictation');
+ const attemptHash=h.win.location.hash;
+ h.win.PortalExamMode={isActive:()=>true};
+ h.win.location.hash='#/practice-sets';
+ h.events.popstate();
+ assert.equal(h.controller.current(),'listening-practice-set');
+ assert.equal(h.win.location.hash,attemptHash);
+});

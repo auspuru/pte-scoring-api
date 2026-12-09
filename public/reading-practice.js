@@ -247,7 +247,16 @@
       cancelAudio();
       state.session=JSON.parse(JSON.stringify(saved));if(request.context&&state.session.practiceUid)state.session.practiceContext={...request.context};repairSession(state.session);resumeParkedSession(state.session);persist();render();resumeSwtAssessments();return;
     }
-    if(request.feedback&&request.practiceUid)return openPracticeReview(request.practiceUid,null,request.context);
+    if(request.feedback&&request.practiceUid){
+      const library=practiceLibraries().find(item=>item.id===request.libraryId);
+      if(request.libraryId&&!library?.questions?.some(item=>item.uid===request.practiceUid)){
+        browseLibrary(request.libraryId);
+        const notice=document.createElement('p');notice.setAttribute('role','status');
+        notice.textContent='This question is unavailable in this task.';host.prepend(notice);
+        return;
+      }
+      return openPracticeReview(request.practiceUid,null,request.context);
+    }
     practiceReview=null;
     if (request.practiceUid) {
       const target=practiceLibraries().flatMap(l=>l.questions||[]).find(item=>String(item.uid)===String(request.practiceUid));

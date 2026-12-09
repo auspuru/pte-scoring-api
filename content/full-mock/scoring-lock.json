@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "612cbf1941a0ce60ff0c7c66e80b327d48c328c5",
-  "checkedAt": "2026-12-08",
-  "scope": "Phase 4B verified recording interruption publication and assessment progress projection.",
+  "baseCommit": "382645d",
+  "checkedAt": "2026-12-09",
+  "scope": "Portal stack audit fixes for saved recording recovery and Reading route validation.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "3b2d48f274896a980911f4e8d90b6e4d85f681decb9fcba271a197fc03b635d5",
+        "sha256": "cdf5e12b96c735467b95277e6626484c842a7ba64eb203539dda12351a35a9eb",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -184,7 +184,7 @@
         "version": "full-mock-session-2026-10-29.2"
       },
       "full-mock/store.js": {
-        "sha256": "35055404c2a473c8ee2c32d1e674ebe45e384b2c00996b22c37551430050bc5e",
+        "sha256": "c66bf63edd95e0b32f21acdea132c1ecc495a97952c07cdcaff56826cc1f9d99",
         "version": null
       },
       "gpt-speaking-delivery.js": {
@@ -228,7 +228,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "db9a15dbed219e8ab60fb311af181dbfa97d2bc45de06f0e73a3283083497b31",
+        "sha256": "e578ec76726b0eec8d986a707341240f6b3d31af323c0863ff4cf6031a73741d",
         "version": null
       },
       "public/writing-lab-report.js": {

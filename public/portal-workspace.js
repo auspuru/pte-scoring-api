@@ -52,7 +52,7 @@
   }
 
   function questionHash(section, detail={}) {
-    const values={question:detail.question,attempt:detail.attempt,mode:detail.mode,view:detail.feedback?'feedback':detail.library?'list':null};
+    const values={question:detail.question,attempt:detail.attempt,mode:detail.mode,view:detail.feedback?'feedback':detail.ready?'ready':detail.library?'list':null};
     const query=Object.entries(values).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
     return '#/'+routes[section].path+(query?'?'+query:'');
   }
@@ -73,9 +73,9 @@
     if(route.speakingMock&&params.attempt)options.mockRequest={attemptId:params.attempt};
     if(route.labTab)options.labRequest={...request,...(params.question?{testId:params.question}:{})};
     if(section==='practice'&&params.attempt)options.essayRequest={attemptId:params.attempt,...(params.question?{questionId:params.question}:{}),...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
-    else if(section==='practice'&&params.question)options.essayRequest={questionId:params.question,navigation:true,...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
+    else if(section==='practice'&&params.question)options.essayRequest={questionId:params.question,navigation:true,...(params.view==='ready'?{ready:true}:{}),...(params.mode?{mode:params.mode}:{}),...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
     else if(section==='practice'&&params.view==='list')options.essayRequest={library:true,context};
-    if(section==='swt'&&params.question)options.swtRequest={passageId:params.question,timestamp:params.attempt,draft:!params.attempt&&params.view!=='feedback',...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
+    if(section==='swt'&&params.question)options.swtRequest={passageId:params.question,timestamp:params.attempt,draft:!params.attempt&&!['feedback','ready'].includes(params.view),...(params.view==='ready'?{ready:true}:{}),...(params.mode?{mode:params.mode}:{}),...(context?{context}:{}),...(params.view==='feedback'?{feedback:true}:{})};
     else if(section==='swt'&&params.view==='list')options.swtRequest={library:true,context};
     return options;
   }
@@ -133,9 +133,12 @@
       if (restoreFocus && wasOpen && button) button.focus();
     }
 
+    function restoreProtectedHash(){
+      if(current&&ready)win.history.replaceState(null,'',lastRoutedHash||'#/'+routes[current].path);
+    }
     function activate(section, options = {}) {
       if (win.PortalExamMode?.isActive()) {
-        if (current && ready) win.history.replaceState(null, '', '#/' + routes[current].path);
+        restoreProtectedHash();
         return current;
       }
       if (section === 'next-steps') section = 'progress';
@@ -205,6 +208,7 @@
 
     function handleRoute() {
       if (!ready) return;
+      if (win.PortalExamMode?.isActive()) { restoreProtectedHash(); return; }
       const section = routeFromHash(win.location.hash);
       if (section !== current || lastRoutedHash!==win.location.hash) {
         lastRoutedHash=win.location.hash;

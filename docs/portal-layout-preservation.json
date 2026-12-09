@@ -1027,5 +1027,19 @@
       "speaking-mock.js": "bf2389c646df89993d817e0ef4bef1894cb1193aef9c29d89cb7d64e19e3e95a",
       "writing-lab.js": "4d596532002edf15608071c34846bf7b6c02ece214c0e3a915857469e75cac19"
     }
+  },
+  "portalAuditFixes": {
+    "scope": "Portal stack audit corrections to saved navigation and mock recovery.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "9c2baaad3b8e32180239d52e1b77dd0ff66e97b92482749503338feaf98387cb",
+      "full-mock/assessment.js": "cdf5e12b96c735467b95277e6626484c842a7ba64eb203539dda12351a35a9eb",
+      "full-mock/store.js": "c66bf63edd95e0b32f21acdea132c1ecc495a97952c07cdcaff56826cc1f9d99",
+      "public/portal-workspace.js": "8149d29a551edb1e280a41565ab528eb4ae2d24a09aeb288bbdfb39a477e2b39",
+      "public/practice-studio.js": "0402b9a14179500307e52cfff4378b4b81e9570a1afaad459fda3276f308731b",
+      "public/practice-writing-workspace.js": "9326e261ca244c843eac3e73d30d8de47017851c353fe9453fe0b9c8d2e99c37",
+      "public/reading-practice.js": "e578ec76726b0eec8d986a707341240f6b3d31af323c0863ff4cf6031a73741d",
+      "public/speaking-practice.js": "0002d8023331a65935ce5d0656ae836a427c1a083e7d5a328158654925498bc7",
+      "public/writing-lab-client.js": "f798331595355748d35f5d02b7680f5e019e6bab8924da621b3794aa60194a85"
+    }
   }
 }

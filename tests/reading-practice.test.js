@@ -1211,3 +1211,14 @@ test('An authenticated mixed Reading submission polls the saved SWT job without 
  assert.equal(complete.assessments[complete.questions[0].uid].result.raw_score,8);
  assert.match(h.host.innerHTML,/8\/9 SWT points/);
 });
+
+test('A Reading feedback link cannot open a question from a different task library',async()=>{
+ const h=client(),libraries=require('../public/practice-catalogue').readingLibraries(bank);
+ const target=libraries.find(l=>l.id==='reorder').questions[0];
+ let notice;h.ctx.document.createElement=()=>({setAttribute(){}});h.host.prepend=node=>{notice=node.textContent;};
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown',practiceUid:target.uid,navigation:true,feedback:true});
+ assert.equal(snapshot(h).session,null);
+ assert.match(h.host.innerHTML,/Find a question/);
+ assert.doesNotMatch(h.host.innerHTML,/No submitted response yet/);
+ assert.equal(notice,'This question is unavailable in this task.');
+});

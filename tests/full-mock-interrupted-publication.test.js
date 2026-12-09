@@ -27,6 +27,13 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const store=createStore({directory}),{state,selected,position,response,bytes}=fixture();
  let now=3000,providerCalls=0;
  const makeEngine=()=>createEngine({store,paper,now:()=>now,adapters:{assess:async()=>{providerCalls++;throw Error('Provider should not be called');}}});
+ const pins=require('../content/full-mock/portal-audit-fixes-compatible-pins.json');
+ const assessment=state.assessment;
+ Object.assign(assessment.snapshot.scoringSources.files,pins.previousFiles);
+ assert.equal(digest(assessment.snapshot.scoringSources),pins.previousDigest);
+ assessment.snapshotHash=digest(assessment.snapshot);
+ assessment.completionPolicy.snapshotHash=assessment.snapshotHash;
+ for(const job of Object.values(assessment.items))job.snapshotHash=assessment.snapshotHash;
  const initial=makeEngine();
  await store.create(owner,state.id,paper,()=>state,1000);
  await store.putChunk(owner,state.id,response.segments[0].id,0,'audio/wav',bytes);
@@ -46,7 +53,7 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  now=4000;
  const restart=makeEngine(),competing=makeEngine();
  t.after(()=>Promise.all([restart.stop(),competing.stop()]));
- await Promise.all([restart.wakeMedia(owner,state.id),competing.wakeMedia(owner,state.id)]);
+ await Promise.all([restart.recover(),competing.recover()]);
  await Promise.all([restart.drain(),competing.drain()]);
  const saved=(await store.get(owner,state.id)).state,report=buildReport(paper,saved,now);
  assert.equal(saved.assessment.status,'complete');

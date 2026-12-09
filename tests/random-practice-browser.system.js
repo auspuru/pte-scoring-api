@@ -43,15 +43,28 @@ for(const [width,curated] of [[1366,false],[390,false],[1366,true]])test((curate
   await page.select('#practice-set-type','sgd');assert.deepEqual(await page.$$eval('#practice-set-count option',rows=>rows.map(r=>r.value)),['5','10','15','20']);
   await page.select('#practice-set-type','ra');await page.select('#practice-set-count','20');await click('#practice-set-start');await page.waitForSelector('#sm-check-record',{visible:true});assert.match(await page.$eval('#sm-check-begin',e=>e.textContent),/practice set/);
   await click('[data-sm="practice-sets"]');await page.waitForSelector('#practice-set-type');await page.select('#practice-set-type','wfd');await page.select('#practice-set-count','5');
+  const curatedStart='[data-set-id="weekly-2026-12-07-wfd"]';
+  if(curated){
+    await click(curatedStart);await page.waitForSelector('#confirm-cancel',{visible:true});
+    await click('#confirm-cancel');await page.waitForSelector(curatedStart,{visible:true});
+    assert.equal(new URL(page.url()).hash,'#/practice-sets');
+    assert.equal(starts.length,0);
+  }
   const creation=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/writing-lab/attempts'&&r.request().method()==='POST');
   const config={type:'wfd',count:5,...(curated?{setId:'weekly-2026-12-07-wfd'}:{})};
-  await click(curated?'[data-set-id="weekly-2026-12-07-wfd"]':'#practice-set-start');await page.waitForSelector('#confirm-ok',{visible:true});await click('#confirm-ok');await page.waitForSelector('#portal-exam-guard button.primary',{visible:true});await click('#portal-exam-guard button.primary');const begun=await(await creation).json();
+  await click(curated?curatedStart:'#practice-set-start');await page.waitForSelector('#confirm-ok',{visible:true});await click('#confirm-ok');await page.waitForSelector('#portal-exam-guard button.primary',{visible:true});await click('#portal-exam-guard button.primary');const begun=await(await creation).json();
   assert.deepEqual(starts[0].practiceSet,config);assert.equal(starts[0].questionIds,undefined);assert.equal(new Set(begun.questions.map(q=>q.id)).size,5);
   if(curated)assert.deepEqual(begun.questions.map(q=>q.id),require('../content/curated-practice-sets.json').find(set=>set.id===config.setId).questionIds);
   for(let index=0;index<5;index++){
     await page.waitForFunction(n=>document.querySelector('#lab .exam-strip')?.textContent.includes('Question '+(n+1)+' of 5'),{},index);
     if(curated&&index===1){
-      assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('attempt'),begun.id);
+      const protectedHash=new URL(page.url()).hash;
+      assert.equal(new URLSearchParams(protectedHash.split('?')[1]).get('attempt'),begun.id);
+      await page.evaluate(()=>new Promise(resolve=>{
+        window.addEventListener('popstate',resolve,{once:true});
+        history.back();
+      }));
+      assert.equal(new URL(page.url()).hash,protectedHash);
       await page.reload();
       await page.waitForSelector('#portal-exam-guard button.primary',{visible:true});
       await click('#portal-exam-guard button.primary');

@@ -302,11 +302,12 @@
       } catch(e) { if(target.isConnected) target.innerHTML='<p class="error">'+esc(e.message)+'</p><button class="secondary" data-tab="history">Retry</button>'; }
     }
   }
-  function confirmAction(title,text,button) {
+  function confirmAction(title,text,button,cancel='Keep writing') {
     const dialog=document.getElementById('confirm-dialog');
     document.getElementById('confirm-title').textContent=title;
     document.getElementById('confirm-text').textContent=text;
     document.getElementById('confirm-ok').textContent=button;
+    document.getElementById('confirm-cancel').textContent=cancel;
     dialog.showModal();
     return new Promise(resolve=>{
       let accepted=false;
@@ -321,15 +322,16 @@
     else location.assign('/index#/listening-mocks');
     return true;
   }
-  async function start(testId, button, serial=++navigationSerial,practiceSet) {
+  async function start(testId, button, serial=++navigationSerial,practiceSet,fromSetCatalogue=false) {
     if(!username) { notify('Sign in from your workspace first. Your existing account works here.'); return; }
     if(openIntegratedListening(testId))return;
     const mock=practiceSet?{minutes:practiceSet.count*2}:[...catalog.mocks,...(catalog.listeningMocks||[])].find(m=>m.id===testId);
-    if(mock && !await confirmAction(practiceSet?'Begin your practice set?':'Ready to begin?','Allow '+mock.minutes+' minutes. The timer continues if you leave. '+(practiceSet?'Next locks each answer and moves you forward. You cannot return to an earlier question.':'During the mock, Next locks each answer and you cannot return to an earlier question.'),practiceSet?'Begin practice set':'Begin '+mock.minutes+'-minute mock')) return;
+    const goBack=()=>{if(fromSetCatalogue&&serial===navigationSerial&&workspaceVisible)window.switchSection?.('practice-sets',{history:'replace'});};
+    if(mock && !await confirmAction(practiceSet?'Begin your practice set?':'Ready to begin?','Allow '+mock.minutes+' minutes. The timer continues if you leave. '+(practiceSet?'Next locks each answer and moves you forward. You cannot return to an earlier question.':'During the mock, Next locks each answer and you cannot return to an earlier question.'),practiceSet?'Begin practice set':'Begin '+mock.minutes+'-minute mock',practiceSet?'Cancel':undefined)) {goBack();return;}
     if (serial!==navigationSerial || !workspaceVisible) return;
     button.disabled=true;
     try {
-      if(mock && window.PortalExamMode?.prepare && !await window.PortalExamMode.prepare('writing',portalShell || root)) {button.disabled=false;return;}
+      if(mock && window.PortalExamMode?.prepare && !await window.PortalExamMode.prepare('writing',portalShell || root)) {button.disabled=false;goBack();return;}
       if(serial!==navigationSerial || !workspaceVisible)return;
       const started=await api('/attempts',{id:crypto.randomUUID(),...(practiceSet?{practiceSet:{type:practiceSet.type,count:practiceSet.count,...(practiceSet.setId?{setId:practiceSet.setId}:{})}}:{testId}),...(!mock?{...practiceSettings(),...(studio?{responseClock:true}:{})}:{})});
       if (serial!==navigationSerial || !workspaceVisible) return;
@@ -1164,7 +1166,7 @@
     if((request.attemptId||request.testId)&&practiceTypes.includes(tab))view=tab;
     if(request.feedback&&!request.context)practiceContext=null;
     if(request.context){practiceContext=request.context;studioSearch=practiceContext.search||'';studioFilter=practiceContext.filter==='bookmarked'?'all':practiceContext.filter||'all';libraryPage=practiceContext.page||0;}
-    if(request.practiceSet)return start(null,{disabled:false},serial,request.practiceSet);
+    if(request.practiceSet)return start(null,{disabled:false},serial,request.practiceSet,true);
     if(request.library)return hub(tab);
     if (request.attemptId) {
       const saved=listeningHistory.find(row=>row.id===request.attemptId);

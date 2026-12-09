@@ -76,7 +76,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.individualPracticeTiming.files,
   ...require('../content/full-mock/verified-interruption-compatible-pins.json').currentFiles,
   ...preservation.verifiedInterruptionPublication.files,
-  ...preservation.curatedPracticePublication.files
+  ...preservation.curatedPracticePublication.files,
+  ...preservation.portalAuditFixes.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

@@ -189,7 +189,7 @@
         if(!playbackUrl)await loadPlayback();
         if(visible&&valid(ticket,user)&&token()===session&&attempt?.id===id)return doc.getElementById(playerId)?.querySelector('audio');
       }});
-      host.onclick=click;host.oninput=e=>{if(e.target.id==='speaking-search'){filters().search=e.target.value;filters().page=0;renderLibraryList();}else cacheDraft();};host.onchange=change;
+      host.onclick=click;host.oninput=e=>{if(e.target.id==='speaking-search'){filters().search=e.target.value;refreshFilteredList();}else cacheDraft();};host.onchange=change;
     }
     async function open(type, questionId, request={}) {
       const user=identity();if(!user)return;
@@ -205,7 +205,12 @@
           if(!context)delete filters().queue;
           return resume(request.attemptId,{capture:false,feedback:request.feedback,questionId});
         }
-        if(request.feedback&&questionId){if(!context)delete filters().queue;return showNoFeedback(questionId);}
+        if(request.feedback&&questionId){
+          if(!context)delete filters().queue;
+          await loadHistory().catch(()=>null);
+          if(!visible||!valid(ticket,user)||session!==token())return;
+          return showNoFeedback(questionId);
+        }
         if(!catalog.types[type])return;
         if(questionId){
           const target=catalog.questions.find(q=>String(q.id)===String(questionId)&&q.type===type);
@@ -255,6 +260,12 @@
         const rows=questionRecords(q.id),status=f.status||'all';
         return status==='all'||status==='new'&&!rows.length||status==='done'&&rows.some(completed)||status==='draft'&&rows.some(a=>!completed(a));
       });
+    }
+    function refreshFilteredList(){
+      const state=filters();
+      state.page=0;state.scrollTop=0;state.libraryScrollTop=0;
+      renderLibraryList();
+      env.PortalQuestionNavigation?.update({library:true,mode:practiceMode,context:state});
     }
     function renderLibraryList() {
       const node=doc.getElementById('speaking-library-list');if(!node||attempt)return;
@@ -1089,9 +1100,9 @@
       if(action==='transcribe'){if(busy)return;if(doc.getElementById('speaking-transcript')?.value.trim()){message('Your transcript already contains words. Review them, or clear and save it before transcribing.');return;}busy=true;refreshControls();message('Transcribing. Please keep the words you actually said.');const id=attempt.id,user=owner;try{await saveTranscript();const a=await api('/attempts/'+id+'/transcribe',{});if(owner===user&&identity()===user&&attempt?.id===id){attempt=a;render();message('Check the transcript against your recording before assessment.');}}catch(e){message(e.message);}finally{busy=false;refreshControls();}}
     }
     async function change(e) {
-      if(e.target.id==='speaking-status'&&!attempt){filters().status=e.target.value;filters().page=0;renderLibraryList();return;}
-      if(e.target.id==='speaking-prediction'&&!attempt){filters().prediction=e.target.value;filters().page=0;renderLibraryList();return;}
-      if(e.target.id==='speaking-image-category'&&!attempt){filters().category=e.target.value;filters().page=0;renderLibraryList();return;}
+      if(e.target.id==='speaking-status'&&!attempt){filters().status=e.target.value;refreshFilteredList();return;}
+      if(e.target.id==='speaking-prediction'&&!attempt){filters().prediction=e.target.value;refreshFilteredList();return;}
+      if(e.target.id==='speaking-image-category'&&!attempt){filters().category=e.target.value;refreshFilteredList();return;}
       if(e.target.id!=='speaking-file')return;const file=e.target.files?.[0];if(!file||busy||attempt.recording)return;
       if(!['audio/webm','audio/mp4','audio/wav','audio/mpeg'].includes(file.type.split(';')[0])||file.size>3*1024*1024){message('Choose a WebM, MP4, WAV or MP3 audio file under 3 MB.');return;}
       uploadBlob=file;await uploadRecording();

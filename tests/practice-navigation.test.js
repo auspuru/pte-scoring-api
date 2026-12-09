@@ -10,6 +10,11 @@ test('Essay navigation restores separate drafts and blocks a move when saving fa
  await ctx.moveEssayQuestion(1);assert.equal(ctx.practiceState.selectedQuestionId,'b');assert.equal(ctx.practiceState.essayText,'');
  ctx.practiceState.essayText='Second draft';await ctx.moveEssayQuestion(-1);assert.equal(ctx.practiceState.essayText,'First draft');assert.equal(ctx.practiceState.timerStartedAt,123);
  ctx.safeLSSet=()=>false;await ctx.moveEssayQuestion(1);assert.equal(ctx.practiceState.selectedQuestionId,'a');assert.equal(ctx.practiceState.essayText,'First draft');
+ ctx.safeLSSet=()=>true;ctx.practiceState.questionQueue=['a','retired','b'];
+ assert.match(ctx.essayQuestionNavigation(),/moveEssayQuestion\(1\)" disabled/);
+ await ctx.moveEssayQuestion(1);assert.equal(ctx.practiceState.selectedQuestionId,'a');
+ ctx.practiceState.questionQueue=[];
+ assert.match(ctx.essayQuestionNavigation(),/moveEssayQuestion\(1\)" disabled/);
 });
 
 test('SWT Back/Next respect attempted filters and stop at each filtered boundary',()=>{
