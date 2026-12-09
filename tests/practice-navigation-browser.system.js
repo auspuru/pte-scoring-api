@@ -255,11 +255,12 @@ for(const width of [1363,390,320])test('Progress opens exact saved responses and
   throw error;
  }
 });
-async function fixture(t,width,reportUI=false,taskType='sst',seedHistory=false,{responseClock=false,longAudio=false}={}){
+async function fixture(t,width,reportUI=false,taskType='sst',seedHistory=false,{responseClock=false,longAudio=false,questions:fixtureQuestions,seedIndex=7,seedAttempts}={}){
  const app=express();app.use(express.json());const attempts=new Map();let historyReads=0,failSave=false;
  const source=taskType==='sst'?require('../content/writing-lab.json').spoken[0]:taskType==='wfd'?require('../content/writing-lab.json').dictation[0]:require('../content/listening-mocks').mocks[0].questions.find(q=>q.type===taskType);
- const questions=Array.from({length:30},(_,i)=>({...source,id:taskType+'-'+(i+1),type:taskType,title:'Lecture '+(i+1),minutes:10,audioUrl:'/fixture.mp3',numberOnly:taskType==='wfd'}));
- if(seedHistory){const q={...questions[7],title:'Saved feedback question '+taskType},maximum=require('../public/writing-lab-report').maximumFor(q);attempts.set('saved-feedback-'+taskType,{id:'saved-feedback-'+taskType,testId:q.id,kind:taskType,mode:'exam',title:q.title,status:'submitted',startedAt:1,finishedAt:2,serverNow:Date.now(),index:0,questions:[q],answers:['Exact older saved response'],notes:'',revisions:[1],completed:[{reason:'Submitted'}],results:[{total:maximum,maximum,maxima:{content:maximum},scores:{content:maximum},feedback:{content:'Exact older feedback'},reasons:[]}],playback:[{position:3,finished:true,plays:1}],deadline:null,total:maximum,maximum});}
+ const questions=fixtureQuestions||Array.from({length:30},(_,i)=>({...source,id:taskType+'-'+(i+1),type:taskType,title:'Lecture '+(i+1),minutes:10,audioUrl:'/fixture.mp3',numberOnly:taskType==='wfd'}));
+ if(seedHistory){const q={...questions[seedIndex],title:'Saved feedback question '+taskType},maximum=require('../public/writing-lab-report').maximumFor(q);attempts.set('saved-feedback-'+taskType,{id:'saved-feedback-'+taskType,testId:q.id,kind:taskType,mode:'exam',title:q.title,status:'submitted',startedAt:1,finishedAt:2,serverNow:Date.now(),index:0,questions:[q],answers:['Exact older saved response'],notes:'',revisions:[1],completed:[{reason:'Submitted'}],results:[{total:maximum,maximum,maxima:{content:maximum},scores:{content:maximum},feedback:{content:'Exact older feedback'},reasons:[]}],playback:[{position:3,finished:true,plays:1}],deadline:null,total:maximum,maximum});}
+ seedAttempts?.(attempts);
  app.get('/api/writing-lab/catalog',(_,res)=>res.json({mocks:[],spoken:taskType==='sst'?questions:[],dictation:taskType==='wfd'?questions:[],listeningPractice:['sst','wfd'].includes(taskType)?[]:questions}));
  app.get('/api/writing-lab/session',(_,res)=>res.json({username:'navigation-fixture'}));
  app.get('/api/writing-lab/attempts',(_,res)=>{historyReads++;res.json([...attempts.values()].map(a=>({...a,questions:1})));});
@@ -884,6 +885,91 @@ for(const width of [1366,390])test('Listening workspace: all eight timed audio t
   assert.equal(activeCount(),4);
   await f.browser.close();
  }
+});
+
+test('SWT Origin of Species Next stays inside the Completed queue', {timeout:60000}, async t=>{
+ const f=await authFixture(t),username='swt-completed-queue',password='Synthetic-pass-123';
+ const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ assert.equal(registration.body.success,true);
+ const origin=require('../content/user-swt-predictions-part1').find(question=>question.id===910498);
+ const passages=[origin,
+  {id:991001,title:'Skipped fixture',category:'General',text:'An unattempted fixture question.'},
+  {id:991002,title:'Completed fixture',category:'General',text:'A second completed fixture question.'}];
+ const ids=[origin.id,passages[2].id];
+ const records=ids.map((id,index)=>({text:'Synthetic submitted summary '+id+'.',timestamp:100+index,overall_score:79,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}}));
+ const token=registration.body.token;
+ assert.equal((await f.request('/api/sync/'+username,{
+  history:Object.fromEntries(ids.map((id,index)=>[id,[records[index]]])),
+  scores:Object.fromEntries(ids.map((id,index)=>[id,{...records[index],__text:records[index].text,__timestamp:records[index].timestamp}]))
+ },token)).body.success,true);
+ const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.setViewport({width:390,height:900});
+ await page.setRequestInterception(true);
+ page.on('request',request=>{
+  const url=new URL(request.url());
+  if(url.origin!==f.base)return request.abort();
+  if(url.pathname==='/api/passages')return request.respond({status:200,contentType:'application/json',body:JSON.stringify({passages})});
+  return request.continue();
+ });
+ const grades=[];
+ page.on('request',request=>{if(request.method()==='POST'&&/\/(?:score|grade)(?:\/|$)/.test(new URL(request.url()).pathname))grades.push(request.url());});
+ await page.goto(f.base,{waitUntil:'domcontentloaded'});
+ await page.locator('#loginUsername').fill(username);
+ await page.locator('#loginPassword').fill(password);
+ await page.locator('#loginSubmitBtn').click();
+ await page.waitForFunction(id=>localAccountProgress().history[id]?.length&&document.getElementById('loadingVeil')?.classList.contains('hidden'),{},ids[0]);
+ await page.evaluate(()=>switchSection('swt'));
+ await page.waitForSelector('#swtQuestionLibrary.active');
+ await page.select('#swtQuestionFilter','done');
+ assert.deepEqual(await page.$$eval('#swtQuestionRows [data-question-key]',nodes=>nodes.map(node=>node.dataset.questionKey)),ids.map(String));
+ await page.locator('#swtQuestionRows [data-question-key="'+ids[0]+'"] [data-swt-feedback]').click();
+ await page.waitForSelector('#swtResultsScreen.active');
+ await page.locator('#swtResultsScreen [data-writing-move="1"]').click();
+ await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},records[1].text);
+ assert.equal(await page.evaluate(()=>timerInterval),null);
+ assert.deepEqual(grades,[]);
+});
+
+test('Dictation bank #87 keeps the same number in a filtered list and saved feedback',async t=>{
+ const questions=require('../writing-lab').individualQuestions.filter(q=>q.type==='wfd');
+ const question=questions[86];
+ assert.equal(question.id,'wfd-practice-48');
+ const {page,attempts}=await fixture(t,390,false,'wfd',true,{questions,seedIndex:86});
+ await page.locator('#studio-search').fill('#999999');
+ await page.waitForSelector('#studio-question-list .practice-library-empty');
+ assert.equal(await page.$('#studio-question-list [data-question-key]'),null);
+ await page.locator('#studio-search').fill('#87');
+ const row='[data-question-key="'+question.id+'"]';
+ await page.waitForSelector(row);
+ assert.match(await page.$eval(row,node=>node.innerText),/#87\b/);
+ await page.locator(row+' [data-listening-feedback]').click();
+ await page.waitForSelector('.practice-feedback-heading');
+ assert.match(await page.$eval('.practice-feedback-heading',node=>node.innerText),/#87\b/);
+ assert.equal(attempts.size,1);
+});
+
+test('SST Smile of Mother counts submissions in the list and shows only other submissions in feedback',async t=>{
+ const questions=require('../writing-lab').individualQuestions.filter(q=>q.type==='sst');
+ const id='pred26-user-sst-01';
+ const seedIndex=questions.findIndex(q=>q.id===id);
+ assert.notEqual(seedIndex,-1);
+ const {page,attempts}=await fixture(t,390,false,'sst',true,{questions,seedIndex,seedAttempts(records){
+  const older=records.get('saved-feedback-sst');
+  records.set('newer-sst',{...older,id:'newer-sst',startedAt:3,finishedAt:4});
+  records.set('draft-sst',{...older,id:'draft-sst',startedAt:5,status:'active'});
+ }});
+ await page.type('#studio-search','Smile of Mother');
+ const row='[data-question-key="'+id+'"]';
+ await page.waitForSelector(row);
+ assert.match(await page.$eval(row,node=>node.innerText),/2 submissions/);
+ assert.equal(await page.$eval(row+' [data-listening-attempt]',node=>node.dataset.listeningAttempt),'draft-sst');
+ await page.locator(row+' [data-listening-feedback="newer-sst"]').click();
+ await page.waitForSelector('.practice-feedback-heading');
+ await page.waitForSelector('[data-listening-feedback="saved-feedback-sst"]');
+ assert.equal(await page.$('[data-listening-attempt="draft-sst"]'),null);
+ assert.equal(attempts.size,3);
 });
 
 test('Listening feedback Next opens the unattempted question directly in manual-start practice',async t=>{
