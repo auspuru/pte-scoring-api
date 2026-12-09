@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "3239105aabc8a1af89a9df854d643b83000a40b6",
+  "baseCommit": "02f0935b0160199a80c88b5a21bb928955ff74be",
   "checkedAt": "2026-12-08",
-  "scope": "Resume saved Full Mocks across the practice SWT release using exact scoring source compatibility.",
+  "scope": "Exact compatibility for read-only individual Reading feedback navigation and its source pin. Protected assessments, native scores and providers are preserved.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "fcb830c3e56ce58587268db5c2a3cc07e7b57dbdf1d47d6f42a2b3489c4bfddf",
+        "sha256": "7a7636d6490bbbc208b92d547584b60d7af9cf3ad97cd487a9e2d8222a0ba147",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -228,7 +228,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "1d048e108c3961ded0d49dea155bce2290f181213be5ef3cf922c854d006711a",
+        "sha256": "58daaf6a4dac3fc94fdd467640b5f1381b4105374b905e5d7425bf718b08dc6d",
         "version": null
       },
       "public/writing-lab-report.js": {

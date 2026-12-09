@@ -586,7 +586,10 @@ test('Next during recording saves the audio and stops the old timer',async()=>{
  const saved=[...h.attempts.values()][0];assert(saved.recording);assert.equal(saved.status,'submitted');
  const submissions=h.requests.filter(r=>r.url.endsWith('/submit')).length;
  await h.click({speakingMove:'-1'});assert.match(h.host.innerHTML,/Question 1 of/);
- assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,submissions);assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls/);
+ assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,submissions);
+ assert.match(h.nodes.get('speaking-playback').innerHTML,/Load saved recording/);
+ await h.click({speakingAction:'load-recording'});
+ assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls/);
 });
 
 test('Respond now stops the situation audio and starts exactly one recording',async()=>{
@@ -762,7 +765,6 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
    recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},
    result:{total:4,maximum:6,overview:'Keep the expected word order.',strengths:[],improvements:[],scoringMode:'ai'}});
  }
- const getUserMedia=h.env.navigator.mediaDevices.getUserMedia;
  let microphoneRequests=0;h.env.navigator.mediaDevices.getUserMedia=async()=>{microphoneRequests++;throw Error('Unexpected capture');};
  await h.controller.open('rs');
  const list=h.nodes.get('speaking-library-list').innerHTML;
@@ -775,13 +777,13 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
  await h.click({speakingFeedback:'older',speakingFeedbackQuestion:questionId});
  assert.match(h.host.innerHTML,/Earlier saved words/);assert.doesNotMatch(h.host.innerHTML,/Latest saved words/);
  assert.deepEqual(h.requests.filter(r=>r.url.endsWith('?review=1')).map(r=>r.url.split('/').at(-1)),['latest?review=1','older?review=1']);
- assert(h.requests.every(r=>!r.body));assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);
- h.env.navigator.mediaDevices.getUserMedia=getUserMedia;
  await h.click({speakingMove:'1'});
- const next=[...h.attempts.values()].at(-1);
- assert.equal(next.questionId,'rs-2');assert.equal(next.practiceMode,'timed');assert.equal(h.attempts.size,3);
- assert.equal(h.nodes.get('speaking-phase').textContent,'Audio starts in');
- assert.doesNotMatch(h.host.innerHTML,/Practice feedback/);
+ assert.match(h.host.innerHTML,/Practice feedback/);
+ assert.match(h.host.innerHTML,/No submitted response yet/);
+ assert.match(h.host.innerHTML,/data-speaking-question="rs-2"/);
+ assert.equal(h.nodes.has('speaking-phase'),false);
+ assert.equal(h.attempts.size,2);
+ assert(h.requests.every(r=>!r.body));assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);
  assert.equal(h.attempts.get('older').transcript,'Earlier saved words');h.controller.reset();
 });
 

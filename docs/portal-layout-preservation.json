@@ -943,5 +943,24 @@
       "content/full-mock/scoring-lock.json": "bf187aae68130dad9287fa2b7aa8e8248f9d00637dc26cb0e29257eec731e65c",
       "content/full-mock/practice-swt-first-assessment-compatible-pins.json": "445aa734cd8d42248490af89275f782db9914bc35b916696f7666b2446af893b"
     }
+  },
+  "readOnlyPracticeFeedback": {
+    "scope": "Saved individual feedback navigation, playback identity guards and explicit entry into practice.",
+    "files": {
+      "public/practice-writing-workspace.js": "6d84dd6b6f7dd7871cfb3e08a45bcab096b004b6a56cf8bf2068c536ea5d9838",
+      "public/reading-practice.js": "58daaf6a4dac3fc94fdd467640b5f1381b4105374b905e5d7425bf718b08dc6d",
+      "public/speaking-practice.js": "ab8b403f943b90b74410c66f23a94f83e102cdf83905a1eb536de45a95d23606",
+      "public/writing-lab-client.js": "acbed515b6881b91cfcc35f6a777854ab0d332c4523f25f6e35b8ee03eb041a1",
+      "content/full-mock/scoring-lock.json": "7e25a147e542dcf6acb05adae4d8e8e8f043e14aa8f1a63ad069c816a40e9077"
+    },
+    "speakingFunctions": {
+      "feedback": "0578dfd801374458c12a7a757829bd995dcf9c9b50f8529afdbcb9806355a302",
+      "requestAssessment": "cb0f8f2d69a165cd806dad38a2cc5b706e1cf9d11be2c95e618528c8348a9016",
+      "loadPlayback": "5dc3d82f0b560c5e23177ae4d191270b2fb2932e9d8200c9648aa4cebaf5b18e",
+      "mountPlayback": "9fa9769cd2ab1e1a494d4e7ca1ba74ff8c3be363a28ac0603c83ba6db0f2df0f",
+      "pollAssessment": "0ddaf79339f38b2fb270f8a22eeec2179b6fe620dd84e90f9e96bbc9a4e52656",
+      "releasePlayback": "b3d947bc63710e4e48b0cce4dfce5b1d3bdd05048bb47771d3b7fba4a4c9545a",
+      "scoreCards": "168a27d53d1a9593591a39ddc7c09c8b4cd7b0a2ad3f66a083c46ac1e3c562b9"
+    }
   }
 }

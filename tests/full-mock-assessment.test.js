@@ -1035,6 +1035,24 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
  assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
+test('Read-only practice navigation preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
+ let calls=0;
+ const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
+ const pins=require('../content/full-mock/read-only-practice-compatible-pins.json'),original=structuredClone(f.engine.snapshot);
+ Object.assign(original.scoringSources.files,pins.previousFiles);
+ assert.equal(digest(original.scoringSources),pins.previousDigest);
+ await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
+ await f.engine.request('alice',f.id);
+ await f.engine.drain();
+ assert.equal((await f.engine.results('alice',f.id)).ready,true);
+ const completed=structuredClone((await f.state()).assessment.items);
+ await f.engine.request('alice',f.id,{retry:true});
+ await f.engine.drain();
+ assert.equal(calls,65);
+ assert.deepEqual((await f.state()).assessment.snapshot,original);
+ assert.deepEqual((await f.state()).assessment.items,completed);
+});
+
 test('Individual Reading workspace finishes the deployed frozen mock without regrading confirmed marks',async t=>{
  let calls=0;const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
  const original={...structuredClone(f.engine.snapshot),scoringSources:require('../content/full-mock/practice-workspace-compatible-sources.json')};

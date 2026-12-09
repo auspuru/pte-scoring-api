@@ -1118,14 +1118,20 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  assert.match(original,/Archived text &lt;marker&gt;/);
  assert.match(original,/\[Blank 1\]/);
  assert.doesNotMatch(original,/data-review-blank/);
- assert.match(h.host.innerHTML,/<h3>Original question<\/h3>.*<h3>Scores<\/h3>.*<h2>Feedback<\/h2>.*data-review-blank="0".*Previous attempts/s);
+ assert.match(h.host.innerHTML,/<h3>Original question<\/h3>.*<h3>Scores<\/h3>.*<h2>Feedback<\/h2>.*data-review-blank="0".*Other submissions/s);
  assert.doesNotMatch(h.host.innerHTML,/practice-feedback-date|Saved · Brisbane/);
  await h.click({move:'1'});
- assert.equal(snapshot(h).session.practiceUid,next.uid);
- assert.doesNotMatch(h.host.innerHTML,/No saved feedback for this question yet/);
+ assert.match(h.host.innerHTML,/No submitted response yet/);
+ assert.match(h.host.innerHTML,/Original question/);
+ assert.doesNotMatch(h.host.innerHTML,/data-answer=|data-timer/);
+ assert.equal(snapshot(h).session.id,draft);
  await h.click({move:'-1'});
+ assert.match(h.host.innerHTML,new RegExp('data-review-session="'+latest+'"'));
  assert.equal(snapshot(h).session.id,draft);
  assert.deepEqual(snapshot(h).history,records.history);
+ await h.click({move:'1'});
+ await h.click({action:'retry-question'});
+ assert.equal(snapshot(h).session.practiceUid,next.uid);
 });
 
 test('Manual-start Reading waits without expiring and submits a partial answer once at the response deadline',async()=>{

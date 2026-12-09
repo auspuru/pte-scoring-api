@@ -196,6 +196,8 @@ test('Mobile Read Aloud review shows saved monotone feedback and checks older au
   const prosody='.speaking-metric.prosody';
   await page.waitForFunction((selector,label)=>document.querySelector(selector+' small strong')?.textContent===label,{},prosody,label);
   assert.equal(await page.$eval(prosody+' .speaking-metric-value',el=>el.textContent),'65.8/ 90');
+  const loadRecording=await page.$('[data-speaking-action="load-recording"]');
+  if(loadRecording)await loadRecording.click();
   await page.waitForSelector('#speaking-playback audio');
   if(label==='Possible monotone delivery'){
    await fs.mkdir(path.join(root,'.cache'),{recursive:true});
@@ -281,4 +283,131 @@ test('Speaking practice restores a failed recording upload after reload for its 
     };
   }));
   assert.deepEqual(errors,[]);
+});
+
+test('Speaking saved-answer navigation preserves response identity and never starts an attempt',{timeout:45000},async t=>{
+ const app=express(),requests=[];
+ app.use(express.json());
+ const questions=Array.from({length:5},(_,index)=>({
+  id:'review-rs-'+(index+1),type:'rs',name:'Repeat Sentence',title:'Fixture '+(index+1),reference:'Fixture sentence '+(index+1),
+  audioUrl:'/fixture-question.wav',instruction:'Repeat the sentence.',preparationSeconds:0,responseSeconds:15
+ }));
+ const [first,second,draft,unattempted]=questions;
+ const recording={mime:'audio/wav'};
+ const saved=(id,question,transcript,startedAt)=>({id,question,questionId:question.id,type:'rs',transcript,startedAt,status:'submitted',practiceMode:'timed',recording});
+ const earlier=saved('earlier',first,'Older synthetic answer.',1);
+ const latest=saved('latest',first,'Newest synthetic answer.',2);
+ const adjacent=saved('adjacent',second,'Adjacent synthetic answer.',3);
+ const draftAttempt={...saved('draft',draft,'Draft synthetic answer.',4),recording:null,status:'draft'};
+ const attempts=[earlier,latest,adjacent,draftAttempt];
+ const clip=require('../full-mock/recording').wav(Buffer.alloc(32000));
+ app.use('/api/speaking',(req,res,next)=>{requests.push([req.method,req.path,req.query.review,req.get('x-session-token')]);next();});
+ app.get('/api/speaking/catalog',(_,res)=>res.json({types:{rs:{name:'Repeat Sentence'}},questions}));
+ app.get('/api/speaking/attempts',(req,res)=>res.json(req.get('x-session-token')==='fixture' ? attempts : []));
+ app.get('/fixture-question.wav',(_,res)=>res.type('audio/wav').send(clip));
+ app.get('/api/speaking/attempts/:id/recording',(_,res)=>res.type('audio/wav').send(clip));
+ app.get('/api/speaking/attempts/:id',(req,res)=>{
+  const attempt=attempts.find(item=>item.id===req.params.id);
+  if(!attempt||req.get('x-session-token')!=='fixture')return res.status(404).json({error:'Saved response unavailable.'});
+  res.json(attempt);
+ });
+ app.post('/api/speaking/attempts',(req,res)=>res.json({
+  ...draftAttempt,id:req.body.id,question:first,questionId:first.id,transcript:'',recording:null
+ }));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="speakingPane"></main><script>
+  window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');
+  window.micCalls=0;window.playCalls=0;window.pauseCalls=0;
+  navigator.mediaDevices.getUserMedia=async()=>{window.micCalls++;throw new DOMException('Fixture did not grant a microphone','NotAllowedError');};
+  const nativePlay=HTMLMediaElement.prototype.play,nativePause=HTMLMediaElement.prototype.pause;
+  HTMLMediaElement.prototype.play=function(){window.playCalls++;return nativePlay.call(this);};
+  HTMLMediaElement.prototype.pause=function(){window.pauseCalls++;return nativePause.call(this);};
+  const network=window.fetch.bind(window);
+  window.fetch=(url,options)=>window.holdClip&&String(url).endsWith('/recording')
+   ? new Promise(resolve=>{
+    window.finishClip=()=>network(url,{...options,signal:undefined}).then(response=>{
+     const read=response.blob.bind(response);
+     response.blob=async()=>{const blob=await read();window.lateClipRead=true;return blob;};
+     resolve(response);
+    });
+   }) : network(url,options);
+  </script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script>
+  <script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script>
+  <script>SpeakingPractice.open('rs');</script>`));
+ app.use(express.static(path.join(root,'public'),{index:false}));
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise(resolve=>server.once('listening',resolve));
+ let browser;
+ t.after(async()=>{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
+ const page=await browser.newPage();
+ await page.setViewport({width:390,height:844});
+ page.setDefaultTimeout(10000);
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ const next='[data-speaking-move="1"]', previous='[data-speaking-move="-1"]';
+ const openFeedback=id=>page.locator('[data-speaking-feedback="'+id+'"]').click();
+ const loadRecording=()=>page.locator('[data-speaking-action="load-recording"]').click();
+ const waitForText=text=>page.waitForFunction(value=>document.querySelector('#speakingPane')?.textContent.includes(value),{},text);
+ await openFeedback(latest.id);
+ await waitForText(latest.transcript);
+ assert(!requests.some(([,route])=>route.endsWith('/recording')));
+ await loadRecording();
+ await page.waitForSelector('#speaking-playback audio');
+ await page.evaluate(()=>{window.outgoing=document.querySelector('#speaking-playback audio');});
+ await page.evaluate(selector=>{const button=document.querySelector(selector);button.click();button.click();},next);
+ await waitForText(adjacent.transcript);
+ await loadRecording();
+ await page.waitForSelector('#speaking-playback audio');
+ assert(await page.evaluate(()=>window.outgoing.paused&&window.pauseCalls>0));
+ assert.equal(requests.filter(([method,route])=>method==='GET'&&route==='/attempts/'+adjacent.id).length,1);
+ await page.locator(next).click();
+ await waitForText('No submitted response yet.');
+ await page.waitForSelector('[data-speaking-attempt="'+draftAttempt.id+'"]');
+ await page.locator(next).click();
+ await page.waitForSelector('[data-speaking-question="'+unattempted.id+'"]');
+ assert.equal(await page.$('[data-speaking-attempt="'+draftAttempt.id+'"]'),null);
+ assert.equal(await page.$('#speaking-clock'),null);
+ await page.locator(previous).click();
+ await page.waitForSelector('[data-speaking-attempt="'+draftAttempt.id+'"]');
+ await page.locator(previous).click();
+ await waitForText(adjacent.transcript);
+ await page.locator(previous).click();
+ await waitForText(latest.transcript);
+ await openFeedback(earlier.id);
+ await waitForText(earlier.transcript);
+ await loadRecording();
+ await page.waitForSelector('#speaking-playback audio');
+ assert.deepEqual(await page.evaluate(()=>[window.micCalls,window.playCalls]),[0,0]);
+ await page.$eval('#speaking-playback audio',player=>player.play());
+ assert(requests.some(([method,route])=>method==='GET'&&route==='/attempts/'+earlier.id+'/recording'));
+ await page.evaluate(()=>{window.holdClip=true;});
+ await page.locator(next).click();
+ await waitForText(adjacent.transcript);
+ await loadRecording();
+ await page.waitForFunction(()=>typeof window.finishClip==='function');
+ await page.evaluate(async ({target,id})=>{
+  await SpeakingPractice.open('rs',target,{attemptId:id,feedback:true});
+ },{target:first.id,id:adjacent.id});
+ await waitForText('This saved response is unavailable for this question.');
+ assert(await page.$eval('#speakingPane',node=>node.textContent.includes('Adjacent synthetic answer.')));
+ await page.evaluate(async()=>{
+  window.currentUserId='another-fixture';sessionStorage.setItem('pte_session_token','another-fixture');
+  await SpeakingPractice.open('rs');
+  window.finishClip();
+ });
+ await page.waitForSelector('#speaking-library-list');
+ await page.waitForFunction(()=>window.lateClipRead===true);
+ assert.equal(await page.$('#speaking-playback audio'),null);
+ assert.equal(await page.$('[data-speaking-feedback]'),null);
+ assert.deepEqual(await page.evaluate(()=>[window.micCalls,window.playCalls]),[0,1]);
+ assert(requests.every(([method])=>method==='GET'));
+ assert(requests.filter(([,route])=>/^\/attempts\/[^/]+$/.test(route)).every(([, ,review])=>review==='1'));
+ await page.evaluate(async()=>{
+  window.holdClip=false;window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');
+  await SpeakingPractice.open('rs');
+ });
+ await openFeedback(latest.id);
+ await page.locator('[data-speaking-action="reattempt"]').click();
+ await page.waitForFunction(()=>window.micCalls===1);
+ assert.equal(requests.filter(([method,route])=>method==='POST'&&route==='/attempts').length,1);
+ assert.equal(requests.filter(([method,route])=>method==='POST'&&route!=='/attempts').length,0);
 });

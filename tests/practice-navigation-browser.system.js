@@ -786,9 +786,10 @@ for(const width of [1366,390])test('Writing workspace: question menus preserve d
  await page.$eval(search,node=>{node.value='';node.dispatchEvent(new Event('input',{bubbles:true}));});
  const nextSwt=await page.evaluate(position=>passages[position].id,position);
  await page.locator('[data-swt-feedback="'+position+'"]').click();await page.waitForSelector('#swtResultsScreen.active');
- await page.locator('#swtResultsScreen [data-writing-move="1"]').click();await page.waitForSelector('#swtPracticeScreen.active #summaryInput',{visible:true});
- assert.equal(await page.evaluate(()=>swtPassageStorageId()),nextSwt);
- assert.equal(await page.evaluate(()=>new URLSearchParams(location.hash.split('?')[1]).get('view')),null);
+ await page.locator('#swtResultsScreen [data-writing-move="1"]').click();await page.waitForSelector('#swtEmptyFeedback.active');
+ assert.match(await page.$eval('#swtEmptyFeedback',node=>node.innerText),/No submitted response yet/);
+ assert.equal(await page.$eval('#swtEmptyFeedback [data-writing-practise]',node=>node.dataset.question),String(nextSwt));
+ assert.equal(await page.evaluate(()=>timerInterval),null);
  await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  const essay='A current essay response should survive returning to its own question list.';await page.type('#practiceEssayInput',essay);await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('#practiceQuestionPicker',{visible:true});await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
@@ -796,10 +797,10 @@ for(const width of [1366,390])test('Writing workspace: question menus preserve d
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  const nextEssay=await page.evaluate(()=>practiceState.questionQueue[1]);
  await page.locator('#practiceContent [data-writing-move="1"]').click();
- await page.waitForSelector('#practiceEssayInput',{visible:true});
- assert.equal(await page.$('.essay-guide-dialog[open]'),null);
- assert.equal(await page.evaluate(()=>practiceState.selectedQuestionId),nextEssay);
- assert.equal(await page.evaluate(()=>new URLSearchParams(location.hash.split('?')[1]).get('view')),null);
+ await page.waitForSelector('#practiceContent[data-view="feedback-empty"]');
+ assert.match(await page.$eval('#practiceContent',node=>node.innerText),/No submitted response yet/);
+ assert.equal(await page.$eval('[data-writing-practise="essay"]',node=>node.dataset.question),nextEssay);
+ assert.equal(await page.$('.essay-guide-dialog[open], #practiceEssayInput'),null);
  await page.locator('[data-writing-return="essay"]').click();await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
  await page.locator('[data-writing-reattempt="essay"]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-example-essay').scores.total),18);
  const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-'+width+'.png')});assert.deepEqual(grades,[]);assert.deepEqual(errors,[]);
@@ -836,7 +837,7 @@ for(const width of [1366,390])test('Reading workspace: all five task menus prese
    assert.equal((await snapshot()).session.id,draft);
    assert.equal(await page.$('#readingPane [data-timer]'),null);
    const readingFeedbackSections='#readingPane [data-review-session] > :is(.practice-feedback-question,.practice-feedback-scores,.reading-review-question,.practice-attempt-history)';
-   assert.deepEqual(await page.$$eval(readingFeedbackSections,nodes=>nodes.map(node=>node.querySelector('h2,h3').textContent.trim())),['Original question','Scores','Feedback','Previous attempts 0']);
+   assert.deepEqual(await page.$$eval(readingFeedbackSections,nodes=>nodes.map(node=>node.querySelector('h2,h3').textContent.trim())),['Original question','Scores','Feedback','Other submissions 0']);
    assert.equal(await page.$('#readingPane .practice-feedback-date'),null);
    const wordFeedback='#readingPane [data-review-blank="0"]';
    await page.focus(wordFeedback);await page.keyboard.press('Enter');
@@ -844,11 +845,11 @@ for(const width of [1366,390])test('Reading workspace: all five task menus prese
    await page.keyboard.press('Escape');
    await page.waitForSelector('#readingPane [data-review-blank-feedback][hidden]');
    await page.locator('#readingPane .reading-practice-dock [data-move="1"]').click();
-   await page.waitForSelector('#readingPane [data-action="start-question"]',{visible:true});
-   assert.notEqual((await snapshot()).session.practiceUid,uid);
-   assert.notEqual((await snapshot()).session.id,draft);
+   await page.waitForFunction(()=>document.querySelector('#readingPane .practice-feedback-scores')?.textContent.includes('No submitted response yet'));
+   assert.equal(await page.$('#readingPane [data-action="start-question"], #readingPane [data-timer]'),null);
+   assert.equal((await snapshot()).session.id,draft);
    await page.locator('#readingPane .reading-practice-dock [data-move="-1"]').click();
-   await page.waitForSelector('#readingPane [data-action="start-question"]',{visible:true});
+   await page.waitForSelector('#readingPane [data-review-session="'+first+'"]');
    assert.equal((await snapshot()).session.id,draft);
   }
  }
@@ -877,11 +878,13 @@ for(const width of [1366,390])test('Listening workspace: all eight timed audio t
   assert.match(reviewHeading,/#8/);if(type==='wfd')assert.doesNotMatch(reviewHeading,/Saved feedback question/);else assert.match(reviewHeading,/Saved feedback question/);
   assert.equal(await page.$('#answer, #audio-start, #timer'),null);assert.equal(f.attempts.get('saved-feedback-'+type).results[0].total,f.attempts.get('saved-feedback-'+type).results[0].maximum);assert.equal(activeCount(),4);
   const adjacent=[...f.attempts.values()].find(a=>a.testId!==type+'-8'&&a.status!=='submitted');
-  const resumed=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/writing-lab/attempts/'+adjacent.id);
-  await page.locator('[data-practice-move="1"]').click();await page.waitForFunction(()=>document.querySelector('.exam-strip')?.textContent.includes('Question 2 of 3'));
-  assert((await resumed).ok());
+  await page.locator('[data-practice-move="1"]').click();
+  await page.waitForSelector('.listening-empty-feedback');
+  assert.equal(await page.$eval('[data-listening-attempt]',button=>button.dataset.listeningAttempt),adjacent.id);
+  assert.equal(await page.$('#audio-start, #answer, #timer'),null);
   assert.equal(activeCount(),4);
-  await page.locator('[data-practice-move="-1"]').click();await page.waitForFunction(()=>document.querySelector('.exam-strip')?.textContent.includes('Question 1 of 3'));
+  await page.locator('[data-practice-move="-1"]').click();
+  await page.waitForSelector('.practice-feedback-heading');
   assert.equal(activeCount(),4);
   await f.browser.close();
  }
@@ -972,12 +975,16 @@ test('SST Smile of Mother counts submissions in the list and shows only other su
  assert.equal(attempts.size,3);
 });
 
-test('Listening feedback Next opens the unattempted question directly in manual-start practice',async t=>{
+test('Listening feedback Next stays read-only until explicit Practise',async t=>{
  const f=await fixture(t,390,false,'sst',true,{responseClock:true}),{page}=f;
  await page.type('#studio-search','8');
  await page.locator('[data-listening-feedback="saved-feedback-sst"]').click();
  await page.waitForSelector('.practice-feedback-heading');
  await page.locator('[data-practice-move="1"]').click();
+ await page.waitForSelector('.listening-empty-feedback');
+ assert.equal(await page.$('#answer, #audio-start, #timer'),null);
+ assert.equal(f.attempts.size,1);
+ await page.locator('[data-reattempt="sst-18"]').click();
  await page.waitForFunction(()=>document.getElementById('audio-start')?.textContent==='Start question');
  const next=[...f.attempts.values()].find(a=>a.status!=='submitted');
  assert.equal(next.testId,'sst-18');

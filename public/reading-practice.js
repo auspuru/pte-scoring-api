@@ -534,7 +534,7 @@
   function readingQuestionHistory(s, submittedOnly) {
     const unique=new Map();for(const a of [state.session,...state.history,...(state.drafts||[])])if(a?.practiceUid===s.practiceUid&&(!submittedOnly||a.done)&&!unique.has(a.id))unique.set(a.id,a);
     const ordered=[...unique.values()].sort((a,b)=>a.startedAt-b.startedAt);
-    return studio.attemptHistory(ordered.map((a,i)=>({a,i})).filter(({a})=>a.id!==s.id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:timeModeText(a),status:a.done?'Completed':'Saved draft',actions:'<button class="portal-button" data-saved-practice-attempt="'+escape(a.id)+'">'+(a.done?'Answer &amp; feedback':'Open saved attempt')+'</button>'})));
+    return studio.attemptHistory(ordered.map((a,i)=>({a,i})).filter(({a})=>a.id!==s.id).reverse().map(({a,i})=>({id:a.id,label:'Attempt '+(i+1),mode:timeModeText(a),status:a.done?'Completed':'Saved draft',actions:'<button class="portal-button" data-saved-practice-attempt="'+escape(a.id)+'">'+(a.done?'Answer &amp; feedback':'Open saved attempt')+'</button>'})),{label:submittedOnly?'Other submissions':'Previous attempts'});
   }
   function openPracticeReview(uid, saved, context) {
     const q=saved?.questions?.[0] || practiceLibraries().flatMap(l=>l.questions).find(item=>item.uid===uid);
@@ -556,7 +556,7 @@
     const item=saved?review.models(saved,score)[0]:null;
     const title=item?.q.title || items[bankIndex]?.title || saved?.name;
     const task=taskLabels[type];
-    const status=item?{pending:'Awaiting assessment',excluded:'Feedback unavailable',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[item.status]:'No submitted response';
+    const status=item?{pending:'Awaiting assessment',excluded:'Feedback unavailable',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[item.status]:'No submitted response yet';
     const mark=item&&!['pending','excluded'].includes(item.status)?item.points.earned+'/'+item.points.possible+' points':null;
     const header=studio.feedbackHeading({task,number:bankIndex<0?null:bankIndex+1,title});
     const navigation=studio.questionToolbar({title:task,position:index<0?'Open the question list to select a queue':'Question '+(index+1)+' of '+queue.length,
@@ -570,7 +570,7 @@
     const timeout=saved?.completionReason==='timeout'?'<p role="status">Time is up. Your answers were submitted automatically.</p>':'';
     const content=item?studio.feedbackQuestion(review.originalQuestion(item.q))+studio.feedbackScore({mark,status})+timeout
       +review.question(item.q,saved.answers[item.q.uid],saved.assessments?.[item.q.uid],saved.audioStates?.[item.q.uid],item.points,item.index,saved.questions.length,task,{singlePractice:true})
-      +retrySave+resume+readingQuestionHistory(saved,true):'<p role="status">No saved feedback for this question yet.</p>'+resume;
+      +retrySave+resume+readingQuestionHistory(saved,true):studio.feedbackQuestion(review.originalQuestion(items[bankIndex]))+studio.feedbackScore({status})+resume;
     host.innerHTML=studio.wrap(practiceSkill(type),practiceRoute(type),'<section class="reading-results-view"'+(saved?' data-review-session="'+encodeURIComponent(saved.id)+'"':'')+'>'+header+navigation+content+'</section>');
     studio.pinNavigation(host,'.reading-practice-dock');
     if (focus) {
@@ -594,15 +594,8 @@
       const queue=studio.selectedQueue(items,context?.queue,uid,'uid');
       const index=queue.findIndex(q=>q.uid===uid),target=index<0?null:queue[index+Number(d.move)];
       if(!target||starting)return;
-      const submitted=completedRecords(target.uid)[0];
-      if(submitted)return openPracticeReview(target.uid,submitted,context);
-      if((pendingPracticeSave||state.session&&!state.session.done)&&!persist())return renderPracticeReview({focus:false});
-      speaker?.unlock();
-      const targetContext={...context,selectedUid:target.uid};
-      const draft=questionRecords(target.uid).find(record=>!record.done);
-      if(draft)return showRequested({attemptId:draft.id,practiceUid:target.uid,context:targetContext});
-      practiceReview=null;libraryView=targetContext;
-      return start('practice',target.uid);
+      if(pendingPracticeSave&&!persist())return renderPracticeReview({focus:false});
+      return openPracticeReview(target.uid,completedRecords(target.uid)[0],context);
     }
     if(d.readingResume){
       const draft=questionRecords(uid).find(record=>record.id===d.readingResume&&!record.done);

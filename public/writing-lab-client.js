@@ -99,6 +99,7 @@
     return start(testId,button,serial);
   }
   function stopAudio() {
+    root.querySelectorAll?.('.review-card audio').forEach(player=>player.pause());
     if(leadDeadline&&leadStorageKey)storage.put(leadStorageKey,String(Math.max(0,Math.ceil((leadDeadline-Date.now())/1000))));
     leadDeadline=0;clearInterval(audioCountdown);if(audio)audio.pause();
   }
@@ -344,20 +345,23 @@
     } catch(e) { if(serial===navigationSerial && workspaceVisible) {notify(e.message);button.disabled=false;} }
   }
   async function openFeedback(id,testId,button,serial=++navigationSerial,type=view) {
+    const ownerToken=token();
+    const current=()=>serial===navigationSerial&&ownerToken===token()&&workspaceVisible;
     button.disabled=true;
     try {
       if(attempt?.status==='active') {
         writeDraft();stopAudio();await saveAnswer(false);await saving;
         if(saveConflict)throw Error('Resolve the saved-answer conflict before opening feedback.');
       }
-      if(serial!==navigationSerial||!workspaceVisible)return;
+      if(!current())return;
       const value=await api('/attempts/'+encodeURIComponent(id)+'?feedback=1');
-      if(serial!==navigationSerial||!workspaceVisible)return;
+      if(!current())return;
       if(value.id!==id||value.status!=='submitted'||!isPractice(value)||
         (practiceTypes.includes(type)&&value.kind!==type)||(testId&&String(value.testId)!==String(testId)))
         throw Error('This saved response does not match the selected question.');
+      if(practiceContext?.type===value.kind)practiceContext.selectedId=value.testId;
       stopAudio();clearTimeout(saveTimer);view=value.kind;historyKind=value.kind;setAttempt(value);renderResults();
-    }catch(error){if(serial===navigationSerial&&workspaceVisible)notify(error.message);}
+    }catch(error){if(current())notify(error.message);}
     finally{if(button.isConnected!==false)button.disabled=false;}
   }
   function showEmptyFeedback(type,testId) {
@@ -365,7 +369,9 @@
     clearInterval(timer);clearTimeout(saveTimer);stopAudio();setMockMode(false);shell.classList.remove('exam-mode');
     attempt=null;emptyFeedback={type,testId};view=type;historyKind=type;setRegionLabel(type,true);setListeningStyle(true);
     const q=questionsFor(type).find(row=>row.id===testId), heading=window.PracticeStudio.feedbackHeading({task:report.labels[type],number:bankNumber(type,testId),title:type==='wfd'?'':q.title});
-    root.innerHTML=studioWrap(practiceNavigation()+heading+'<p class="listening-empty-feedback" role="status">No submitted response for this question.</p>',type);
+    const prompt=type==='wfd'?'Listen to the recording and write exactly what you hear.':q.prompt||listeningTasks?.tasks?.[type]?.prompt||report.labels[type];
+    root.innerHTML=studioWrap(practiceNavigation()+heading+window.PracticeStudio.feedbackQuestion('<p>'+esc(prompt)+'</p>')
+      +'<p class="listening-empty-feedback" role="status">No submitted response yet.</p>',type);
     window.PracticeStudio.pinNavigation(root,'nav[aria-label="Practice questions"]');
     window.PortalQuestionNavigation?.update({question:testId,feedback:true,context:practiceContext});
     window.PracticeStudio.focusQuestion(root);
@@ -763,7 +769,9 @@
     const type=emptyFeedback?.type||attempt?.kind, testId=emptyFeedback?.testId||attempt?.testId;
     if(!catalog||!practiceTypes.includes(type))return '';
     const questions=practiceQueue(type,testId),index=questions.findIndex(q=>q.id===testId);
-    return window.PracticeStudio.questionToolbar({title:report.labels[type],position:index<0?'Choose a question from the list':'Question '+(index+1)+' of '+questions.length,mode:attempt?practiceModeLabel(attempt):'',status:attempt?.status==='submitted'?'Completed':emptyFeedback?'':'In progress',className:'listening-practice-dock',actions:'<button type="button" class="secondary" data-tab="'+esc(type)+'">← Return to questions</button><button type="button" class="secondary" data-reattempt="'+esc(testId)+'">'+(emptyFeedback?'Practise':'Reattempt')+'</button><button type="button" class="secondary" data-practice-move="-1" '+(index<=0?'disabled':'')+'>← Back</button><button type="button" class="secondary" data-practice-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next →</button>'});
+    const draft=emptyFeedback&&listeningHistory.find(record=>record.testId===testId&&record.status!=='submitted');
+    const resume=draft?'<button type="button" class="secondary" data-listening-attempt="'+esc(draft.id)+'" data-listening-question="'+esc(testId)+'">Resume draft</button>':'';
+    return window.PracticeStudio.questionToolbar({title:report.labels[type],position:index<0?'Choose a question from the list':'Question '+(index+1)+' of '+questions.length,mode:attempt?practiceModeLabel(attempt):'',status:attempt?.status==='submitted'?'Completed':emptyFeedback?'':'In progress',className:'listening-practice-dock',actions:'<button type="button" class="secondary" data-tab="'+esc(type)+'">← Return to questions</button><button type="button" class="secondary" data-reattempt="'+esc(testId)+'">'+(emptyFeedback?'Practise':'Reattempt')+'</button>'+resume+'<button type="button" class="secondary" data-practice-move="-1" '+(index<=0?'disabled':'')+'>← Back</button><button type="button" class="secondary" data-practice-move="1" '+(index<0||index>=questions.length-1?'disabled':'')+'>Next →</button>'});
   }
   function practiceHistory() {
     if(!attempt||attempt.kind==='mock'||!practiceTypes.includes(attempt.kind))return '';
@@ -776,17 +784,29 @@
     const type=emptyFeedback?.type||attempt.kind, testId=emptyFeedback?.testId||attempt.testId, feedback=!!emptyFeedback||attempt.status==='submitted';
     const questions=practiceQueue(type,testId),index=questions.findIndex(q=>q.id===testId),target=questions[index+direction];
     if(index<0||!target)return;
-    const serial=++navigationSerial;moving=true;button.disabled=true;clearTimeout(saveTimer);stopAudio();writeDraft();
+    const serial=++navigationSerial,ownerToken=token();
+    const current=()=>serial===navigationSerial&&ownerToken===token()&&workspaceVisible;
+    moving=true;button.disabled=true;clearTimeout(saveTimer);
     try {
-      if(!feedback){await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');}
+      if(!feedback){stopAudio();writeDraft();await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');}
+      if(!current())return;
       const submitted=feedback&&listeningHistory.find(a=>a.testId===target.id&&a.status==='submitted');
       const history=submitted?listeningHistory:await api('/attempts');
-      if(serial!==navigationSerial||!workspaceVisible)return;
+      if(!current())return;
       const records=studio?studio.recordsFor(history,target.id):history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
-      const saved=(feedback&&records.find(a=>a.status==='submitted'))||records[0];
-      if(feedback&&practiceContext)practiceContext.selectedId=target.id;
-      clearInterval(timer);if(saved?.status==='submitted')await openFeedback(saved.id,target.id,button,serial,type);else if(saved)await resume(saved.id,button,serial);else await start(target.id,button,serial);
-    }catch(e){if(serial===navigationSerial && workspaceVisible)notify(e.message);}finally{moving=false;if(button.isConnected)button.disabled=false;}
+      listeningHistory=history;
+      if(feedback){
+        const saved=records.find(record=>record.status==='submitted');
+        if(!saved&&practiceContext?.type===type)practiceContext.selectedId=target.id;
+        return saved?await openFeedback(saved.id,target.id,button,serial,type):showEmptyFeedback(type,target.id);
+      }
+      if(practiceContext?.type===type)practiceContext.selectedId=target.id;
+      const saved=records[0];
+      clearInterval(timer);
+      if(saved?.status==='submitted')await openFeedback(saved.id,target.id,button,serial,type);
+      else if(saved)await resume(saved.id,button,serial);
+      else await start(target.id,button,serial);
+    }catch(e){if(current())notify(e.message);}finally{moving=false;if(button.isConnected)button.disabled=false;}
   }
   const retryableSwt = index => attempt?.questions[index]?.type==='swt'
     && (attempt.results[index]?.score_provisional===true || attempt.results[index]?.needs_semantic_review===true);
@@ -1187,7 +1207,7 @@
     if(b.dataset.mockUnpause!==undefined)return unpauseMock(b);
     if(b.dataset.listeningType){studioSearch='';studioFilter='all';writeDraft();await saveAnswer(false);if(saveConflict)return;stopAudio();return returnToPortal(b.dataset.listeningRoute);}
     if(b.dataset.listeningFeedback){if(attempt?.kind==='mock')return;if(!attempt&&practiceTypes.includes(view)){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}return openFeedback(b.dataset.listeningFeedback,b.dataset.listeningQuestion,b,++navigationSerial,practiceTypes.includes(view)?view:historyKind);}
-    if(b.dataset.listeningAttempt){if(attempt?.kind==='mock')return;if(!attempt){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}const serial=++navigationSerial;writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing attempts.');return;}if(saveConflict||serial!==navigationSerial||!workspaceVisible)return;return resume(b.dataset.listeningAttempt,b,serial);}
+    if(b.dataset.listeningAttempt){if(attempt?.kind==='mock')return;if(!attempt&&!emptyFeedback){rememberContext(view);practiceContext.selectedId=b.dataset.listeningQuestion;}const serial=++navigationSerial;writeDraft();stopAudio();await saveAnswer(false);try{await saving;}catch{notify('Your answer has not saved. Retry before changing attempts.');return;}if(saveConflict||serial!==navigationSerial||!workspaceVisible)return;return resume(b.dataset.listeningAttempt,b,serial);}
     if(b.dataset.listeningOpen){rememberContext(attempt?.kind||view);practiceContext.selectedId=b.dataset.listeningOpen;return reattempt(b.dataset.listeningOpen,b);}
     if(b.dataset.listeningBookmark){
       const id=b.dataset.listeningBookmark,items=bookmarks(),selected=b.getAttribute('aria-pressed')!=='true',route=listeningRoute(attempt?.kind||view);

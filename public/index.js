@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-8f78757cdc59', 'reading review'],
-      ['reading-practice.js?v=sha256-1d048e108c39', 'reading practice']
+      ['reading-practice.js?v=sha256-58daaf6a4dac', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12546,7 +12546,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
   speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-dbf362bb6acf', 'speaking practice'))
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-ab8b403f943b', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12588,7 +12588,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-fcde8e2dbfa6', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-acbed515b688', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -13906,6 +13906,7 @@ function essayQuestionNavigation() {
   return `<nav class="speaking-actions" aria-label="Practice questions"><button class="btn" onclick="moveEssayQuestion(-1)" ${index<=0?'disabled':''}>← Back</button><span>${index<0?'Choose a question':'Question '+(index+1)+' of '+questions.length}</span><button class="btn" onclick="moveEssayQuestion(1)" ${index<0||index>=questions.length-1?'disabled':''}>Next →</button></nav>`;
 }
 async function moveEssayQuestion(direction) {
+  if(practiceState.view==='results')return window.PracticeWritingWorkspace?.moveEssayFeedback(direction);
   const questions=Array.isArray(practiceState.questionQueue)?practiceState.questionQueue.map(id=>essays.find(e=>e.id===id)).filter(Boolean):essays.filter(e=>e.question?.trim()),index=questions.findIndex(e=>e.id===(practiceState.view==='results'?practiceState.currentAttempt?.questionId:practiceState.selectedQuestionId)),target=questions[index+direction];
   if(index<0||!target)return;
   const ta=document.getElementById('practiceEssayInput');if(ta&&practiceState.view==='write')practiceState.essayText=ta.value;
@@ -16774,18 +16775,13 @@ function navResultsPassage(delta){
     updateResultsNav();
     showResults(scores[p.id], p, scores[p.id].__spellData || null, scores[p.id].__text || '');
   } else {
-    loadPassage(target);
-    showSwtScreen('swtPracticeScreen');
+    return window.PracticeWritingWorkspace?.openEmptyFeedback('swt',p.id,null);
   }
 }
 
 function goToNextPassage(){
-  const positions = swtNavigationPositions(activeResFilter), index = positions.indexOf(currentPassageId), target = positions[index + 1];
-  if(index < 0 || target == null){ toast('You\'re on the last passage in this filter.'); return; }
-  loadPassage(target);
-  showSwtScreen('swtPracticeScreen');
-  const summaryInputEl = document.getElementById('summaryInput');
-  if (summaryInputEl) summaryInputEl.focus();
+  if(window.PracticeWritingWorkspace?.moveSwtFeedback(1))return;
+  return navResultsPassage(1);
 }
 
 function updateResultsNav(){
