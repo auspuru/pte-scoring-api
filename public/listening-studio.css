@@ -180,3 +180,13 @@ body.dark #writingLabScreen .listening-studio{color:#20334e}
   #writingLabScreen .listening-hiw-exam .listening-transcript {font-size:clamp(16px,1.4vw,21px);overflow-wrap:anywhere}
   #writingLabScreen .listening-hiw-exam .listening-word {min-height:36px;font-size:inherit;padding:4px 7px}
 }
+
+/* Keep the response action within the short mobile editing viewport. */
+@media (max-width: 650px) {
+  #writingLabScreen .studio-focused .audio-panel #audio-skip { min-height: 44px; }
+  #writingLabScreen .studio-focused .exam:has(.exam-main :is(textarea,input):focus) > .exam-footer {
+    position: sticky;
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #writingLabScreen .studio-focused .exam-main :is(textarea,input) { scroll-margin-bottom: 5rem; }
+}

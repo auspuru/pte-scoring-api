@@ -986,5 +986,20 @@
       "public/speaking-practice.js": "3282575e635ed60a07cbab47b31dff932eca838496ea806f999ba5eadac8b8cb",
       "public/writing-lab-client.js": "7936117a28569b600d65116133e82e75ae6659510a56ab93bd85c438f74d832f"
     }
+  },
+  "individualPracticeTiming": {
+    "scope": "Phase 3 individual practice timing, audio, expiry and mobile controls.",
+    "files": {
+      "public/listening-studio.css": "d2e3eecdfeceb4e59e2b2e8595d47d707fc105f938283e96087fc0166de5b47b",
+      "public/practice-writing-workspace.js": "2f0b7a3be242e562dec13f546d39d2b7054383ff74e73342f02eb61448f64a67",
+      "public/speaking-practice.js": "266379d137158fa7663c7f98b3b20ba09ae3cca25e4d36b4b443cbfa6106f7a9",
+      "public/writing-lab-client.js": "dc97713012998e2f95ac485e34f58d22a7f460e4050d3a343df4f04b713746c9"
+    },
+    "writingFunctions": {
+      "scoreSummary": "0a55356670df9aa2f56a0273ffa5cff85969ab4dce9923fe4cd9b77394aecae1"
+    },
+    "listeningFunctions": {
+      "nextQuestion": "b6c5355445d6dedd7107c06f4a093cd8da35c4db8a4b7b9eae50f08ff6c16bb8"
+    }
   }
 }

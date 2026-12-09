@@ -74,7 +74,7 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))assessmentCalls.push(r.url());});
  async function ready(){await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));}
  async function login(name){await page.type('#loginUsername',name);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await ready();}
- async function prepare(prompt){await ready();await page.evaluate(()=>{switchSection('practice');startNewPractice();setQuestionSource('custom');});await page.type('#practiceCustomPrompt',prompt);}
+ async function prepare(prompt){await ready();await page.evaluate(()=>switchSection('practice'));await page.waitForSelector('#practiceQuestionPicker');await page.evaluate(()=>{startNewPractice();setQuestionSource('custom');});await page.type('#practiceCustomPrompt',prompt);}
  const prompt=require('../content/writing-lab.json').predictionEssays[0].text;
  try {
  await page.goto(f.base);await login(username);await prepare(prompt);
@@ -780,6 +780,14 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));
  await page.locator('[data-swt-open="'+position+'"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});
  const draft='This summary is a new draft and must survive the question menu.';await page.$eval('#summaryInput',(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},draft);await page.evaluate(()=>{timerSeconds=453;renderTimer();});await page.locator('#swtPracticeScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));await page.locator('[data-swt-resume="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);assert.match(await page.$eval('#timerDisplay',e=>e.textContent),/07:3[23]/);
+ const priorClock=await page.evaluate(id=>JSON.parse(sessionStorage.getItem(getPteStorageKey('swt-response-clock:'+id))),passage.id);
+ assert.equal(priorClock.mode,'untimed');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForSelector('#swtPracticeScreen.active #summaryInput',{visible:true});
+ assert.equal(await page.$eval('#summaryInput',node=>node.value),draft);
+ const restoredClock=await page.evaluate(id=>JSON.parse(sessionStorage.getItem(getPteStorageKey('swt-response-clock:'+id))),passage.id);
+ assert.equal(restoredClock.endsAt,priorClock.endsAt);
+ assert.equal(restoredClock.mode,'untimed');
  await page.locator('[data-writing-result="swt"]').click();await page.waitForSelector('#swtResultsScreen.active');assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);assert.equal(await page.evaluate(()=>localAccountProgress().summaries[swtPassageStorageId()].text),draft);await page.evaluate(()=>backToPractice());await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);
  await page.locator('#swtPracticeScreen [data-writing-reattempt="swt"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'');assert.equal(await page.evaluate(()=>localAccountProgress().history[swtPassageStorageId()][0].overall_score),79);
  await page.locator('#swtPracticeScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
@@ -947,6 +955,25 @@ test('SWT Origin of Species Next stays inside the Completed queue', {timeout:600
  await page.evaluate(()=>history.forward());
  await page.waitForFunction(text=>document.querySelector('#swtResultsScreen.active #annotatedSubmission')?.textContent===text,{},records[0].text);
  assert.deepEqual(grades,[]);
+});
+
+test('Untimed Dictation lets a student skip before Start and keeps submission visible in a short mobile viewport',async t=>{
+ const {page,attempts}=await fixture(t,320,false,'wfd',false,{responseClock:true});
+ await page.locator('[data-listening-open="wfd-1"]').click();
+ await page.waitForFunction(()=>document.getElementById('audio-start')?.textContent==='Start question');
+ await page.focus('#audio-skip');
+ await page.keyboard.press('Space');
+ await page.waitForFunction(()=>document.getElementById('audio-skip')?.getAttribute('aria-pressed')==='true');
+ assert.equal([...attempts.values()][0].deadline,null);
+ await page.locator('#audio-start').click();
+ await page.waitForFunction(()=>document.getElementById('answer')?.disabled===false);
+ assert.ok([...attempts.values()][0].deadline);
+ await page.setViewport({width:320,height:450});
+ await page.focus('#answer');
+ await page.type('#answer','Synthetic dictation response.');
+ const visible=await page.$eval('#next',node=>{const rect=node.getBoundingClientRect();return rect.top>=0&&rect.bottom<=innerHeight+1;});
+ assert.equal(visible,true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 });
 
 test('Dictation bank #87 keeps the same number in a filtered list and saved feedback',async t=>{

@@ -859,7 +859,7 @@ test('Untimed Listening waits for Start and holds the response timer until Skip 
     return {ok:true,json:async()=>saved};
   };
   open(h,ready);
-  assert.equal(h.nodes.get('audio-start').textContent,'Start question');assert.equal(h.nodes.get('audio-skip').disabled,true);
+  assert.equal(h.nodes.get('audio-start').textContent,'Start question');assert.equal(h.nodes.get('audio-skip').disabled,false);
   await h.hooks.tick();assert.equal(h.requests.length,0);assert.equal(h.recordings[0].plays,0);
   await h.nodes.get('audio-start').onclick();assert.equal(h.recordings[0].plays,1);assert.equal(h.nodes.get('answer').disabled,true);assert.equal(h.requests.length,0);
   await h.nodes.get('audio-skip').onclick();await flush();
@@ -871,6 +871,74 @@ test('Untimed Listening waits for Start and holds the response timer until Skip 
   await h.nodes.get('next').onclick();
   assert.deepEqual(h.requests.filter(r=>r.body.next).map(r=>r.body.text),['Latest unsent response','Latest unsent response']);
   assert.equal(h.hooks.current().status,'submitted');
+});
+
+for(const kind of ['sst','wfd'])test(kind+' can skip audio before manual Start and reload without starting the clock',async()=>{
+  const h=harness({studioMode:true,portal:true}),q=(kind==='sst'?bank.spoken:bank.dictation)[0];
+  h.hooks.setCatalog({mocks:[],spoken:kind==='sst'?[q]:[],dictation:kind==='wfd'?[q]:[]});
+  const ready=present({id:'preselected-'+kind,testId:q.id,kind,mode:'practice',responseClock:true,index:0,status:'ready',
+    startedAt:100000,deadline:null,questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
+  h.context.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);h.requests.push({url,body});
+    const active={...ready,status:'active',deadline:220000,serverNow:100000};
+    return {ok:true,json:async()=>url.endsWith('/begin')?active:{...active,revisions:[body.revision]}};
+  };
+  open(h,ready);
+  await h.nodes.get('audio-skip').onclick();
+  assert.match(h.nodes.get('audio-status').textContent,/will be skipped/);
+  await h.nodes.get('audio-skip').onclick();
+  assert.match(h.nodes.get('audio-status').textContent,/Select Start question/);
+  await h.nodes.get('audio-skip').onclick();
+  open(h,ready);
+  assert.match(h.nodes.get('audio-status').textContent,/will be skipped/);
+  assert.equal(h.nodes.get('answer').disabled,true);
+  assert.equal(h.requests.length,0);
+  await h.nodes.get('audio-start').onclick();
+  assert.equal(h.recordings[0].plays,0);
+  assert.equal(h.nodes.get('answer').disabled,false);
+  assert.equal(h.requests.filter(r=>r.url.endsWith('/begin')).length,1);
+});
+
+test('Timed SST skips during the existing lead-in without playing or opening the response twice',async()=>{
+  const h=harness({studioMode:true,portal:true}),q=bank.spoken[0];
+  h.hooks.setCatalog({mocks:[],spoken:[q],dictation:[]});
+  const ready=present({id:'skip-lead-in',testId:q.id,kind:'sst',mode:'practice',timedPractice:true,responseClock:true,index:0,status:'ready',
+    startedAt:100000,deadline:null,questions:[q],answers:[''],notes:'',revisions:[0],completed:[null],results:[null],playback:[null]});
+  h.context.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);h.requests.push({url,body});
+    const active={...ready,status:'active',deadline:220000,serverNow:100000};
+    return {ok:true,json:async()=>url.endsWith('/begin')?active:{...active,revisions:[body.revision]}};
+  };
+  open(h,ready);
+  assert.match(h.nodes.get('audio-status').textContent,/starts in 5/);
+  const skip=h.nodes.get('audio-skip').onclick;
+  await Promise.all([skip(),skip()]);
+  assert.equal(h.recordings[0].plays,0);
+  assert.equal(h.nodes.get('answer').disabled,false);
+  assert.equal(h.requests.filter(r=>r.url.endsWith('/begin')).length,1);
+});
+
+test('Listening expiry does not submit again while a manual submission is awaiting its receipt',async()=>{
+  const h=harness({studioMode:true,portal:true}),q=bank.dictation[0];
+  h.hooks.setCatalog({mocks:[],spoken:[],dictation:[q]});
+  const active=present({id:'pending-manual-save',testId:q.id,kind:'wfd',mode:'practice',responseClock:true,index:0,status:'active',
+    startedAt:100000,deadline:105000,questions:[q],answers:['Kept answer'],notes:'',revisions:[1],completed:[null],results:[null],playback:[null]});
+  let finish;
+  const receipt=new Promise(resolve=>{finish=resolve;});
+  h.context.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);h.requests.push({url,body});
+    if(!body.next)return {ok:true,json:async()=>({...active,revisions:[body.revision]})};
+    await receipt;
+    return {ok:true,json:async()=>({...active,status:'submitted',answers:[body.text],revisions:[body.revision],completed:[{reason:'Submitted'}]})};
+  };
+  open(h,active);
+  const submission=h.nodes.get('next').onclick();
+  await flush();
+  h.setNow(105001);await h.hooks.tick();
+  assert.equal(h.requests.filter(r=>r.body.next).length,1);
+  finish();await submission;
+  assert.equal(h.hooks.current().status,'submitted');
+  assert.equal(h.requests.filter(r=>r.body.next).length,1);
 });
 
 test('HIW saves genuine word selections during audio without opening submission or starting its response timer',async()=>{

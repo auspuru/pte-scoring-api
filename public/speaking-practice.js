@@ -873,14 +873,20 @@
       phase='saving';message('Submitting your response…');refreshControls();activeRecorder.stop();
     }
     function canSkipPrompt() {
-      return !!attempt?.question.audioUrl&&!attempt.recording&&!promptSkipped
-        &&['permission','lead-in','loading-prompt','listening','error'].includes(phase);
+      const awaitingStart=phase==='idle'&&modeOf(attempt)==='untimed';
+      const awaitingPrompt=['permission','lead-in','loading-prompt','listening','error'].includes(phase);
+      return !!attempt?.question.audioUrl&&!attempt.recording&&!promptSkipped&&(awaitingStart||awaitingPrompt);
     }
     function skipPrompt() {
       if(busy||!canSkipPrompt())return;
       promptSkipped=true;
       stopPrompt();releasePromptSource();env.clearInterval(clockId);forgetClock();
-      if(stream)prepare();
+      if(phase==='idle'){
+        message('Prompt audio skipped. Select Start question when you are ready.');
+        refreshControls();
+        doc.getElementById('speaking-record')?.focus?.({preventScroll:true});
+      }
+      else if(stream)prepare();
       else if(phase==='error')begin();
       else refreshControls();
     }

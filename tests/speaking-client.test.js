@@ -812,6 +812,53 @@ test('An authenticated saved situation prompt loads only after a student chooses
  assert.equal(h.audio.length,0);assert.equal(h.recorders.length,0);h.controller.reset();
 });
 
+test('Skip audio before playback preserves manual Start and the full response window',async()=>{
+ for(const mode of ['timed','untimed']){
+  const h=harness({audioCue:true}),q=bank.questions.find(q=>q.type==='rl');
+  const getUserMedia=h.env.navigator.mediaDevices.getUserMedia;
+  let microphoneRequests=0;
+  h.env.navigator.mediaDevices.getUserMedia=(...args)=>{microphoneRequests++;return getUserMedia(...args);};
+  await h.controller.open('rl',undefined,{mode});
+  await h.click({speakingQuestion:q.id});
+  const attempt=[...h.attempts.values()][0];
+  assert.equal(h.nodes.get('speaking-skip-audio').hidden,false);
+  await h.click({speakingAction:'skip-audio'});
+  await h.click({speakingAction:'skip-audio'});
+  assert.equal(h.nodes.get('speaking-skip-audio').hidden,true);
+  assert.equal(h.audio.some(audio=>!audio.paused),false);
+  if(mode==='untimed'){
+   assert.equal(microphoneRequests,0);
+   h.tick(90000);
+   assert.equal(h.nodes.get('speaking-phase').textContent,'Ready to start');
+   assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');
+   assert.equal(h.recorders.length,0);
+   await h.click({speakingAction:'record'});
+   assert.equal(h.nodes.get('speaking-phase').textContent,'Ready when you are');
+   assert.equal(h.audio.length,0);
+   await h.click({speakingAction:'ready-record'});
+  }else{
+   assert.equal(h.nodes.get('speaking-phase').textContent,'Preparation');
+   assert.equal(h.nodes.get('speaking-clock').textContent,'0:10');
+   h.tick(9999);
+   assert.equal(h.recorders.length,0);
+   h.tick(1);h.tick(300);
+  }
+  assert.equal(microphoneRequests,1);
+  assert.equal(h.recorders.length,1);
+  assert.equal(h.nodes.get('speaking-clock').textContent,'0:40');
+  h.tick(40000);
+  await h.click({speakingAction:'finish'});
+  await flush();
+  for(const path of ['/recording','/submit']){
+   assert.equal(h.requests.filter(request=>request.url.endsWith(path)&&request.body).length,1);
+  }
+  assert.equal(h.attempts.size,1);
+  assert.equal(attempt.practiceMode,mode);
+  assert.equal(attempt.status,'submitted');
+  h.controller.reset();
+ }
+});
+
 test('Skip audio during playback stops the prompt and advances once, before either mode submits',async()=>{
  for(const mode of ['timed','untimed']){
   const h=harness({audioCue:true}),q=bank.questions.find(q=>q.type==='rl');

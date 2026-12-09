@@ -418,7 +418,7 @@
     const volumeLabel=isPractice(attempt)?report.labels[q.type]+' audio volume':'Mock volume';
     const initialClock=responseClock()&&attempt.status==='ready'?'Starts after audio':practiceModeLabel(attempt)==='Untimed practice'&&!responseClock()?'Untimed':q.minutes+':00';
     const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?'Random practice set':attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
-      (listening?'<div class="audio-panel"><h2>Audio recording</h2><div class="audio-meta"><span id="audio-status">Preparing audio…</span><span id="audio-time">0:00</span></div><progress id="audio-progress" value="0" max="100" aria-label="Recording progress"></progress><button id="audio-start" class="primary" disabled>'+(attempt.status==='ready'?'Play':'Play')+'</button> '+(canSkipAudio()&&!skippedAudio()?'<button type="button" id="audio-skip">Skip audio</button> ':'')+(supportedPractice()?'<button type="button" id="audio-replay">↻ Replay</button>':'')+'</div><details class="studio-notes"><summary>Notes</summary><label class="answer-label" for="notes">Notes</label><textarea id="notes" '+(attempt.status==='ready'?'disabled':'')+' class="notes-area" spellcheck="false" placeholder="Take notes while you listen…">'+esc(attempt.notes)+'</textarea></details>':'<div class="passage">'+esc(q.text)+'</div>')+
+      (listening?'<div class="audio-panel"><h2>Audio recording</h2><div class="audio-meta"><span id="audio-status" role="status">Preparing audio…</span><span id="audio-time">0:00</span></div><progress id="audio-progress" value="0" max="100" aria-label="Recording progress"></progress><button id="audio-start" class="primary" disabled>'+(attempt.status==='ready'?'Play':'Play')+'</button> '+(canSkipAudio()&&!skippedAudio()?'<button type="button" id="audio-skip">Skip audio</button> ':'')+(supportedPractice()?'<button type="button" id="audio-replay">↻ Replay</button>':'')+'</div><details class="studio-notes"><summary>Notes</summary><label class="answer-label" for="notes">Notes</label><textarea id="notes" '+(attempt.status==='ready'?'disabled':'')+' class="notes-area" spellcheck="false" placeholder="Take notes while you listen…">'+esc(attempt.notes)+'</textarea></details>':'<div class="passage">'+esc(q.text)+'</div>')+
       (studio&&listening&&supportedPractice()?'<details class="studio-help"><summary>How to answer</summary><p>'+esc(studio.help[q.type])+'</p></details>':'')+(objective?listeningTasks.render(q,attempt.answers[attempt.index]):'')+'<label class="answer-label" for="answer" '+(objective?'hidden':'')+'>Your response</label><textarea id="answer" '+(objective?'hidden':'')+' spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" '+(attempt.status==='ready'?'disabled':'')+'>'+esc(attempt.answers[attempt.index])+'</textarea><div class="editor-tools" '+(objective?'hidden':'')+'><div class="clipboard"><button data-edit="cut">Cut</button><button data-edit="copy">Copy</button><button data-edit="paste">Paste</button></div><span>Words: <b id="word-count">'+count(attempt.answers[attempt.index])+'</b></span></div><p id="save-status" class="save-status">'+(attempt.status==='ready'?'Ready to begin':'Your current answer is saved on this device')+'</p></div><footer class="exam-footer">'+(attempt.kind==='mock'?'<button type="button" data-mock-pause>Pause mock</button> ':'')+'<button id="next" class="primary" '+(attempt.status==='ready'?'disabled':'')+'>'+(attempt.kind!=='mock'?'Check answer':attempt.index===attempt.questions.length-1?'Finish test':'Submit & next')+'</button></footer></section>';
     root.innerHTML=studio&&listeningWorkspace?studioWrap((attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory(),q.type,attempt.kind==='mock'):(attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory();
     if(studio&&listeningWorkspace){bindStudioLibrary();const strip=root.querySelector?.('.exam-strip');if(strip&&attempt.kind!=='mock')strip.insertAdjacentHTML('beforeend','<button type="button" class="studio-bookmark" data-listening-bookmark="'+esc(q.id)+'" aria-label="Bookmark question" aria-pressed="'+bookmarks().includes(q.id)+'">'+(bookmarks().includes(q.id)?'★':'☆')+'</button>');}
@@ -500,14 +500,16 @@
   }
   async function nextQuestion({automatic=false}={}) {
     if(moving || saveConflict || !attempt || attempt.status!=='active'||attempt.pause) return;
-    const originalId=attempt.id, originalIndex=attempt.index;
+    const originalId=attempt.id, originalIndex=attempt.index,ownerToken=token();
     const expired=responseClock()&&!beforeDeadline();
     const text=document.getElementById('answer').value;
     const currentQuestion=attempt.questions[attempt.index],parsed=listeningTasks?.isObjective(currentQuestion)?listeningTasks.parse(text):null;
     const unanswered=parsed?!parsed.some(value=>typeof value==='string'?value.trim():Number.isInteger(value)):!text.trim();
-    if(unanswered&&attempt.kind!=='mock'&&!expired&&!automatic&&!await confirmAction('Submit without an answer?','Your saved response will be submitted as unanswered.','Submit unanswered'))return;
+    if(unanswered&&attempt.kind!=='mock'&&!expired&&!automatic){
+      if(document.getElementById('confirm-dialog')?.open||!await confirmAction('Submit without an answer?','Your saved response will be submitted as unanswered.','Submit unanswered'))return;
+    }
     // The timer may have advanced the question while the dialog was open.
-    if(!attempt || attempt.status!=='active' || attempt.id!==originalId || attempt.index!==originalIndex) return;
+    if(moving||saveConflict||!attempt||attempt.pause||attempt.status!=='active'||attempt.id!==originalId||attempt.index!==originalIndex||token()!==ownerToken)return;
     moving=true;clearTimeout(saveTimer);if(responseClock())stopAudio();
     const button=document.getElementById('next'); button.disabled=true;
     document.getElementById('answer').readOnly=true;listeningTasks?.setEditable?.(root,false);
@@ -581,7 +583,8 @@
     const cueKey='ipt-listening-lead:'+username+':'+key;
     const cueRemaining=()=>{const savedCue=storage.get(cueKey);return savedCue===null?5:Math.max(0,Math.min(5,Number(savedCue)||0));};
     const player=audio, startButton=document.getElementById('audio-start'), status=document.getElementById('audio-status');
-    const current=()=>workspaceVisible && attempt?.id===id && attempt.index===index && attempt.status!=='submitted' && audioAttempt===key && status.isConnected;
+    const ownerToken=token();
+    const current=()=>workspaceVisible && token()===ownerToken && attempt?.id===id && attempt.index===index && attempt.status!=='submitted' && audioAttempt===key && status.isConnected;
     // Reopening the same question reuses its player. An old request must not
     // pause playback now owned by the new view; leaving still stops the audio.
     const stopStalePlayback=()=>{
@@ -592,7 +595,12 @@
     let prepared=false,starting=false,skipRequested=false,responseStart=null;
     let resumePosition=Math.max(local?.audioTime||0,saved?.position||0);
     let promptStarted=attempt.status==='active'||resumePosition>0||audioFinished;
-    if(skip&&manualStart&&!promptStarted)skip.disabled=true;
+    const waitingToStart=()=>manualStart&&!promptStarted;
+    const skipSelected=()=>waitingToStart()&&storage.get(audioSkipKey(id))==='1';
+    const showStartChoice=()=>{
+      status.textContent=skipSelected()?'Audio will be skipped when you start. Select Skip audio again to restore playback.':'Select Start question when you are ready.';
+      skip?.setAttribute?.('aria-pressed',String(skipSelected()));
+    };
     function showResponseRetry(error){
       if(!current())return;
       status.textContent=error.message;startButton.textContent='Retry opening response';
@@ -618,7 +626,7 @@
     async function finishPrompt(skipped=false){
       if(!current())return;
       audioFinished=true;startButton.disabled=true;startButton.classList.add('hidden');if(skip)skip.hidden=true;
-      if(skipped)storage.put(audioSkipKey(id,true),'1');
+      if(skipped){storage.remove(audioSkipKey(id));storage.put(audioSkipKey(id,true),'1');}
       writeDraft();
       try{await activateResponse();}
       catch(error){showResponseRetry(error);return;}
@@ -642,7 +650,7 @@
       if(player.error) { resumePosition=Math.max(resumePosition,player.currentTime||0); player.load(); }
       if(attempt.status==='active' && attempt.deadline!=null && attempt.deadline<=Date.now()+offset) { tick(); return; }
       starting=true;
-      promptStarted=true;if(skip)skip.disabled=false;
+      promptStarted=true;if(skip){skip.disabled=false;skip.removeAttribute?.('aria-pressed');}
       startButton.disabled=true;
       status.textContent=player.readyState<3?'Loading recording…':'Starting recording…';
       let phase='playback';
@@ -709,7 +717,7 @@
       }
       startButton.disabled=starting; status.textContent=player.paused?'Ready to play':'Playing…';
       startButton.textContent=manualStart&&!promptStarted?'Start question':attempt.status==='ready'?'Play':player.currentTime>0?'Continue recording':'Play';
-      if(manualStart&&!promptStarted)status.textContent='Select Start question when you are ready.';
+      if(waitingToStart())showStartChoice();
       if(!player.paused) {
         if(canPause) { startButton.textContent='Pause recording'; startButton.classList.remove('hidden'); }
         else startButton.classList.add('hidden');
@@ -736,7 +744,7 @@
       // gesture can start loading even when the browser has buffered nothing.
       startButton.disabled=false;
       status.textContent=manualStart&&!promptStarted?'Select Start question when you are ready.':'Press Play to load the recording.';
-      if(manualStart&&!promptStarted)startButton.textContent='Start question';
+      if(waitingToStart()){startButton.textContent='Start question';showStartChoice();}
       if(waitForResponse&&needsLead()) {prepared=true;leadIn();}
     }
     player.onended=()=>{
@@ -759,12 +767,19 @@
     document.getElementById('audio-volume').oninput=e=>setVolume(e.target.value);
     if(replay&&canReplay){replay.disabled=waitForResponse&&!promptStarted;replay.onclick=()=>{if(!current()||starting||responseStart)return;player.pause();player.currentTime=0;storage.remove(audioSkipKey(id,true));audioFinished=false;skipRequested=false;resumePosition=0;startButton.classList.remove('hidden');if(skip){skip.hidden=false;skip.disabled=false;}return play();};}
     if(skip)skip.onclick=async()=>{
-      if(!current()||audioFinished||!canSkipAudio()||manualStart&&!promptStarted)return;
+      if(!current()||audioFinished||!canSkipAudio())return;
+      if(waitingToStart()){
+        if(skipSelected())storage.remove(audioSkipKey(id));
+        else storage.put(audioSkipKey(id),'1');
+        showStartChoice();
+        return;
+      }
       skipRequested=true;
       skip.disabled=true;clearInterval(audioCountdown);leadDeadline=0;storage.put(cueKey,'0');player.pause();
       return finishPrompt(true);
     };
     startButton.onclick=()=>{
+      if(skipSelected()){promptStarted=true;skipRequested=true;return finishPrompt(true);}
       if(audioFinished&&attempt.status==='ready')return finishPrompt(skippedAudio());
       if(canPause && !player.paused && !starting && current() && !audioFinished) {
         player.pause(); writeDraft(); saveAnswer(false);

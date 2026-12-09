@@ -73,3 +73,23 @@ test('The full filtered queue keeps the displayed sort across legacy page bounda
  assert.deepEqual(studio.selectedQueue(bank,ids,'wfd-9'),[]);
  assert.deepEqual(studio.libraryQueue({querySelectorAll:()=>[],querySelector:()=>({})},ids),[]);
 });
+
+test('Essay expiry submits only the response that owned the queued timer callback',()=>{
+ const script=source.slice(source.indexOf('function startPracticeTimerInterval('),source.indexOf('function getPracticeElapsedMs('));
+ const pending=[],submitted=[];
+ const state={view:'write',writeStep:2,selectedQuestionId:'a',questionText:'Original essay question',timerStartedAt:1,responseCountdown:true};
+ const ctx={practiceState:state,currentUserId:'alice',sessionToken:'owner',PRACTICE_TIMER_LIMIT_MIN:1,Date:{now:()=>60001},
+  document:{getElementById:()=>({classList:{toggle(){}}})},portalWorkspace:{current:()=>'practice'},formatTimerElapsed:String,
+  setInterval:()=>1,clearInterval(){},queueMicrotask:callback=>pending.push(callback),
+  updateSubmitBtnState(){},submitPracticeEssay:()=>submitted.push(state.selectedQuestionId)};
+ vm.createContext(ctx);vm.runInContext(script,ctx);
+ ctx.startPracticeTimerInterval();
+ state.selectedQuestionId='b';state.questionText='Another essay question';state.timerStartedAt=2;
+ pending.shift()();
+ assert.deepEqual(submitted,[]);
+ state.timerStartedAt=1;state.responseDeadlineHandled=false;
+ ctx.startPracticeTimerInterval();ctx.startPracticeTimerInterval();
+ assert.equal(pending.length,1);
+ pending.shift()();
+ assert.deepEqual(submitted,['b']);
+});

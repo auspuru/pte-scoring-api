@@ -12546,7 +12546,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
   speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-3282575e635e', 'speaking practice'))
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-266379d13715', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12588,7 +12588,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-7936117a2856', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-dc9771301299', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -14020,6 +14020,8 @@ function startExamSimulator({ skipGuide = false } = {}) {
     practiceState.responseCountdown = true;
     practiceState.timerStartedAt = Date.now();
     renderPracticeMain();
+    savePortalEssayDraft();
+    saveEssayQuestionDraft();
     document.getElementById('practiceEssayInput')?.focus();
   };
   if (!skipGuide && window.EssayGuide?.shouldShow(owner, prompt) && window.EssayGuide.open({owner, prompt, title:practiceState.questionTitle, isCurrent, onContinue:begin})) return;
@@ -14502,8 +14504,11 @@ function startPracticeTimerInterval() {
     if(practiceState.responseDeadlineHandled)return;
     practiceState.responseDeadlineHandled=true;
     const state=practiceState,owner=currentUserId,token=sessionToken;
+    const questionId=state.selectedQuestionId,questionText=state.questionText,startedAt=state.timerStartedAt;
     queueMicrotask(()=>{
-      if(state===practiceState&&owner===currentUserId&&token===sessionToken&&portalWorkspace?.current()==='practice'&&state.view==='write'){
+      if(state===practiceState&&owner===currentUserId&&token===sessionToken&&portalWorkspace?.current()==='practice'
+        &&state.view==='write'&&state.writeStep===2&&state.responseCountdown&&state.selectedQuestionId===questionId
+        &&state.questionText===questionText&&state.timerStartedAt===startedAt){
         updateSubmitBtnState();submitPracticeEssay();
       }
     });
@@ -15802,14 +15807,14 @@ function startTimer(){
   stopTimer();
   renderTimer();
   timerInterval = setInterval(() => {
-    timerSeconds--;
+    timerSeconds=window.PracticeWritingWorkspace?.swtRemainingSeconds?.()??timerSeconds-1;
     if(timerSeconds <= 0){
       timerSeconds = 0;
       renderTimer();
       stopTimer();
       const disp = document.getElementById('timerDisplay');
       if (disp) disp.classList.add('expired');
-      if(window.PracticeWritingWorkspace?.swtDeadlineReached())scoreSummary();
+      if(window.PracticeWritingWorkspace?.swtDeadlineReached()){window.PracticeWritingWorkspace.settleSwtDeadline();scoreSummary();}
       else toast('Time up — submit when you\'re ready.');
       return;
     }
@@ -15869,9 +15874,9 @@ async function scoreSummary(submission = null){
     return;
   }
   const passageId = p?.id;
-  if(!text){ toast('Write a summary first.'); return; }
-  const words = countWords(text);
   const deadlineReached=globalThis.PracticeWritingWorkspace?.swtDeadlineReached();
+  if(!text){ toast(deadlineReached?'Time is up. No summary was entered.':'Write a summary first.'); return; }
+  const words = countWords(text);
   if(words < 5&&!deadlineReached){ toast('Too short — minimum 5 words.'); return; }
   if(words > 75&&!deadlineReached){
     const excess = words - 75;

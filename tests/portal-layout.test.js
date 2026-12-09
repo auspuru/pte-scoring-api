@@ -72,7 +72,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.readOnlyPracticeFeedback.files,
   ...preservation.listeningNavigationUpdate.files,
   ...require('../content/full-mock/practice-list-navigation-compatible-pins.json').currentFiles,
-  ...preservation.practiceListNavigationCompletion.files
+  ...preservation.practiceListNavigationCompletion.files,
+  ...preservation.individualPracticeTiming.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -105,7 +106,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
 
 test('Writing workspace preserves audited functions through the SWT display and sample updates',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/index.js'),'utf8'),lock=require('../docs/portal-layout-preservation.json');
- const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions};
+ const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions,...lock.individualPracticeTiming.writingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^(?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^(?:async )?function /m.exec(source.slice(offset));
   const body=source.slice(match.index,next?offset+next.index:source.length).trim();
@@ -143,6 +144,6 @@ test('Listening workspace preserves native saving, grading, feedback, mock timer
    assert(body.includes(teachingSample));
    body=body.replace(teachingSample,"(q.type==='wfd'?'Correct sentence':'Sample response')+'</summary><div class=\"response\">'+esc(q.sample||q.text||'')");
   }
-  assert.equal(crypto.createHash('sha256').update(body).digest('hex'),practiceFeedback.listeningFunctions[name]||expected,name);
+  assert.equal(crypto.createHash('sha256').update(body).digest('hex'),preservation.individualPracticeTiming.listeningFunctions[name]||practiceFeedback.listeningFunctions[name]||expected,name);
  }
 });
