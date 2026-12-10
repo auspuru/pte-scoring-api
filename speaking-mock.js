@@ -144,6 +144,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
   const profile=(uid,questions,{newAttempt=false}={})=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:newAttempt&&prosodyScoring?azure.PRACTICE_PROSODY_VERSION:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
+    ...(newAttempt&&prosodyScoring?{deliveryScoreScale:speakingReport.MIDPOINT_DELIVERY_SCALE}:{}),
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
