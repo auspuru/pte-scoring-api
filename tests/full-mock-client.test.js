@@ -126,7 +126,11 @@ test('All 22 task forms render usable controls from the redacted player projecti
     assert.equal(q.answers, undefined); assert.equal(q.transcript, undefined); assert.equal(q.sample, undefined);
     if (q.type === 'reorder') assert.equal(document.querySelectorAll('[data-fm="down"]').length, q.items.length);
     if (q.type === 'lfi') assert(document.querySelector('[data-fm-answer]'));
-    if (q.type === 'di') assert.equal(document.querySelector('img').getAttribute('width'), '730');
+    if (q.type === 'di') {
+      assert.equal(document.querySelector('img').getAttribute('width'), '730');
+      const content = [...document.getElementById('question').children];
+      assert(content.indexOf(document.getElementById('fm-record-status')) < content.indexOf(document.querySelector('.fm-image-button')));
+    }
   }
   assert.equal(seen.size, 22);
   const { document } = parseHTML(renderQuestion({ type: 'swt', text: '<img src=x onerror=bad()>' }, ['</textarea><script>bad()</script>']));
@@ -135,10 +139,17 @@ test('All 22 task forms render usable controls from the redacted player projecti
 
 test('Equipment check requires a recorded local sample and sound confirmation before starting', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
+  const guide = f.document.querySelector('.fm-ready-guide');
+  assert.equal(guide.querySelectorAll('ul li').length, 4);
+  assert.deepEqual([...guide.querySelectorAll('ol strong')].map(item => item.textContent), ['Speaking & Writing', 'Reading', 'Listening']);
   assert(f.document.getElementById('fm-begin').disabled);
-  await f.click('[data-fm="sample"]'); await f.step(9999); assert.equal(f.recorders[0].state, 'recording'); assert.equal(f.document.querySelector('#fm-sample audio'), null); await f.step(1); await until(() => f.document.querySelector('#fm-sample audio'));
+  await f.click('[data-fm="sample"]'); assert.equal(f.recorders[0].state, 'recording'); assert.equal(f.document.getElementById('fm-sample-button').textContent, 'Stop'); assert(f.document.getElementById('fm-sample-listen').disabled); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio'));
   assert(f.document.getElementById('fm-heard').disabled);
-  const sample = f.document.querySelector('#fm-sample audio'); sample.onplay();
+  const sample = f.document.querySelector('#fm-sample audio');
+  let played = false;
+  sample.play = async () => { played = true; sample.onplay(); };
+  await f.click('[data-fm="listen-sample"]');
+  assert(played);
   assert(f.document.getElementById('fm-heard').disabled, 'Confirmation waits for the complete sample playback');
   sample.onended();
   const target = f.document.getElementById('fm-heard'); target.checked = true; f.document.getElementById('fullMockPane').onchange({ target });
@@ -154,7 +165,7 @@ test('Choosing Mock 3 preserves other papers and rejects an old server returning
   f.env.sessionStorage.setItem('alice:full-mock:starting:full-mock-2',savedId);
   await f.client.open();await f.click('[data-fm="setup"][data-paper="full-mock-3"]');
   assert.match(f.document.querySelector('.fm-selected-paper').textContent,/Full Mock 3/);
-  await f.click('[data-fm="sample"]');await f.step(10000);await until(()=>f.document.querySelector('#fm-sample audio'));f.playSample();
+  await f.click('[data-fm="sample"]');await f.click('[data-fm="sample"]');await until(()=>f.document.querySelector('#fm-sample audio'));f.playSample();
   const heard=f.document.getElementById('fm-heard');heard.checked=true;f.document.getElementById('fullMockPane').onchange({target:heard});
   f.intercept((route,init,send)=>route==='/api/full-mocks/attempts'&&init.method==='POST'?new Response(JSON.stringify({id:savedId,paperId:second.id}),{headers:{'content-type':'application/json'}}):send());
   await f.click('[data-fm="begin"]');assert.match(f.document.getElementById('fm-notice').textContent,/different mock/);
@@ -167,30 +178,47 @@ test('Choosing Mock 3 preserves other papers and rejects an old server returning
 });
 test('Fullscreen is requested before an attempt starts, and cancelling it keeps the start button available', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio'));
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio'));
   f.playSample();
   const target=f.document.getElementById('fm-heard');target.checked=true;f.document.getElementById('fullMockPane').onchange({target});
   let calls=0;f.env.PortalExamMode.prepare=async (owner,pane,options)=>{calls++;assert.equal(owner,'full-mock');assert.equal(options.immediate,true);assert.equal(f.requests.filter(r=>r.route==='/api/full-mocks/attempts'&&r.init.method==='POST').length,0);return false;};
   await f.click('[data-fm="begin"]');assert.equal(calls,1);assert.equal(f.document.getElementById('fm-begin').disabled,false);
   assert.equal(f.requests.filter(r=>r.route==='/api/full-mocks/attempts'&&r.init.method==='POST').length,0);
 });
-test('Rerecording resets playback confirmation and requires sound in the new headset sample', async t => {
+test('Rerecording resets playback confirmation and rejects an empty sample', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
   const target = f.document.getElementById('fm-heard'); target.checked = true; f.document.getElementById('fullMockPane').onchange({ target });
   assert.equal(f.document.getElementById('fm-begin').disabled, false);
-  f.env.AudioContext.prototype.createAnalyser = () => ({ fftSize:512, getByteTimeDomainData: values => values.fill(128) });
-  // The existing analyser belongs to the first microphone connection. Reconnect
-  // to a silent device to ensure old microphone evidence cannot approve it.
-  f.tracks[0].readyState = 'ended';
+  f.defer(true);
   await f.click('[data-fm="sample"]');
   assert.equal(target.checked, false); assert(target.disabled); assert(f.document.getElementById('fm-begin').disabled);
-  await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
-  target.checked = true; f.document.getElementById('fullMockPane').onchange({ target });
+  await f.click('[data-fm="sample"]'); f.recorders.at(-1).deliver(0);
+  assert(f.document.getElementById('fm-sample-listen').disabled);
   assert(f.document.getElementById('fm-begin').disabled);
-  assert.match(f.document.getElementById('fm-notice').textContent, /No clear sound/);
+  assert.match(f.document.getElementById('fm-notice').textContent, /No audio was captured/);
   await f.click('[data-fm="begin"]');
   assert.equal(f.requests.filter(r => r.route === '/api/full-mocks/attempts' && r.init.method === 'POST').length, 0);
+});
+test('The equipment check rejects silent audio and accepts a short decoded utterance', async t => {
+  const f = await fixture(t);
+  let decoded = Float32Array.of(0, 0, 0);
+  f.env.AudioContext.prototype.createAnalyser = () => ({ fftSize:512, getByteTimeDomainData: values => values.fill(128) });
+  f.env.AudioContext.prototype.decodeAudioData = async () => ({ numberOfChannels: 1, getChannelData: () => decoded });
+  await f.client.open(); await f.click('[data-fm="setup"]');
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]');
+  await until(() => /No sound was detected/.test(f.document.getElementById('fm-notice').textContent));
+  assert(f.document.getElementById('fm-sample-listen').disabled);
+  assert(f.document.getElementById('fm-begin').disabled);
+  await f.click('[data-fm="begin"]');
+  assert.equal(f.requests.filter(r => r.route.endsWith('/attempts') && r.init.method === 'POST').length, 0);
+  decoded = Float32Array.of(0, 0.1, 0);
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]');
+  await until(() => f.document.querySelector('#fm-sample audio'));
+  f.playSample();
+  const target = f.document.getElementById('fm-heard');
+  target.checked = true; f.document.getElementById('fullMockPane').onchange({ target });
+  assert.equal(f.document.getElementById('fm-begin').disabled, false);
 });
 test('A headset recording permission error can retry without starting the full mock', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
@@ -200,17 +228,17 @@ test('A headset recording permission error can retry without starting the full m
   assert.equal(f.document.getElementById('fm-sample-button').disabled, false);
   assert(f.document.getElementById('fm-begin').disabled);
   f.env.navigator.mediaDevices.getUserMedia = access;
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
   assert.equal(f.document.getElementById('fm-heard').disabled, false);
   assert.equal(f.requests.filter(r => r.init.method === 'PUT' || r.route === '/api/full-mocks/attempts' && r.init.method === 'POST').length, 0);
 });
 test('A failed headset sample playback cannot approve the equipment check', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio'));
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio'));
   const playback = f.document.querySelector('#fm-sample audio'); playback.onplay(); playback.onerror();
   assert(f.document.getElementById('fm-heard').disabled); assert(f.document.getElementById('fm-begin').disabled);
   assert.match(f.document.getElementById('fm-notice').textContent, /could not play/);
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
   assert.equal(f.document.getElementById('fm-heard').disabled, false);
 });
 test('Back cancels a headset recording, releases the microphone and ignores late sample events', async t => {
@@ -223,7 +251,7 @@ test('Back cancels a headset recording, releases the microphone and ignores late
 });
 test('Changing headset confirmation during a pending start cannot create duplicate attempts', async t => {
   const f = await fixture(t); await f.client.open(); await f.click('[data-fm="setup"]');
-  await f.click('[data-fm="sample"]'); await f.step(10000); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
+  await f.click('[data-fm="sample"]'); await f.click('[data-fm="sample"]'); await until(() => f.document.querySelector('#fm-sample audio')); f.playSample();
   const target = f.document.getElementById('fm-heard'); target.checked = true; f.document.getElementById('fullMockPane').onchange({ target });
   let release, starts = 0;
   f.env.PortalExamMode.prepare = async () => { starts++; return new Promise(resolve => { release = () => resolve(false); }); };
@@ -238,6 +266,14 @@ test('Changing headset confirmation during a pending start cannot create duplica
 test('The full mock displays the prompt lead-in and the task preparation countdown separately from the start tone', async t => {
   const f = await fixture(t, 'rl'); await f.resume();
   const initial = await f.state();
+  const frame = f.document.querySelector('.fm-exam-frame');
+  assert.equal(frame.querySelector('.fm-exam-part').textContent, 'Speaking & Writing');
+  const progress = frame.querySelector('progress');
+  assert.equal(Number(progress.getAttribute('value')), initial.index);
+  assert.equal(Number(progress.getAttribute('max')), paper.questions.length);
+  assert.equal(frame.querySelector('footer').firstElementChild.dataset.fm, 'pause');
+  assert(frame.querySelector('footer').lastElementChild.querySelector('[data-fm="next"]'));
+  assert.equal(frame.querySelector('.fm-recorder-steps [aria-current]').dataset.fmRecorderStep, 'prepare');
   assert.match(f.document.getElementById('fm-audio-status').textContent, /Audio begins in 0:03/);
   assert.match(f.document.getElementById('fm-record-status').textContent, /Audio begins in 0:03/);
   await f.step(initial.current.promptEndsAt - f.now());
@@ -248,6 +284,18 @@ test('The full mock displays the prompt lead-in and the task preparation countdo
   assert.equal(f.recorders.some(r => r.state === 'recording'), false);
   await f.step(1000); assert.equal(f.document.getElementById('fm-record-status').textContent, 'Get ready');
   await f.step(300); assert.equal(f.document.getElementById('fm-record-status').textContent, 'Recording');
+  assert.equal(frame.querySelector('.fm-recorder-steps [aria-current]').dataset.fmRecorderStep, 'record');
+});
+test('Fullscreen protection ending a speaking window does not report a completed recording', async t => {
+  const f = await fixture(t, 'ra'); await f.resume();
+  const { current } = await f.state();
+  const status = f.document.getElementById('fm-record-status');
+  f.env.PortalExamMode.isLocked = () => true;
+  await f.step(current.responseAt - f.now());
+  assert.match(status.textContent, /not recording/);
+  assert(f.recorders.every(recorder => recorder.state !== 'recording'));
+  await f.step(current.endsAt - f.now());
+  assert.equal(status.textContent, 'Recording window closed');
 });
 test('Next and Skip advance directly without confirmation, and double clicks cannot skip a question', async t => {
   const f=await fixture(t);f.env.confirm=()=>{throw Error('Unexpected confirmation');};await f.resume();

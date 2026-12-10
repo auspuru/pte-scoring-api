@@ -81,8 +81,12 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
   let expectedIndex = 0;
   try {
   await page.waitForSelector('[data-fm="setup"]'); assert(!await page.$eval('.fm-shell',node=>/preview/i.test(node.textContent))); await page.click('[data-fm="setup"][data-paper="' + paper.id + '"]');
-  await page.click('[data-fm="sample"]'); await page.waitForSelector('#fm-sample audio');
-  await page.click('#fm-sample audio', { offset:{ x:20, y:25 } });
+  await page.click('[data-fm="sample"]');
+  await page.waitForFunction(() => document.getElementById('fm-sample-button').textContent === 'Stop');
+  await page.waitForFunction(() => document.getElementById('fm-level').value > 0.06);
+  await page.click('[data-fm="sample"]');
+  await page.waitForSelector('#fm-sample-listen:enabled');
+  await page.click('#fm-sample-listen');
   await page.waitForFunction(() => document.querySelector('#fm-sample audio').currentTime > 0);
   assert(await page.$eval('#fm-begin', node => node.disabled));
   await page.waitForFunction(() => !document.getElementById('fm-heard').disabled);

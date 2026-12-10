@@ -1071,5 +1071,13 @@
       "scoreCards": "09e433e724be0d0cfd5b864542a785a250927e69c5818543b3ef44932f16018c",
       "loadPlayback": "126af83286291e6d0979c6f4181895a14c76608fd1a39e9a8fa3d60842656973"
     }
+  },
+  "mockPlayerGuidance": {
+    "scope": "Add Full Mock student guidance, navigation, progress and recorder visuals, and manual equipment recording in mock players.",
+    "files": {
+      "public/full-mock-client.js": "1457b149f39ddeed7dca3e038f1df83648c45346cf804e7d2f493344dcd3c163",
+      "public/full-mock.css": "45cf0101884669945a62bd5de3f4673eb24c646175ca0d10a68eed4b6c7992d8",
+      "public/speaking-mock-client.js": "715e592e9a9ba33d54cdea7e8c03ad8200bbe22cd4585b3f70b7b7a97a35824d"
+    }
   }
 }

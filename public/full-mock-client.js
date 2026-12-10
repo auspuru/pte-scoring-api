@@ -9,14 +9,34 @@
 })(typeof globalThis === 'undefined' ? this : globalThis, function () {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sampleSignalThreshold = 0.012;
   const speech = type => ['intro', 'ra', 'rs', 'di', 'rl', 'asq', 'sgd', 'rts'].includes(type);
   const clock = value => { const n = Math.max(0, Math.ceil(value / 1000)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  const partNames = {
+    'speaking-writing': 'Speaking & Writing',
+    reading: 'Reading',
+    listening: 'Listening'
+  };
+  function readyGuide(listeningOnly) {
+    const parts = listeningOnly ? '' : '<h2>Test format</h2><ol>'
+      + '<li><strong>Speaking &amp; Writing</strong><span>Speaking has preparation and recording windows. Each writing task has its own timer.</span></li>'
+      + '<li><strong>Reading</strong><span>One timer runs across the section.</span></li>'
+      + '<li><strong>Listening</strong><span>Summarize Spoken Text has its own timer. The remaining tasks share a timer.</span></li></ol>';
+    return '<section class="fm-ready-guide" aria-labelledby="fm-ready-title"><h2 id="fm-ready-title">Get ready</h2>'
+      + '<ul><li><strong>Headphones</strong><span>Have your headset and microphone ready.</span></li>'
+      + '<li><strong>Quiet room</strong><span>Choose somewhere you can speak without interruptions.</span></li>'
+      + '<li><strong>Notes</strong><span>Keep a pen and paper handy.</span></li>'
+      + '<li><strong>Connection</strong><span>Check that your internet connection is stable.</span></li></ul>'
+      + parts + '<p>Use <strong>Pause mock</strong> to take a break. <strong>Next</strong> saves your response and moves forward. You can’t return to earlier questions.</p></section>';
+  }
   const words = text => String(text || '').trim().split(/\s+/u).filter(Boolean).length;
   const reports = typeof module === 'object' && module.exports ? require('./full-mock-report') : globalThis.FullMockReport;
   function renderQuestion(q, answer = []) {
     const values = Array.isArray(answer) ? answer : [];
-    if (speech(q.type)) return (q.text ? '<p class="fm-passage">' + esc(q.text) + '</p>' : '') + (q.type === 'di' && q.title ? '<h2 class="fm-image-title">' + esc(q.title) + '</h2>' : '') + (q.image ? '<button type="button" class="fm-image-button" data-fm="image" aria-label="Enlarge question image"><img id="fm-image" class="fm-image" width="730" height="500" alt="'+esc(q.title||'Visual for this Describe Image question')+'"></button><button type="button" class="portal-button" data-fm="image">Enlarge image</button><dialog id="fm-image-dialog" class="fm-image-dialog" aria-label="Full-size question image"><header><h3>'+esc(q.title||'Question image')+'</h3><button type="button" class="portal-button" data-fm="close-image">Close</button></header><p>Scroll to view all parts of the image.</p><div class="fm-image-viewport" tabindex="0" aria-label="Full-size image; scroll to see details"><img alt="'+esc(q.title||'Question image')+'"></div></dialog>' : '')
-      + '<div class="fm-record-status" id="fm-record-status" role="status" aria-live="polite">Preparing</div><meter id="fm-level" min="0" max="1" value="0" aria-label="Microphone input level"></meter>';
+    if (speech(q.type)) return '<ol class="fm-recorder-steps" aria-label="Recording steps"><li data-fm-recorder-step="prepare" aria-current="step">Prepare</li><li data-fm-recorder-step="record">Speak</li><li data-fm-recorder-step="complete">Finish</li></ol>'
+      + '<div class="fm-record-status" id="fm-record-status" role="status" aria-live="polite">Preparing</div><meter id="fm-level" min="0" max="1" value="0" aria-label="Microphone input level"></meter>'
+      + (q.type === 'ra' ? '<p class="fm-speaking-tip">Use the countdown to prepare. Start speaking after the beep.</p>' : '')
+      + (q.text ? '<p class="fm-passage">' + esc(q.text) + '</p>' : '') + (q.type === 'di' && q.title ? '<h2 class="fm-image-title">' + esc(q.title) + '</h2>' : '') + (q.image ? '<button type="button" class="fm-image-button" data-fm="image" aria-label="Enlarge question image"><img id="fm-image" class="fm-image" width="730" height="500" alt="'+esc(q.title||'Visual for this Describe Image question')+'"></button><button type="button" class="portal-button" data-fm="image">Enlarge image</button><dialog id="fm-image-dialog" class="fm-image-dialog" aria-label="Full-size question image"><header><h3>'+esc(q.title||'Question image')+'</h3><button type="button" class="portal-button" data-fm="close-image">Close</button></header><p>Scroll to view all parts of the image.</p><div class="fm-image-viewport" tabindex="0" aria-label="Full-size image; scroll to see details"><img alt="'+esc(q.title||'Question image')+'"></div></dialog>' : '');
     if (['swt', 'essay', 'sst', 'wfd'].includes(q.type)) return (q.text ? '<div class="fm-passage">' + esc(q.text).replace(/\n/g, '<br>') + '</div>' : '')
       + '<label class="fm-editor-label" for="fm-text">Your response</label><textarea id="fm-text" data-fm-text maxlength="12000" spellcheck="false" autocomplete="off" rows="10">' + esc(values[0] || '') + '</textarea><p id="fm-word-count">' + words(values[0]) + ' words</p>';
     if (q.type === 'reorder') {
@@ -75,7 +95,7 @@
     let host, owner = '', generation = 0, attempt = null, claim = null, stream = null, context = null, analyser = null,
       timer = null, poller = null, flushing = false, flushRequested = false, loadingState = false, advancing = false, capture = null,
       output = null, outputUrl = null, imageUrl = null, played = '', rendering = '', draft = [], sequence = -1,
-      sample = null, sampleUrl = null, sampleRecorder = null, samplePlayback = null, sampleTimer = null, samplePlayed = false, sampleBusy = false, equipmentStarting = false, micDetected = false, equipmentReady = false, setupPaper = '',
+      sample = null, sampleUrl = null, sampleRecorder = null, samplePlayback = null, samplePlayed = false, sampleBusy = false, sampleHasSignal = false, equipmentStarting = false, equipmentReady = false, setupPaper = '',
       anchor = 0, anchorAt = 0, lastClock = 0, saveTimer = null, readingLevel = 0, preparingSegment = false, cued = '',
       report = null, reviewId = '', reportLoading = false, reportRequest = 0, assessmentRetrying = false, volume = 1;
     try { const saved = env.localStorage?.getItem('ipt-exam-volume'); if (saved != null && Number.isFinite(Number(saved))) volume = Math.max(0, Math.min(1, Number(saved))); } catch {}
@@ -170,58 +190,90 @@
       if (!analyser) return 0;
       const values = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(values);
       const rms = Math.sqrt(values.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0) / values.length);
-      readingLevel = Math.min(1, rms * 5); if (sampleRecorder?.state === 'recording' && rms > 0.012) micDetected = true; return rms;
+      readingLevel = Math.min(1, rms * 5);
+      if (sampleRecorder?.state === 'recording' && rms > sampleSignalThreshold) sampleHasSignal = true;
+    }
+    async function decodedSampleHasSignal(blob) {
+      if (!context?.decodeAudioData) return false;
+      try {
+        const audio = await context.decodeAudioData(await blob.arrayBuffer());
+        for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+          if (audio.getChannelData(channel).some(value => Math.abs(value) > sampleSignalThreshold)) return true;
+        }
+      } catch {
+        // Some browsers cannot decode the MediaRecorder container through Web Audio.
+      }
+      return false;
     }
     function clearSample() {
-      const active = sampleRecorder; sampleRecorder = null; env.clearTimeout(sampleTimer); sampleTimer = null;
+      const active = sampleRecorder; sampleRecorder = null;
       if (active?.state === 'recording') active.stop();
       if (samplePlayback) { samplePlayback.onplay = samplePlayback.onended = samplePlayback.onerror = null; samplePlayback.pause?.(); samplePlayback = null; }
       if (sampleUrl) env.URL.revokeObjectURL(sampleUrl);
-      sampleUrl = null; sample = null; samplePlayed = false; sampleBusy = false; equipmentReady = false;
+      sampleUrl = null; sample = null; samplePlayed = false; sampleBusy = false; sampleHasSignal = false; equipmentReady = false;
     }
     function equipmentControls() {
       const confirmation = doc.getElementById('fm-heard'), button = doc.getElementById('fm-begin'), record = doc.getElementById('fm-sample-button');
       if (confirmation) confirmation.disabled = !samplePlayed || sampleBusy || equipmentStarting;
-      if (button) button.disabled = !equipmentReady || !samplePlayed || !sample?.size || !micDetected || sampleBusy || equipmentStarting;
-      if (record) record.disabled = sampleBusy || equipmentStarting;
+      if (button) button.disabled = !equipmentReady || !samplePlayed || !sample?.size || sampleBusy || equipmentStarting;
+      const recording = sampleRecorder?.state === 'recording';
+      if (record) {
+        record.disabled = equipmentStarting || (sampleBusy && !recording);
+        record.textContent = recording ? 'Stop' : 'Record';
+      }
+      const listen = doc.getElementById('fm-sample-listen');
+      if (listen) listen.disabled = !samplePlayback || sampleBusy || equipmentStarting;
       const back = doc.getElementById('fm-check-back'); if (back) back.disabled = equipmentStarting;
     }
     function setup(paperId) {
-      clearSample(); setupPaper = paperId; micDetected = false; readingLevel = 0;
-      shell('<span class="fm-eyebrow">BEFORE YOU BEGIN</span><h1>Check your microphone and headphones</h1><p>Record a few words, play the sample, then confirm you can hear it clearly. The sample stays on your device.</p><label class="fm-meter">Microphone level<meter id="fm-level" min="0" max="1" value="0"></meter></label>' + volumeControl() + '<button type="button" class="portal-button" data-fm="sample" id="fm-sample-button">Record a 10-second sample</button><div id="fm-sample"></div><label class="fm-check"><input id="fm-heard" type="checkbox" disabled> I can hear my recorded voice clearly.</label><p id="fm-notice" role="status"></p><button type="button" class="portal-button" data-fm="reload" id="fm-check-back">Back</button> <button type="button" class="portal-button primary" data-fm="begin" id="fm-begin" disabled>Begin '+esc(mockLabel.toLowerCase())+'</button>');
-      host.querySelector('.fm-shell').insertAdjacentHTML('afterbegin', '<p class="fm-selected-paper"><strong>' + esc(paperTitles.get(paperId) || paperId) + '</strong></p>');
+      clearSample(); setupPaper = paperId; readingLevel = 0;
+      shell('<span class="fm-eyebrow">BEFORE YOU BEGIN</span><h1 class="fm-selected-paper">' + esc(paperTitles.get(paperId) || paperId) + '</h1>' + readyGuide(kind === 'listening') + '<h2>Check your microphone and headphones</h2><p>Select Record, say a few words, then select Stop. Select Listen and confirm you can hear yourself clearly. The sample stays on your device.</p><label class="fm-meter">Microphone level<meter id="fm-level" min="0" max="1" value="0"></meter></label>' + volumeControl() + '<button type="button" class="portal-button" data-fm="sample" id="fm-sample-button">Record</button> <button type="button" class="portal-button" data-fm="listen-sample" id="fm-sample-listen" disabled>Listen</button><div id="fm-sample"></div><label class="fm-check"><input id="fm-heard" type="checkbox" disabled> I can hear my recorded voice clearly.</label><p id="fm-notice" role="status"></p><p>Review the section instructions before you start the timer.</p><button type="button" class="portal-button" data-fm="reload" id="fm-check-back">Back</button> <button type="button" class="portal-button primary" data-fm="begin" id="fm-begin" disabled>Begin '+esc(mockLabel.toLowerCase())+'</button>');
       env.clearInterval(timer); timer = env.setInterval(() => { meter(); const node = doc.getElementById('fm-level'); if (node) node.value = readingLevel; }, 100);
     }
     async function sampleAudio() {
+      if (sampleRecorder?.state === 'recording') {
+        meter();
+        sampleRecorder.stop();
+        equipmentControls();
+        return;
+      }
       if (sampleBusy || equipmentStarting) return;
       const button = doc.getElementById('fm-sample-button');
-      clearSample(); sampleBusy = true; micDetected = false; readingLevel = 0;
+      clearSample(); sampleBusy = true; readingLevel = 0;
       const confirmation = doc.getElementById('fm-heard'); if (confirmation) confirmation.checked = false;
       doc.getElementById('fm-sample').replaceChildren(); equipmentControls();
       const ticket = generation;
       try {
         await pending.put(prefix() + 'storage-check', { kind: 'check' }); await pending.delete(prefix() + 'storage-check');
-        await microphone(); if (!valid(ticket)) return; const chunks = [], active = recorder(); sampleRecorder = active;
+        await microphone(); if (!valid(ticket) || doc.getElementById('fm-sample-button') !== button) return; const chunks = [], active = recorder(); sampleRecorder = active;
         active.ondataavailable = value => { if (value.data.size) chunks.push(value.data); };
-        active.onstop = () => {
+        active.onstop = async () => {
+          if (!valid(ticket) || sampleRecorder !== active) return;
+          const recorded = new env.Blob(chunks, { type: active.mimeType || mime() });
+          // Check the recorded samples when the live meter missed a short utterance.
+          const audible = recorded.size && (sampleHasSignal || await decodedSampleHasSignal(recorded));
           if (!valid(ticket) || sampleRecorder !== active) return;
           sampleRecorder = null; sampleBusy = false;
-          sample = new env.Blob(chunks, { type: active.mimeType || mime() });
-          if (sample.size) {
+          sample = audible ? recorded : null;
+          if (sample) {
             sampleUrl = env.URL.createObjectURL(sample);
-            const node = doc.getElementById('fm-sample'); if (node) node.innerHTML = '<audio controls src="' + sampleUrl + '" aria-label="Your microphone sample"></audio>';
+            const node = doc.getElementById('fm-sample'); if (node) node.innerHTML = '<audio src="' + sampleUrl + '" aria-label="Your microphone sample"></audio>';
             const playback = samplePlayback = node?.querySelector('audio'); if (playback) playback.volume = volume;
             if (playback) {
               const current = () => valid(ticket) && samplePlayback === playback;
               playback.onplay = () => { if (!current()) return; samplePlayed = false; equipmentReady = false; confirmation.checked = false; equipmentControls(); notice('Playing your sample…'); };
-              playback.onended = () => { if (!current()) return; samplePlayed = true; equipmentControls(); notice(micDetected ? 'If you heard your voice clearly, confirm below to begin.' : 'No clear sound detected. Check your microphone and record again.', !micDetected); };
+              playback.onended = () => { if (!current()) return; samplePlayed = true; equipmentControls(); notice('If you heard your voice clearly, confirm below to begin.'); };
               playback.onerror = () => { if (!current()) return; samplePlayed = false; equipmentReady = false; confirmation.checked = false; equipmentControls(); notice('The sample could not play. Check your headset and record another sample.', true); };
             }
           }
-          equipmentControls(); notice(sample.size && micDetected ? 'Sample recorded. Play it and confirm the sound.' : 'No clear sound detected. Check your microphone and record again.', !sample.size || !micDetected);
+          equipmentControls();
+          const message = sample ? 'Sample recorded. Select Listen to check your audio.'
+            : recorded.size ? 'No sound was detected. Check your microphone and record again.'
+            : 'No audio was captured. Record another sample.';
+          notice(message, !sample);
         };
         active.onerror = () => { if (!valid(ticket) || sampleRecorder !== active) return; clearSample(); equipmentControls(); notice('The sample could not be recorded. Check your microphone and try again.', true); };
-        active.start(300); sampleTimer = env.setTimeout(() => { if (active.state === 'recording') active.stop(); }, 10000); notice('Speak clearly for 10 seconds…');
+        active.start(); equipmentControls(); notice('Recording… Select Stop when you’re ready.');
       } catch (error) { if (valid(ticket) && doc.getElementById('fm-sample-button') === button) { clearSample(); equipmentControls(); notice(error.message || 'Microphone access was not granted.', true); } }
     }
     async function unlockAudio() {
@@ -243,7 +295,7 @@
       catch (error) { if (error.status === 409) { if (previous) env.sessionStorage.setItem(key, JSON.stringify(previous)); else env.sessionStorage.removeItem(key); } throw error; }
     }
     async function begin() {
-      if (equipmentStarting || sampleBusy || !samplePlayed || !equipmentReady || !sample?.size || !micDetected || !doc.getElementById('fm-heard')?.checked) return;
+      if (equipmentStarting || sampleBusy || !samplePlayed || !equipmentReady || !sample?.size || !doc.getElementById('fm-heard')?.checked) return;
       const ticket = generation;
       equipmentStarting = true; equipmentControls();
       try {
@@ -431,9 +483,21 @@
       if (rendering === attempt.current.token) return;
       stopCapture(); stopPrompt(); rendering = attempt.current.token; played = ''; cued = ''; sequence = attempt.draftSequence; draft = structuredClone(attempt.draft || []);
       const q = attempt.question;
-      shell((attempt.preview ? '<div class="fm-preview-tools"><button type="button" class="fm-text-button" data-fm="end">Finish test early</button></div>' : '') + '<header class="fm-exam-header"><div><span class="fm-eyebrow">IPT BRISBANE · '+mockLabel.toUpperCase()+'</span><strong>' + esc(q.type === 'intro' ? 'Personal Introduction · Not scored' : q.name) + '</strong></div><div class="fm-exam-meta"><span class="fm-badge">'+(kind==='listening'?'Listening Mock':'Full Mock')+'</span><span>' + (attempt.index === 0 ? 'Introduction' : 'Question ' + attempt.index + ' of '+attempt.scoredQuestionCount) + '</span><span class="fm-timer"><small id="fm-clock-label">Time remaining</small><strong id="fm-time" aria-label="Time remaining"></strong></span>' + volumeControl() + '</div></header><main class="fm-exam-body"><p class="fm-instruction">' + esc(q.instruction) + '</p>'
+      const partName = partNames[attempt.current.section] || mockLabel;
+      const position = attempt.index === 0 ? 'Introduction' : 'Question ' + attempt.index + ' of ' + attempt.scoredQuestionCount;
+      const status = '<span>' + position + '</span><span class="fm-timer"><small id="fm-clock-label">Time remaining</small><strong id="fm-time" aria-label="Time remaining"></strong></span>';
+      const previewTools = attempt.preview ? '<div class="fm-preview-tools"><button type="button" class="fm-text-button" data-fm="end">Finish test early</button></div>' : '';
+      const skip = speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '';
+      shell('<div class="fm-exam-frame">' + previewTools
+        + '<header class="fm-exam-header"><div><span class="fm-eyebrow">IPT BRISBANE · ' + esc(attempt.title) + '</span><span class="fm-exam-part">' + esc(partName) + '</span><strong>' + esc(q.type === 'intro' ? 'Personal Introduction · Not scored' : q.name) + '</strong></div><div class="fm-exam-meta">'
+        + status + volumeControl() + '</div></header>'
+        + '<progress class="fm-exam-progress" aria-label="Test question progress" max="' + attempt.scoredQuestionCount + '" value="' + attempt.index + '"></progress>'
+        + '<main class="fm-exam-body"><p class="fm-instruction">' + esc(q.instruction) + '</p>'
         + (q.audio ? '<section class="fm-prompt"><span id="fm-audio-status" role="status">Audio will play automatically.</span><button type="button" class="portal-button" data-fm="audio" id="fm-audio-resume" hidden>Resume remaining audio</button></section>' : '')
-        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>');
+        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '')
+        + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main>'
+        + '<footer class="fm-exam-footer"><button type="button" class="portal-button" data-fm="pause">Pause mock</button><div>' + skip
+        + '<button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer></div>');
       recoverDraft(rendering).catch(error => notice(error.message, true)); loadMedia(rendering); if (speech(q.type)) prepareSegment(rendering);
       doc.getElementById('fm-question')?.querySelector('textarea,input,select,button')?.focus({ preventScroll: true });
       host.scrollTop = 0; env.scrollTo?.({ top:0, left:0, behavior:'auto' });
@@ -536,29 +600,52 @@
       }catch(error){if(valid(ticket))notice(error.message,true);}
       finally{advancing=false;}
     }
+    function updateRecorderStatus(phase, status, closed) {
+      const label = doc.getElementById('fm-record-status');
+      if (!label) return;
+      const recording = capture?.recorder?.state === 'recording';
+      const stepName = closed ? 'complete' : phase === 'recording' ? 'record' : 'prepare';
+      const step = host.querySelector('[data-fm-recorder-step="' + stepName + '"]');
+      const previousStep = host.querySelector('.fm-recorder-steps [aria-current]');
+      if (step !== previousStep) {
+        previousStep?.removeAttribute('aria-current');
+        step?.setAttribute('aria-current', 'step');
+      }
+      let text = status;
+      if (closed) text = 'Recording window closed';
+      else if (phase === 'recording' && !recording) text = 'Microphone is not recording';
+      if (label.textContent !== text) label.textContent = text;
+    }
     function tick() {
       if (!attempt || attempt.status !== 'active' || attempt.pause || attempt.transition || !attempt.current) return;
       const now = serverNow(), current = attempt.current, q = attempt.question;
       const phase = now < (current.promptAt ?? 0) ? 'instructions' : q.audio && now < current.promptEndsAt ? 'listening' : now < current.responseAt ? 'preparing' : speech(q.type) ? 'recording' : 'answering';
       const preparationEndsAt = current.responseAt - (q.startCueMs || 0);
-      const clockLabel = doc.getElementById('fm-clock-label'); if (clockLabel) clockLabel.textContent = phase === 'preparing' ? 'Preparation' : current.section === 'reading' ? 'Reading section' : current.section === 'listening' && q.type !== 'sst' ? 'Listening section' : speech(q.type) ? 'Recording' : 'This question';
+      const clockLabel = doc.getElementById('fm-clock-label'); if (clockLabel) clockLabel.textContent = phase === 'preparing' ? 'Preparation' : current.section === 'reading' ? 'Reading section' : current.section === 'listening' && q.type !== 'sst' ? 'Listening section' : speech(q.type) ? 'Speaking time' : 'This question';
       const time = doc.getElementById('fm-time'); if (time) time.textContent = clock(phase === 'preparing' ? preparationEndsAt - now : current.endsAt - now);
       meter(); const level = doc.getElementById('fm-level'); if (level) level.value = readingLevel;
       const status = phase === 'instructions' ? 'Audio begins in ' + clock(current.promptAt - now) : phase === 'preparing' ? now < preparationEndsAt ? 'Preparation time: ' + clock(preparationEndsAt - now) : 'Get ready' : { listening: 'Listening', recording: 'Recording' }[phase] || phase;
-      const label = doc.getElementById('fm-record-status'); if (label && label.textContent !== status) label.textContent = status;
       if (q.audio && phase === 'instructions') updateAudioStatus(status);
-      if (env.PortalExamMode?.isLocked?.(OWNER)) {
-        if (capture?.recorder) stopCapture(); output?.pause(); if (now >= current.endsAt) sync(); return;
-      }
-      if (q.audio && now >= current.promptAt && now < current.promptEndsAt && outputUrl && played !== rendering) playPrompt();
-      if (!advancing && speech(q.type) && !capture && now < current.endsAt) prepareSegment(rendering);
-      if (q.startCueMs && cued !== rendering && now >= current.responseAt - q.startCueMs && now < current.responseAt) { cued = rendering; beep(); }
-      if (!advancing && speech(q.type) && phase === 'recording' && now < current.endsAt) {
-        record();
-        if (capture?.recorder?.state === 'recording') {
-          if (readingLevel > 0.06) capture.lastSoundAt = now;
-          if (q.silenceTimeoutSeconds && now - capture.lastSoundAt > q.silenceTimeoutSeconds * 1000) advance(false, true);
+      const locked = env.PortalExamMode?.isLocked?.(OWNER);
+      if (locked) {
+        if (capture?.recorder) stopCapture();
+        output?.pause();
+      } else {
+        if (q.audio && now >= current.promptAt && now < current.promptEndsAt && outputUrl && played !== rendering) playPrompt();
+        if (!advancing && speech(q.type) && !capture && now < current.endsAt) prepareSegment(rendering);
+        if (q.startCueMs && cued !== rendering && now >= current.responseAt - q.startCueMs && now < current.responseAt) { cued = rendering; beep(); }
+        if (!advancing && speech(q.type) && phase === 'recording' && now < current.endsAt) {
+          record();
+          if (capture?.recorder?.state === 'recording') {
+            if (readingLevel > 0.06) capture.lastSoundAt = now;
+            if (q.silenceTimeoutSeconds && now - capture.lastSoundAt > q.silenceTimeoutSeconds * 1000) advance(false, true);
+          }
         }
+      }
+      updateRecorderStatus(phase, status, now >= current.endsAt);
+      if (locked) {
+        if (now >= current.endsAt) sync();
+        return;
       }
       const next = doc.getElementById('fm-next'); if (next) next.disabled = advancing || speech(q.type) && now < current.responseAt;
       const skip = host.querySelector('[data-fm="skip"]'); if (skip) skip.hidden = now >= current.responseAt;
@@ -684,6 +771,12 @@
           case 'close-image': doc.getElementById('fm-image-dialog')?.close?.(); break;
           case 'setup': setup(button.dataset.paper); break;
           case 'sample': await sampleAudio(); break;
+          case 'listen-sample':
+            if (samplePlayback) {
+              samplePlayback.currentTime = 0;
+              await samplePlayback.play();
+            }
+            break;
           case 'begin-section': {
             if (advancing || !attempt?.transition || env.PortalExamMode?.isLocked?.(OWNER)) break;
             const part = attempt.transition, ticket = generation; advancing = true; button.disabled = true;
