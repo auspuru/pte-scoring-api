@@ -57,6 +57,9 @@ test('The practice pilot scores Prosody as Fluency and preserves the independent
  assert.equal(require('../speaking-feedback-view').deliveryTrait(result.fluency,{strictAzure:true}).score90,73.4);
  const partial=delivery.aggregate([chunk,{...chunk,prosody:null}],options);
  assert.equal(partial.pronunciation.score,4);
+ assert.equal(partial.pronunciation.pronScore,89.2);
+ assert.equal(partial.azurePronunciationComparison,undefined);
+ assert.equal(delivery.aggregate([chunk,{...chunk,pronScore:null}],options).pronunciation.pronScore,null);
  assert.equal(partial.fluency.score,null);
  assert.deepEqual(partial.deliveryFailureTraits,['fluency']);
  assert.equal(delivery.aggregate([{...chunk,prosody:0}],options).fluency.score,0);

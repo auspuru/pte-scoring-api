@@ -236,10 +236,14 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
   const fluencyRaw=usesProsody
     ? (completeProsody?average('prosody',chunks,recognizedSeconds):null)
     : fluency;
-  const completeComposite=completeProsody&&chunks.every(item=>validAzureScore(item.pronScore)&&validAzureScore(item.accuracy));
+  const pronScore=usesProsody
+    ? (chunks.length&&chunks.every(item=>validAzureScore(item.pronScore)&&hasRecognizedSpeech(item))
+      ? average('pronScore',chunks,recognizedSeconds):null)
+    : average('pronScore');
+  const completeComposite=completeProsody&&pronScore!==null&&chunks.every(item=>validAzureScore(item.accuracy));
   // Keep the composite and its comparison scores from the same Azure assessment.
   const comparison=completeComposite?{
-    pronunciationComposite:average('pronScore',chunks,recognizedSeconds),
+    pronunciationComposite:pronScore,
     pronunciationAccuracy:pronunciationRaw,
     prosody:fluencyRaw
   }:null;
@@ -266,7 +270,7 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       score:pronunciationBand,maximum:5,raw:pronunciationRaw,
       descriptor:enough?descriptor('pronunciation',pronunciationBand):'',
       coaching:enough?coaching('pronunciation',{score:pronunciationBand,accuracy,prosody,words:weakest}):'',
-      accuracy,prosody,completeness,pronScore:usesProsody?comparison?.pronunciationComposite??null:average('pronScore'),words:weakest,
+      accuracy,prosody,completeness,pronScore,words:weakest,
       ...(monotone===undefined?{}:{monotone})
     },
     fluency:{
