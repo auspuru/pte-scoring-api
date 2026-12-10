@@ -197,6 +197,12 @@ function feedbackFor(q, response, job, marks, trusted, recovering, automatic, st
       base.score90 = confirmedDelivery && ['azure-speech-pronunciation','azure'].includes(delivery?.provider) && delivery.score === base.earned
         ? azureScore90(delivery.raw) : null;
     }
+    if (key==='pronunciation'&&confirmedDelivery) {
+      const nativeAzure = job.stages?.nativeAzure?.status==='complete' ? job.stages.nativeAzure.value : null;
+      const nativePronunciation = nativeAzure?.deliveryProvider==='azure-speech-pronunciation' && nativeAzure.pronunciation;
+      base.pronScore90 = azureScore90(delivery?.pronScore ??
+        (nativePronunciation?.score===base.earned ? nativePronunciation.pronScore : null));
+    }
     const speakingDelivery = confirmedDelivery && speakingDeliveryFeedback(delivery, base.earned, maximum, q.seconds, base.score90);
     if (speakingDelivery) base.delivery = speakingDelivery;
     const pearsonSpeaking = savedContent.version === PEARSON_CONTENT_VERSION;

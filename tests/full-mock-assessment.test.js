@@ -334,18 +334,16 @@ async function fixture(t, options = {}) {
 test('Background scoring resumes submissions frozen before the prosody fix, pilot and practice SWT rollout', async t => {
   const { stateFor } = require('../full-mock/assessment');
   const { LUNA_MODEL } = require('../mock-content-provider');
-  const prosodyRetryPins = require('../content/full-mock/practice-prosody-retry-compatible-pins.json');
-  const practiceProsodyPins = require('../content/full-mock/practice-prosody-fluency-compatible-pins.json');
+  const { practiceReleaseBaseline } = require('./helpers/sst-coaching-baseline');
   const practiceSwtPins = require('../content/full-mock/practice-swt-first-assessment-compatible-pins.json');
   const providerConfiguration = configuration({}, LUNA_MODEL, LUNA_MODEL);
-  for (const remainingPins of [[], [practiceProsodyPins], [practiceProsodyPins,practiceSwtPins[0]], [practiceProsodyPins,...practiceSwtPins]]) {
-    const pins = [prosodyRetryPins,...remainingPins];
+  for (const pin of [
+    require('../content/full-mock/practice-prosody-retry-compatible-pins.json'),
+    require('../content/full-mock/practice-prosody-fluency-compatible-pins.json'),
+    ...practiceSwtPins
+  ]) {
     const f = await fixture(t, { providerConfiguration });
-    const snapshot = structuredClone(f.engine.snapshot);
-    for (const pin of pins) {
-      Object.assign(snapshot.scoringSources.files, pin.previousFiles);
-      assert.equal(digest(snapshot.scoringSources), pin.previousDigest);
-    }
+    const snapshot = practiceReleaseBaseline(f.engine.snapshot,pin);
     const original = stateFor(snapshot);
     await f.store.update('alice', f.id, state => { state.assessment = original; return state; });
     const unexpected = structuredClone(snapshot);
@@ -1038,13 +1036,8 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 for(const phase of ['verified-interruption','practice-list-navigation','read-only-practice'])test(phase+' preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
  let calls=0;
  const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
- const original=structuredClone(f.engine.snapshot);
- for(const name of ['verified-interruption','practice-list-navigation','read-only-practice']){
-  const pins=require('../content/full-mock/'+name+'-compatible-pins.json');
-  Object.assign(original.scoringSources.files,pins.previousFiles);
-  assert.equal(digest(original.scoringSources),pins.previousDigest);
-  if(name===phase)break;
- }
+ const pins=require('../content/full-mock/'+phase+'-compatible-pins.json');
+ const original=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(f.engine.snapshot,pins);
  await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
  await f.engine.request('alice',f.id);
  await f.engine.drain();

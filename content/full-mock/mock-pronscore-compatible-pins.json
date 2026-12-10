@@ -1,0 +1,68 @@
+[
+  {
+    "previousDigest": "e1e3fe07349483b1621f6a555ac725aab7de03ee032cd9b2aaba08da41995521",
+    "previousFiles": {
+      "full-mock/adapters.js": {
+        "sha256": "b4199646d954ffbd775bcaa00714fdc50ca7f1681ea1ed2c20576438823bac7c",
+        "version": "full-mock-adapters-2026-10-29.2"
+      },
+      "full-mock/assessment.js": {
+        "sha256": "2ddbdd502fd580223a8a6121168b861d8b747dd7310a2d1fa06d956cb4a2cc37",
+        "version": "full-mock-assessment-2026-10-29.1"
+      },
+      "full-mock/report.js": {
+        "sha256": "898efb21ee9b899d7f9a3c589e6fe88f3446cedb457fa7f313a610c1e5f101a1",
+        "version": "full-mock-report-2026-10-29.1"
+      }
+    },
+    "currentFiles": {
+      "full-mock/adapters.js": "0c634b2d01b79e066c052349f5c619afd08de4cddcaa0c2ec82bdc251ce1b7c6",
+      "full-mock/assessment.js": "8cf296ebd393cad72bf6fc512803c812020650b8da622725b410511ba5776fc5",
+      "full-mock/report.js": "450d3c0734b924a54aed6d08ebe4b92409d28112d44abd8111020624ce00f1dd"
+    }
+  },
+  {
+    "previousDigest": "768a12ac5770f04a28c906aa51d7c109e6afba28800a41689fb3e196f851a35a",
+    "previousFiles": {
+      "speaking-delivery.js": {
+        "sha256": "b6ddb8ad94f523b5b5cc5a1b6cf4280bdce9005e871724a27d19df048762bdff",
+        "version": "azure-delivery-2026-12-02.1"
+      }
+    },
+    "currentFiles": {
+      "speaking-delivery.js": "49d309f78ce31f08b08146c822dbb8d09b1c6dce75e955bb033c0663ded0cfa8"
+    }
+  },
+  {
+    "previousDigest": "d3a616029a8e377a85bbc10314e774f07a2362e485a6cf0a1477ca62d9cd79a4",
+    "previousFiles": {
+      "speaking-delivery.js": {
+        "sha256": "5dbe72f0161d043db0d453fdb0d216a1373cd1634c90526c1b6ba12a7657fc11",
+        "version": "azure-delivery-2026-12-02.1"
+      },
+      "speaking-lab.js": {
+        "sha256": "5d287cb0d9760e01c6343895e2a36b4140926ba5f4bb8a8419c4bfe7271b5dad",
+        "version": null
+      },
+      "speaking-pearson-content.js": {
+        "sha256": "e53f74160627b78e79af4c46c142ddd83c965d3710a433710bac7d846531bcbd",
+        "version": "speaking-pearson-content-single-v1"
+      },
+      "speaking-scoring.js": {
+        "sha256": "436a782518ceb549daf6db3424ce06291b4488258d0a320b20e9a5aede2658b9",
+        "version": "speaking-content-2026-10-25.2"
+      },
+      "speaking-transcript-content.js": {
+        "sha256": "a866614fdff47ba6a4f9eb1104bb353c0a4f7cced05849e96b4aa68cf7f86309",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "speaking-delivery.js": "b6ddb8ad94f523b5b5cc5a1b6cf4280bdce9005e871724a27d19df048762bdff",
+      "speaking-lab.js": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
+      "speaking-pearson-content.js": "10d59b497c089a1b651bd899b08d964aabcf51879b920c48bea0005ca8344d09",
+      "speaking-scoring.js": "c0e62aac292a02b65cab9c7557d11228af9dc0dabe7f23f4117118150a88d5ff",
+      "speaking-transcript-content.js": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf"
+    }
+  }
+]

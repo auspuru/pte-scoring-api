@@ -114,6 +114,11 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
         delivery=Object.fromEntries(['pronunciation','fluency'].flatMap(key=>result[key]===null?[]:
           [[key,{...delivery[key],score:result[key],maximum:5}]]));
       }
+      if(r.recording&&!exclusion&&result.status!=='content-gated'&&result.status!=='unanswered'&&delivery.pronunciation
+        &&(!r.azure?.recordingHash||r.azure.recordingHash===r.recording.hash)){
+        const pronScore90=feedbackView.azureScore90(r.azure?.pronunciation?.pronScore??r.azure?.azurePronunciationComparison?.pronunciationComposite);
+        if(pronScore90!==null)delivery.pronunciation.pronScore90=pronScore90;
+      }
       const question=bank.publicQuestion(q,true);
       if(q.type==='di'){
         question.sample=imageFeedback.example(q);
