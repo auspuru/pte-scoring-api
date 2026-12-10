@@ -1056,5 +1056,20 @@
       "speaking-mock-report.js": "7b8e2bd5e0c763356b66a5c26cde2ad4e0bf5a987f48daa66cc688f12ed0c446",
       "speaking-mock.js": "1ad364f72eb2ab2c91435d0868c6d16f26874516c6873fcf2c23a34dffdded97"
     }
+  },
+  "practiceScorePrivacy": {
+    "scope": "Hide raw Azure provider values from all Speaking Practice feedback.",
+    "files": {
+      "public/speaking-practice.js": "3259f08f270677a078a5e0265d947a02c9d4ffac19a49940d02554f3230cebfb",
+      "speaking-lab.js": "5d287cb0d9760e01c6343895e2a36b4140926ba5f4bb8a8419c4bfe7271b5dad",
+      "full-mock/assessment.js": "2ddbdd502fd580223a8a6121168b861d8b747dd7310a2d1fa06d956cb4a2cc37",
+      "content/full-mock/scoring-lock.json": "81989c82af1bb46749b0768b2785e2a75b5a9e43214d8532b8cbe5f11a9cb5d0",
+      "public/mock-speech-feedback.js": "d8f618ed9ea39025616904c21f7e3d9d5f801dddcdc3d420a15871899f77f260"
+    },
+    "speakingFunctions": {
+      "feedback": "d852632a07e91522d2f48addd5acb9a639b2ef0b4220b99da0d605b24b8885b9",
+      "scoreCards": "09e433e724be0d0cfd5b864542a785a250927e69c5818543b3ef44932f16018c",
+      "loadPlayback": "126af83286291e6d0979c6f4181895a14c76608fd1a39e9a8fa3d60842656973"
+    }
   }
 }

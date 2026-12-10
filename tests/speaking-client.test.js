@@ -154,6 +154,7 @@ test('Prosody is the only Fluency mark and a retry keeps confirmed marks visible
  await h.click({speakingAttempt:attempt.id});
  assert.match(html(),/speaking-metric fluency is-ready[^]*?\>Fluency<[^]*?<strong>72<\/strong><span>\/ 90/);
  assert.match(html(),/Monotone detected/);
+ assert.match(html(),/id="speaking-pitch-feedback"/);
  assert.doesNotMatch(html(),/speaking-metric prosody|\>Oral fluency</);
  azure.fluency={score:5,maximum:5};
  await h.click({speakingAttempt:attempt.id});

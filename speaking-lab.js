@@ -182,7 +182,25 @@ function azureResult(a,q){
   const out=q.type==='di'&&Number.isInteger(source.total)&&!source.score_provisional ? {...source,...imageFeedback} : {...source};
   for(const key of ['pronunciation','fluency','deliveryVersion','deliveryProvider','deliveryModel','deliveryEvidence','deliveryStatus','deliveryAssessment','deliveryRubricVersion','deliveryCalibration','deliveryObservation','deliveryFailureTraits'])out[key]=native?.[key]??null;
   if(native)out.deliveryProvider='azure-speech-pronunciation';
-  delete out.deliveryComparisons;delete out.deliveryComparisonHistory;delete out.deliveryRequestedModel;
+  for(const key of ['pronunciation','fluency']){
+    const trait=out[key];
+    const raw=trait?.raw??(key==='pronunciation'?trait?.accuracy:null);
+    const projected=deliveryTrait(trait);
+    if(projected){
+      const score90=Number.isFinite(projected.score)?azureScore90(raw)??(
+        Number.isFinite(trait.score90)&&trait.score90>=0&&trait.score90<=90?trait.score90:null):null;
+      if(!Array.isArray(trait.words))delete projected.words;
+      if(!Array.isArray(trait.evidence))delete projected.evidence;
+      else for(const row of projected.evidence){
+        if(row.praat)continue;
+        const measured=trait.evidence.find(e=>e?.start===row.start&&e?.end===row.end&&e?.phrase===row.phrase)?.praat;
+        if(measured)row.praat=Object.fromEntries(['pauseSeconds','pitchSpanSemitones','intensityDeltaDb']
+          .filter(name=>Number.isFinite(measured[name])).map(name=>[name,measured[name]]));
+      }
+      out[key]={...projected,...(score90==null?{}:{score90}),...(trait.pattern?{pattern:true}:{})};
+    }
+  }
+  for(const field of ['deliveryComparisons','deliveryComparisonHistory','deliveryRequestedModel','reviewEvidence','nativeFeedback','nativeAzure','azurePronunciationComparison','rawAzure'])delete out[field];
   if(!native&&a.recording)out.deliveryStatus=/gpt|openai/i.test([source.deliveryProvider,source.deliveryVersion,source.deliveryStatus].filter(Boolean).join(' '))?'Azure speech assessment is needed for this saved recording.':source.deliveryStatus||'Azure speech assessment is needed for this saved recording.';
   return out;
 }

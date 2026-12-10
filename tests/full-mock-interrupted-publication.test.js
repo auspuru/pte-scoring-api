@@ -30,6 +30,7 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const pins=require('../content/full-mock/portal-audit-fixes-compatible-pins.json');
  const assessment=state.assessment;
  const prosodyPins=require('../content/full-mock/mock-prosody-compatible-pins.json');
+ Object.assign(assessment.snapshot.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles);
  Object.assign(assessment.snapshot.scoringSources.files,prosodyPins.previousFiles);
  assert.equal(digest(assessment.snapshot.scoringSources),prosodyPins.previousDigest);
  Object.assign(assessment.snapshot.scoringSources.files,pins.previousFiles);

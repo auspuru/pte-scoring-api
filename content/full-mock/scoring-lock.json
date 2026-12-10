@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "a394bb7",
+  "baseCommit": "cde7d2f",
   "checkedAt": "2026-12-10",
-  "scope": "Mock prosody scoring for new attempts and student score projection.",
+  "scope": "Hide raw provider values in normal Speaking Practice feedback.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "4abb66aad0d17be338add83c7ac2b34ca4e4f305f8e3ef5bf5e3adf6c39c5c7c",
+        "sha256": "2ddbdd502fd580223a8a6121168b861d8b747dd7310a2d1fa06d956cb4a2cc37",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "9f27a0958a4f42b776ba91c10683c6db1236edaa10ab194ce75fe883ce17ed48",
+        "sha256": "5d287cb0d9760e01c6343895e2a36b4140926ba5f4bb8a8419c4bfe7271b5dad",
         "version": null
       },
       "speaking-pearson-content.js": {

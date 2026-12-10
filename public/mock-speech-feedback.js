@@ -102,8 +102,7 @@
       const result = await measurements.get(blob);
       if (!target.isConnected) return;
       if (compact) {
-        target.textContent = !result ? 'Pitch variation unavailable' : result.limitedVariation
-          ? 'Possible monotone delivery' : 'Pitch variation detected';
+        target.textContent = result ? 'Pitch variation: about ' + result.semitones.toFixed(1) + ' semitones' : 'Pitch variation unavailable';
         return;
       }
       target.textContent = !result ? 'Intonation feedback is unavailable for this recording.' : result.limitedVariation

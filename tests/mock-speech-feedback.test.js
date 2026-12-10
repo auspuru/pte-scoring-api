@@ -51,8 +51,10 @@ test('Feedback reuses the decoded saved recording and leaves a detached report u
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/mock-speech-feedback'), 'utf8'), {self:root});
   const blob = new Blob(['saved response']), removed = {isConnected:false}, shown = {isConnected:true};
-  await Promise.all([root.MockSpeechFeedback.show(blob, removed), root.MockSpeechFeedback.show(blob, shown)]);
+  const compact={isConnected:true};
+  await Promise.all([root.MockSpeechFeedback.show(blob, removed), root.MockSpeechFeedback.show(blob, shown), root.MockSpeechFeedback.show(blob, compact, {compact:true})]);
   assert.equal(decodeCount, 1);
   assert.equal(removed.textContent, undefined);
   assert.match(shown.textContent, /Possible monotonous speech/);
+  assert.equal(compact.textContent,'Pitch variation: about 0.0 semitones');
 });

@@ -508,7 +508,7 @@ test('New Full Mock scoring freezes prosody and reports converted delivery witho
   assert.notEqual(historical.assessment.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
   const old=structuredClone(historical.assessment.snapshot);
-  Object.assign(old.scoringSources.files,pins.previousFiles);
+  Object.assign(old.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles,pins.previousFiles);
   assert.equal(digest(old.scoringSources),pins.previousDigest);
   assert.doesNotThrow(()=>engine.validate(complete(old)));
 });

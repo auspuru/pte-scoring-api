@@ -372,7 +372,11 @@
           if(!r.ok)throw Error('Recording unavailable');
           const blob=await r.blob();
           if(current()&&!playbackUrl){playbackBlob=blob;playbackUrl=env.URL.createObjectURL(blob);mountPlayback();}
-        }catch{if(current())message(reviewQuestionId?'Your recording could not load. Use Load saved recording to retry.':'Your recording could not load. Reopen the attempt to retry.');}
+        }catch{if(current()){
+          const feedback=doc.getElementById('speaking-pitch-feedback');
+          if(feedback)feedback.textContent='Pitch variation unavailable';
+          message(reviewQuestionId?'Your recording could not load. Use Load saved recording to retry.':'Your recording could not load. Reopen the attempt to retry.');
+        }}
       })().finally(()=>{if(playbackRequest===request)playbackRequest=null;});
       return request.work;
     }
@@ -583,12 +587,11 @@
       if(pitchScored&&typeof result.prosodyMonotone==='boolean'){
         const label=result.prosodyMonotone?'Monotone detected':'Monotone not detected';
         intonation='<small><strong>'+label+'</strong></small>';
-      }else if(pitchScored){
-        intonation='<small role="status"><strong id="speaking-pitch-feedback"></strong></small>';
       }
+      const pitchRange=attempt.recording&&(hasScore(fluency)||pitchScored)?'<small role="status"><strong id="speaking-pitch-feedback">Checking pitch variation…</strong></small>':'';
       return card('Content',content,'content',contentStatus)
         +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus)
-        +card(prosodyFluency?'Fluency':'Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus,prosodyFluency?intonation:'')
+        +card(prosodyFluency?'Fluency':'Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus,(prosodyFluency?intonation:'')+pitchRange)
         +(result?.deliveryScale===90&&!prosodyFluency?card('Prosody',prosody,'prosody',deliveryStatus,intonation):'');
     }
     function render() {
@@ -635,7 +638,7 @@
       if(focusedQuestion!==key){focusedQuestion=key;studio.focusQuestion?.(host,reviewing?'h2':'.speaking-heading h2');}
       if(attempt.recording||uploadBlob){
         mountPlayback();
-        // Earlier feedback can derive pitch from saved audio without playing it.
+        // Measure pitch from the saved audio without playing the recording.
         if(attempt.recording&&!playbackUrl&&(!reviewing||doc.getElementById('speaking-pitch-feedback')))void loadPlayback();
       }
       if(pending)pollAssessment();else if(reviewing)pollComparison();
@@ -730,13 +733,7 @@
               +'<section><span class="speaking-kicker">Pronunciation focus</span><h4>'+esc(pronunciationCurrent.descriptor||'Pronunciation')+'</h4>'+patternSummary(pronunciationCurrent)+'<p>'+esc(pronunciationCurrent.coaching||'Keep your speech clear and make stressed syllables easy to hear.')+'</p>'+(pronunciationCurrent.pattern?'':'<h4>Practise and check</h4><p>'+esc(pronunciationCurrent.words?.length?'Start with these flagged words: '+pronunciationCurrent.words.map(w=>w.word).join(', ')+'. Compare them with a dictionary recording, mark the stressed syllable, then say each word three times and use it in a sentence.':'Choose one sentence from your recording. Compare it with a clear model, mark the stressed syllables, and repeat it three times.')+' Listen back for clear vowels, audible word endings and emphasis on key words. A flagged word is a practice cue; check it against your recording before assuming an error.</p>')+'</section>'
               +'<section><span class="speaking-kicker">Fluency focus</span><h4>'+esc(fluencyCurrent.descriptor||'Oral fluency')+'</h4>'+patternSummary(fluencyCurrent)+fluencyReplay+'<p>'+esc(fluencyCurrent.coaching||'Keep a steady pace and group words into natural phrases.')+'</p>'+(fluencyCurrent.pattern?'':'<h4>Try this next</h4><p>Choose a 20–30 second response. Mark / between ideas, speak each phrase in one smooth run, and pause at the marks. Record it twice; listen for fewer mid-phrase stops and restarts, keeping a comfortable pace.</p>')+'</section>'
             +'</div>'
-            +'<details class="speaking-inner-details speaking-delivery-diagnostics"><summary>View delivery diagnostics</summary><div class="speaking-delivery-summary">'
-              +(Number.isFinite(Number(pronunciationCurrent.accuracy))?'<span>Pronunciation accuracy <strong>'+esc(Math.round(Number(pronunciationCurrent.accuracy)))+'/100</strong></span>':'')
-              +(Number.isFinite(Number(pronunciationCurrent.prosody))?'<span>Prosody <strong>'+esc(Math.round(Number(pronunciationCurrent.prosody)))+'/100</strong></span>':'')
-              +(Number.isFinite(Number(fluencyCurrent.acousticFluency))?'<span>Acoustic fluency <strong>'+esc(Math.round(Number(fluencyCurrent.acousticFluency)))+'/100</strong></span>':'')
-            +'</div>'
-            +(pronunciationCurrent.words?.length?'<div class="speaking-practice-words"><h4>Words worth practising</h4><div class="speaking-word-diff">'+pronunciationCurrent.words.map(w=>'<span class="replacement">'+esc(w.word)+(Number.isFinite(Number(w.accuracy))?' · '+esc(Math.round(Number(w.accuracy)))+'/100':'')+'</span>').join('')+'</div></div>':'')
-            +'</details>'
+            +(pronunciationCurrent.words?.length?'<details class="speaking-inner-details"><summary>Words worth practising</summary><div class="speaking-word-diff">'+pronunciationCurrent.words.map(w=>'<span class="replacement">'+esc(w.word)+'</span>').join('')+'</div></details>':'')
           : '<div class="speaking-delivery-callout'+(insufficientSpeech?' speaking-delivery-insufficient':'')+'"><div><strong>'+esc(unavailableTitle)+'</strong><p>'+esc(unavailableMessage)+'</p></div>'+retryDelivery+'</div>'+(!serviceUnavailable?evidenceNote:'');
       const contentFallback=contentPending
         ? '<div class="speaking-delivery-callout speaking-content-fallback"><div><strong>'+(blocked?'Content review unavailable':'Content review pending')+'</strong><p>'+esc(blocked?blockedNotice:r.quickRecovery?'Your recording is saved. Retry the review without recording again.':'The semantic reviewer could not complete this assessment. Your transcript and audio feedback are retained; retry content review without re-recording.')+'</p></div>'

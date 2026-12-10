@@ -378,3 +378,19 @@ test("Original situation questions expose the complete question without a missin
  const rows=require("../content/rts-original-practice.json");assert.equal(rows.length,30);
  for(const row of rows){const q=bank.questions.find(q=>q.id===row.id);assert(q);assert.match(q.text,/What would you say[^?]*\?$/);const shown=question(q);assert.equal(shown.text,row.text);assert.match(shown.audioUrl,/\?prompt=rts-original-20261024-\d+-prompt-20261104-2&v=sha256-/);assert.equal(shown.preparation,10);assert.equal(shown.seconds,40);}
 });
+
+test('Archived Speaking Practice feedback converts delivery and hides raw Azure values',()=>{
+  const question=bank.questions.find(q=>q.type==='rs');
+  const {present}=require('../speaking-lab');
+  const attempt={id:'archived-rs',questionId:question.id,status:'submitted',revision:0,
+    result:{total:2,maximum:3,scoringMode:'ai',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:delivery.VERSION,
+      pronunciation:{score:4,maximum:5,raw:84,accuracy:86,prosody:78,words:[{word:'environmental',accuracy:61}]},
+      fluency:{score:3,maximum:5,raw:71,acousticFluency:71},
+      azurePronunciationComparison:{prosody:78},nativeFeedback:{accuracy:86}}};
+  const result=present(attempt).result;
+  assert.equal(result.pronunciation.score90,75.6);
+  assert.equal(result.fluency.score90,63.9);
+  assert.deepEqual(result.pronunciation.words,[{word:'environmental'}]);
+  assert.doesNotMatch(JSON.stringify(result),/"(?:raw|accuracy|prosody|acousticFluency|azurePronunciationComparison|nativeFeedback)":/);
+  assert.equal(attempt.result.pronunciation.raw,84);
+});
