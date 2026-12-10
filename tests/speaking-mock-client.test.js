@@ -460,7 +460,7 @@ test('Strict Azure Speaking Mock preserves historical marks without exposing raw
    Object.assign(response.content,{version:SINGLE_REVIEW_VERSION,recordingHash:response.recording.hash,
     transcript:response.transcript,contentReview:{marks:[response.content.total]}});
    Object.assign(response.azure,{deliveryVersion:STRICT_VERSION,deliveryProvider:'azure-speech-pronunciation',
-    recordingHash:response.recording.hash,pronunciation:{score:4,raw:96.4,prosody:81.6},fluency:{score:4,raw:91.1}});
+    recordingHash:response.recording.hash,pronunciation:{score:4,raw:96.4,prosody:81.6,pronScore:84.6},fluency:{score:4,raw:91.1}});
   }
   a.responses[index].azure.fluency.evidence=[{kind:'practice-cue',phrase:'notes … class',start:1.3,end:2.75,observation:'Listen for a long gap.'}];
   return a;
@@ -469,7 +469,7 @@ test('Strict Azure Speaking Mock preserves historical marks without exposing raw
  assert.match(h.nodes.get('sm-result-rows').innerHTML,/<td>4\/6<\/td><td>86\.8\/90 \/ 82\/90<\/td>/);
  const feedback=h.nodes.get('sm-review-details').innerHTML;
  assert.match(feedback,/Content <strong>4\/6<\/strong>/);
- assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong>/);
+ assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong><small>PronScore: 76\.1\/90<\/small>/);
  assert.match(feedback,/Oral fluency<strong>82\/90<\/strong>/);
  assert.match(feedback,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
  assert.doesNotMatch(feedback,/81\.6|Raw Azure|\/100/);

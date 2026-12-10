@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "b4199646d954ffbd775bcaa00714fdc50ca7f1681ea1ed2c20576438823bac7c",
+        "sha256": "0c634b2d01b79e066c052349f5c619afd08de4cddcaa0c2ec82bdc251ce1b7c6",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "2ddbdd502fd580223a8a6121168b861d8b747dd7310a2d1fa06d956cb4a2cc37",
+        "sha256": "8cf296ebd393cad72bf6fc512803c812020650b8da622725b410511ba5776fc5",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "898efb21ee9b899d7f9a3c589e6fe88f3446cedb457fa7f313a610c1e5f101a1",
+        "sha256": "450d3c0734b924a54aed6d08ebe4b92409d28112d44abd8111020624ce00f1dd",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "5dbe72f0161d043db0d453fdb0d216a1373cd1634c90526c1b6ba12a7657fc11",
+        "sha256": "49d309f78ce31f08b08146c822dbb8d09b1c6dce75e955bb033c0663ded0cfa8",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -268,11 +268,11 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "5d287cb0d9760e01c6343895e2a36b4140926ba5f4bb8a8419c4bfe7271b5dad",
+        "sha256": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
         "version": null
       },
       "speaking-pearson-content.js": {
-        "sha256": "e53f74160627b78e79af4c46c142ddd83c965d3710a433710bac7d846531bcbd",
+        "sha256": "10d59b497c089a1b651bd899b08d964aabcf51879b920c48bea0005ca8344d09",
         "version": "speaking-pearson-content-single-v1"
       },
       "speaking-pearson-pronunciation.js": {
@@ -284,11 +284,11 @@
         "version": null
       },
       "speaking-scoring.js": {
-        "sha256": "436a782518ceb549daf6db3424ce06291b4488258d0a320b20e9a5aede2658b9",
+        "sha256": "c0e62aac292a02b65cab9c7557d11228af9dc0dabe7f23f4117118150a88d5ff",
         "version": "speaking-content-2026-10-25.2"
       },
       "speaking-transcript-content.js": {
-        "sha256": "a866614fdff47ba6a4f9eb1104bb353c0a4f7cced05849e96b4aa68cf7f86309",
+        "sha256": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf",
         "version": null
       },
       "spoken-summary-policy.js": {

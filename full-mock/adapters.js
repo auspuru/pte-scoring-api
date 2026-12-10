@@ -76,6 +76,8 @@ function deliveryTrait(raw, key, fluencyPolicy) {
       ...(typeof trait.allowanceApplied==='boolean' ? {allowanceApplied:trait.allowanceApplied} : {}),
       ...(trait.secondReview ? {secondReview:trait.secondReview} : {}) }
     : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
+    ...(key==='pronunciation'&&['azure-speech-pronunciation','azure'].includes(raw.deliveryProvider)
+      && Number.isFinite(trait.pronScore)&&trait.pronScore>=0&&trait.pronScore<=100?{pronScore:trait.pronScore}:{}),
     ...(trait.measure==='prosody'?{measure:'prosody'}:{}),
     evidence: trait.evidence || [],
     descriptor:typeof trait.descriptor === 'string' ? trait.descriptor.slice(0, 2000) : '',

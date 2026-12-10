@@ -200,7 +200,9 @@ const pearsonPronunciationGuidePins = require('../content/full-mock/pearson-pron
 const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-compatible-pins.json');
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
+const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatible-pins.json');
 const recentSourcePins = [
+  ...mockPronScorePins,
   require('../content/full-mock/practice-score-privacy-compatible-pins.json'),
   require('../content/full-mock/mock-prosody-compatible-pins.json'),
   require('../content/full-mock/portal-audit-fixes-compatible-pins.json'),
@@ -309,131 +311,136 @@ function previousRtsSnapshot(current) {
   if (digest(sources) !== SWT_COMPATIBILITY.teachingSamples.currentDigest) return null;
   return { ...current, scoringSources: sources };
 }
-function compatibleTransportUpgrade(saved, current) {
+function compatibleTransportUpgrade(saved, current, visited = new Set()) {
+  // Several audited upgrade paths converge on the same historical snapshot.
+  // A comparison need only explore each exact snapshot once.
+  const currentHash = digest(current);
+  if (visited.has(currentHash)) return false;
+  visited.add(currentHash);
   // Source projections preserve the frozen provider and model for each task.
   for (const pins of recentSourcePins) {
     const previous = previousReviewedSnapshot(current, pins);
-    if (previous && (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous))) return true;
+    if (previous && (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous, visited))) return true;
   }
   if (saved.configuration?.sst?.provider !== current.configuration.sst.provider
     || saved.configuration?.sst?.model !== current.configuration.sst.model) return false;
   const beforeFreshFullMockReassessment = previousReviewedSnapshot(current, freshFullMockReassessmentPins);
-  if (beforeFreshFullMockReassessment) return digest(saved) === digest(beforeFreshFullMockReassessment) || compatibleTransportUpgrade(saved, beforeFreshFullMockReassessment);
+  if (beforeFreshFullMockReassessment) return digest(saved) === digest(beforeFreshFullMockReassessment) || compatibleTransportUpgrade(saved, beforeFreshFullMockReassessment, visited);
   const beforePracticeClipReplay = previousReviewedSnapshot(current, practiceClipReplayPins);
-  if (beforePracticeClipReplay) return digest(saved) === digest(beforePracticeClipReplay) || compatibleTransportUpgrade(saved, beforePracticeClipReplay);
+  if (beforePracticeClipReplay) return digest(saved) === digest(beforePracticeClipReplay) || compatibleTransportUpgrade(saved, beforePracticeClipReplay, visited);
   const beforeReassessmentPolicy = previousReviewedSnapshot(current, reassessmentPolicyPins);
-  if (beforeReassessmentPolicy) return digest(saved) === digest(beforeReassessmentPolicy) || compatibleTransportUpgrade(saved, beforeReassessmentPolicy);
+  if (beforeReassessmentPolicy) return digest(saved) === digest(beforeReassessmentPolicy) || compatibleTransportUpgrade(saved, beforeReassessmentPolicy, visited);
   // Older papers retain their saved delivery version under the shared scorer.
   const beforeRtsPracticeBands = previousReviewedSnapshot(current, rtsPracticeBandPins);
-  if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands);
+  if (beforeRtsPracticeBands) return digest(saved) === digest(beforeRtsPracticeBands) || compatibleTransportUpgrade(saved, beforeRtsPracticeBands, visited);
   const beforeSharedDeliveryReplay = previousReviewedSnapshot(current, sharedDeliveryReplayPins);
-  if (beforeSharedDeliveryReplay) return digest(saved) === digest(beforeSharedDeliveryReplay) || compatibleTransportUpgrade(saved, beforeSharedDeliveryReplay);
+  if (beforeSharedDeliveryReplay) return digest(saved) === digest(beforeSharedDeliveryReplay) || compatibleTransportUpgrade(saved, beforeSharedDeliveryReplay, visited);
   const beforePearsonPronunciationGuide = previousReviewedSnapshot(current, pearsonPronunciationGuidePins);
-  if (beforePearsonPronunciationGuide) return digest(saved) === digest(beforePearsonPronunciationGuide) || compatibleTransportUpgrade(saved, beforePearsonPronunciationGuide);
+  if (beforePearsonPronunciationGuide) return digest(saved) === digest(beforePearsonPronunciationGuide) || compatibleTransportUpgrade(saved, beforePearsonPronunciationGuide, visited);
   // The RTS practice policy changes neither Full Mock scoring nor transcription.
   const beforeRtsPracticeScoring = previousReviewedSnapshot(current, rtsPracticeScoringPins);
-  if (beforeRtsPracticeScoring) return digest(saved) === digest(beforeRtsPracticeScoring) || compatibleTransportUpgrade(saved, beforeRtsPracticeScoring);
+  if (beforeRtsPracticeScoring) return digest(saved) === digest(beforeRtsPracticeScoring) || compatibleTransportUpgrade(saved, beforeRtsPracticeScoring, visited);
   const beforeDeliveryDeadline = previousReviewedSnapshot(current, deliveryDeadlinePins);
-  if (beforeDeliveryDeadline) return digest(saved) === digest(beforeDeliveryDeadline) || compatibleTransportUpgrade(saved, beforeDeliveryDeadline);
+  if (beforeDeliveryDeadline) return digest(saved) === digest(beforeDeliveryDeadline) || compatibleTransportUpgrade(saved, beforeDeliveryDeadline, visited);
   const beforeContextualReassessment = previousReviewedSnapshot(current, contextualReassessmentPins);
-  if (beforeContextualReassessment) return digest(saved) === digest(beforeContextualReassessment) || compatibleTransportUpgrade(saved, beforeContextualReassessment);
+  if (beforeContextualReassessment) return digest(saved) === digest(beforeContextualReassessment) || compatibleTransportUpgrade(saved, beforeContextualReassessment, visited);
   const beforeDeliveryTraitRecovery = previousReviewedSnapshot(current, deliveryTraitRecoveryPins);
-  if (beforeDeliveryTraitRecovery) return digest(saved) === digest(beforeDeliveryTraitRecovery) || compatibleTransportUpgrade(saved, beforeDeliveryTraitRecovery);
+  if (beforeDeliveryTraitRecovery) return digest(saved) === digest(beforeDeliveryTraitRecovery) || compatibleTransportUpgrade(saved, beforeDeliveryTraitRecovery, visited);
   const beforeSavedFullMockReceipt = previousReviewedSnapshot(current, savedFullMockReceiptPins);
-  if (beforeSavedFullMockReceipt) return digest(saved) === digest(beforeSavedFullMockReceipt) || compatibleTransportUpgrade(saved, beforeSavedFullMockReceipt);
+  if (beforeSavedFullMockReceipt) return digest(saved) === digest(beforeSavedFullMockReceipt) || compatibleTransportUpgrade(saved, beforeSavedFullMockReceipt, visited);
   const beforeConfirmedRateLimit = previousReviewedSnapshot(current, confirmedRateLimitPins);
-  if (beforeConfirmedRateLimit) return digest(saved) === digest(beforeConfirmedRateLimit) || compatibleTransportUpgrade(saved, beforeConfirmedRateLimit);
+  if (beforeConfirmedRateLimit) return digest(saved) === digest(beforeConfirmedRateLimit) || compatibleTransportUpgrade(saved, beforeConfirmedRateLimit, visited);
   const beforeDeadline = previousReviewedSnapshot(current, deadlinePins);
-  if (beforeDeadline) return digest(saved) === digest(beforeDeadline) || compatibleTransportUpgrade(saved, beforeDeadline);
+  if (beforeDeadline) return digest(saved) === digest(beforeDeadline) || compatibleTransportUpgrade(saved, beforeDeadline, visited);
   const beforeIndependentRecovery = previousReviewedSnapshot(current, independentRecoveryPins);
-  if (beforeIndependentRecovery) return digest(saved) === digest(beforeIndependentRecovery) || compatibleTransportUpgrade(saved, beforeIndependentRecovery);
+  if (beforeIndependentRecovery) return digest(saved) === digest(beforeIndependentRecovery) || compatibleTransportUpgrade(saved, beforeIndependentRecovery, visited);
   const beforeHistoricalRecovery = previousReviewedSnapshot(current, historicalRecoveryPins);
-  if (beforeHistoricalRecovery) return digest(saved) === digest(beforeHistoricalRecovery) || compatibleTransportUpgrade(saved, beforeHistoricalRecovery);
+  if (beforeHistoricalRecovery) return digest(saved) === digest(beforeHistoricalRecovery) || compatibleTransportUpgrade(saved, beforeHistoricalRecovery, visited);
   const beforeCompleteCoverage = previousReviewedSnapshot(current, completeCoveragePins);
-  if (beforeCompleteCoverage) return digest(saved) === digest(beforeCompleteCoverage) || compatibleTransportUpgrade(saved, beforeCompleteCoverage);
+  if (beforeCompleteCoverage) return digest(saved) === digest(beforeCompleteCoverage) || compatibleTransportUpgrade(saved, beforeCompleteCoverage, visited);
   const beforeReportRecovery = previousReviewedSnapshot(current, reportRecoveryPins);
-  if (beforeReportRecovery) return digest(saved) === digest(beforeReportRecovery) || compatibleTransportUpgrade(saved, beforeReportRecovery);
+  if (beforeReportRecovery) return digest(saved) === digest(beforeReportRecovery) || compatibleTransportUpgrade(saved, beforeReportRecovery, visited);
   const beforeDeliveryActivation = previousReviewedSnapshot(current, deliveryActivationPins);
-  if (beforeDeliveryActivation) return digest(saved) === digest(beforeDeliveryActivation) || compatibleTransportUpgrade(saved, beforeDeliveryActivation);
+  if (beforeDeliveryActivation) return digest(saved) === digest(beforeDeliveryActivation) || compatibleTransportUpgrade(saved, beforeDeliveryActivation, visited);
   const beforeSpeakingVersions = previousReviewedSnapshot(current, speakingVersionPins);
-  if (beforeSpeakingVersions) return digest(saved) === digest(beforeSpeakingVersions) || compatibleTransportUpgrade(saved, beforeSpeakingVersions);
+  if (beforeSpeakingVersions) return digest(saved) === digest(beforeSpeakingVersions) || compatibleTransportUpgrade(saved, beforeSpeakingVersions, visited);
   const beforeEvidenceReview = previousReviewedSnapshot(current, evidenceReviewPins);
-  if (beforeEvidenceReview) return digest(saved) === digest(beforeEvidenceReview) || compatibleTransportUpgrade(saved, beforeEvidenceReview);
+  if (beforeEvidenceReview) return digest(saved) === digest(beforeEvidenceReview) || compatibleTransportUpgrade(saved, beforeEvidenceReview, visited);
   const beforeDeliveryReview = previousReviewedSnapshot(current, deliveryReviewPins);
-  if (beforeDeliveryReview) return digest(saved) === digest(beforeDeliveryReview) || compatibleTransportUpgrade(saved, beforeDeliveryReview);
+  if (beforeDeliveryReview) return digest(saved) === digest(beforeDeliveryReview) || compatibleTransportUpgrade(saved, beforeDeliveryReview, visited);
   const beforeAllFluencyReview = previousReviewedSnapshot(current, allFluencyReviewPins);
-  if (beforeAllFluencyReview) return digest(saved) === digest(beforeAllFluencyReview) || compatibleTransportUpgrade(saved, beforeAllFluencyReview);
+  if (beforeAllFluencyReview) return digest(saved) === digest(beforeAllFluencyReview) || compatibleTransportUpgrade(saved, beforeAllFluencyReview, visited);
   const beforeFluencyValidation = previousReviewedSnapshot(current, fluencyValidationPins);
-  if (beforeFluencyValidation) return digest(saved) === digest(beforeFluencyValidation) || compatibleTransportUpgrade(saved, beforeFluencyValidation);
+  if (beforeFluencyValidation) return digest(saved) === digest(beforeFluencyValidation) || compatibleTransportUpgrade(saved, beforeFluencyValidation, visited);
   const beforeFluencyRecovery = previousReviewedSnapshot(current, fluencyRecoveryPins);
-  if (beforeFluencyRecovery) return digest(saved) === digest(beforeFluencyRecovery) || compatibleTransportUpgrade(saved, beforeFluencyRecovery);
+  if (beforeFluencyRecovery) return digest(saved) === digest(beforeFluencyRecovery) || compatibleTransportUpgrade(saved, beforeFluencyRecovery, visited);
   const beforeNaturalPauses = previousReviewedSnapshot(current, naturalPausePins);
-  if (beforeNaturalPauses) return digest(saved) === digest(beforeNaturalPauses) || compatibleTransportUpgrade(saved, beforeNaturalPauses);
+  if (beforeNaturalPauses) return digest(saved) === digest(beforeNaturalPauses) || compatibleTransportUpgrade(saved, beforeNaturalPauses, visited);
   const beforeSpeakingReplay = previousReviewedSnapshot(current, speakingReplayPins);
-  if (beforeSpeakingReplay) return digest(saved) === digest(beforeSpeakingReplay) || compatibleTransportUpgrade(saved, beforeSpeakingReplay);
+  if (beforeSpeakingReplay) return digest(saved) === digest(beforeSpeakingReplay) || compatibleTransportUpgrade(saved, beforeSpeakingReplay, visited);
   const beforeSingleReviewAzure = previousReviewedSnapshot(current, singleReviewAzurePins);
-  if (beforeSingleReviewAzure) return digest(saved) === digest(beforeSingleReviewAzure) || compatibleTransportUpgrade(saved, beforeSingleReviewAzure);
+  if (beforeSingleReviewAzure) return digest(saved) === digest(beforeSingleReviewAzure) || compatibleTransportUpgrade(saved, beforeSingleReviewAzure, visited);
   // Standalone Reading navigation shares a pinned source file with the native scorer.
   const beforePracticeNext = previousReviewedSnapshot(current, practiceNextPins);
-  if (beforePracticeNext) return digest(saved) === digest(beforePracticeNext) || compatibleTransportUpgrade(saved, beforePracticeNext);
+  if (beforePracticeNext) return digest(saved) === digest(beforePracticeNext) || compatibleTransportUpgrade(saved, beforePracticeNext, visited);
   const beforeSpeakingMockRepeat = previousReviewedSnapshot(current, speakingMockRepeatPins);
-  if (beforeSpeakingMockRepeat) return digest(saved) === digest(beforeSpeakingMockRepeat) || compatibleTransportUpgrade(saved, beforeSpeakingMockRepeat);
+  if (beforeSpeakingMockRepeat) return digest(saved) === digest(beforeSpeakingMockRepeat) || compatibleTransportUpgrade(saved, beforeSpeakingMockRepeat, visited);
   const beforeImageFeedback = previousReviewedSnapshot(current, imageFeedbackPins);
-  if (beforeImageFeedback) return digest(saved) === digest(beforeImageFeedback) || compatibleTransportUpgrade(saved, beforeImageFeedback);
+  if (beforeImageFeedback) return digest(saved) === digest(beforeImageFeedback) || compatibleTransportUpgrade(saved, beforeImageFeedback, visited);
   const beforeLegacyReport = previousReviewedSnapshot(current, legacyReportPins);
-  if (beforeLegacyReport) return digest(saved) === digest(beforeLegacyReport) || compatibleTransportUpgrade(saved, beforeLegacyReport);
+  if (beforeLegacyReport) return digest(saved) === digest(beforeLegacyReport) || compatibleTransportUpgrade(saved, beforeLegacyReport, visited);
   const beforePracticeQuestionFirst = previousReviewedSnapshot(current, practiceQuestionFirstPins);
-  if (beforePracticeQuestionFirst) return digest(saved) === digest(beforePracticeQuestionFirst) || compatibleTransportUpgrade(saved, beforePracticeQuestionFirst);
+  if (beforePracticeQuestionFirst) return digest(saved) === digest(beforePracticeQuestionFirst) || compatibleTransportUpgrade(saved, beforePracticeQuestionFirst, visited);
   const beforePracticeFeedback = previousReviewedSnapshot(current, practiceFeedbackPins);
-  if (beforePracticeFeedback) return digest(saved) === digest(beforePracticeFeedback) || compatibleTransportUpgrade(saved, beforePracticeFeedback);
+  if (beforePracticeFeedback) return digest(saved) === digest(beforePracticeFeedback) || compatibleTransportUpgrade(saved, beforePracticeFeedback, visited);
   // Earlier contextual results keep the score and evidence policy they were issued with.
   const beforeSummaryHighlights = previousReviewedSnapshot(current, summaryHighlightPins);
-  if (beforeSummaryHighlights) return digest(saved) === digest(beforeSummaryHighlights) || compatibleTransportUpgrade(saved, beforeSummaryHighlights);
+  if (beforeSummaryHighlights) return digest(saved) === digest(beforeSummaryHighlights) || compatibleTransportUpgrade(saved, beforeSummaryHighlights, visited);
   const beforeQuickRecovery = previousReviewedSnapshot(current, quickRecoveryFluencyPins);
-  if (beforeQuickRecovery) return digest(saved) === digest(beforeQuickRecovery) || compatibleTransportUpgrade(saved, beforeQuickRecovery);
+  if (beforeQuickRecovery) return digest(saved) === digest(beforeQuickRecovery) || compatibleTransportUpgrade(saved, beforeQuickRecovery, visited);
   const beforeWritingDescriptors = previousReviewedSnapshot(current, writingDescriptorPins);
-  if (beforeWritingDescriptors) return digest(saved) === digest(beforeWritingDescriptors) || compatibleTransportUpgrade(saved, beforeWritingDescriptors);
+  if (beforeWritingDescriptors) return digest(saved) === digest(beforeWritingDescriptors) || compatibleTransportUpgrade(saved, beforeWritingDescriptors, visited);
   const beforeSecondReview = previousReviewedSnapshot(current, fluencySecondReviewPins);
-  if (beforeSecondReview) return digest(saved) === digest(beforeSecondReview) || compatibleTransportUpgrade(saved, beforeSecondReview);
+  if (beforeSecondReview) return digest(saved) === digest(beforeSecondReview) || compatibleTransportUpgrade(saved, beforeSecondReview, visited);
   // Existing contextual-Fluency snapshots retain their exact audio-only policy.
   const beforePraat = previousReviewedSnapshot(current, praatPins);
-  if (beforePraat) return digest(saved) === digest(beforePraat) || compatibleTransportUpgrade(saved, beforePraat);
+  if (beforePraat) return digest(saved) === digest(beforePraat) || compatibleTransportUpgrade(saved, beforePraat, visited);
   // Pending attempts with the exact earlier source inventory retain Azure Fluency.
   const beforeFluency = previousReviewedSnapshot(current, fluencyPins);
-  if (beforeFluency && (digest(saved) === digest(beforeFluency) || compatibleTransportUpgrade(saved, beforeFluency))) return true;
+  if (beforeFluency && (digest(saved) === digest(beforeFluency) || compatibleTransportUpgrade(saved, beforeFluency, visited))) return true;
   const beforeSstVocabulary = previousReviewedSnapshot(current, sstVocabularyPins);
-  if (beforeSstVocabulary && (digest(saved) === digest(beforeSstVocabulary) || compatibleTransportUpgrade(saved, beforeSstVocabulary))) return true;
+  if (beforeSstVocabulary && (digest(saved) === digest(beforeSstVocabulary) || compatibleTransportUpgrade(saved, beforeSstVocabulary, visited))) return true;
   const beforeSstTranscriptReview = previousReviewedSnapshot(current, sstTranscriptReviewPins);
-  if (beforeSstTranscriptReview && (digest(saved) === digest(beforeSstTranscriptReview) || compatibleTransportUpgrade(saved, beforeSstTranscriptReview))) return true;
+  if (beforeSstTranscriptReview && (digest(saved) === digest(beforeSstTranscriptReview) || compatibleTransportUpgrade(saved, beforeSstTranscriptReview, visited))) return true;
   const beforeSwtReview = previousReviewedSnapshot(current, swtReviewPins);
-  if (beforeSwtReview && (digest(saved) === digest(beforeSwtReview) || compatibleTransportUpgrade(saved, beforeSwtReview))) return true;
+  if (beforeSwtReview && (digest(saved) === digest(beforeSwtReview) || compatibleTransportUpgrade(saved, beforeSwtReview, visited))) return true;
   const beforeSstCoaching = previousReviewedSnapshot(current, sstCoachingPins);
-  if (beforeSstCoaching && (digest(saved) === digest(beforeSstCoaching) || compatibleTransportUpgrade(saved, beforeSstCoaching))) return true;
+  if (beforeSstCoaching && (digest(saved) === digest(beforeSstCoaching) || compatibleTransportUpgrade(saved, beforeSstCoaching, visited))) return true;
   // Pending SWT responses use the policy recorded in the frozen snapshot.
   const beforeSwtVocabulary = previousReviewedSnapshot(current, SWT_VOCABULARY_UPGRADE);
-  if (beforeSwtVocabulary && (digest(saved) === digest(beforeSwtVocabulary) || compatibleTransportUpgrade(saved, beforeSwtVocabulary))) return true;
+  if (beforeSwtVocabulary && (digest(saved) === digest(beforeSwtVocabulary) || compatibleTransportUpgrade(saved, beforeSwtVocabulary, visited))) return true;
   const beforePracticeProvider = previousPracticeIndexSnapshot(current, practiceProviderPins);
-  if (beforePracticeProvider && (digest(saved) === digest(beforePracticeProvider) || compatibleTransportUpgrade(saved, beforePracticeProvider))) return true;
+  if (beforePracticeProvider && (digest(saved) === digest(beforePracticeProvider) || compatibleTransportUpgrade(saved, beforePracticeProvider, visited))) return true;
   const beforeSummaryProvider = previousPracticeIndexSnapshot(current, summaryProviderPins);
-  if (beforeSummaryProvider && (digest(saved) === digest(beforeSummaryProvider) || compatibleTransportUpgrade(saved, beforeSummaryProvider))) return true;
+  if (beforeSummaryProvider && (digest(saved) === digest(beforeSummaryProvider) || compatibleTransportUpgrade(saved, beforeSummaryProvider, visited))) return true;
   const beforeSstPracticeRecovery = previousPracticeIndexSnapshot(current, sstPracticeRecoveryPins);
-  if (beforeSstPracticeRecovery && (digest(saved) === digest(beforeSstPracticeRecovery) || compatibleTransportUpgrade(saved, beforeSstPracticeRecovery))) return true;
+  if (beforeSstPracticeRecovery && (digest(saved) === digest(beforeSstPracticeRecovery) || compatibleTransportUpgrade(saved, beforeSstPracticeRecovery, visited))) return true;
   const beforeSubmittedAnswerHistory = previousPracticeIndexSnapshot(current, submittedAnswerHistoryPins);
-  if (beforeSubmittedAnswerHistory && (digest(saved) === digest(beforeSubmittedAnswerHistory) || compatibleTransportUpgrade(saved, beforeSubmittedAnswerHistory))) return true;
+  if (beforeSubmittedAnswerHistory && (digest(saved) === digest(beforeSubmittedAnswerHistory) || compatibleTransportUpgrade(saved, beforeSubmittedAnswerHistory, visited))) return true;
   const beforeRtsPracticeRepair = previousPracticeIndexSnapshot(current, rtsPracticeRepairPins);
-  if (beforeRtsPracticeRepair && (digest(saved) === digest(beforeRtsPracticeRepair) || compatibleTransportUpgrade(saved, beforeRtsPracticeRepair))) return true;
+  if (beforeRtsPracticeRepair && (digest(saved) === digest(beforeRtsPracticeRepair) || compatibleTransportUpgrade(saved, beforeRtsPracticeRepair, visited))) return true;
   const beforePassageSearch = previousPracticeIndexSnapshot(current, passageSearchPins);
-  if (beforePassageSearch && (digest(saved) === digest(beforePassageSearch) || compatibleTransportUpgrade(saved, beforePassageSearch))) return true;
+  if (beforePassageSearch && (digest(saved) === digest(beforePassageSearch) || compatibleTransportUpgrade(saved, beforePassageSearch, visited))) return true;
   const beforeTranscriptSearch = previousPracticeIndexSnapshot(current, transcriptSearchPins);
-  if (beforeTranscriptSearch && (digest(saved) === digest(beforeTranscriptSearch) || compatibleTransportUpgrade(saved, beforeTranscriptSearch))) return true;
+  if (beforeTranscriptSearch && (digest(saved) === digest(beforeTranscriptSearch) || compatibleTransportUpgrade(saved, beforeTranscriptSearch, visited))) return true;
   const beforePracticeIndex = previousPracticeIndexSnapshot(current);
-  if (beforePracticeIndex && (digest(saved) === digest(beforePracticeIndex) || compatibleTransportUpgrade(saved, beforePracticeIndex))) return true;
+  if (beforePracticeIndex && (digest(saved) === digest(beforePracticeIndex) || compatibleTransportUpgrade(saved, beforePracticeIndex, visited))) return true;
   const beforeImport = previousSwtImportSnapshot(current);
-  if (beforeImport && (digest(saved) === digest(beforeImport) || compatibleTransportUpgrade(saved, beforeImport))) return true;
+  if (beforeImport && (digest(saved) === digest(beforeImport) || compatibleTransportUpgrade(saved, beforeImport, visited))) return true;
   const beforeReports = previousExamReportsSnapshot(current);
-  if (beforeReports && (digest(saved) === digest(beforeReports) || compatibleTransportUpgrade(saved, beforeReports))) return true;
+  if (beforeReports && (digest(saved) === digest(beforeReports) || compatibleTransportUpgrade(saved, beforeReports, visited))) return true;
   const beforeRts = previousRtsSnapshot(current);
-  if (beforeRts && (digest(saved) === digest(beforeRts) || compatibleTransportUpgrade(saved, beforeRts))) return true;
+  if (beforeRts && (digest(saved) === digest(beforeRts) || compatibleTransportUpgrade(saved, beforeRts, visited))) return true;
 
   // The teaching examples changed without changing the SWT scorer. Project
   // the exact release back through the standalone practice rewrite release.
@@ -443,7 +450,7 @@ function compatibleTransportUpgrade(saved, current) {
     for (const [name, sha256] of Object.entries(teachingSamples.previousFiles)) sources.files[name].sha256 = sha256;
     if (digest(sources) === SWT_COMPATIBILITY.practiceRewrites.currentDigest) {
       const previous = { ...current, scoringSources: sources };
-      if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous)) return true;
+      if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous, visited)) return true;
     }
   }
 
@@ -455,7 +462,7 @@ function compatibleTransportUpgrade(saved, current) {
     for (const [file, hash] of Object.entries(rewrites.previousHashes)) sources.files[file].sha256 = hash;
     if (digest(sources) === SWT_COMPATIBILITY.currentDigest) {
       const previous = { ...current, scoringSources: sources };
-      if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous)) return true;
+      if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous, visited)) return true;
     }
   }
 
@@ -464,7 +471,7 @@ function compatibleTransportUpgrade(saved, current) {
   if (digest(current.scoringSources) === SWT_COMPATIBILITY.currentDigest
     && digest(PREVIOUS_SWT_SOURCES) === SWT_COMPATIBILITY.previousDigest) {
     const previous = { ...current, scoringSources: PREVIOUS_SWT_SOURCES };
-    if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous)) return true;
+    if (digest(saved) === digest(previous) || compatibleTransportUpgrade(saved, previous, visited)) return true;
   }
 
   // Only standalone practice repairs malformed completed DI reviews. Default
@@ -472,7 +479,7 @@ function compatibleTransportUpgrade(saved, current) {
   const practiceReview=require('../content/full-mock/di-practice-review-compatible-sources.json');
   if(digest(current.scoringSources)===practiceReview.currentDigest&&digest(practiceReview.previous)===practiceReview.previousDigest){
     const prior={...current,scoringSources:practiceReview.previous};
-    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
   }
 
   const diUpgrade=require('../content/full-mock/di-number-context-upgrade-pins.json');
@@ -484,13 +491,13 @@ function compatibleTransportUpgrade(saved, current) {
     &&Object.entries(diBefore.files).every(([name,pin])=>name in diUpgrade.changed||digest(current.scoringSources.files[name])===digest(pin))){
     const prior={...current,scoringSources:structuredClone(diBefore),configuration:{...current.configuration,
       speakingContent:{...current.configuration.speakingContent,describeImagePolicy:saved.configuration.speakingContent.describeImagePolicy}}};
-    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
   }
 
   const listeningUpgrade=require('../content/full-mock/listening-skill-compatible-sources.json');
   if(digest(current.scoringSources)===listeningUpgrade.currentDigest&&digest(listeningUpgrade.previous)===listeningUpgrade.previousDigest){
     const prior={...current,scoringSources:listeningUpgrade.previous};
-    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
   }
   // Staff authentication changes transport only. Bind the exact source pair
   // so pending attempts keep their original graders and confirmed results.
@@ -502,7 +509,7 @@ function compatibleTransportUpgrade(saved, current) {
     sources.files['full-mock/assessment.js'].sha256=staffPins.oldAssessment;
     if(digest(sources)===staffPins.oldSourcesDigest){
       const prior={...current,scoringSources:sources};
-      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
     }
   }
   // Retain the exact pre-selection transport for frozen attempts. Graders,
@@ -515,7 +522,7 @@ function compatibleTransportUpgrade(saved, current) {
     sources.files['full-mock/assessment.js'].sha256=selectionPins.oldAssessment;
     if(digest(sources)===selectionPins.oldSourcesDigest){
       const prior={...current,scoringSources:sources};
-      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
     }
   }
   // Skipping audio on an individual Reading reattempt changes only its UI.
@@ -528,12 +535,12 @@ function compatibleTransportUpgrade(saved, current) {
     sources.files['full-mock/assessment.js'].sha256=audioSkipPins.oldAssessment;
     if(digest(sources)===audioSkipPins.currentReadingSourcesDigest){
       const prior={...current,scoringSources:sources};
-      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
     }
     sources.files['public/reading-practice.js'].sha256=audioSkipPins.oldReading;
     if(digest(sources)===audioSkipPins.oldSourcesDigest){
       const prior={...current,scoringSources:sources};
-      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+      if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
     }
   }
   // New attempts use one continuous Azure request per recording. Project only
@@ -545,7 +552,7 @@ function compatibleTransportUpgrade(saved, current) {
     sources.files['full-mock/adapters.js'].sha256=wholeRecordingPins.oldAdapter;
     sources.files['full-mock/assessment.js'].sha256=wholeRecordingPins.oldAssessment;
     const previous={...current,scoringSources:sources};
-    if(digest(saved)===digest(previous)||compatibleTransportUpgrade(saved,previous))return true;
+    if(digest(saved)===digest(previous)||compatibleTransportUpgrade(saved, previous, visited))return true;
   }
   // Pausing changes clocks, recording transport and the Reading mock player,
   // but leaves frozen scoring rules and successful assessments untouched.
@@ -563,7 +570,7 @@ function compatibleTransportUpgrade(saved, current) {
     &&Object.entries(pauseBefore.files).every(([name,pin])=>name==='full-mock/assessment.js'||name in pauseFiles
       ||digest(current.scoringSources.files[name])===digest(pin))){
     const projected={...current,scoringSources:structuredClone(pauseBefore)};
-    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved,projected))return true;
+    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved, projected, visited))return true;
   }
   // A saved mock may predate the SST validation fix. Permit only the exact
   // deployed source set and the two reviewed files changed by that fix.
@@ -574,7 +581,7 @@ function compatibleTransportUpgrade(saved, current) {
     &&Object.entries(priorSstForm.files).every(([file,pin])=>['full-mock/assessment.js','writing-lab-scoring.js'].includes(file)
       ||digest(current.scoringSources.files[file])===digest(pin))){
     const projected={...current,scoringSources:structuredClone(priorSstForm)};
-    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved,projected))return true;
+    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved, projected, visited))return true;
   }
   // Keep pre-switch GPT SST attempts on their frozen provider and exact source
   // snapshot; only new attempts use Claude for SST.
@@ -587,7 +594,7 @@ function compatibleTransportUpgrade(saved, current) {
     &&Object.entries(priorSst.files).every(([file,pin])=>['full-mock/assessment.js','server.js','writing-lab.js'].includes(file)
       ||digest(current.scoringSources.files[file])===digest(pin))){
     const projected={...current,scoringSources:structuredClone(priorSst)};
-    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved,projected))return true;
+    if(digest(saved)===digest(projected)||compatibleTransportUpgrade(saved, projected, visited))return true;
   }
   // Existing attempts remain on the policy they captured. Project this
   // reviewed expansion of the bands to the immediately preceding source set
@@ -606,7 +613,7 @@ function compatibleTransportUpgrade(saved, current) {
       ?deliveryPolicy.VERSION:deliveryPolicy.FREE_RESPONSE_VERSION;
     const prior={...current,configuration:{...current.configuration,delivery:{...current.configuration.delivery,
       version:projectedVersion}},scoringSources:sources};
-    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
   }
   // The explicit reassessment controller changed after the last deployment.
   // Project only that reviewed controller and this validator to the exact
@@ -621,7 +628,7 @@ function compatibleTransportUpgrade(saved, current) {
     const sources=structuredClone(current.scoringSources);
     for(const file of ['full-mock/assessment.js','full-mock/delivery-reassessment.js'])sources.files[file]=structuredClone(priorReassessment.files[file]);
     const prior={...current,scoringSources:sources};
-    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved,prior))return true;
+    if(digest(saved)===digest(prior)||compatibleTransportUpgrade(saved, prior, visited))return true;
   }
   // Existing Full Mocks retain their original acoustic bands when pending
   // delivery work resumes. This exact projection is for validation only;
@@ -1345,7 +1352,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, retiredAudioReviewPins.previousFiles['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, mockPronScorePins[0].previousFiles['full-mock/adapters.js'].sha256, retiredAudioReviewPins.previousFiles['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,
