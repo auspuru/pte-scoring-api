@@ -251,7 +251,7 @@ for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
    }
    azureCalls++;
    if(azureCalls===1)throw Error('Synthetic Azure outage');
-   return {deliveryVersion:deliveryBandPolicy,deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4},fluency:{score:null},
+   return {deliveryVersion:deliveryBandPolicy,deliveryProvider:'azure-speech-pronunciation',pronunciation:{score:4,pronScore:84.6},fluency:{score:null},
     deliveryEvidence:{sufficient:true,fluencyCoverageHold:true},deliveryFailureTraits:['fluency']};
   }});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -277,6 +277,7 @@ for(const [contentVersion,fluencyPolicy,deliveryBandPolicy] of [
  const done=await (await request('/attempts/'+id)).json();assert.equal(done.assessment.status,'complete');assert.equal(done.status,'submitted');
  const recovered=done;
  assert.deepEqual([recovered.result.total,recovered.result.pronunciation.score,recovered.result.fluency.score],[2,4,5]);
+ assert.equal(recovered.result.pronunciation.pronScore,84.6);
  assert.equal(calls,1);assert.equal(azureCalls,2);assert.equal(fluencyRetries,1);
  await request('/attempts/'+id+'/submit',{background:true});await lab.waitForAssessments();
  const reopened=await (await request('/attempts/'+id)).json();

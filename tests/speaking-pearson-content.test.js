@@ -254,3 +254,30 @@ test('RTS practice sends all seven bands to OpenAI for different situations only
       }});
   }
 });
+
+test('new Repeat Sentence practice grants full credit at 80% without changing the legacy mark', async () => {
+  const ten = 'The local library opens early for students during exam week';
+  const twelve = ten + ' this year';
+  const score = (text, transcript, repeatContentPolicy) => policy.grade({type:'rs',text},recording,{
+    convert,singleReview:true,repeatContentPolicy,
+    review:async()=>({...candidate(0),transcript,quote:''})
+  });
+  const current = policy.PRACTICE_REPEAT_80;
+  const eight = 'The local library opens early for students during';
+  const boundary = await score(ten,'um '+eight,current);
+  assert.equal(boundary.total,3);
+  assert.deepEqual(boundary.contentReview.marks,[3]);
+  assert.match(boundary.overview,/8 of 10 reference words in order \(80%\)/);
+  assert.equal((await score(ten,eight)).total,2);
+  const transposed = await score('one two three four five','one three two four five',current);
+  assert.equal(transposed.total,3);
+  assert.match(transposed.overview,/4 of 5 reference words in order \(80%\)/);
+  assert.equal((await score('one two three four five','one three two four five')).total,2);
+  const interruption = await score('one two three four five','one two three some extra words four five',current);
+  assert.equal(interruption.total,3);
+  assert.match(interruption.overview,/5 of 5 reference words in order \(100%\)/);
+  assert.equal((await score(ten,'The local library opens early for students',current)).total,2);
+  assert.equal((await score(twelve,'The local library opens early for students during exam',current)).total,2);
+  assert.equal((await score(twelve,ten,current)).total,3);
+  assert.equal((await score(ten,'students early library opens the for during local',current)).total < 3,true);
+});

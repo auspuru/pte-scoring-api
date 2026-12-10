@@ -12546,7 +12546,7 @@ function ensureSpeakingRuntimeLoaded() {
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
   speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-3259f08f2706', 'speaking practice'))
+    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-56cb547df3f9', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;

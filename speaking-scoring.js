@@ -6,24 +6,33 @@ const spokenSummary = require('./spoken-summary-policy');
 const situationPolicy = require('./situation-content-policy-developed');
 const tokens = text => String(text || '').toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) || [];
 const repeatFunctionWords = new Set('a an the am is are was were be been being do does did have has had can could may might must shall should will would i me my you your he him his she her it its we us our they them their this that these those in on at of by to for from with as and or but if so not'.split(' '));
-function align(expected, actual) {
+function align(expected, actual, replacementCost=1) {
   const a = tokens(expected), b = tokens(actual), width = b.length + 1;
   const d = new Uint16Array((a.length + 1) * width);
   for (let i=0;i<=a.length;i++) d[i*width]=i;
   for (let j=0;j<=b.length;j++) d[j]=j;
   for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
-    d[i*width+j]=Math.min(d[(i-1)*width+j]+1,d[i*width+j-1]+1,d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:1));
+    d[i*width+j]=Math.min(d[(i-1)*width+j]+1,d[i*width+j-1]+1,d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:replacementCost));
   const changes=[];let i=a.length,j=b.length;
   while(i||j) {
-    if(i&&j&&d[i*width+j]===d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:1)) {
+    if(i&&j&&d[i*width+j]===d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:replacementCost)) {
       changes.push({kind:a[i-1]===b[j-1]?'correct':'replacement',expected:a[--i],actual:b[--j]});
     } else if(i&&d[i*width+j]===d[(i-1)*width+j]+1) changes.push({kind:'omission',expected:a[--i]});
     else changes.push({kind:'insertion',actual:b[--j]});
   }
   return { changes:changes.reverse(), errors:d[a.length*width+b.length], words:a.length };
 }
-function repeatAlignment(expected, actual) {
+function repeatAlignment(expected, actual, {orderedMatches=false}={}) {
   const ref=tokens(expected), words=tokens(actual).filter(w=>!['um','uh','erm','hmm'].includes(w));
+  if (orderedMatches) {
+    // With substitutions priced as two edits, this minimizes unmatched words
+    // across the whole response and maximizes matches in order.
+    const result=align(ref.join(' '),words.join(' '),2);
+    while (result.changes[0]?.kind==='insertion') result.changes.shift();
+    while (result.changes.at(-1)?.kind==='insertion') result.changes.pop();
+    result.correct=result.changes.filter(change=>change.kind==='correct').length;
+    return result;
+  }
   // Semiglobal edit distance: Pearson ignores leading/trailing material for RS content.
   const width=words.length+1, rows=ref.length+1, d=new Uint16Array(rows*width), starts=new Uint16Array(rows*width);
   for(let j=0;j<width;j++)starts[j]=j;
@@ -38,17 +47,17 @@ function repeatAlignment(expected, actual) {
   return result;
 }
 function base(maximum) { return {version:VERSION,maximum,assessment:'Content-only practice estimate',pronunciation:null,fluency:null,deliveryStatus:'Teacher review — not assessed by AI',source:require('./content/speaking-bank').source}; }
-function exact(q,text,{requireMeaningfulRepeat=false}={}) {
-  const r=q.type==='rs'?repeatAlignment(q.text,text):align(q.text,text);
+function exact(q,text,{requireMeaningfulRepeat=false,orderedMatches=false}={}) {
+  const r=q.type==='rs'?repeatAlignment(q.text,text,{orderedMatches}):align(q.text,text);
   const earned=Math.max(0,r.words-r.errors),matched=r.changes.filter(c=>c.kind==='correct').length;
   // "Almost nothing" is operationalised conservatively as 0–1 matched words.
   const onlyFunctionWords=q.type==='rs'&&requireMeaningfulRepeat&&matched>0&&r.errors>0&&
     r.changes.every(change=>change.kind!=='correct'||repeatFunctionWords.has(change.expected));
-  const total=q.type==='ra'?earned:r.errors===0?3:matched<=1||onlyFunctionWords?0:matched/r.words>=.5?2:1;
+  const total=q.type==='ra'?earned:(r.errors===0||orderedMatches&&matched*5>=r.words*4)?3:matched<=1||onlyFunctionWords?0:matched/r.words>=.5?2:1;
   const mistakes=r.changes.filter(c=>c.kind!=='correct');
   return {...base(q.type==='ra'?r.words:3),total,
     ...(onlyFunctionWords?{zeroReason:'Only common function words matched the reference sentence.'}:{}),
-    overview:onlyFunctionWords?'Only common function words matched. Repeat the main words and ideas from the sentence.':mistakes.length?`${matched} of ${r.words} reference words were matched in sequence. Check the highlighted differences against your recording.`:'All reference words were reproduced in order in the confirmed transcript.',
+    overview:orderedMatches&&q.type==='rs'&&r.words?`You matched ${matched} of ${r.words} reference words in order (${Math.floor(matched*100/r.words)}%).`:onlyFunctionWords?'Only common function words matched. Repeat the main words and ideas from the sentence.':mistakes.length?`${matched} of ${r.words} reference words were matched in sequence. Check the highlighted differences against your recording.`:'All reference words were reproduced in order in the confirmed transcript.',
     strengths:matched?[`${matched} reference words are present in the expected sequence.`]:[],
     improvements:mistakes.length?['Listen back and verify the transcript first; speech recognition can omit or replace words.','Practise the highlighted phrase, then repeat the complete passage or sentence.']:['Keep reproducing the exact wording. Ask your teacher to review the recording for pronunciation and fluency.'],
     changes:r.changes, matched, errors:r.errors,

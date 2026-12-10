@@ -560,10 +560,12 @@
         :result?.deliveryComparisons?.azure?.status==='pending'?'Pending':delivery.stale?'Update available':'Unavailable';
       function card(label,value,kind,status,feedback='') {
         const ready=hasScore(value);
+        const pronScore=kind==='pronunciation'?delivery.pronunciation?.pronScore:null;
         return '<article class="speaking-metric '+kind+(ready?' is-ready':' is-pending')+'"><span class="speaking-metric-label">'+label+'</span>'
           +(ready?'<div class="speaking-metric-value"><strong>'+esc(value.score)+'</strong>'
             +(value.maximum!=null?'<span>/ '+esc(value.maximum)+'</span>':'')+'</div>'
             :'<span class="speaking-metric-status">'+status+'</span>')
+          +(ready&&Number.isFinite(pronScore)&&pronScore>=0&&pronScore<=100?'<small>Azure PronScore <strong>'+esc(pronScore)+'/100</strong></small>':'')
           +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+feedback+'</article>';
       }
       const showDelivery=showSavedMarks&&!result?.contentGate;
@@ -748,6 +750,14 @@
           +(mistakes.length?'<div class="speaking-word-diff speaking-word-errors">'+mistakes.map(c=>'<span class="'+c.kind+'" title="'+esc(c.kind)+'">'+(c.kind==='replacement'?esc(c.actual)+' → '+esc(c.expected):c.kind==='omission'?'Missing: '+esc(c.expected):'Extra: '+esc(c.actual))+'</span>').join('')+'</div>':'<p class="speaking-success-note">All reference words matched.</p>')
           +'<details class="speaking-inner-details"><summary>View full word-by-word comparison</summary><div class="speaking-word-diff">'+wordChanges.map(c=>'<span class="'+c.kind+'" title="'+esc(c.kind)+'">'+(c.kind==='replacement'?esc(c.actual)+' → '+esc(c.expected):c.kind==='omission'?'Missing: '+esc(c.expected):c.kind==='insertion'?'Extra: '+esc(c.actual):esc(c.actual))+'</span>').join('')+'</div></details></div>'
         : '';
+      const scriptedEvidence=r.scriptedContentEvidence;
+      const completeness=scriptedEvidence?.completeness;
+      const miscues=scriptedEvidence?.miscues||[];
+      const wordCheck=!contentPending&&(Number.isFinite(completeness)||miscues.length)
+        ? '<details class="speaking-inner-details"><summary>Azure word check</summary>'
+          +(Number.isFinite(completeness)?'<p>Completeness <strong>'+esc(completeness)+'/100</strong></p>':'')
+          +(miscues.length?list(miscues.map(({word,errorType})=>(errorType==='Omission'?'Possible omission: ':'Possible extra word: ')+word)):'')
+          +'</details>' : '';
       const providerComparison=r.deliveryComparisons?'<section class="speaking-provider-scores" id="speaking-provider-scores" aria-live="polite">'+providerScores(r)+'</section>':'';
       return '<div class="speaking-result-head"><div><span class="speaking-kicker">Your result</span><h3>'+esc(r.overview)+'</h3></div><span class="speaking-result-label">Practice estimate</span></div>'
         +providerComparison
@@ -762,6 +772,7 @@
         +'</div>')
         +(r.coverage?'<details class="speaking-inner-details speaking-content-breakdown"><summary>View detailed content coverage</summary><div class="speaking-coverage">'+r.coverage.map(c=>'<article><span class="speaking-status '+c.status+'">'+esc(c.status)+'</span><h4>'+esc(c.point)+'</h4>'+(c.evidence?'<blockquote>“'+esc(c.evidence)+'”</blockquote>':'')+'<p>'+esc(c.feedback)+'</p></article>').join('')+'</div></details>':'')
         +comparison
+        +wordCheck
         +learningVideos()
         +'<p class="speaking-result-disclaimer">'+esc(r.deliveryAssessment||'Content and delivery scores are independent practice estimates and are not Pearson scores.')+'</p>';
     }

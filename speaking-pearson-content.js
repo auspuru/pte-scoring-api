@@ -139,7 +139,9 @@ async function reviewFixture({wav,seconds,question,fixtureReply,pass,scoreRepeat
 }
 
 const plain = (value,limit) => typeof value === 'string' && value.trim() && value.length <= limit;
-function verify(question,raw,seconds,scoreRepeatTranscript) {
+const PRACTICE_REPEAT_80 = 'practice-repeat-content-80-v1';
+
+function verify(question,raw,seconds,scoreRepeatTranscript,repeatContentPolicy) {
   const p = pronunciation.assessmentFrom(raw?.pronunciation,seconds);
   if (typeof raw?.transcript !== 'string' || raw.transcript.length > 6000 || !plain(raw.overview,550) ||
       !plain(raw.improvement,400) || typeof raw.quote !== 'string' || raw.quote.length > 200) return {pronunciation:p};
@@ -147,7 +149,7 @@ function verify(question,raw,seconds,scoreRepeatTranscript) {
   if (quote && !text.toLowerCase().includes(quote.toLowerCase())) return {pronunciation:p};
   const maximum = contentMaximum(question);
   if (!maximum) return {pronunciation:p};
-  let total = raw.total, changes;
+  let total = raw.total, changes, repeatFeedback;
   if (question.type === 'ra') {
     if (!Number.isInteger(raw.total)) return {pronunciation:p};
     const difference = align(question.text,text);
@@ -155,7 +157,10 @@ function verify(question,raw,seconds,scoreRepeatTranscript) {
     changes = difference.changes;
   } else if (scoreRepeatTranscript) {
     if (!Number.isInteger(raw.total) || raw.total < 0 || raw.total > 6 || !tokens(question.text).length || !tokens(text).length) return {pronunciation:p};
-    ({total,changes} = exact(question,text));
+    const orderedMatches = repeatContentPolicy === PRACTICE_REPEAT_80;
+    const result = exact(question,text,{orderedMatches});
+    ({total,changes} = result);
+    if (orderedMatches) repeatFeedback=result.overview;
   } else if (question.type === 'rs') {
     const difference = repeatAlignment(question.text,text);
     if (total === 3 && difference.errors !== 0 || total === 2 && difference.correct / difference.words < 0.5 ||
@@ -170,7 +175,7 @@ function verify(question,raw,seconds,scoreRepeatTranscript) {
     : issue?.kind === 'omission' ? `The word “${issue.expected}” was missing from your response.`
     : issue ? `You added the word “${issue.actual}”.` : 'You reproduced the words in the correct order.';
   return {pronunciation:p, content:{total,maximum,transcript:text,quote,
-    overview:changes ? exactOverview : raw.overview.trim(),improvements:[changes ? 'Practise the exact words in short groups, then say them together.' : raw.improvement.trim()],
+    overview:repeatFeedback ?? (changes ? exactOverview : raw.overview.trim()),improvements:[changes ? 'Practise the exact words in short groups, then say them together.' : raw.improvement.trim()],
     ...(changes?{changes}:{})}};
 }
 
@@ -220,7 +225,7 @@ async function reviewSemantic(review,options,distinguishValidation) {
 
 // Historical evidence can be exercised with explicit offline fixtures. Live
 // assessment uses the transcript reviewer and never enters this adapter.
-async function grade(question,recording,{fixtureReply,review=typeof fixtureReply==='function'?reviewFixture:null,convert=toWav,model,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false,practiceRts=false,timeoutMs}={}) {
+async function grade(question,recording,{fixtureReply,review=typeof fixtureReply==='function'?reviewFixture:null,convert=toWav,model,scoreRepeatTranscript=false,singleReview=false,distinguishValidation=false,practiceRts=false,repeatContentPolicy,timeoutMs}={}) {
   if (typeof review!=='function' || !hasRubric(question?.type) || !recording?.data || !recording.hash) return null;
   if (createHash('sha256').update(Buffer.from(recording.data,'base64')).digest('hex') !== recording.hash) return null;
   const {wav,seconds} = await convert(recording);
@@ -238,7 +243,7 @@ async function grade(question,recording,{fixtureReply,review=typeof fixtureReply
       content = await reviewSemantic(review,{...input,semantic},distinguishValidation);
     } else {
       const candidate = await review(input);
-      content = verify(question,candidate,seconds,scoreRepeatTranscript).content;
+      content = verify(question,candidate,seconds,scoreRepeatTranscript,repeatContentPolicy).content;
       if (!content && candidate?.total !== null) return unverifiedReview(distinguishValidation);
     }
     if (!content) return null;
@@ -274,4 +279,4 @@ function confirmed(result,recording,{singleReview=false}={}) {
   return review?.marks?.filter(mark=>mark === result.total).length >= 2;
 }
 
-module.exports = {VERSION,SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3,singleReviewVersion,hasRubric,grade,confirmed};
+module.exports = {PRACTICE_REPEAT_80,VERSION,SINGLE_REVIEW_VERSION,SINGLE_REVIEW_V2,SINGLE_REVIEW_V3,singleReviewVersion,hasRubric,grade,confirmed};

@@ -12,7 +12,7 @@ function gradeTranscript(question, transcript, review, { describeImagePolicy }) 
 }
 
 function create({ transcribe, callModel, model, gradeContent = gradeTranscript }) {
-  return async function assessContent(question, recording, { singleReview, timeoutMs, remainingTimeout, describeImagePolicy, savedTranscript } = {}) {
+  return async function assessContent(question, recording, { singleReview, timeoutMs, remainingTimeout, describeImagePolicy, savedTranscript, repeatContentPolicy } = {}) {
     if (!content.hasRubric(question?.type) || typeof recording?.data !== 'string' || !recording.hash) return null;
     const audio = Buffer.from(recording.data, 'base64');
     if (!audio.length || createHash('sha256').update(audio).digest('hex') !== recording.hash) return null;
@@ -45,7 +45,7 @@ function create({ transcribe, callModel, model, gradeContent = gradeTranscript }
       }
     };
     const result = exact
-      ? scoring.exact(question, transcript, { requireMeaningfulRepeat: true })
+      ? scoring.exact(question, transcript, { requireMeaningfulRepeat: true, orderedMatches: question.type === 'rs' && repeatContentPolicy === content.PRACTICE_REPEAT_80 })
       : await gradeContent(question, transcript, review, { describeImagePolicy });
     if (providerError) throw providerError;
     if (!result || result.maximum !== maximum || !Number.isInteger(result.total) || result.total < 0 || result.total > maximum ||

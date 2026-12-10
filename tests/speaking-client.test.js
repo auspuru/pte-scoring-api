@@ -58,7 +58,7 @@ async function deliveryReport(h,result,type='rts'){
 }
 test('Speaking saved feedback presents original question, scores and feedback before the recorded response',async()=>{
  const h=harness();
- const attempt=await deliveryReport(h,{total:0,maximum:6,pronunciation:{score:3,maximum:5},fluency:{score:2,maximum:4}});
+ const attempt=await deliveryReport(h,{total:0,maximum:6,pronunciation:{score:3,maximum:5,pronScore:84.6},fluency:{score:2,maximum:4}});
  const html=h.host.innerHTML,summary=html.match(/<section class="speaking-card speaking-score-summary"[\s\S]*?<\/section>/)?.[0];
  assert(summary);
  const question=html.indexOf('class="practice-feedback-question"');
@@ -70,12 +70,14 @@ test('Speaking saved feedback presents original question, scores and feedback be
  assert.match(summary,/speaking-metric content is-ready[^]*?Content[^]*?<strong>0<\/strong><span>\/ 6/);
  assert.match(summary,/speaking-metric pronunciation is-ready[^]*?Pronunciation[^]*?<strong>3<\/strong><span>\/ 5/);
  assert.match(summary,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong><span>\/ 4/);
+ assert.match(summary, /<strong>3<\/strong><span>\/ 5<\/span><\/div><small>Azure PronScore <strong>84\.6\/100<\/strong><\/small>/);
  assert.equal((html.match(/class="speaking-metrics"/g)||[]).length,1);
  assert.doesNotMatch(html,/Task mark 0 \/ 6/);
  attempt.result={...attempt.result,score_provisional:true,pronunciation:{score:null,maximum:5}};
  await h.click({speakingAttempt:attempt.id});
  assert.match(h.host.innerHTML,/speaking-metric content is-pending[^]*?Content[^]*?Pending<\/span>/);
  assert.match(h.host.innerHTML,/speaking-metric pronunciation is-pending[^]*?Pronunciation[^]*?Unavailable<\/span>/);
+ assert.doesNotMatch(h.host.innerHTML,/Azure PronScore/);
  assert.match(h.host.innerHTML,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong>/);
  h.controller.reset();
 });

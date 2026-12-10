@@ -12,7 +12,20 @@ test('partial content coverage cannot prevent an independent delivery judgment w
   assert.equal(azure.deliveryEvidence(question,'one',.4,{contentIndependent:true}).sufficient,false,'The audio sufficiency safeguards still apply.');
 });
 test('Azure retains its own acoustic marks for a partially repeated sentence instead of withholding them for content omissions',async()=>{
-  let calls=0;const result=await azure.assessRecording({mime:'audio/wav',data:wav(9.3).toString('base64')},{question,transcript,contentIndependent:true,apiKey:'test',endpoint:'https://speech.test',request:async()=>{calls++;return native();}});
+  let calls=0;const result=await azure.assessRecording({mime:'audio/wav',data:wav(9.3).toString('base64')},{
+    question,transcript,contentIndependent:true,includeScriptedContentEvidence:true,apiKey:'test',endpoint:'https://speech.test',
+    request:async(_,args)=>{
+      calls++;
+      const config=JSON.parse(Buffer.from(args.headers['Pronunciation-Assessment'],'base64').toString());
+      assert.equal(config.ReferenceText,question.text);
+      assert.equal(config.EnableMiscue,true);
+      const response=await native().json();
+      response.NBest[0].PronunciationAssessment.CompletenessScore=42;
+      response.NBest[0].Words.push({Word:'vacation',PronunciationAssessment:{ErrorType:'Omission'}});
+      return {ok:true,json:async()=>response};
+    }
+  });
+  assert.deepEqual(result.scriptedContentEvidence,{completeness:42,miscues:[{word:'vacation',errorType:'Omission'}]});
   assert.equal(calls,1);assert.equal(result.pronunciation.raw,90);assert.equal(result.pronunciation.score,3);assert.equal(result.fluency.raw,91);assert.equal(result.fluency.score,4);assert.equal(result.deliveryEvidence.sufficient,true);
   assert.equal(azure.band5(90,azure.FREE_RESPONSE_VERSION,{trait:'pronunciation',type:'rs'}),4);
 });

@@ -153,3 +153,17 @@ for (const nativeAzureFeedback of [false,true]) test('Full Mock reuses the trans
   assert.equal(assessed.stages.content.value.contentReview.model, model);
   assert.deepEqual([transcribes, reviews, delivery], [1, 2, 1]);
 });
+
+test('Repeat Sentence practice applies the 80% rule only with the saved practice policy', async () => {
+  const assess = create({
+    transcribe: async () => 'one three two four five',
+    callModel: () => assert.fail('Word matching needs no content model')
+  });
+  const question = { type: 'rs', text: 'one two three four five' };
+  const saved = await assess(question, recording, { singleReview: true });
+  const practice = await assess(question, recording, { singleReview: true, repeatContentPolicy: content.PRACTICE_REPEAT_80 });
+  assert.equal(saved.total, 2);
+  assert.equal(practice.total, 3);
+  assert.deepEqual(practice.contentReview.marks, [3]);
+  assert.match(practice.overview, /4 of 5 reference words in order \(80%\)/);
+});

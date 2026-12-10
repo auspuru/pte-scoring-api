@@ -168,6 +168,7 @@ test('Audio delivery parses Azure pronunciation data and maps it to PTE-style /5
   ]}]};
   const parsed=delivery.extractAssessment(raw);assert.equal(parsed.accuracy,86);assert.equal(parsed.fluency,82);assert.equal(parsed.words[0].word,'environmental');
   const combined=delivery.aggregate([{...parsed,weight:25}]);
+  assert.equal(combined.pronunciation.pronScore,84);
   assert.equal(combined.pronunciation.score,4);assert.equal(combined.pronunciation.maximum,5);assert.equal(combined.pronunciation.descriptor,'Advanced');assert.equal(combined.fluency.score,3);assert.equal(combined.fluency.descriptor,'Good');assert.equal(combined.pronunciation.words.length,1);
   let sent;
   const assessed=await delivery.azureAssess(Buffer.alloc(100), 'The full scripted reference.', {apiKey:'azure-test',endpoint:'https://example.cognitiveservices.azure.com/stt/speech/recognition/conversation/cognitiveservices/v1',locale:'en-AU',scripted:true,request:async(url,args)=>{

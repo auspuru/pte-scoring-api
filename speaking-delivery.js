@@ -266,7 +266,7 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       score:pronunciationBand,maximum:5,raw:pronunciationRaw,
       descriptor:enough?descriptor('pronunciation',pronunciationBand):'',
       coaching:enough?coaching('pronunciation',{score:pronunciationBand,accuracy,prosody,words:weakest}):'',
-      accuracy,prosody,completeness,words:weakest,
+      accuracy,prosody,completeness,pronScore:usesProsody?comparison?.pronunciationComposite??null:average('pronScore'),words:weakest,
       ...(monotone===undefined?{}:{monotone})
     },
     fluency:{
@@ -422,7 +422,7 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,includeScriptedContentEvidence=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
@@ -444,7 +444,7 @@ async function assessRecording(recording,{
   const acoustic = usePraat ? Promise.resolve().then(()=>
     require('./speaking-praat').replayEvidence(fullWav,wavSeconds(fullWav),{maxPauses:combineEvidence?4:2})).catch(()=>[]) : [];
   const scriptedReference=['ra','rs'].includes(question?.type)?String(question?.text||'').trim():'';
-  const results=[];let fallbackCursor=0,totalSeconds=0;
+  const results=[];let fallbackCursor=0,totalSeconds=0,scriptedContentEvidence;
   for(let i=0;i<chunks.length;i++){
     const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex');
     const cacheKey=usesProsody?bandPolicy+':'+chunkHash:chunkHash,cached=chunkCache[cacheKey]||{};
@@ -471,6 +471,13 @@ async function assessRecording(recording,{
     if(!reference)continue;
     await checkpointChunk(cacheKey,{transcript:reference});
     const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale:usesProsody?'en-US':locale,scripted,request,timeoutMs:requestBudget()});
+    if (includeScriptedContentEvidence && scripted) {
+      scriptedContentEvidence = {
+        completeness: assessed.completeness,
+        miscues: assessed.words.filter(word => ['Omission','Insertion'].includes(word.errorType))
+          .map(({word,errorType}) => ({word,errorType}))
+      };
+    }
     if(!usesProsody||hasProsody(assessed)&&hasRecognizedSpeech(assessed)){
       await checkpointChunk(cacheKey,{transcript:reference,result:assessed});
     }
@@ -481,6 +488,7 @@ async function assessRecording(recording,{
   const evidence=deliveryEvidence(question,confirmed,totalSeconds,{contentIndependent});
   const shortSpeechReview=reviewShortSpeech&&contextual&&confirmedWords.length>0&&totalSeconds>0&&!evidence.sufficient;
   const result=aggregate(results,{evidence,bandPolicy,questionType:question?.type});
+  if(scriptedContentEvidence)result.scriptedContentEvidence=scriptedContentEvidence;
   if(shortSpeechReview)result.deliveryEvidence={...result.deliveryEvidence,shortSpeechReview:true};
   const observations=await acoustic;
   if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
