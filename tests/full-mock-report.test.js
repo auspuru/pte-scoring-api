@@ -484,3 +484,31 @@ test('student reports and history display indices out of 90 without modifying th
   assert.deepEqual(range.practiceIndexRange, { low:87, high:101 });
   assert.deepEqual(collapsed.practiceIndexRange, { low:92, high:99 });
 });
+
+test('New Full Mock scoring freezes prosody and reports converted delivery without raw diagnostics',()=>{
+  const delivery=require('../speaking-delivery');
+  const engine=assessment.createEngine({store:{},paper,prosodyDelivery:true});
+  assert.equal(engine.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
+  const state=complete(engine.snapshot),index=paper.questions.findIndex(row=>row.question.type==='rs');
+  const candidate=paper.questions[index],job=state.assessment.items[candidate.id];
+  job.result=adapters.result(candidate.question,{content:3,pronunciation:4.15,fluency:3.35});
+  job.stages.delivery={status:'complete',traits:{
+    pronunciation:{score:4.15,raw:83,provider:'azure-speech-pronunciation'},
+    fluency:{score:3.35,raw:67,provider:'azure-speech-pronunciation',measure:'prosody'}
+  }};
+  job.stages.nativeAzure={status:'complete',value:{nativeFeedback:{locale:'en-US',accuracy:83,fluency:98,prosody:67}}};
+  const item=reports.buildReport(paper,state).items[index],markup=renderer.review(item);
+  assert.equal(item.feedback.criteria.find(row=>row.key==='pronunciation').score90,74.7);
+  assert.equal(item.feedback.criteria.find(row=>row.key==='fluency').score90,60.3);
+  for(const key of ['raw','nativeAzure','nativeFeedback'])assert.equal(Boolean(containsKey(item,key)),false);
+  assert.doesNotMatch(markup,/Raw Azure|\/100/);
+  assert.match(markup,/Fluency/);
+  const historical=complete();
+  assert.doesNotThrow(()=>engine.validate(historical));
+  assert.notEqual(historical.assessment.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
+  const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
+  const old=structuredClone(historical.assessment.snapshot);
+  Object.assign(old.scoringSources.files,pins.previousFiles);
+  assert.equal(digest(old.scoringSources),pins.previousDigest);
+  assert.doesNotThrow(()=>engine.validate(complete(old)));
+});

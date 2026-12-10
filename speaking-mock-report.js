@@ -6,6 +6,7 @@ const {hash}=require('./scoring-jobs');
 const completion=require('./speaking-mock-completion');
 const fluency=require('./speaking-fluency');
 const pearson=require('./speaking-pearson-content');
+const delivery=require('./speaking-delivery');
 
 const VERSION='speaking-task-weighted-azure-2026-11-11.1';
 const PROVISIONAL_AFTER_MS=10*60*1000;
@@ -50,8 +51,9 @@ function exclusionFor(a,q,index){
   if(value?.reason==='instructor-review-unavailable')return require('./mock-result-review').speakingExclusion(a,q,a.responses?.[index],index,value)?value:null;
   return validExclusion(value,q,a.responses?.[index],index,a.id)&&(value.reason!=='deadline-unattempted'||require('./speaking-mock-submission').validRelease(a))?value:null;
 }
-function deliveryTraits(response,provider,policy){
+function deliveryTraits(response,provider,policy,bandPolicy){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
+  const prosodyScoring=bandPolicy===delivery.PRACTICE_PROSODY_VERSION;
   const azureOnly=!!fluency.contentVersionFor(policy);
   const effective=strict?original:manual.effective(response,provider),values={},missing=[],manualTraits=[];
   for(const name of ['pronunciation','fluency']){
@@ -63,14 +65,17 @@ function deliveryTraits(response,provider,policy){
       recordingMatchedAzure&&original.deliveryVersion===require('./speaking-delivery').STRICT_VERSION||
       original?.deliveryProvider==='openai-pearson'&&original.recordingHash===response?.recording?.hash&&!!original.recordingHash&&
       (name==='fluency'?trait?.fluencyPolicy===policy:pearsonPronunciation(response)?.score===score);
-    const valid=vetted&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)
+    const prosodyConfirmed=!prosodyScoring||override||
+      recordingMatchedAzure&&original.deliveryVersion===bandPolicy&&bounded(trait?.raw,100)&&
+      (name!=='fluency'||trait.measure==='prosody');
+    const valid=vetted&&prosodyConfirmed&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)
       &&(override||original?.status==='assessed'&&!unavailable(original)&&fresh&&original.deliveryEvidence?.sufficient!==false);
-    values[name]=valid?score:null;
+    values[name]=valid?(prosodyScoring&&!override?trait.raw/20:score):null;
     if(!valid)missing.push(name);else if(override)manualTraits.push(name);
   }
   return {...values,missing,manualTraits};
 }
-function confirmedInsufficientSpeech(q,response,provider){
+function confirmedInsufficientSpeech(q,response,provider,bandPolicy){
   // This is a terminal practice-credit policy, not an invented acoustic grade.
   // Only a successful, recording-matched Azure assessment can establish it.
   const result=response?.[provider],evidence=result?.deliveryEvidence;
@@ -79,6 +84,8 @@ function confirmedInsufficientSpeech(q,response,provider){
     ||response.transcriptionStatus!=='assessed'||!response.transcript?.trim()
     ||evidence?.sufficient!==false||!Number.isFinite(evidence.durationSeconds)||evidence.durationSeconds<=0
     ||!Number.isInteger(evidence.spokenWords)||evidence.spokenWords<1||result.deliveryFailureTraits?.length)return false;
+  if(bandPolicy===delivery.PRACTICE_PROSODY_VERSION&&
+    (result.deliveryVersion!==bandPolicy||result.fluency?.measure!=='prosody'))return false;
   for(const name of ['pronunciation','fluency'])if(!bounded(result[name]?.raw,100)||unavailable(result[name]))return false;
   const expected=require('./speaking-delivery').deliveryEvidence(q,response.transcript,evidence.durationSeconds,{contentIndependent:true});
   return !expected.sufficient&&expected.spokenWords===evidence.spokenWords;
@@ -112,8 +119,9 @@ function questionResult(a,q,response,index,provider){
   if(!validResponseContent(q,response,policy))return {...base,status:'pending',missing:['content']};
   const content=response.content.total;
   if(content===0)return {...base,status:'content-gated',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
-  const traits=deliveryTraits(response,provider,policy);
-  if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider)){
+  const bandPolicy=a.assessmentProfile?.deliveryBandPolicy;
+  const traits=deliveryTraits(response,provider,policy,bandPolicy);
+  if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider,bandPolicy)){
     const pronunciation=traits.pronunciation??0,fluency=traits.fluency??0;
     return {...base,...traits,content,pronunciation,fluency,status:'insufficient-speech',missing:[],
       total:content+pronunciation+fluency,deliveryNote:INSUFFICIENT_SPEECH_NOTE,deliveryCreditPolicy:'minimum-speech-no-credit-v1'};

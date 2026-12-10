@@ -29,6 +29,9 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const makeEngine=()=>createEngine({store,paper,now:()=>now,adapters:{assess:async()=>{providerCalls++;throw Error('Provider should not be called');}}});
  const pins=require('../content/full-mock/portal-audit-fixes-compatible-pins.json');
  const assessment=state.assessment;
+ const prosodyPins=require('../content/full-mock/mock-prosody-compatible-pins.json');
+ Object.assign(assessment.snapshot.scoringSources.files,prosodyPins.previousFiles);
+ assert.equal(digest(assessment.snapshot.scoringSources),prosodyPins.previousDigest);
  Object.assign(assessment.snapshot.scoringSources.files,pins.previousFiles);
  assert.equal(digest(assessment.snapshot.scoringSources),pins.previousDigest);
  assessment.snapshotHash=digest(assessment.snapshot);

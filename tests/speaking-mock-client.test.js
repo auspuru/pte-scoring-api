@@ -448,7 +448,7 @@ async function sampleReport(h,{paperIndex=0,processing=false}={}){
 }
 const escaped=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-test('Strict Azure Speaking Mock displays saved Prosody separately from scored traits',async t=>{
+test('Strict Azure Speaking Mock preserves historical marks without exposing raw delivery',async t=>{
  const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='rs');
  const {STRICT_VERSION}=require('../speaking-delivery');
  const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
@@ -472,15 +472,51 @@ test('Strict Azure Speaking Mock displays saved Prosody separately from scored t
  assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong>/);
  assert.match(feedback,/Oral fluency<strong>82\/90<\/strong>/);
  assert.match(feedback,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
- assert.match(feedback,/Prosody <strong>81\.6\/100<\/strong> · Feedback only/);
+ assert.doesNotMatch(feedback,/81\.6|Raw Azure|\/100/);
  const saved=await h.lab.store.get('alice',id),present=require('../speaking-mock').present;
  const scored=present(saved);
  delete saved.responses[index].azure.pronunciation.prosody;
  const withoutProsody=present(saved);
  assert.deepEqual(scored.speakingReport,withoutProsody.speakingReport);
- assert.equal(withoutProsody.responses[index].prosodyScore,undefined);
+ assert.equal(scored.responses[index].prosodyScore,undefined);
+ assert.equal(scored.responses[index].nativeAzure,undefined);
+ assert.equal(scored.responses[index].providers.azure.pronunciation.raw,undefined);
 });
 
+test('New Speaking Mock scales verified Azure prosody as Fluency and keeps valid partial marks',async t=>{
+ const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='rs');
+ const {PRACTICE_PROSODY_VERSION}=require('../speaking-delivery');
+ const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+ const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+ const report=require('../speaking-mock-report'),{present}=require('../speaking-mock');
+ await h.lab.store.update('alice',id,a=>{
+  a.assessmentProfile={fluencyPolicy:AZURE_CONTENT_VERSION,deliveryBandPolicy:PRACTICE_PROSODY_VERSION};
+  for(const response of a.responses){
+   Object.assign(response.content,{version:SINGLE_REVIEW_VERSION,recordingHash:response.recording.hash,
+    transcript:response.transcript,contentReview:{marks:[response.content.total]}});
+   Object.assign(response.azure,{deliveryVersion:PRACTICE_PROSODY_VERSION,deliveryProvider:'azure-speech-pronunciation',
+    recordingHash:response.recording.hash,pronunciation:{score:5,raw:94.7},fluency:{score:4,raw:81.6,measure:'prosody'},
+    nativeFeedback:{locale:'en-US',accuracy:94.7,fluency:91.1,prosody:81.6}});
+  }
+  return a;
+ });
+ await h.controller.open({history:true});await h.click({sm:'resume',id});await h.click({sm:'review',index:String(index)});
+ const saved=await h.lab.store.get('alice',id),dto=present(saved),answer=dto.responses[index],row=dto.speakingReport.azure.questions.find(row=>row.index===index);
+ assert.equal(row.pronunciation,94.7/20);
+ assert.equal(row.fluency,81.6/20);
+ assert.equal(answer.providers.azure.fluency.score90,73.4);
+ assert.equal(answer.providers.azure.pronunciation.score90,85.2);
+ assert.equal(answer.providers.azure.fluency.raw,undefined);
+ assert.equal(answer.providers.azure.nativeFeedback,undefined);
+ assert.match(h.nodes.get('sm-review-details').innerHTML,/Fluency<strong>73\.4\/90<\/strong>/);
+ assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/Oral fluency|\/100/);
+ const response=saved.responses[index];
+ response.azure.fluency={score:5,raw:91.1};
+ const partial=report.questionResult(saved,questions[index],response,index,'azure');
+ assert.equal(partial.pronunciation,94.7/20);
+ assert.equal(partial.fluency,null);
+ assert.deepEqual(partial.missing,['fluency']);
+});
 test('Speaking mock replay feedback displays measured pitch variation when available',async t=>{
  const h=await harness(t),{id}=await sampleReport(h);
  await h.lab.store.update('alice',id,a=>{

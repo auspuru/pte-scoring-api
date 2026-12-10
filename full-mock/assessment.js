@@ -201,6 +201,7 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/mock-prosody-compatible-pins.json'),
   require('../content/full-mock/portal-audit-fixes-compatible-pins.json'),
   require('../content/full-mock/verified-interruption-compatible-pins.json'),
   require("../content/full-mock/practice-list-navigation-compatible-pins.json"),
@@ -1094,9 +1095,12 @@ function scheduleRecovery(assessment, at, requireAll=false) {
   recovery.nextAt = at + Math.max(RECOVERY_DELAYS[requireAll?Math.min(recovery.retries,3):recovery.retries],providerDelay);
 }
 function createEngine({ store, adapters = createAdapters(), providerConfiguration = configuration(), previousAdapters, previousProviderConfiguration,
-  historicalAdapters = [], legacyAdapters, legacyProviderConfiguration, independentRecovery = null,
+  historicalAdapters = [], legacyAdapters, legacyProviderConfiguration, independentRecovery = null, prosodyDelivery = false,
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
-  const currentSnapshot = snapshot(providerConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
+  const useProsody=prosodyDelivery&&paper.module!=='listening';
+  const currentConfiguration=useProsody?{...providerConfiguration,delivery:{...providerConfiguration.delivery,
+    locale:'en-US',version:require('../speaking-delivery').PRACTICE_PROSODY_VERSION}}:providerConfiguration;
+  const currentSnapshot = snapshot(currentConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
   const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration);
   const previousConfiguration = previousAdapters && previousProviderConfiguration;
   const legacy = legacyAdapters && legacyProviderConfiguration;
@@ -1110,14 +1114,15 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const isActivePaper = paperHash === currentSnapshot.paperHash;
     const nativeMaxima = isActivePaper ? currentSnapshot.nativeMaxima : maximaForPaper(paperValue);
     const build = config => buildSnapshot(config, scoringSources, paperHash, nativeMaxima);
-    const current = isActivePaper ? currentSnapshot : build(providerConfiguration);
+    const current = isActivePaper ? currentSnapshot : build(currentConfiguration);
     const previous = previousConfiguration ? build(previousConfiguration) : null;
+    const beforeProsody=useProsody?build(providerConfiguration):null;
     const archived = historical.map(entry => ({ adapters:entry.adapters, snapshot:build(entry.providerConfiguration), resumeWithoutSnapshot:entry.resumeWithoutSnapshot }));
     const resume = archived.find(entry => entry.resumeWithoutSnapshot === true)
-      ?? { snapshot:previous ?? current, adapters:previous ? previousAdapters : adapters };
+      ?? { snapshot:previous ?? beforeProsody ?? current, adapters:previous ? previousAdapters : adapters };
     const preRts = preRtsSources ? deepFreeze({ ...resume.snapshot, scoringSources:preRtsSources }) : null;
     return [paperHash, { current, hash: digest(current), compatibleAdapters: new Map(), preRts, preRtsHash: preRts && digest(preRts),
-      preRtsAdapters:resume.adapters, previous, historical:archived, legacy:legacy ? build(legacy) : null }];
+      preRtsAdapters:resume.adapters, previous, beforeProsody, historical:archived, legacy:legacy ? build(legacy) : null }];
   }));
   const independent = require('./independent-recovery').createRunner({store,now,assemble,validate,assess:assessWithSnapshot,
     config:paper.module==='listening'?null:independentRecovery});
@@ -1130,10 +1135,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       if (cached) return cached;
       // Reuse a verified match for subsequent scoring stages of the same
       // frozen snapshot. Its integrity is still checked on every read.
-      const candidates = [[trusted.current, adapters], [trusted.previous, previousAdapters],
+      const candidates = [[trusted.current, adapters], [trusted.beforeProsody, adapters], [trusted.previous, previousAdapters],
         ...(trusted.historical || []).map(value => [value.snapshot, value.adapters]), [trusted.legacy, legacyAdapters]];
       for (const [candidate, adapter] of candidates) {
-        if (candidate && compatibleTransportUpgrade(saved.snapshot,candidate)) {
+        if (candidate && (saved.snapshotHash===digest(candidate)||compatibleTransportUpgrade(saved.snapshot,candidate))) {
           trusted.compatibleAdapters.set(saved.snapshotHash,adapter);
           return adapter;
         }
@@ -1534,7 +1539,9 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const fluencyPolicy = require('../speaking-fluency').azureContentPolicyFor(contentVersion)
       ?? (pin && fluencyHashes.includes(pin.sha256) ? pin.version : undefined);
     const singleEssayReview = state.assessment.snapshot.scoringSources.files['essay-assessment-service.js']?.version === require('../essay-assessment-service').SINGLE_REVIEW_VERSION;
-    const savedDelivery = state.assessment.snapshot.scoringSources.files['speaking-delivery.js']?.version;
+    const configuredDelivery=state.assessment.snapshot.configuration.delivery.version;
+    const savedDelivery=configuredDelivery===require('../speaking-delivery').PRACTICE_PROSODY_VERSION
+      ? configuredDelivery : state.assessment.snapshot.scoringSources.files['speaking-delivery.js']?.version;
     const nativeAzureFeedback=[nativeAzurePins.currentFiles,nativeAzurePins.prosodySdk.currentFiles].some(files=>
       state.assessment.snapshot.scoringSources.files['azure-continuous-delivery.js']?.sha256===files['azure-continuous-delivery.js']);
     const result = await adapter.assess(question, response, { ...options, fluencyPolicy, singleEssayReview,savedDelivery,backgroundAssessment:true,

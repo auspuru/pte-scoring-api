@@ -203,3 +203,25 @@ test('An explicit retry of invalid DI evidence uses the configured review model 
  assert.equal(repaired.status,'assessed');assert.equal(repaired.scores.content,6);assert.equal(calls,2);assert.equal(transcriptions,1);
  await service.assess(question,saved,{recording:{},previous:repaired.stages,run:3});assert.equal(calls,2);
 });
+
+test('New mock delivery weights Azure accuracy and prosody linearly and waits for missing prosody',async()=>{
+  const {PRACTICE_PROSODY_VERSION}=require('../speaking-delivery');
+  const question=q('rs');
+  let deliveries=0;
+  const service=adapters.createAdapters({transcribe:async()=>question.text,assessLegacyDelivery:async(_,options)=>{
+    assert.equal(options.bandPolicy,PRACTICE_PROSODY_VERSION);
+    deliveries++;
+    return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:PRACTICE_PROSODY_VERSION,
+      pronunciation:{score:4,raw:83},fluency:deliveries===1?{score:5,raw:98}:{score:3,raw:67,measure:'prosody'}};
+  }});
+  const options={recording:{},savedDelivery:PRACTICE_PROSODY_VERSION,completionPolicy:require('../full-mock/aggregation').ALL_QUESTIONS_POLICY};
+  const pending=await service.assess(question,response(),options);
+  assert.equal(pending.status,'failed');
+  assert.equal(pending.stages.delivery.traits.pronunciation.score,4.15);
+  assert.equal(pending.stages.delivery.traits.fluency,undefined);
+  const complete=await service.assess(question,response(),{...options,previous:pending.stages,run:2});
+  assert.equal(complete.status,'assessed');
+  assert.equal(complete.scores.pronunciation,4.15);
+  assert.equal(complete.scores.fluency,3.35);
+  assert.equal(complete.stages.delivery.traits.fluency.measure,'prosody');
+});

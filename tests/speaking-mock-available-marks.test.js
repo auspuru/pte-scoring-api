@@ -167,6 +167,46 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  assert.equal(report.summarize(saved).azure.assessedCount,27);
  assert.equal(saved.assessment.status,'ready');
 });
+test('Native Azure retries missing prosody once and preserves confirmed pronunciation',async t=>{
+ const {PRACTICE_PROSODY_VERSION}=require('../speaking-delivery');
+ const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
+ const {SINGLE_REVIEW_VERSION}=require('../speaking-pearson-content');
+ let calls=0;
+ const f=await fixture(t,{assessNativeAzure:async(recording,options)=>{
+  assert.equal(recording.hash,f.recording.hash);
+  assert.equal(options.bandPolicy,PRACTICE_PROSODY_VERSION);
+  assert.equal(options.nativeFeedback,true);
+  return {deliveryVersion:PRACTICE_PROSODY_VERSION,deliveryProvider:'azure-speech-pronunciation',
+    pronunciation:{score:4,raw:++calls===1?80:84},fluency:{score:calls===1?null:4,raw:calls===1?null:86,measure:'prosody'}};
+ }});
+ const before=await f.store.update(f.owner,f.id,a=>{
+  Object.assign(a.assessmentProfile,{fluencyPolicy:AZURE_CONTENT_VERSION,deliveryBandPolicy:PRACTICE_PROSODY_VERSION,nativeAzureFeedback:true});
+  a.assessment.status='processing';a.grading.status='processing';
+  for(const [i,q] of a.questions.entries()){
+   if(q.type==='intro')continue;
+   const r=a.responses[i],mark=content(q);
+   r.content={...mark,version:SINGLE_REVIEW_VERSION,transcript:r.transcript,recordingHash:r.recording.hash,contentReview:{marks:[mark.total]}};
+   r.azure={...r.azure,deliveryVersion:PRACTICE_PROSODY_VERSION,deliveryProvider:'azure-speech-pronunciation',
+     pronunciation:{score:4,raw:80},fluency:{score:4,raw:86,measure:'prosody'}};
+   if(i===f.index)delete r.azure;
+  }
+  return a;
+ });
+ await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
+ const [held]=await f.service.progressive.jobs.list(f.owner,f.id);
+ assert.equal(calls,1);
+ assert.deepEqual(held.data.stages.azure.detail.traits,['fluency']);
+ assert.equal(held.data.patch.azure.pronunciation.raw,80);
+ await f.service.progressive.recover();await f.service.waitForJobs();
+ const saved=await f.store.get(f.owner,f.id);
+ const result=report.questionResult(saved,saved.questions[f.index],saved.responses[f.index],f.index,'azure');
+ assert.equal(result.pronunciation,80/20);
+ assert.equal(result.fluency,86/20);
+ assert.equal(result.status,'scored');
+ assert.equal(calls,2);
+ await f.service.progressive.recover();await f.service.waitForJobs();
+ assert.equal(calls,2);
+});
 test('New Speaking results show provisional marks and recover delivery without replacing a mark',async t=>{
  let at=1000000,calls=0;
  const f=await fixture(t,{now:()=>at,assessAzure:async()=>{

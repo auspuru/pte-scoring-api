@@ -76,6 +76,7 @@ function deliveryTrait(raw, key, fluencyPolicy) {
       ...(typeof trait.allowanceApplied==='boolean' ? {allowanceApplied:trait.allowanceApplied} : {}),
       ...(trait.secondReview ? {secondReview:trait.secondReview} : {}) }
     : { provider:raw.deliveryProvider || 'azure', version:raw.deliveryVersion || raw.version, ...(Number.isFinite(trait.raw)?{raw:trait.raw}:{}) }),
+    ...(trait.measure==='prosody'?{measure:'prosody'}:{}),
     evidence: trait.evidence || [],
     descriptor:typeof trait.descriptor === 'string' ? trait.descriptor.slice(0, 2000) : '',
     coaching:typeof trait.coaching === 'string' ? trait.coaching.slice(0, 3000) : '',
@@ -141,6 +142,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
       const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);
       const bandPolicy=savedDelivery??require('../speaking-delivery').STRICT_VERSION;
+      const prosodyDelivery=bandPolicy===require('../speaking-delivery').PRACTICE_PROSODY_VERSION;
       const nativeDelivery=Boolean(nativeAzureFeedback&&singleReview&&bandPolicy===require('../speaking-delivery').STRICT_VERSION);
       if ((strict || singleReview) && contentOnly) return failed('content-unavailable');
       if(completionPolicy===require('./aggregation').COMPLETION_POLICY&&stages.transcription?.status!=='complete'&&quietRecording(recording)){
@@ -186,7 +188,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           total:content.total,maximum:limits.content,unavailableTraits:['pronunciation','fluency'],partialDelivery:completionPolicy,nativeVersion:content.version,stages};
       }
       const azureOnlyDelivery = strict && reviewFluency === null;
-      if (strict && !scriptedContent && !azureOnlyDelivery) {
+      if (strict && !scriptedContent && !azureOnlyDelivery && !prosodyDelivery) {
         const traits = recoverMissingDelivery ? {...stages.delivery?.traits} : {};
         const fluency = traits.fluency ? null : await stage('contextualFluency', () => contextualFluency.apply(recording, {fluency:{}},
           {question:q,transcript:content.transcript,review:reviewFluency,policyVersion:fluencyPolicy,...budget}),
@@ -211,24 +213,28 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           ...(previousReview?{review:previousReview}:{})};
         await checkpoint(stages);
         try {
-          raw = nativeDelivery ? nativeRaw : singleReview || scriptedContent || azureOnlyDelivery
+          raw = nativeDelivery ? nativeRaw : prosodyDelivery || singleReview || scriptedContent || azureOnlyDelivery
             ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true,...budget,
               ...(allQuestions?{reviewShortSpeech:true}:{}),
               ...(cacheDelivery?{chunkCache:chunks,previousReview,
                 checkpointChunk:async (hash,value)=>{chunks[hash]={...chunks[hash],...value};await checkpoint(stages);}
-              }:{}), bandPolicy:azureOnlyDelivery ? require('../speaking-delivery').STRICT_VERSION :
-                  savedDelivery??require('../speaking-delivery').STRICT_VERSION })
+              }:{}), bandPolicy:prosodyDelivery ? bandPolicy : azureOnlyDelivery ? require('../speaking-delivery').STRICT_VERSION : bandPolicy })
             : legacyDelivery
             ? await assessLegacyDelivery(recording, { question: q, transcript, transcribe: async () => transcript, contentIndependent: true, bandPolicy:deliveryPolicy,...budget })
             : require('../speaking-delivery').reband(await assessDelivery(recording,...(backgroundAssessment?[budget]:[])), { questionType:q.type, bandPolicy:deliveryPolicy });
-          if (reviewFluency !== null && !legacyDelivery && !traits.fluency && contextualFluency.supportedVersion(fluencyPolicy))
+          if (!prosodyDelivery && reviewFluency !== null && !legacyDelivery && !traits.fluency && contextualFluency.supportedVersion(fluencyPolicy))
             raw = await contextualFluency.apply(recording, raw, {question:q,transcript,review:reviewFluency,policyVersion:fluencyPolicy,...budget});
         }
         catch (caught) { error = caught; }
         for (const key of ['pronunciation','fluency']) if (traits[key] == null) {
-          if ((singleReview || azureOnlyDelivery) && raw?.deliveryProvider !== 'azure-speech-pronunciation') continue;
+          if ((prosodyDelivery || singleReview || azureOnlyDelivery) && raw?.deliveryProvider !== 'azure-speech-pronunciation') continue;
           const trait = deliveryTrait(raw,key,fluencyPolicy);
-          if (trait) traits[key] = trait;
+          if (!trait) continue;
+          if(prosodyDelivery){
+            if(!Number.isFinite(trait.raw)||trait.raw<0||trait.raw>100||key==='fluency'&&trait.measure!=='prosody')continue;
+            trait.score=trait.raw/20;
+          }
+          traits[key] = trait;
         }
         const review=cacheDelivery&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
         const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;

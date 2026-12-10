@@ -25,21 +25,25 @@ function confirmedPartialAzure(data,response){
   const azure=response?.azure,stage=data.stages?.azure;
   const validation=stage?.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation';
   const queued=data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY);
-  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data))&&!!fluency.contentVersionFor(data.fluencyPolicy)
-    &&azure?.recordingHash===data.recordingHash&&report.deliveryTraits(response,'azure',data.fluencyPolicy).missing.length===1;
+  const {missing}=report.deliveryTraits(response,'azure',data.fluencyPolicy,data.deliveryBandPolicy);
+  const missingNativeProsody=data.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&data.nativeAzureCompleted&&
+    (validation||queued)&&missing.length===1&&missing[0]==='fluency';
+  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data)||missingNativeProsody)
+    &&!!fluency.contentVersionFor(data.fluencyPolicy)&&azure?.recordingHash===data.recordingHash&&missing.length===1;
 }
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
-  profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{})});
+  profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),...prosodyProfile(a.assessmentProfile)});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
+const prosodyProfile=profile=>profile?.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION?{deliveryBandPolicy:profile.deliveryBandPolicy}:{};
 function questionJob(question,response,index,profile,patch={}){
   return {index,recordingHash:response.recording.hash,questionHash:hash(question),diBackend:profile?.diBackend||'academy',
     ...(question.type==='rts'?{rtsContentPolicyVersion:rtsContent.forSavedQuestion(question,profile?.rtsContentPolicyVersion).rtsContentPolicyVersion}:{}),
-    deliveryPolicy:profile?.deliveryPolicy||delivery.PREVIOUS_VERSION,
+    deliveryPolicy:profile?.deliveryPolicy||delivery.PREVIOUS_VERSION,...prosodyProfile(profile),
     ...(profile?.fluencyPolicy?{fluencyPolicy:profile.fluencyPolicy}:{}),
     ...(profile?.completionPolicy?{completionPolicy:profile.completionPolicy}:{}),patch,stages:{},version:VERSION};
 }
-function retainMarks(question,response,patch,policy){
+function retainMarks(question,response,patch,policy,bandPolicy){
   const marks={...patch};
   if(report.validResponseContent(question,response,policy))delete marks.content;
   if(response?.transcriptionStatus==='assessed'||response?.transcript?.trim()){
@@ -48,10 +52,10 @@ function retainMarks(question,response,patch,policy){
   }
   for(const provider of ['azure','gpt']){
     if(!marks[provider])continue;
-    const prior=report.deliveryTraits(response,provider,policy);
+    const prior=report.deliveryTraits(response,provider,policy,bandPolicy);
     if(prior.missing.length===0){delete marks[provider];continue;}
     const next={...marks[provider]};
-    const incoming=report.deliveryTraits({...response,[provider]:next},provider,policy);
+    const incoming=report.deliveryTraits({...response,[provider]:next},provider,policy,bandPolicy);
     if(prior.missing.length<2&&prior.missing.every(name=>incoming[name]===null)){delete marks[provider];continue;}
     for(const name of ['pronunciation','fluency'])if(prior[name]!==null&&response[provider]?.[name])next[name]=response[provider][name];
     marks[provider]=next;
@@ -112,9 +116,9 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       return {status:'needs_attention'};
     }
     const q=saved.question,original=saved.response,recording=original.recording;
-    if(d.fluencyPolicy!==saved.profile?.fluencyPolicy)return {status:'needs_attention'};
+    if(d.fluencyPolicy!==saved.profile?.fluencyPolicy||d.deliveryBandPolicy!==prosodyProfile(saved.profile).deliveryBandPolicy)return {status:'needs_attention'};
     const profile={assessmentProfile:saved.profile};
-    const deliveryTraits=(value,provider)=>report.deliveryTraits(value,provider,d.fluencyPolicy);
+    const deliveryTraits=(value,provider)=>report.deliveryTraits(value,provider,d.fluencyPolicy,d.deliveryBandPolicy);
     const contentQuestion=rtsContent.forSavedQuestion(q,saved.profile?.rtsContentPolicyVersion);
     if(q.type==='rts'&&contentQuestion.rtsContentPolicyVersion!==(d.rtsContentPolicyVersion??rtsContent.LEGACY_VERSION))return {status:'needs_attention'};
     const available=[completion.VERSION,completion.REQUIRED_VERSION].includes(d.completionPolicy?.version)
@@ -129,7 +133,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       return {status:reason==='quiet-audio'||requireAll&&reason==='unintelligible-audio'?'ready':'needs_attention'};
     };
     await ctx.save(data=>{for(const name of retiredStages(q,response().content))if(data.stages[name])data.stages[name]={...data.stages[name],status:'retired',retirement:'azure-only-v1'};});
-    if(gradeResponse){await stage(ctx,'fixture',()=>gradeResponse(contentQuestion,recording,response()),{now,accept:(data,value)=>Object.assign(data.patch,retainMarks(q,response(),value,d.fluencyPolicy)),valid:ready});return disposition(ctx.data,ready(),now);}
+    if(gradeResponse){await stage(ctx,'fixture',()=>gradeResponse(contentQuestion,recording,response()),{now,accept:(data,value)=>Object.assign(data.patch,retainMarks(q,response(),value,d.fluencyPolicy,d.deliveryBandPolicy)),valid:ready});return disposition(ctx.data,ready(),now);}
     if(available&&!response().transcript&&response().transcriptionStatus!=='assessed'&&!ctx.data.audioChecked){
       if(requireAll){
         const quiet=await stage(ctx,'recording',()=>quietRecording(recording),{now,valid:value=>typeof value==='boolean',accept:(data,value)=>{
@@ -147,17 +151,19 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       const savedBand=singleReview?saved.profile?.deliveryBandPolicy??delivery.STRICT_VERSION:delivery.STRICT_VERSION;
       const bandPolicy=reviewFluency===null&&delivery.contextualBands(savedBand)?delivery.STRICT_VERSION:savedBand;
       const useNative=singleReview&&typeof assessNativeAzure==='function'&&(ctx.data.nativeAzureStarted||
-        confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&bandPolicy===delivery.STRICT_VERSION));
+        confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&delivery.strictAzurePolicy(bandPolicy)));
       const scoreNative=async()=>{
-        if(ctx.data.nativeAzureCompleted||!deliveryTraits(response(),'azure').missing.length)return;
+        const retryProsody=d.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&
+          ctx.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&!ctx.data.nativeProsodyRetried;
+        if(ctx.data.nativeAzureCompleted&&!retryProsody||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
-          await ctx.save(data=>{data.nativeAzureStarted=true;});
+          await ctx.save(data=>{data.nativeAzureStarted=true;if(retryProsody)data.nativeProsodyRetried=true;});
           return assessNativeAzure(recording,{question:q,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
         },{now,accept:(data,value)=>{
           if(!value)return;
           data.nativeAzureCompleted=true;
           if(value.nativeFeedback)data.patch.azureNativeDiagnostics={...value.nativeFeedback,recordingHash:recording.hash};
-          Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
+          Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy,d.deliveryBandPolicy));
         },valid:()=>!deliveryTraits(response(),'azure').missing.length,
         validationDetail:()=>({code:'confirmed_delivery_validation',traits:deliveryTraits(response(),'azure').missing})});
       };
@@ -219,7 +225,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
             now,resultFailure:deliveryFailure,accept:(data,value)=>{
-              if(value)Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
+              if(value)Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy,d.deliveryBandPolicy));
             },
             valid:()=>ready()||coverageBlocks(),
             validationDetail:()=>({code:'confirmed_delivery_validation',traits:deliveryTraits(response(),'azure').missing})
@@ -230,7 +236,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
         if(traits.fluency===null){
           // Keep this stage key so instructor retry can find the existing delivery receipt.
           await stage(ctx,'azure',()=>reviewPearsonDelivery(q,response(),{reviewFluency,now,timeoutMs:remaining()}),{
-            now,accept:(data,value)=>Object.assign(data.patch,retainMarks(q,response(),{azure:value},d.fluencyPolicy)),
+            now,accept:(data,value)=>Object.assign(data.patch,retainMarks(q,response(),{azure:value},d.fluencyPolicy,d.deliveryBandPolicy)),
             valid:()=>deliveryTraits(response(),'azure').fluency!==null
           });
         }else if(traits.pronunciation===null&&pronunciation){
@@ -278,7 +284,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       return fluency.supportedVersion(d.fluencyPolicy)
         ?fluency.apply(recording,baseline,{question:q,transcript:text,policyVersion:d.fluencyPolicy,review:reviewFluency,previous:response().azure,timeoutMs:remaining()}):baseline;
     },{now,resultFailure:deliveryFailure,accept:(data,v)=>{
-      if(v)Object.assign(data.patch,retainMarks(q,response(),{azure:{...v,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy));
+      if(v)Object.assign(data.patch,retainMarks(q,response(),{azure:{...v,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy,d.deliveryBandPolicy));
     },valid:()=>!deliveryTraits(response(),'azure').missing.length}));
     await Promise.allSettled(tasks);
     return disposition(ctx.data,ready(),now);
@@ -320,10 +326,11 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       !require('./mock-result-review').held(a)&&
       !completion.pendingCurrentReview(a)&&!row.data.assessmentExclusion&&!report.exclusionFor(a,question,index)&&
       held.length===1&&held[0][0]==='azure'&&
-      (canRecover(a,row,held)||canRetryOldAzureSetup(row.data)&&!Object.values(row.data.stages).some(stage=>
-        stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))&&question&&
+      (canRecover(a,row,held)||
+        (row.data.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&held[0][1].failure==='validation'||canRetryOldAzureSetup(row.data))&&
+        !Object.values(row.data.stages).some(stage=>stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))&&question&&
       response?.recording?.hash===recordingHash&&hash(question)===questionHash&&
-      confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,patch,fluencyPolicy)});
+      confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,patch,fluencyPolicy,row.data.deliveryBandPolicy)});
   }
   async function recoverHeld(uid,a){
     const review=require('./mock-result-review'),onHold=review.held(a);
@@ -405,7 +412,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       ||hash(data.completionPolicy||null)!==hash(a.assessmentProfile.completionPolicy)
       ||!q||data.questionHash!==hash(q)||!response?.recording||data.recordingHash!==response.recording.hash
       ||data.fluencyPolicy!==a.assessmentProfile.fluencyPolicy)return;
-    const candidate={...response,...retainMarks(q,response,data.patch,data.fluencyPolicy)};
+    const candidate={...response,...retainMarks(q,response,data.patch,data.fluencyPolicy,data.deliveryBandPolicy)};
     if(!completion.validOutcome(q,candidate)||completion.quietOutcome(q,candidate)
       ||report.questionResult(a,q,candidate,index,'azure').total!==null)return;
     const academyStage=data.stages?.academy;
@@ -473,8 +480,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
     await reopenIncomplete(uid,a,row);
     await jobs.retire(uid,row.id,retiredStages(a.questions[i],{...a.responses[i],...row.data.patch}.content));
   }await recoverHeld(uid,a);await publish(uid,a.id);await worker.wake();}
-  async function hydrate(uid,a,savedRows){if(!a)return a;const result=structuredClone(a),rows=savedRows??await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d?.index;if(!a.questions[i]||!a.responses?.[i]?.recording?.hash||completion.replacement(a,i)||a.responses[i].recording.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy)continue;
-    Object.assign(result.responses[i],retainMarks(a.questions[i],result.responses[i],d.patch,d.fluencyPolicy));}
+  async function hydrate(uid,a,savedRows){if(!a)return a;const result=structuredClone(a),rows=savedRows??await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d?.index;if(!a.questions[i]||!a.responses?.[i]?.recording?.hash||completion.replacement(a,i)||a.responses[i].recording.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy||d.deliveryBandPolicy!==prosodyProfile(a.assessmentProfile).deliveryBandPolicy)continue;
+    Object.assign(result.responses[i],retainMarks(a.questions[i],result.responses[i],d.patch,d.fluencyPolicy,d.deliveryBandPolicy));}
     return result;
   }
   async function reviewAction(uid,id,body){
@@ -526,7 +533,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
         const patch=candidate.responses[i],response=current.responses[i];
         if(!patch||!response||response.recording?.hash!==patch.recording?.hash)continue;
         const {recording,manualDeliveryOverrides,...marks}=patch;
-        Object.assign(response,retainMarks(current.questions[i],response,marks,current.assessmentProfile?.fluencyPolicy));
+        Object.assign(response,retainMarks(current.questions[i],response,marks,current.assessmentProfile?.fluencyPolicy,current.assessmentProfile?.deliveryBandPolicy));
       }
       if(complete(current)){current.grading={status:'complete'};current.assessment={...current.assessment,status:'ready',version:VERSION,publishedAt:now()};delete current.lease;published=true;}return current;});
     if(published){const scores=report.summarize(saved);console.info('[speaking-mock-published]',JSON.stringify({attemptId:id,questionCount:saved.questionCount,provider:scores.provider,azure:scores.azure.overallScore,accountedFor:scores.azure.assessedCount+scores.azure.excludedCount,assessedCount:scores.azure.assessedCount,excludedCount:scores.azure.excludedCount}));}

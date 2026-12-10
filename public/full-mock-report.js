@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mock-report-ui'),require('./swt-mock-feedback'),require('./sst-feedback'),require('./swt-trait-review'),require('./speaking-sample'),require('./mock-speech-feedback'));
-  else root.FullMockReport = factory(root.MockReportUI,root.SwtMockFeedback,root.SstFeedback,root.SwtTraitReview,root.SpeakingSample,root.MockSpeechFeedback);
-})(typeof globalThis === 'undefined' ? this : globalThis, function (layout,swtFeedback,sstFeedback,swtTraits,imageSample,speechFeedback) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mock-report-ui'),require('./swt-mock-feedback'),require('./sst-feedback'),require('./swt-trait-review'),require('./speaking-sample'));
+  else root.FullMockReport = factory(root.MockReportUI,root.SwtMockFeedback,root.SstFeedback,root.SwtTraitReview,root.SpeakingSample);
+})(typeof globalThis === 'undefined' ? this : globalThis, function (layout,swtFeedback,sstFeedback,swtTraits,imageSample) {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const sectionName = value => ({ 'speaking-writing':'Speaking & Writing', reading:'Reading', listening:'Listening', introduction:'Introduction' }[value] || value);
@@ -101,7 +101,7 @@
     const footer = '<footer><p>' + esc(item.practice.instruction) + '</p><a class="portal-button" href="' + esc(item.practice.path) + '">Practise this task</a></footer></article>';
     const recovered = item.recovered.length ? '<aside class="fm-recovery"><h4>Late recovered response · review required</h4><p>This evidence is saved separately. It has not replaced your timed answer or changed its marks.</p>' + item.recovered.map(row => '<div class="fm-review-text">' + esc(answerText(item, row.answer)) + '</div>').join('') + '</aside>' : '';
     const marks = Object.fromEntries(Object.entries(item.maxima||{}).map(([key,maximum])=>{
-      const row=feedback.criteria.find(criterion=>criterion.key===key), label=scaledSpeaking?(row?.label||({content:'Content',pronunciation:'Pronunciation',fluency:'Oral fluency'})[key]||key):key;
+      const row=feedback.criteria.find(criterion=>criterion.key===key), label=scaledSpeaking?(row?.label||({content:'Content',pronunciation:'Pronunciation',fluency:'Fluency'})[key]||key):key;
       if(item.unavailableTraits?.includes(key))return [key,{label,value:'Not assessed',maximum:null}];
       const value=item.status==='assessed'?item.scores[key]:null;
       if(scaledSpeaking&&key==='content'&&imageSample?.contentMark){
@@ -127,9 +127,7 @@
       return header + '</header>' + swtFeedback.render(feedback.swt, Array.isArray(item.answer)?item.answer.join(' '):'', key,
         { passage:source||ref.text, instruction:q.instruction, sample:ref.teachingSample||ref.sample, plainSample:!!ref.teachingSample, traits }) + recovered + footer;
     }
-    const nativeFeedback=speechFeedback?.azureSummary?.(item.nativeAzure);
     return header + (sstReview ? '' : traitRow()) + '</header>'
-      + (nativeFeedback?'<p><strong>Raw Azure feedback</strong> · '+esc(nativeFeedback)+'</p>':'')
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
       + recovered + imageFeedbackPanel(item, imageFeedback)
       + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + markLabel(row) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId) + '</td></tr>').join('') + '</tbody></table></div>' : ''))

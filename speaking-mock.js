@@ -11,6 +11,7 @@ const manualDelivery=require('./speaking-manual-delivery');
 const azureWhole=require('./speaking-mock-azure');
 const combined=require('./speaking-mock-combined');
 const speakingReport=require('./speaking-mock-report');
+const feedbackView=require('./speaking-feedback-view');
 const {createStore}=require('./writing-lab-store'),{transcribeRecording}=require('./speaking-lab');
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 function timing(a,now=Date.now()){
@@ -41,6 +42,23 @@ function imageFeedbackAvailable(a,q,response,result){
   return Number.isInteger(result.content) && !result.excluded && !!response?.recording && imageFeedback.available(q,response.transcript)
     && speakingReport.validResponseContent(q,response,a.assessmentProfile?.fluencyPolicy);
 }
+function legacyDeliveryTrait(trait){
+  const projected=feedbackView.deliveryTrait(trait);
+  if(!projected)return null;
+  return {...projected,...(trait.manualOverride===true?{manualOverride:true}:{}),
+    evidence:Array.isArray(trait.evidence)?trait.evidence.filter(Boolean).map(item=>{
+      const {kind,phrase,start,end,observation,impact,praat}=item;
+      const measurements=Object.fromEntries(['pauseSeconds','pitchSpanSemitones','intensityDeltaDb']
+        .filter(key=>Number.isFinite(praat?.[key])).map(key=>[key,praat[key]]));
+      return {kind,phrase,start,end,observation,impact,...(Object.keys(measurements).length?{praat:measurements}:{})};
+    }):[]};
+}
+function overallAzureForStudent(value){
+  if(!value)return null;
+  const {status,version,provider,scope,recordingCount,chunkCount,audioSeconds,assessedSeconds,summary,assessment}=value;
+  return {status,version,provider,scope,recordingCount,chunkCount,audioSeconds,assessedSeconds,summary,assessment,
+    pronunciation:feedbackView.deliveryTrait(value.pronunciation),fluency:feedbackView.deliveryTrait(value.fluency)};
+}
 function provisionalStatus(report,attempt,at){
   const {assessedCount,excludedCount,originalQuestionCount}=report.azure;
   return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount,...speakingReport.assessmentProgress(attempt,at,report.azure)};
@@ -59,13 +77,14 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
   if(!provisional&&(submitted||completeOnly)&&!mockJobs.complete(a))return{serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),integrity:a.integrity,grading:{status:'processing'},resultsReady:false,resultStatus:progress||{status:'preparing',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null,combinedOverall:null,overallFeedback:null,combinedComparisons:null,...continuation,...(a.status==='active'&&a.index<a.questions.length?{question:bank.publicQuestion(a.questions[a.index],false),timing:timing(a,now)}:{})};
 
   const currentReport=provisional||(submitted?speakingReport.summarize(a):null);
+  const prosodyScoring=a.assessmentProfile?.deliveryBandPolicy===azure.PRACTICE_PROSODY_VERSION;
   const readiness=provisional?provisionalStatus(provisional,a,now):{status:'ready',ready:true};
   const hasExclusions=!!currentReport?.azure.excludedCount;
   const savedContent=!provisional&&!hasExclusions&&!a.questions.some(q=>q.type==='di')&&a.combinedOverall?.status==='assessed'&&a.combinedOverall.sourceFingerprint===combined.fingerprint(a)?a.combinedOverall.content:null;
   return {serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,
     ...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),
     ...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),
-    reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...continuation,...(submitted?{resultsReady:readiness.ready,resultStatus:readiness}:{}),grading:provisional?{status:'processing'}:a.grading,overall:null,overallAzure:provisional?null:a.overallAzure||null,combinedOverall:null,combinedRecovery:a.combinedRecovery?{status:a.combinedRecovery.status}:null,
+    reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...continuation,...(submitted?{resultsReady:readiness.ready,resultStatus:readiness}:{}),grading:provisional?{status:'processing'}:a.grading,overall:null,overallAzure:provisional||prosodyScoring?null:overallAzureForStudent(a.overallAzure),combinedOverall:null,combinedRecovery:a.combinedRecovery?{status:a.combinedRecovery.status}:null,
     speakingReport:currentReport,scoreChanges:submitted?require('./speaking-mock-completion').changes(a):[],
     impactFeedback:submitted&&!provisional?require('./mock-feedback').speaking(a,currentReport.azure):null,
     overallFeedback:submitted&&savedContent?{summary:savedContent.summary,strengths:savedContent.strengths||[],nextSteps:savedContent.nextSteps||[]}:null,
@@ -77,24 +96,19 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       const exclusion=result.excluded?result.exclusion:null;
       const quickRecovery=(a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION||fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy));
       const strictAzure=!!fluency.contentVersionFor(a.assessmentProfile?.fluencyPolicy)&&
-        a.assessmentProfile.deliveryBandPolicy===azure.STRICT_VERSION;
+        azure.strictAzurePolicy(a.assessmentProfile.deliveryBandPolicy);
       const savedDelivery=!quickRecovery&&q.type==='rs'?manualDelivery.effective(r,'azure'):r.azure;
-      const prosody=r.azure?.pronunciation?.prosody??r.azure?.fluency?.prosody;
-      const native=r.azureNativeDiagnostics;
-      const nativeScores=native?.recordingHash&&native.recordingHash===r.recording?.hash?require('./speaking-feedback-view').rawAzure(native):null;
-      const hasProsody=!!r.recording?.hash&&r.azure?.recordingHash===r.recording.hash&&
-        r.azure.deliveryProvider==='azure-speech-pronunciation'&&r.azure.status==='assessed'&&
-        ['scored','pending'].includes(result.status)&&r.azure.deliveryEvidence?.sufficient!==false&&
-        (Number.isFinite(result.pronunciation)||Number.isFinite(result.fluency))&&
-        Number.isFinite(prosody)&&prosody>=0&&prosody<=100;
       let savedContent=quickRecovery
         ?speakingReport.validResponseContent(q,r,a.assessmentProfile.fluencyPolicy)?pearsonContentForStudent(r.content):null
         :scoring.resultForClient(r.content,r.transcript||'');
       if(q.type==='di'&&savedContent) savedContent={total:savedContent.total,maximum:savedContent.maximum,overview:savedContent.total===null?'Content review is unavailable for this response.':savedContent.total===0?'This answer received no Content marks.':imageFeedback.overview};
+      const legacyDelivery=quickRecovery?null:academy.deliveryForClient(r.content,savedDelivery);
       let delivery=quickRecovery ? Object.fromEntries(['pronunciation','fluency'].map(key=>[key,
-        result.status==='content-gated'?{score:0,maximum:5,reason:'The response earned no Content marks.'}:
-          result[key]===null?null:require('./speaking-feedback-view').deliveryTrait(savedDelivery?.[key],{strictAzure})])) :
-        structuredClone(academy.deliveryForClient(r.content,savedDelivery)||{});
+        result.status==='content-gated'?{score:0,maximum:5,...(prosodyScoring?{score90:0}:{}),reason:'The response earned no Content marks.'}:
+          result[key]===null?null:{...feedbackView.deliveryTrait(savedDelivery?.[key],{strictAzure}),
+            ...(prosodyScoring?{score:result[key]}:{})}])) :
+        legacyDelivery?{status:legacyDelivery.status,contentGate:legacyDelivery.contentGate,
+          pronunciation:legacyDeliveryTrait(legacyDelivery.pronunciation),fluency:legacyDeliveryTrait(legacyDelivery.fluency)}:{};
       if(provisional){
         if(result.content===null)savedContent=null;
         delivery=Object.fromEntries(['pronunciation','fluency'].flatMap(key=>result[key]===null?[]:
@@ -107,20 +121,20 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       }
       return {index:i,question,recording:!!r.recording,transcript:r.transcript||'',skipped:!r.recording,
         ...(strictAzure?{deliveryScale:90}:{}),
-        ...(nativeScores?{nativeAzure:nativeScores}:hasProsody?{prosodyScore:prosody}:{}),
+        ...(prosodyScoring?{fluencyLabel:'Fluency'}:{}),
         ...(!provisional&&imageFeedbackAvailable(a,q,r,result)?{imageFeedbackAvailable:true}:{}),
         ...(provisional&&result.status==='pending'?{pendingAssessment:true}:{}),
         ...(quickRecovery?{quickRecovery:true,contentGated:result.status==='content-gated'}:{}),
         ...(exclusion?{exclusion:{reason:exclusion.reason,note:exclusion.note}}:{}),
         ...(result.status==='unanswered'?{unanswered:{reason:result.unansweredReason||(result.deadlineUnattempted?'deadline-unattempted':'skipped'),note:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.'}}:{}),
         ...(result.status==='insufficient-speech'?{deliveryOutcome:{status:result.status,note:result.deliveryNote}}:{}),
-        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':result.unansweredReason==='no-speech'?'Check your microphone and speak during the recording window.':'Attempt every question to earn credit.']}:exclusion?null:savedContent||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
+        content:result.status==='unanswered'?{total:0,maximum:result.contentMaximum,overview:result.unansweredNote||'This question was skipped. It counts as zero in the mock score.',strengths:[],improvements:[result.deadlineUnattempted?'Practise pacing to reach every question before the overall timer expires.':result.unansweredReason==='no-speech'?'Check your microphone and speak during the recording window.':'Attempt every question to earn credit.']}:exclusion?null:savedContent||null,providers:{azure:result.status==='unanswered'?{pronunciation:{score:0,...(prosodyScoring?{score90:0}:{}),reason:result.unansweredNote||'Skipped response.'},fluency:{score:0,...(prosodyScoring?{score90:0}:{}),reason:result.unansweredNote||'Skipped response.'}}:exclusion?null:Object.keys(delivery).length?delivery:null}};
     })}:{})};
 }
 function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,
   assessAzure=azure.assessRecording,assessNativeAzure,reviewFluency,gradeResponse,gradePearsonContent,
   azureAvailable=azure.isConfigured(),
-  assessAzureOverall=azureWhole.assess,azureOverallAvailable=azureAvailable&&azure.isConfigured(),backgroundEnabled=false,academyClient,contentModel,quietRecording,requireAdmin,deliveryReassessment={},now=Date.now}={}){
+  assessAzureOverall=azureWhole.assess,azureOverallAvailable=azureAvailable&&azure.isConfigured(),backgroundEnabled=false,prosodyScoring=false,academyClient,contentModel,quietRecording,requireAdmin,deliveryReassessment={},now=Date.now}={}){
   require('./approved-audio').install(app);
   const gptAvailable=false;
   const store=createStore(pool,directory,{table:'speaking_mock_attempts'}),router=express.Router(),jobs=new Map(),instance=crypto.randomUUID();
@@ -129,7 +143,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions)=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
+  const profile=(uid,questions,{newAttempt=false}={})=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:newAttempt&&prosodyScoring?azure.PRACTICE_PROSODY_VERSION:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
@@ -205,7 +219,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       const patch=async value=>{a=await save(current=>{Object.assign(current.responses[i],value);});};
       if(gradeResponse){if(r.content&&r.content.scoringMode!=='local'&&(!azureAvailable||r.azure?.status==='assessed'))return;await patch(await gradeResponse(contentQuestion,r.recording,r));return;}
       const policy=a.assessmentProfile?.fluencyPolicy;
-      const deliveryTraits=(response,provider)=>speakingReport.deliveryTraits(response,provider,policy);
+      const deliveryTraits=(response,provider)=>speakingReport.deliveryTraits(response,provider,policy,a.assessmentProfile?.deliveryBandPolicy);
       const singleReview=fluency.contentVersionFor(policy);
       if(singleReview||policy===fluency.QUICK_RECOVERY_VERSION){
         const confirmed=response=>speakingReport.validResponseContent(q,response,policy);
@@ -334,7 +348,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       if(old){if(old.paperId!==paperId||config&&(!old.practiceSet||old.practiceSet.type!==config.type||old.practiceSet.count!==config.count||old.practiceSet.setId!==config.setId))throw fail('This attempt belongs to another paper.',409);return old;}
       const paper=config?randomPractice.make(config,previous):fixed;
       const startedAt=now();
-      return {...profile(req.mockUser,paper.questions),id:req.body.id,paperId:paper.id,title:paper.title,...(paper.practiceSet?{practiceSet:paper.practiceSet}:{}),version:bank.VERSION,questionCount:paper.questionCount,questions:structuredClone(paper.questions),responses:[],index:0,status:'active',startedAt,deadline:startedAt+paper.minutes*60000,integrity:{protected:true,events:[]}};
+      return {...profile(req.mockUser,paper.questions,{newAttempt:true}),id:req.body.id,paperId:paper.id,title:paper.title,...(paper.practiceSet?{practiceSet:paper.practiceSet}:{}),version:bank.VERSION,questionCount:paper.questionCount,questions:structuredClone(paper.questions),responses:[],index:0,status:'active',startedAt,deadline:startedAt+paper.minutes*60000,integrity:{protected:true,events:[]}};
     });res.json(view(a));
   }));
   router.post('/attempts/:id/reattempt',limiter,wrap(async(req,res)=>{
@@ -347,7 +361,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
       const startedAt=now();
       const practice=original.practiceSet?randomPractice.make(original.practiceSet,previous):null;
       const questions=practice?.questions||bank.reattemptQuestions(original);
-      return {...profile(req.mockUser,questions),id:req.body.id,paperId:original.paperId,title:original.title,...(practice?{practiceSet:practice.practiceSet}:{}),version:bank.VERSION,questionCount:original.questionCount,
+      return {...profile(req.mockUser,questions,{newAttempt:true}),id:req.body.id,paperId:original.paperId,title:original.title,...(practice?{practiceSet:practice.practiceSet}:{}),version:bank.VERSION,questionCount:original.questionCount,
         questions,reattemptOf:original.id,responses:[],index:0,status:'active',startedAt,
         deadline:startedAt+(practice?.minutes||bank.OVERALL_MINUTES)*60000,integrity:{protected:true,events:[]}};
     });res.json(view(a));

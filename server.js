@@ -6582,7 +6582,7 @@ const speakingLab = speakingLabModule.installSpeakingLab(app, {
   callModel:mockContent.speaking
 });
 const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
-  ...speakingProviders, assessAzure: assessAzureSpeaking, assessNativeAzure, academyClient: null,
+  ...speakingProviders, assessAzure: assessAzureSpeaking, assessNativeAzure, academyClient: null, prosodyScoring: true,
   requireAdmin,
   pool:pgPool,directory:path.join(DATA_DIR,'speaking-mock'),
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),
@@ -6659,6 +6659,7 @@ const fullMock = require('./full-mock/api').installFullMock(app, {
   }),
   assessment: {
     adapters:openaiMockAdapters,
+    prosodyDelivery:true,
     independentRecovery:process.env.NODE_ENV==='test'?null:process.env.IPT_FULL_MOCK_INDEPENDENT_RECOVERY,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),

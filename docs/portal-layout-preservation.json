@@ -1041,5 +1041,20 @@
       "public/speaking-practice.js": "0002d8023331a65935ce5d0656ae836a427c1a083e7d5a328158654925498bc7",
       "public/writing-lab-client.js": "f798331595355748d35f5d02b7680f5e019e6bab8924da621b3794aa60194a85"
     }
+  },
+  "mockProsodyScoring": {
+    "scope": "Prosody-based Fluency for new spoken mock attempts and removal of raw Azure values from student reports.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "03ba1bd9c1053a7225c2fdd40941f9e1f61127c7f499ebf1dc1c4e05ec61a42d",
+      "full-mock/adapters.js": "b4199646d954ffbd775bcaa00714fdc50ca7f1681ea1ed2c20576438823bac7c",
+      "full-mock/assessment.js": "4abb66aad0d17be338add83c7ac2b34ca4e4f305f8e3ef5bf5e3adf6c39c5c7c",
+      "full-mock/report.js": "898efb21ee9b899d7f9a3c589e6fe88f3446cedb457fa7f313a610c1e5f101a1",
+      "public/full-mock-report.js": "63ae62fb65035d6d495abc31d5bfd5869da09e6dc446a041bab7454c1a914c8b",
+      "public/speaking-mock-client.js": "bb56d77b74d9e3fbbb986127d0d0c9b042d6d6856e2b639e10d44a44b21968cf",
+      "server.js": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf",
+      "speaking-mock-jobs.js": "bbc8d4644cf3ca4ee3a4e63f28ff32b233983747f8491b6222d794e6697dcae5",
+      "speaking-mock-report.js": "7b8e2bd5e0c763356b66a5c26cde2ad4e0bf5a987f48daa66cc688f12ed0c446",
+      "speaking-mock.js": "1ad364f72eb2ab2c91435d0868c6d16f26874516c6873fcf2c23a34dffdded97"
+    }
   }
 }

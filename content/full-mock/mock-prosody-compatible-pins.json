@@ -1,0 +1,27 @@
+{
+  "previousDigest": "8d589d8837618468c017f168a470d1065678b5867b4fb17abafff9e714e27f74",
+  "previousFiles": {
+    "full-mock/adapters.js": {
+      "sha256": "ced43c40fffb60fb59e8c743f44e69f8287b00143c8eaab1acea4d2e56d0e0b4",
+      "version": "full-mock-adapters-2026-10-29.2"
+    },
+    "full-mock/assessment.js": {
+      "sha256": "cdf5e12b96c735467b95277e6626484c842a7ba64eb203539dda12351a35a9eb",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "02a29f4eaa67f4c8ccdc9e80dcb92fc9841c76903b98dc1d5529a7b8523c7d09",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "server.js": {
+      "sha256": "386e82565105ff7a16b555317fc5ac3519d1259476da1c187240097a8627633e",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/adapters.js": "b4199646d954ffbd775bcaa00714fdc50ca7f1681ea1ed2c20576438823bac7c",
+    "full-mock/assessment.js": "4abb66aad0d17be338add83c7ac2b34ca4e4f305f8e3ef5bf5e3adf6c39c5c7c",
+    "full-mock/report.js": "898efb21ee9b899d7f9a3c589e6fe88f3446cedb457fa7f313a610c1e5f101a1",
+    "server.js": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf"
+  }
+}

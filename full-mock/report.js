@@ -41,7 +41,7 @@ const GUIDANCE = {
   hiw: ['listening-hiw', 'Follow the transcript while listening and select only words that differ from the recording.'],
   wfd: ['dictation', 'Rebuild the sentence in order, then check every word, ending and spelling.']
 };
-const LABELS = { content:'Content', form:'Form', grammar:'Grammar', vocabulary:'Vocabulary', spelling:'Spelling', pronunciation:'Pronunciation', fluency:'Oral fluency', coherence:'Development, structure and coherence', structure:'Development, structure and coherence', linguistic:'General linguistic range', general_linguistic_range:'General linguistic range', development_structure_coherence:'Development, structure and coherence', vocabulary_range:'Vocabulary range' };
+const LABELS = { content:'Content', form:'Form', grammar:'Grammar', vocabulary:'Vocabulary', spelling:'Spelling', pronunciation:'Pronunciation', fluency:'Fluency', coherence:'Development, structure and coherence', structure:'Development, structure and coherence', linguistic:'General linguistic range', general_linguistic_range:'General linguistic range', development_structure_coherence:'Development, structure and coherence', vocabulary_range:'Vocabulary range' };
 const clean = (value, maximum = 3000) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 const texts = value => Array.isArray(value) ? value.filter(x => typeof x === 'string').slice(0, 6).map(x => clean(x)).filter(Boolean) : [];
 function praatSummary(measurements) {
@@ -293,7 +293,8 @@ function scoreChanges(paper,state,strictAzure) {
 function buildReport(paper, state, at = Date.now()) {
   const result = aggregate(paper, state); // Enforces submission, paper and snapshot integrity.
   const swtSnapshotVersion = state.assessment?.snapshot?.scoringSources?.files?.['swt-scoring-policy.js']?.version;
-  const strictAzure = state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === STRICT_VERSION;
+  const strictAzure = state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === STRICT_VERSION
+    || state.assessment?.snapshot?.configuration?.delivery?.version === require('../speaking-delivery').PRACTICE_PROSODY_VERSION;
   const publicationHeld = require('../mock-result-review').held(state);
   const items = result.items.map((marks, index) => {
     const candidate = paper.questions[index], q = candidate.question, response = state.responses[index + 1], job = state.assessment?.items?.[candidate.id];
@@ -317,12 +318,8 @@ function buildReport(paper, state, at = Date.now()) {
       ['ra', 'rs', 'di', 'rl', 'sgd', 'rts'].includes(q.type) &&
       recordings.length === 1 && recordings[0].ready && !recordings[0].reviewRequired ? recordings[0].id : null;
     const transcription = trusted ? clean(transcriptFor(job), 20000) : '';
-    const azureStage=job?.stages?.nativeAzure;
-    const nativeAzure=trusted&&!publicationHeld&&azureStage?.status==='complete'
-      ?require('../speaking-feedback-view').rawAzure(azureStage.value?.nativeFeedback):null;
     return { ...marks, number:index + 1,...(paper.module==='listening'?{questionCount:paper.questions.length}:{}), label:task.label, section:task.section, skills:[...task.skills], title:clean(q.title), question, reference,
       ...(strictAzureItem && marks.maxima?.pronunciation===5 ? {deliveryScale:90} : {}),
-      ...(nativeAzure?{nativeAzure}:{}),
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
