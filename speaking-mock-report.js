@@ -9,6 +9,11 @@ const pearson=require('./speaking-pearson-content');
 const delivery=require('./speaking-delivery');
 
 const VERSION='speaking-task-weighted-azure-2026-11-11.1';
+const MIDPOINT_DELIVERY_SCALE='midpoint-delivery-bands-v1';
+const MIDPOINT_CUTOFFS={
+  pronunciation:[95.5,89,78,66.5,40],
+  fluency:[94.5,87,78,66.5,40]
+};
 const PROVISIONAL_AFTER_MS=10*60*1000;
 const FAST_PROVISIONAL_AFTER_MS=60*1000;
 const INSUFFICIENT_SPEECH_NOTE='This response has too little speech for reliable pronunciation and fluency estimates. Its saved content points count; no delivery points are awarded in this practice result.';
@@ -51,7 +56,7 @@ function exclusionFor(a,q,index){
   if(value?.reason==='instructor-review-unavailable')return require('./mock-result-review').speakingExclusion(a,q,a.responses?.[index],index,value)?value:null;
   return validExclusion(value,q,a.responses?.[index],index,a.id)&&(value.reason!=='deadline-unattempted'||require('./speaking-mock-submission').validRelease(a))?value:null;
 }
-function deliveryTraits(response,provider,policy,bandPolicy){
+function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
   const prosodyScoring=bandPolicy===delivery.PRACTICE_PROSODY_VERSION;
   const azureOnly=!!fluency.contentVersionFor(policy);
@@ -70,7 +75,12 @@ function deliveryTraits(response,provider,policy,bandPolicy){
       (name!=='fluency'||trait.measure==='prosody');
     const valid=vetted&&prosodyConfirmed&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)
       &&(override||original?.status==='assessed'&&!unavailable(original)&&fresh&&original.deliveryEvidence?.sufficient!==false);
-    values[name]=valid?(prosodyScoring&&!override?trait.raw/20:score):null;
+    values[name]=valid?score:null;
+    if(valid&&prosodyScoring&&!override){
+      values[name]=deliveryScale===MIDPOINT_DELIVERY_SCALE
+        ?MIDPOINT_CUTOFFS[name].filter(cutoff=>trait.raw>=cutoff).length
+        :trait.raw/20;
+    }
     if(!valid)missing.push(name);else if(override)manualTraits.push(name);
   }
   return {...values,missing,manualTraits};
@@ -120,7 +130,7 @@ function questionResult(a,q,response,index,provider){
   const content=response.content.total;
   if(content===0)return {...base,status:'content-gated',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   const bandPolicy=a.assessmentProfile?.deliveryBandPolicy;
-  const traits=deliveryTraits(response,provider,policy,bandPolicy);
+  const traits=deliveryTraits(response,provider,policy,bandPolicy,a.assessmentProfile?.deliveryScoreScale);
   if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider,bandPolicy)){
     const pronunciation=traits.pronunciation??0,fluency=traits.fluency??0;
     return {...base,...traits,content,pronunciation,fluency,status:'insufficient-speech',missing:[],
@@ -205,4 +215,4 @@ function provisionalReport(a,now,{awaitingPublication=false}={}){
     return {...report,azure:{...report.azure,status:'provisional'}};
   return report.azure.status==='provisional'?report:null;
 }
-module.exports={VERSION,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,assessmentProgress,provisionalWait,dueForProvisional,provisionalReport};
+module.exports={VERSION,MIDPOINT_DELIVERY_SCALE,WEIGHTS,LABELS,contentMaximum,validContent,validResponseContent,pearsonPronunciation,validExclusion,exclusionFor,deliveryTraits,questionResult,providerReport,summarize,assessmentProgress,provisionalWait,dueForProvisional,provisionalReport};

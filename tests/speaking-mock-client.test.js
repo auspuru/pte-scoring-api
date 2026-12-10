@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {createController}=require('../public/speaking-mock-client'),{installSpeakingMock}=require('../speaking-mock');
-async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,gradeGate=Promise.resolve(),audioCue=false,autoCheck=true,callModel}={}){
+async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,gradeGate=Promise.resolve(),audioCue=false,autoCheck=true,prosodyScoring=false,callModel}={}){
   let at=1000000,uid='alice',recorderStarts=0,permissionCalls=0,full=false;const nodes=new Map(),intervals=new Map(),requests=[],audios=[],events={window:new Map(),document:new Map()};let seq=0,lastRecorder;
   const listen=(scope,name,fn)=>{const rows=events[scope].get(name)||[];rows.push(fn);events[scope].set(name,rows);};
   class Element{constructor(id){this.id=id;this.hidden=false;this.disabled=false;this.textContent='';this.style={};nodes.set(id,this);}set innerHTML(text){this.html=text;if(this.id==='speakingMockPane'){for(const id of [...nodes.keys()])if(id!==this.id)nodes.delete(id);}for(const m of text.matchAll(/id="([^"]+)"/g))new Element(m[1]);}get innerHTML(){return this.html||'';}replaceChildren(){this.innerHTML='';}}
@@ -9,7 +9,7 @@ async function harness(t,{prepare=true,failUpload=false,backgroundEnabled=false,
   class Recorder{static isTypeSupported(type){return type==='audio/webm;codecs=opus';}constructor(){this.state='inactive';this.mimeType='audio/webm';lastRecorder=this;}start(){this.state='recording';if(!nodes.has('sm-check-record'))recorderStarts++;}stop(){if(this.state!=='recording')return;this.state='inactive';this.ondataavailable?.({data:new Blob([Buffer.alloc(this.empty?0:200,2)],{type:this.mimeType})});this.onstop?.();}}
   class Audio{constructor(url){this.url=url;this.currentTime=0;this.volume=1;audios.push(this);const id=url.split('/').at(-1).split('.mp3')[0];this.duration=url.startsWith('blob:')?3:(require('../approved-audio').entries[id]?.seconds||require('../content/speaking-mocks').papers.flatMap(p=>p.questions).find(q=>q.id===id)?.audioSeconds);}async play(){this.played=true;this.paused=false;this.playedAt=at;this.offset=this.currentTime;}pause(){this.paused=true;}}
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-mock-ui-')),app=require('express')();app.use(require('express').json());
-  const lab=installSpeakingMock(app,{directory,backgroundEnabled,callModel,now:()=>at,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
+  const lab=installSpeakingMock(app,{directory,backgroundEnabled,prosodyScoring,callModel,now:()=>at,verifyToken:token=>token==='alice'?'alice':null,getAccount:async()=>({}),gptAvailable:true,azureAvailable:true,
     gradeResponse:async q=>{await gradeGate;return({transcript:'A clear response.',content:{total:require('../speaking-mock-report').contentMaximum(q),maximum:require('../speaking-mock-report').contentMaximum(q),scoringMode:'ai'},gpt:{status:'assessed',pronunciation:{score:5},fluency:{score:5}},azure:{status:'assessed',pronunciation:{score:4},fluency:{score:5,fluencyPolicy:require('../speaking-fluency').QUICK_RECOVERY_VERSION}}});},
     assessOverall:async()=>({status:'assessed',overallScore:90,summary:'Clear across the mock.',pronunciation:{score:5},fluency:{score:5}})});
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
@@ -483,7 +483,15 @@ test('Strict Azure Speaking Mock preserves historical marks without exposing raw
  assert.equal(scored.responses[index].providers.azure.pronunciation.raw,undefined);
 });
 
-test('New Speaking Mock scales verified Azure prosody as Fluency and keeps valid partial marks',async t=>{
+test('New Speaking Mock attempts save the midpoint delivery scale',async t=>{
+ const h=await harness(t,{prosodyScoring:true});
+ await h.controller.open();
+ await h.click({sm:'start',paper:'speaking-mock-1'});
+ const saved=await h.active();
+ assert.equal(saved.assessmentProfile.deliveryScoreScale,require('../speaking-mock-report').MIDPOINT_DELIVERY_SCALE);
+});
+
+test('Speaking mocks preserve the prior delivery scale and use midpoint bands on opted-in attempts',async t=>{
  const h=await harness(t),{id,questions}=await sampleReport(h),index=questions.findIndex(q=>q.type==='rs');
  const {PRACTICE_PROSODY_VERSION}=require('../speaking-delivery');
  const {AZURE_CONTENT_VERSION}=require('../speaking-fluency');
@@ -510,6 +518,19 @@ test('New Speaking Mock scales verified Azure prosody as Fluency and keeps valid
  assert.equal(answer.providers.azure.nativeFeedback,undefined);
  assert.match(h.nodes.get('sm-review-details').innerHTML,/Fluency<strong>73\.4\/90<\/strong>/);
  assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/Oral fluency|\/100/);
+ const midpoint=structuredClone(saved);
+ midpoint.assessmentProfile.deliveryScoreScale=report.MIDPOINT_DELIVERY_SCALE;
+ const updated=present(midpoint),weighted=updated.speakingReport.azure;
+ const midpointRow=weighted.questions.find(row=>row.index===index);
+ assert.equal(midpointRow.pronunciation,4);
+ assert.equal(midpointRow.fluency,3);
+ assert.ok(weighted.byType.length>0);
+ const expected=weighted.byType.reduce((sum,group)=>
+  sum+group.weight*(group.content.total+7*group.count)/group.maximum,0)/weighted.weightTotal;
+ assert.equal(weighted.overallScore,Math.round(10+80*expected));
+ assert.ok(weighted.overallScore<dto.speakingReport.azure.overallScore);
+ assert.equal(updated.responses[index].providers.azure.pronunciation.score90,85.2);
+ assert.equal(updated.responses[index].providers.azure.fluency.score90,73.4);
  const response=saved.responses[index];
  response.azure.fluency={score:5,raw:91.1};
  const partial=report.questionResult(saved,questions[index],response,index,'azure');
