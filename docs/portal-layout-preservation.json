@@ -1092,7 +1092,8 @@
       "speaking-pearson-content.js": "10d59b497c089a1b651bd899b08d964aabcf51879b920c48bea0005ca8344d09",
       "speaking-transcript-content.js": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf",
       "public/speaking-mock-client.js": "aa131b91a3c35a6106e2d93dfc2f9d24054972e504d7a2da2a5fce491cd886d0",
-      "public/admin.html": "67be566657f8f0829f42cbf73580e91024dfef09b6879578992ab343111f7adc"
+      "public/admin.html": "67be566657f8f0829f42cbf73580e91024dfef09b6879578992ab343111f7adc",
+      "public/admin-result-review.js": "ac262cc36d68bc1a545b28652481e9f48338e4c4175038992a899755cbecfbdc"
     },
     "speakingFunctions": {
       "feedback": "a3495dc7e60fb3dc1b7976828f4963841cef9f3fa913b5752f4edf71ccdcddad",
