@@ -35,7 +35,7 @@ test('Saved fallback full marks are hidden without changing stored data or audio
     result:{ deliveryProvider:'azure-speech-pronunciation', scoringMode:'local', total:6, maximum:6, pronunciation:delivery, fluency:delivery,
       coverage:[{ point:'Sales rose.', status:'covered', evidence:'Sales fell in 2024.', feedback:'Fully covered.' }] } };
   const before = structuredClone(attempt);
-  const result = present(attempt).result;
+  const result = JSON.parse(JSON.stringify(present(attempt))).result;
   assert.equal(result.total, null);
   assert.equal(result.coverage[0].status, 'unverified');
   assert.deepEqual(result.pronunciation, delivery);
