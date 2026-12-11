@@ -101,6 +101,20 @@
 #speakingPane .speaking-workspace[data-repeat-review],
 #speakingPane [data-repeat-review] > .practice-studio-content { max-width: none !important; }
 .speaking-review-prompt { overflow-wrap: anywhere; white-space: pre-wrap; }
+.speaking-read-aloud-passage { white-space: pre-wrap; }
+[data-speaking-pronounce] {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+}
+[data-speaking-pronounce]:enabled:hover,
+[data-speaking-pronounce]:focus-visible { color: var(--accent); }
+[data-speaking-pronounce]:disabled { cursor: default; text-decoration: none; }
 #speaking-feedback-heading { margin-top: 0; }
 .speaking-workspace .practice-feedback-question audio { max-width: 100%; }
 .speaking-repeat-mark { background: #fff0d9; color: #7b4000; padding: 0 .125em; border-radius: .2em; text-decoration: underline dashed; text-underline-offset: .2em; }

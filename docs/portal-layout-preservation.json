@@ -1099,5 +1099,11 @@
       "feedback": "a3495dc7e60fb3dc1b7976828f4963841cef9f3fa913b5752f4edf71ccdcddad",
       "scoreCards": "7493e15ace37d38bea17f44b1f1f14bcb5c87408a3bb7f5e16f5aba935ab8c6d"
     }
+  },
+  "readAloudPronunciation": {
+    "scope": "Add American English word playback to Read Aloud practice and saved feedback, with playback stopped before recording.",
+    "files": {
+      "public/speaking-practice.js": "4e8708e64652259f4825967d916b8ade6146006a82fc5813bab0c1493147ef69"
+    }
   }
 }
