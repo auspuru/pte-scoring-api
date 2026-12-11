@@ -81,7 +81,9 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.mockProsodyScoring.files,
   ...preservation.practiceScorePrivacy.files,
   ...preservation.portalReleaseBaseline.files,
-  ...require('../content/full-mock/rajdeep-publication-compatible-pins.json').currentFiles
+  ...require('../content/full-mock/rajdeep-publication-compatible-pins.json').currentFiles,
+  ...require('../content/full-mock/portal-renewal-compatible-pins.json').currentFiles,
+  ...preservation.renewalLogin.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

@@ -16,3 +16,11 @@ test('Optional dates preserve indefinite access; invalid and reversed dates fail
  for(const bad of ['2026-02-29','2026-04-31','02/11/2026','2026-11-02T00:00Z','2026-2-01','1899-12-31',true,{},undefined])assert.throws(()=>access.validate(null,bad));
  assert.throws(()=>access.validate('2026-11-03','2026-11-02'),/on or after/);
 });
+test('Renewal reminders change at Brisbane midnight', () => {
+ const account = { accessExpiresOn: '2027-01-01' };
+ assert.equal(access.renewalReminder(account, Date.parse('2026-12-24T13:59:59Z')), null);
+ assert.deepEqual(access.renewalReminder(account, Date.parse('2026-12-24T14:00:00Z')), {
+  expiresOn: '2027-01-01', daysLeft: 7
+ });
+ assert.equal(access.renewalReminder(account, Date.parse('2026-12-25T14:00:00Z')), null);
+});

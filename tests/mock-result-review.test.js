@@ -305,8 +305,13 @@ test('Only the authorized Rajdeep attempt can publish the listed delivery exclus
  const pins=require('../content/full-mock/rajdeep-publication-compatible-pins.json');
  const {digest}=require('../full-mock/paper');
  await f.store.update(owner,id,a=>{
-  Object.assign(a.assessment.snapshot.scoringSources.files,pins.previousFiles);
-  assert.equal(digest(a.assessment.snapshot.scoringSources),pins.previousDigest);
+  const renewalPins=require('../content/full-mock/portal-renewal-compatible-pins.json');
+  const sources=a.assessment.snapshot.scoringSources;
+  for(const release of [renewalPins,pins]){
+   for(const [file,sha256] of Object.entries(release.currentFiles))assert.equal(sources.files[file].sha256,sha256,file);
+   Object.assign(sources.files,release.previousFiles);
+   assert.equal(digest(sources),release.previousDigest);
+  }
   a.assessment.snapshotHash=digest(a.assessment.snapshot);
   for(const job of Object.values(a.assessment.items))job.snapshotHash=a.assessment.snapshotHash;
   a.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};

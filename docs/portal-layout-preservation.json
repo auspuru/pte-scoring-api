@@ -1099,5 +1099,11 @@
       "feedback": "a3495dc7e60fb3dc1b7976828f4963841cef9f3fa913b5752f4edf71ccdcddad",
       "scoreCards": "7493e15ace37d38bea17f44b1f1f14bcb5c87408a3bb7f5e16f5aba935ab8c6d"
     }
+  },
+  "renewalLogin": {
+    "scope": "Record the scoring lock for the audited renewal sign-in change.",
+    "files": {
+      "content/full-mock/scoring-lock.json": "e478ef503844fbc3dad340f41ab1e187a79a44475b1cc053958be2eaaced3c1b"
+    }
   }
 }

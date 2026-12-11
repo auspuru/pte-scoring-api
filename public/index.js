@@ -853,6 +853,8 @@ window.exitImpersonation = exitImpersonation;
 
 function signOut() {
   globalThis.EssayGuide?.close();
+  document.getElementById('portal-renewal-dialog')?.close();
+  window.PortalAuthBoot?.takeRenewalReminder();
   authFlowRevision++;window.PortalAuthBoot?.cancel?.();
   savePortalEssayDraft();
   resetWritingLabFrame();
@@ -1001,6 +1003,7 @@ async function enterApp(uid) {
 
   // Prompt existing users if they don't have a real email address configured
   checkUserEmailRequirement();
+  return true;
 }
 
 async function fetchAccountProgress(url, options, sameSession) {
@@ -12357,6 +12360,24 @@ function bootForLoggedOut() {
   hideLoginError();
 }
 
+function showLoginRenewalReminder(reminder) {
+  if (!reminder) return;
+  const { daysLeft, expiresOn } = reminder;
+  const tag = { 7: 'Renewal reminder', 3: 'Expiring soon', 2: 'Renewal urgent', 1: 'Expires tomorrow' }[daysLeft];
+  const expiry = new Date(expiresOn + 'T00:00:00Z');
+  if (!tag || !Number.isFinite(expiry.getTime())) return;
+  const expiryLabel = new Intl.DateTimeFormat('en-AU', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+  }).format(expiry);
+  const dialog = document.getElementById('portal-renewal-dialog');
+  if (!dialog || dialog.open) return;
+  document.getElementById('portal-renewal-tag').textContent = tag;
+  document.getElementById('portal-renewal-title').textContent =
+    daysLeft === 1 ? 'Your portal access expires tomorrow' : 'Your portal access expires in ' + daysLeft + ' days';
+  document.getElementById('portal-renewal-date').textContent = 'Access ends on ' + expiryLabel + ' (Brisbane time).';
+  dialog.showModal();
+}
+
 async function initApp() {
   const bootAuthRevision = authFlowRevision;
   initialisePortalWorkspace();
@@ -12457,6 +12478,7 @@ async function initApp() {
     return;
   }
 
+  const renewalReminder = window.PortalAuthBoot?.takeRenewalReminder(verdict === 'enter' ? savedSessionToken : undefined);
   if (verdict === 'login') {
     showLoading(false);
     LocalStore.setUserId('');
@@ -12464,8 +12486,11 @@ async function initApp() {
     if (sessionToken === savedSessionToken) sessionToken = '';
     showLogin();
   } else {
-    await enterApp(last);
+    const ready = await enterApp(last);
     showLoading(false);
+    if (ready && bootAuthRevision === authFlowRevision && sessionToken === savedSessionToken) {
+      showLoginRenewalReminder(renewalReminder);
+    }
   }
 }
 

@@ -38,6 +38,19 @@ async function acceptance(t,f){
    await f.request(route,{username,startsOn:null,expiresOn:day(3)},null,true);
    assert.equal((await f.request('/api/sync/'+username,undefined,student.token)).status,403,'Editing dates cannot unblock an account');
  });
+ await t.test('Renewal reminders use the current expiry and only appear on the four reminder days', async () => {
+   const username = 'renewal-api';
+   await f.request('/api/auth/register', account(username));
+   const today = Date.parse(new Date(Date.now() + 10 * 3600000).toISOString().slice(0, 10));
+   for (const daysLeft of [7, 6, 3, 2, 1, 0, null]) {
+     const expiresOn = daysLeft === null ? null : new Date(today + daysLeft * 86400000).toISOString().slice(0, 10);
+     const updated = await f.request('/api/admin/access-dates', { username, startsOn: null, expiresOn }, null, true);
+     assert.equal(updated.status, 200);
+     const { body } = await f.request('/api/auth/login', account(username));
+     assert.equal(body.success, true);
+     assert.deepEqual(body.renewalReminder, [7, 3, 2, 1].includes(daysLeft) ? { expiresOn, daysLeft } : undefined);
+   }
+ });
  await t.test('AUTH-03: an outgoing profile write cannot collide with the next account sign-in',async()=>{for(let i=0;i<8;i++){const results=await Promise.all([f.request('/api/sync/auth-bob',{summaries:{'1':{text:'Outgoing draft '+i,timestamp:new Date().toISOString()}}},bob.token),f.request('/api/auth/login',{username:'auth-alice',password:'Original-pass-123'})]);for(const result of results){assert.equal(result.status,200);assert.equal(result.body.success,true);}}assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).body.data.summaries['1'].text,'Outgoing draft 7');});
  await t.test('AUTH-08: profile reads reject anonymous and another account',async()=>{assert.equal((await f.request('/api/sync/auth-alice')).status,401);assert.equal((await f.request('/api/sync/auth-alice',undefined,bob.token)).status,403);});
  await t.test('AUTH-02: reject malformed fields and a duplicate account',async()=>{for(const body of [{}, {username:[],password:'Password123',email:'a@example.test'}, {...account('badpass'),password:[]}, account('u'.repeat(101)),account('oversized','a'.repeat(1025)),{...account('invalidmail'),email:'not-an-email'}])assert.equal((await f.request('/api/auth/register',body)).status,400);assert.equal((await f.request('/api/auth/register',account('auth-alice','Other-pass-123'))).body.success,false);});

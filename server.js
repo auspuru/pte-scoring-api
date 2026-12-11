@@ -1852,6 +1852,16 @@ async function requireSyncAuth(req, res, next) {
   next();
 }
 
+function successfulPortalLogin(username, account, now) {
+  const renewalReminder = PortalAccess.renewalReminder(account, now);
+  return {
+    success: true,
+    sessionVersion: account.sessionVersion || 0,
+    user: { username, role: account.role || 'user' },
+    ...(renewalReminder && { renewalReminder })
+  };
+}
+
 const AuthAPI = {
   async readAccounts() {
     const data = await StorageAPI.readData();
@@ -1898,7 +1908,8 @@ const AuthAPI = {
       if (acct.blocked) return { success: false, error: 'Account blocked. Contact admin.' };
       const v = verifyPw(password, acct.passwordHash);
       if (!v.ok) return { success: false, error: 'Wrong password' };
-      const accessDenied=PortalAccess.denial(acct);if(accessDenied)return{success:false,...accessDenied};
+      const now = Date.now();
+      const accessDenied=PortalAccess.denial(acct, now);if(accessDenied)return{success:false,...accessDenied};
       // v19.17: upgrade legacy sha256 hashes to scrypt on successful login.
       if (v.needsUpgrade) {
         try { const upgraded=await pgPool.query('UPDATE accounts SET password_hash = $1 WHERE username = $2 AND password_hash=$3 RETURNING username', [hashPw(password), uid,acct.passwordHash]);if(!upgraded.rowCount)return{success:false,error:'Account credentials changed. Please sign in again.'}; }
@@ -1906,7 +1917,7 @@ const AuthAPI = {
       }
       // Stamp lastLogin without rewriting any other field.
       await pgPool.query('UPDATE accounts SET last_login = NOW() WHERE username = $1', [uid]);
-      return { success: true, sessionVersion:acct.sessionVersion||0, user: { username: uid, role: acct.role || 'user' } };
+      return successfulPortalLogin(uid, acct, now);
     }
     const data = await this.readAccounts();
     const acct = data.accounts[uid];
@@ -1914,11 +1925,12 @@ const AuthAPI = {
     if (acct.blocked) return { success: false, error: 'Account blocked. Contact admin.' };
     const v = verifyPw(password, acct.passwordHash);
     if (!v.ok) return { success: false, error: 'Wrong password' };
-    const accessDenied=PortalAccess.denial(acct);if(accessDenied)return{success:false,...accessDenied};
+    const now = Date.now();
+    const accessDenied=PortalAccess.denial(acct, now);if(accessDenied)return{success:false,...accessDenied};
     if (v.needsUpgrade) acct.passwordHash = hashPw(password);
     acct.lastLogin = new Date().toISOString();
     await StorageAPI.writeData(data);
-    return { success: true, sessionVersion:acct.sessionVersion||0, user: { username: uid, role: acct.role || 'user' } };
+    return successfulPortalLogin(uid, acct, now);
   },
   async changePassword(username, oldPw, newPw) {
     const uid = username.toLowerCase().trim();

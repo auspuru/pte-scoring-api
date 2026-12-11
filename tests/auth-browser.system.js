@@ -490,3 +490,72 @@ test('Staff chooses current Full Mock Speaking scoring and reviews it before pub
   await page.close();
  }
 });
+
+test('Renewal reminder opens once per sign-in and uses the updated expiry', { timeout: 60000 }, async t => {
+ const f = await fixture(t);
+ const username = 'renewal-browser', password = 'Synthetic-pass-123';
+ await f.request('/api/auth/register', { username, password, email: username + '@example.test' });
+ const today = Date.parse(new Date(Date.now() + 10 * 3600000).toISOString().slice(0, 10));
+ const setExpiry = async days => {
+  const expiresOn = new Date(today + days * 86400000).toISOString().slice(0, 10);
+  assert.equal((await f.request('/api/admin/access-dates', { username, startsOn: null, expiresOn }, null, true)).status, 200);
+ };
+ await setExpiry(7);
+ const browser = await puppeteer.launch({ headless: true, ...(process.env.FULL_MOCK_TEST_CHROME_PATH ? { executablePath: process.env.FULL_MOCK_TEST_CHROME_PATH } : {}) });
+ t.after(() => browser.close());
+ const page = await browser.newPage();
+ await page.setViewport({ width: 320, height: 800 });
+ await isolateBrowserRequests(page, f.base);
+ await page.goto(f.base);
+ const ready = () => page.waitForFunction(() =>
+  document.getElementById('appShell')?.style.display === 'grid' &&
+  document.getElementById('loadingVeil')?.classList.contains('hidden'));
+ async function signIn() {
+  await page.waitForSelector('#loginUsername', { visible: true });
+  await page.$eval('#loginUsername', input => { input.value = ''; });
+  await page.type('#loginUsername', username);
+  await page.type('#loginPassword', password);
+  await page.click('#loginSubmitBtn');
+ }
+ const dialog = '#portal-renewal-dialog';
+ await signIn();
+ await page.waitForSelector(dialog + '[open]');
+ assert.equal(await page.$eval('#portal-renewal-tag', el => el.textContent), 'Renewal reminder');
+ assert.equal(await page.$eval(dialog + ' a', el => el.href), 'https://iptbrisbane.com.au/contact-us/');
+ assert.ok(await page.$eval(dialog, el => {
+  const box = el.getBoundingClientRect();
+  return box.left >= 0 && box.right <= innerWidth && el.contains(document.activeElement);
+ }));
+ await page.click(dialog + ' button');
+ await page.waitForSelector(dialog + '[open]', { hidden: true });
+ await page.evaluate(() => switchSection('progress'));
+ assert.equal(await page.$(dialog + '[open]'), null);
+ await page.reload();
+ await ready();
+ assert.equal(await page.$(dialog + '[open]'), null);
+ const blockRenewalStorage = () => {
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+   if (this === sessionStorage && key === 'pte_login_renewal') {
+    throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+   }
+   return setItem.call(this, key, value);
+  };
+ };
+ await page.evaluateOnNewDocument(blockRenewalStorage);
+ await page.evaluate(blockRenewalStorage);
+ await page.evaluate(() => signOut());
+ await signIn();
+ await page.waitForSelector(dialog + '[open]');
+ assert.equal(await page.evaluate(() => history.state?.pte_login_renewal), undefined);
+ await page.keyboard.press('Escape');
+ await page.waitForSelector(dialog + '[open]', { hidden: true });
+ await page.reload();
+ await ready();
+ assert.equal(await page.$(dialog + '[open]'), null);
+ await page.evaluate(() => signOut());
+ await setExpiry(10);
+ await signIn();
+ await ready();
+ assert.equal(await page.$(dialog + '[open]'), null);
+});
