@@ -1,0 +1,127 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const sources = require('../scripts/reading-vocabulary-sources');
+const { passageWords } = require('../public/contextual-vocabulary');
+const { createProvider, createService, createStore, lookupInput } = require('../reading-vocabulary');
+
+const id = 'pte:RFIB_045';
+const revision = sources.get(id).passage;
+const words = passageWords(revision);
+const position = words.findIndex(([word]) => word === 'accounts');
+const lookup = { id, revision, position };
+const english = {
+  context: 'Makes up this share of water use.',
+  grammar: 'Verb phrase.',
+  phrase: 'accounts for',
+  senses: [{ meaning: 'Makes up part of a total.', example: 'Rent accounts for half of our costs.' }]
+};
+const spanish = {
+  context: 'Representa esta parte del consumo de agua.',
+  grammar: 'Expresión verbal.',
+  senses: [{ meaning: 'Forma parte de un total.', example: 'El alquiler representa la mitad de nuestros gastos.' }]
+};
+
+async function directory(t) {
+  const result = await mkdtemp(path.join(tmpdir(), 'reading-vocabulary-'));
+  t.after(() => rm(result, { recursive: true, force: true }));
+  return result;
+}
+
+test('shares concurrent results across students and persists definitions per occurrence and language', async t => {
+  const folder = await directory(t);
+  const calls = [];
+  const generate = async (input, existing) => {
+    calls.push(existing ? input.code : 'en');
+    return existing ? spanish : english;
+  };
+  const makeService = () => createService({ store: createStore({ directory: folder }), generate });
+  const service = makeService();
+  const [first, second, third] = await Promise.all([
+    service(lookup),
+    service({ ...lookup, language: 'es' }),
+    service({ ...lookup, language: 'ES' })
+  ]);
+  assert.equal(first.headword, 'accounts');
+  assert.equal(first.phrase, 'accounts for');
+  assert.deepEqual(second, third);
+  assert.deepEqual(second.translation, spanish);
+  assert.deepEqual(await makeService()({ ...lookup, language: 'es' }), second);
+  assert.deepEqual(await makeService()({ ...lookup, language: 'en-AU' }), first);
+  assert.deepEqual(calls, ['en', 'es']);
+});
+
+test('validates bank revision and exact occurrence before spending and never sends answer choices', async () => {
+  const input = lookupInput(lookup);
+  assert.match(input.context, /⟦accounts⟧ for/);
+  assert.throws(() => lookupInput({ ...lookup, revision: revision + ' ' }), { status: 404 });
+  assert.throws(() => lookupInput({ ...lookup, position: 99999 }), { status: 404 });
+  assert.throws(() => lookupInput({ ...lookup, language: 'not a language' }), { status: 400 });
+  const [first, second] = words.map(([word], position) => ({ word, position })).filter(w => w.word === 'water');
+  assert.notEqual(lookupInput({ ...lookup, position: first.position }).key, lookupInput({ ...lookup, position: second.position }).key);
+  const [segmentId, { passage }] = [...sources].find(([key, value]) => key.includes('/') && value.passage);
+  const slash = segmentId.lastIndexOf('/');
+  assert.doesNotThrow(() => lookupInput({ id: segmentId.slice(0, slash), segment: decodeURIComponent(segmentId.slice(slash + 1)), revision: passage, position: 0 }));
+  const provider = createProvider({ apiKey: 'fake', request: async (_url, options) => {
+    const messages = JSON.parse(options.body).messages;
+    assert.match(messages[0].content, /plain English/);
+    assert.deepEqual(JSON.parse(messages[1].content), { word: input.word, sentence: input.context });
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(english) } }] }) };
+  } });
+  assert.deepEqual(await provider(input), english);
+});
+
+test('persists the daily call cap and keeps English available when translation fails', async t => {
+  const folder = await directory(t);
+  const config = { dailyLimit: 1, now: () => new Date('2026-12-11T00:00:00Z') };
+  const service = createService({ ...config, store: createStore({ directory: folder }), generate: async () => english });
+  const result = await service({ ...lookup, language: 'es' });
+  assert.equal(result.translationUnavailable, true);
+  let calls = 0;
+  const reopened = createService({ ...config, store: createStore({ directory: folder }), generate: async () => { calls++; } });
+  assert.equal((await reopened(lookup)).context, english.context);
+  await assert.rejects(reopened({ ...lookup, position: position + 1 }), { status: 429 });
+  assert.equal(calls, 0);
+});
+
+test('rejects hidden choices in generated text and retries an uncached failure', async t => {
+  const folder = await directory(t);
+  const { hidden } = lookupInput(lookup);
+  assert.ok(hidden.length);
+  let calls = 0;
+  const service = createService({ store: createStore({ directory: folder }), generate: async () =>
+    ++calls === 1 ? { ...english, context: hidden[0] } : english
+  });
+  await assert.rejects(service(lookup), /hidden choice/);
+  assert.equal((await service(lookup)).context, english.context);
+  assert.equal(calls, 2);
+});
+
+test('the portal lookup route requires a session and serves a shared saved entry', async t => {
+  const { fixture } = require('./helpers/auth-server');
+  const f = await fixture(t);
+  const endpoint = '/api/reading/vocabulary';
+  assert.equal((await f.request(endpoint, lookup)).status, 401);
+  const service = createService({
+    store: createStore({ directory: path.join(f.directory, 'reading-vocabulary') }),
+    generate: async () => english
+  });
+  await service(lookup);
+  for (const username of ['reading-first', 'reading-second']) {
+    const registration = await f.request('/api/auth/register', {
+      username, email: username + '@example.test', password: 'Test-pass-123'
+    });
+    assert.equal(registration.body.success, true);
+    const token = registration.body.token;
+    assert.ok(token);
+    const cached = await f.request(endpoint, lookup, token);
+    assert.equal(cached.status, 200);
+    assert.equal(cached.body.context, english.context);
+    assert.equal((await f.request(endpoint, { ...lookup, revision: revision + ' ' }, token)).status, 404);
+    assert.equal((await f.request(endpoint, { ...lookup, position: 0 }, token)).status, 503);
+  }
+});

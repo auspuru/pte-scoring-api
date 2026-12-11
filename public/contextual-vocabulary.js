@@ -91,6 +91,18 @@
 
   const paragraphId = (id, key) => id + '/' + encodeURIComponent(key);
 
+  function readingLanguage(value) {
+    const code = value.trim();
+    if (!code || code.length > 32) return null;
+    try {
+      const [language] = Intl.getCanonicalLocales(code);
+      const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+      return names.of(new Intl.Locale(language).language) ? language : null;
+    } catch {
+      return null;
+    }
+  }
+
   function readingDefinitions(data, id, revision) {
     const entries = data?.[id]?.[revision];
     if (!Array.isArray(entries)) return [];
@@ -134,11 +146,92 @@
       return element;
     }
 
+    function vocabularyToken() {
+      try {
+        const token = env.sessionStorage?.getItem('pte_impersonate_token');
+        if (token) return token;
+      } catch { /* session storage can be unavailable */ }
+      return env.getAuthStorageValue?.('pte_session_token') || '';
+    }
+
+    function languageKey() {
+      const owner = typeof currentUserId === 'string' ? currentUserId : '';
+      return owner ? 'ipt-reading-vocabulary-language:' + owner : '';
+    }
+
+    function preferredLanguage() {
+      const key = languageKey();
+      try {
+        return key && readingLanguage(env.localStorage.getItem(key) || '') || 'en';
+      } catch {
+        return 'en';
+      }
+    }
+
+    function bindLanguageSettings() {
+      const tabs = doc.getElementById('readingLanguageTabs');
+      const form = doc.getElementById('readingLanguageForm');
+      const modal = doc.getElementById('userMenuModal');
+      if (!tabs || !form || !modal) return;
+      const buttons = [...tabs.querySelectorAll('[role="tab"]')];
+      const input = doc.getElementById('readingVocabularyLanguage');
+      const status = doc.getElementById('readingVocabularyLanguageStatus');
+      function selectTab(button) {
+        for (const tab of buttons) {
+          const selected = tab === button;
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+          doc.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+        }
+        if (button === buttons[1]) {
+          input.value = preferredLanguage();
+          status.textContent = '';
+        }
+      }
+      tabs.addEventListener('click', event => {
+        if (buttons.includes(event.target)) selectTab(event.target);
+      });
+      tabs.addEventListener('keydown', event => {
+        const index = buttons.indexOf(event.target);
+        if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = buttons[event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index];
+        selectTab(next);
+        next.focus();
+      });
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const language = readingLanguage(input.value);
+        if (!language) {
+          status.textContent = 'Enter a valid language code, such as en, hi or zh-Hant.';
+          input.focus();
+          return;
+        }
+        try {
+          const key = languageKey();
+          if (!key) return;
+          env.localStorage.setItem(key, language);
+          input.value = language;
+          status.textContent = 'Language saved for this browser.';
+          if (current?.task === 'reading') close();
+        } catch {
+          status.textContent = 'The browser could not save your language.';
+        }
+      });
+      const observer = new env.MutationObserver(() => {
+        if (!modal.classList.contains('show')) selectTab(buttons[0]);
+      });
+      observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+      tabs.hidden = false;
+    }
+
     function close(restoreFocus = false) {
       if (!current) return;
-      const { audio, panel, word } = current;
+      const { audio, panel, word, request, speech } = current;
       current = null;
+      request?.abort();
       audio?.pause();
+      if (speech) env.speechSynthesis.cancel();
       panel.remove();
       word.setAttribute('aria-expanded', 'false');
       word.removeAttribute('aria-controls');
@@ -200,14 +293,140 @@
     }
 
     function extendedWords(block, id) {
+      return readingDefinitions(readingData, id, readingRevision(block, id));
+    }
+
+    function readingRevision(block, id) {
       const source = sourceText(block, 'reading');
       const revisions = readingData?.[id];
-      if (!revisions) return [];
+      if (!revisions) return;
       // Saved feedback adds padding around its printable blank labels.
       const review = block.closest('.reading-original-question');
-      const revision = review ? Object.keys(revisions).find(text =>
+      return review ? Object.keys(revisions).find(text =>
         text.replace(/\[\[\d+\]\]/g, ' $& ') === source) : source;
-      return readingDefinitions(readingData, id, revision);
+    }
+
+    function readingPronunciation(panel, entry) {
+      const synth = env.speechSynthesis;
+      if (!synth?.getVoices || !env.SpeechSynthesisUtterance) return;
+      const play = node('button', 'Hear pronunciation');
+      play.className = 'portal-button';
+      play.type = 'button';
+      const status = node('p');
+      status.setAttribute('role', 'status');
+      play.addEventListener('click', () => {
+        if (current?.panel !== panel) return;
+        const voices = synth.getVoices().filter(voice => voice.localService && /^en\b/i.test(voice.lang));
+        const voice = voices.find(voice => voice.lang.toLowerCase() === 'en-au')
+          || voices.find(voice => voice.lang.toLowerCase() === 'en-gb') || voices[0];
+        if (!voice) {
+          status.textContent = 'No English pronunciation voice is available in this browser.';
+          positionReadingPopup();
+          return;
+        }
+        const speech = new env.SpeechSynthesisUtterance(entry.phrase || entry.word);
+        speech.voice = voice;
+        speech.lang = voice.lang;
+        speech.onerror = event => {
+          if (current?.speech !== speech || event.error === 'canceled' || event.error === 'interrupted') return;
+          status.textContent = 'Pronunciation could not play.';
+          positionReadingPopup();
+        };
+        if (current.speech) synth.cancel();
+        current.speech = speech;
+        status.textContent = '';
+        synth.speak(speech);
+        positionReadingPopup();
+      });
+      panel.append(play, status);
+    }
+
+    function generalMeanings(data, language) {
+      const senses = Array.isArray(data?.senses)
+        ? data.senses.filter(sense => typeof sense?.meaning === 'string' && sense.meaning.trim()) : [];
+      const grammar = typeof data?.grammar === 'string' ? data.grammar.trim() : '';
+      if (!senses.length && !grammar) return null;
+      const disclosure = node('details');
+      disclosure.className = 'reading-vocabulary-senses';
+      disclosure.append(node('summary', 'Other meanings and grammar'));
+      const contents = node('div');
+      contents.lang = language;
+      contents.dir = 'auto';
+      if (grammar) contents.append(node('p', grammar));
+      const list = node('ol');
+      for (const sense of senses) {
+        const item = node('li', sense.meaning);
+        item.dir = 'auto';
+        if (typeof sense.example === 'string' && sense.example) {
+          const example = node('p', sense.example);
+          example.className = 'reading-vocabulary-example';
+          item.append(example);
+        }
+        list.append(item);
+      }
+      if (senses.length) contents.append(list);
+      disclosure.append(contents);
+      disclosure.addEventListener('toggle', positionReadingPopup);
+      return disclosure;
+    }
+
+    async function loadReadingDetails(opened, heading, definition, details) {
+      const { request, entry, block } = opened;
+      const id = questionId('reading');
+      const revision = readingRevision(block, entry.id);
+      const token = vocabularyToken();
+      if (!id || !revision || !token || !env.fetch) return;
+      const language = preferredLanguage();
+      const segment = block.dataset.vocabularyParagraph;
+      const stillOpen = () => current === opened && available(block, 'reading') && questionId('reading') === id
+        && vocabularyToken() === token && preferredLanguage() === language;
+      details.setAttribute('role', 'status');
+      details.textContent = 'Loading vocabulary details…';
+      positionReadingPopup();
+      if (!stillOpen()) return;
+      try {
+        const response = await env.fetch('/api/reading/vocabulary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': token },
+          body: JSON.stringify({ id, revision, position: entry.position, language, segment }),
+          signal: request.signal
+        });
+        if (!response.ok) throw Error('Vocabulary details unavailable');
+        const data = await response.json();
+        if (!stillOpen()) return;
+        const english = generalMeanings(data, 'en');
+        const context = typeof data.context === 'string' ? data.context.trim() : '';
+        if (!english && !context) throw Error('Vocabulary definition unavailable');
+        const term = typeof data.phrase === 'string' && data.phrase || typeof data.headword === 'string' && data.headword;
+        if (term) heading.querySelector('strong').textContent = term;
+        if (context) definition.textContent = context;
+        details.removeAttribute('role');
+        details.replaceChildren();
+        if (english) details.append(english);
+        if (data.translation) {
+          const section = node('section');
+          section.append(node('strong', 'Translation'));
+          if (typeof data.translation.context === 'string' && data.translation.context.trim()) {
+            const text = node('p', data.translation.context);
+            text.lang = language;
+            text.dir = 'auto';
+            section.append(text);
+          }
+          const translation = generalMeanings(data.translation, language);
+          if (translation) section.append(translation);
+          if (section.children.length > 1) details.append(section);
+        }
+        if (data.translationUnavailable === true) {
+          const status = node('p', 'Translation is currently unavailable.');
+          status.setAttribute('role', 'status');
+          details.append(status);
+        }
+      } catch {
+        if (request.signal.aborted || !stillOpen()) return;
+        details.textContent = 'Additional vocabulary details are unavailable.';
+      } finally {
+        if (stillOpen()) positionReadingPopup();
+      }
     }
 
     function open(word, entry, block, task) {
@@ -228,8 +447,19 @@
       heading.append(node('strong', entry.phrase || entry.word));
       if (entry.part) heading.append(doc.createTextNode(' · ' + entry.part));
       const definition = node('p', entry.meaning);
+      const details = node('div');
+      details.className = 'reading-vocabulary-details';
       let audio, showAudioError;
-      panel.append(heading, definition);
+      panel.append(heading);
+      if (task === 'reading') {
+        const contextual = node('div');
+        contextual.className = 'reading-vocabulary-context';
+        contextual.append(node('strong', 'In this sentence'), definition);
+        panel.append(contextual);
+        if (entry.position != null) panel.append(details);
+      } else {
+        panel.append(definition);
+      }
       if (entry.audio) {
         const clip = clips[entry.audio];
         audio = node('audio');
@@ -256,6 +486,8 @@
         };
         audio.addEventListener('error', showAudioError);
         panel.append(audio, credit, status);
+      } else if (task === 'reading') {
+        readingPronunciation(panel, entry);
       }
       const dismiss = node('button', 'Close');
       dismiss.type = 'button';
@@ -283,7 +515,8 @@
       }
       word.setAttribute('aria-expanded', 'true');
       word.setAttribute('aria-controls', panel.id);
-      current = { audio, block, panel, task, word, entry };
+      const request = task === 'reading' && entry.position != null ? new env.AbortController() : null;
+      current = { audio, block, panel, task, word, entry, request };
       if (task === 'reading') {
         positionReadingPopup();
         if (!panel.isConnected) return;
@@ -292,6 +525,7 @@
         panel.focus();
       }
       audio?.play().catch(showAudioError);
+      if (request) void loadReadingDetails(current, heading, definition, details);
     }
 
     function wrap(text, start, entry, block, task) {
@@ -427,6 +661,7 @@
       container.addEventListener('click', activateWord);
       update(task);
     }
+    bindLanguageSettings();
     env.addEventListener('hashchange', () => Object.keys(roots).forEach(update));
     env.addEventListener('scroll', positionReadingPopup, { capture: true, passive: true });
     env.addEventListener('resize', positionReadingPopup);
