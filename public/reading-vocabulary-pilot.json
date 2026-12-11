@@ -33215,13 +33215,13 @@
         "meaning": "Introduces the exact clock time."
       },
       {
-        "meaning": "6:45 p.m. in twenty-four-hour notation."
+        "meaning": "18:45 GMT, or 6:45 p.m."
       },
       {
         "meaning": "Greenwich Mean Time, the time standard cited."
       },
       {
-        "meaning": "2:45 p.m. in twenty-four-hour notation."
+        "meaning": "14:45 EDT, or 2:45 p.m."
       },
       {
         "meaning": "Eastern Daylight Time, the local time standard cited."
@@ -78279,6 +78279,9 @@
         "meaning": "Introduces where these shifts occur."
       },
       {
+        "meaning": "Points to the trading system being described."
+      },
+      {
         "meaning": "An organised system of buying and selling."
       },
       {
@@ -78339,9 +78342,6 @@
       },
       {
         "meaning": "Adds another field of study."
-      },
-      {
-        "meaning": "Joins two things the work described is doing."
       },
       {
         "meaning": "Adds another activity to the opening description."
@@ -87359,19 +87359,20 @@
         "meaning": "Amounts of crops produced."
       },
       {
-        "meaning": "Introduces the period under discussion."
+        "phrase": "in the short term",
+        "meaning": "Over a relatively brief period after the action."
       },
       {
-        "meaning": "Points to the particular period.",
-        "phrase": "short term"
+        "phrase": "in the short term",
+        "meaning": "Over a relatively brief period after the action."
       },
       {
-        "meaning": "Not far into the future.",
-        "phrase": "short term"
+        "phrase": "in the short term",
+        "meaning": "Over a relatively brief period after the action."
       },
       {
-        "meaning": "A limited period following the action.",
-        "phrase": "short term"
+        "phrase": "in the short term",
+        "meaning": "Over a relatively brief period after the action."
       },
       {
         "meaning": "Introduces a contrasting result."

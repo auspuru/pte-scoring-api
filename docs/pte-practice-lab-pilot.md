@@ -27,7 +27,7 @@ node scripts/generate-reading-vocabulary.js /tmp/reading-draft.json pte:RFIB_045
 
 Review every draft in context before copying it into `public/reading-vocabulary-pilot.json`. Check repeated occurrences, function words and phrases, and remove anything that gives away a blank answer. Add a `phrase` only when the phrase explains the meaning better, and apply the same gloss to its words.
 
-On the two-CPU Cloud workspace, llama.cpp b12977 took 32.3 seconds for Water Scarcity in six batches and 15.7 seconds for Mountain Forest in two batches. This measures generation after model load. At the Water Scarcity rate, the 36,950 words across 372 Reading practice passages would take about four hours of serial CPU generation. That estimate excludes review. The model draft had frequent copying and contextual errors, and the two pilot passages were edited word by word. The portal reads a static JSON asset once per opt-in page load.
+On the two-CPU Cloud workspace, llama.cpp b12977 took 32.3 seconds for Water Scarcity in six batches and 15.7 seconds for Mountain Forest in two batches. This measures generation after model load. At the Water Scarcity rate, the 36,950 words across 372 Reading practice passages would take about four hours of serial CPU generation. That estimate excludes review. The model draft had frequent copying and contextual errors, and the two pilot passages were edited word by word. On a page load, the portal requests the static JSON once when an eligible Reading practice passage opens. SWT vocabulary stays opt-in.
 
 ### Reuse reviewed definitions during offline drafting
 

@@ -82,3 +82,17 @@ test('reorder definitions match a stable paragraph key and reject another paragr
     assert.deepEqual(readingDefinitions(data, id, item.text + ' '), []);
   }
 });
+
+test('word positions stay aligned across a missing word and the following multiword phrase', () => {
+  const { readingDefinitions } = require('../public/contextual-vocabulary');
+  const data = require('../public/reading-vocabulary-pilot.json');
+  const question = reading.find(item => item.uid === 'pte-nepal:reading-wordbank-user-20261125-106');
+  const entries = readingDefinitions(data, question.uid, question.passage);
+  const shoelaces = entries.findIndex(entry => entry.word === 'shoelaces');
+  assert(shoelaces >= 0);
+  assert.equal(entries[shoelaces].meaning, 'Cords used to fasten shoes.');
+  assert.deepEqual(entries.slice(shoelaces + 1, shoelaces + 3).map(({ word, phrase, meaning }) => [word, phrase, meaning]), [
+    ['Drawing', 'drawing on', 'Using something as a source.'],
+    ['on', 'drawing on', 'Using something as a source.']
+  ]);
+});
