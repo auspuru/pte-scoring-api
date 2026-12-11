@@ -1105,5 +1105,22 @@
     "files": {
       "public/speaking-practice.js": "4e8708e64652259f4825967d916b8ade6146006a82fc5813bab0c1493147ef69"
     }
+  },
+  "kokoroPracticePlayback": {
+    "baselineCommit": "37690386a1cc4abd6fd5d1a6646815622c095d0e",
+    "scope": "Review practice-only Kokoro coaching storage and playback, Read Aloud pronunciation selection, and exact Full Mock source compatibility for saved snapshots before and after the Kokoro release.",
+    "files": {
+      "server.js": "bee3acc215580c91b559cec289822e8ed1d71254111df6da5d4652af6d302789",
+      "full-mock/assessment.js": "4e012491ea4f1f2c4da3eca4414c81673d15aca95ea4fe4f07e1ae381122d94d",
+      "speaking-lab.js": "aebb2d8b96914fd51e75175c832cd72cea55ae131ff7a31fff3c352f2e9c8475",
+      "writing-lab-store.js": "cf4d05c83cece73ae0a20a0575e29ff0c64b48f7eb812002a95e1b0b0228780d",
+      "public/speaking-practice.js": "6f95ac9cad2746a37a1d8c17a3752d60e276a952c7ced43a6715cc1e4d14093a",
+      "content/full-mock/scoring-lock.json": "fb93793f68763907c77dca7d43b53947070d2c98251a371e547cb3b10861afe9",
+      "scoring-jobs.js": "8c4ff2772738b8d56a7056d58e862384ff25c6252a7f2c29a648edd29e36ac56"
+    },
+    "speakingFunctions": {
+      "mountPlayback": "51a4db4077318f19d79e44cb93bdf380b827f6a22374da3f16b258b32b7c3860",
+      "releasePlayback": "6f4f6f4b3a92f47845fde0be6723a147a0cdf32be61c5a4eb6921e09e20594cd"
+    }
   }
 }

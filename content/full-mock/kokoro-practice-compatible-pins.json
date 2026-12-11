@@ -1,0 +1,31 @@
+[
+  {
+    "previousDigest": "cc0e6902c5e3a7bff3164e30ea320617ce10360f8d30b9e9cd55b457e733bbdb",
+    "previousFiles": {
+      "full-mock/assessment.js": {
+        "sha256": "4749704d5953769a3ca1adf2bcd29ef9ac1e93330ec833b0273343afdbd5756f",
+        "version": "full-mock-assessment-2026-10-29.1"
+      }
+    },
+    "currentFiles": {
+      "full-mock/assessment.js": "4e012491ea4f1f2c4da3eca4414c81673d15aca95ea4fe4f07e1ae381122d94d"
+    }
+  },
+  {
+    "previousDigest": "23171756f9c5ed876a50abbc966f73b47f1baadd51c62a09e7b474162a90e67d",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf",
+        "version": null
+      },
+      "speaking-lab.js": {
+        "sha256": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "bee3acc215580c91b559cec289822e8ed1d71254111df6da5d4652af6d302789",
+      "speaking-lab.js": "aebb2d8b96914fd51e75175c832cd72cea55ae131ff7a31fff3c352f2e9c8475"
+    }
+  }
+]
