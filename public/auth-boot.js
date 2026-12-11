@@ -10,6 +10,36 @@ function cancel(){generation++;for(const job of pending.values()){job.controller
 function store(key,value){try{localStorage.setItem(key,value);try{sessionStorage.removeItem(key);}catch(_){}return;}catch(_){try{sessionStorage.setItem(key,value);}catch(__){}}}
 function error(id,msg){const el=document.getElementById(id);if(el){el.textContent=msg;el.classList.add('show');}}
 function clear(id){document.getElementById(id)?.classList.remove('show');}
+const renewalKey = 'pte_login_renewal';
+function takeRenewalReminder(token) {
+  let fromHistory;
+  let fromStorage;
+  try {
+    const { [renewalKey]: pending, ...state } = history.state || {};
+    if (pending) {
+      history.replaceState(state, '');
+      fromHistory = pending;
+    }
+  } catch (_) { /* A reminder must be cleared before it can be shown. */ }
+  try {
+    const stored = sessionStorage.getItem(renewalKey);
+    sessionStorage.removeItem(renewalKey);
+    fromStorage = JSON.parse(stored);
+  } catch (_) { /* The login may have used the history entry instead. */ }
+  return [fromHistory, fromStorage].find(pending => pending && pending.token === token)?.reminder;
+}
+function queueRenewalReminder(token, reminder) {
+  takeRenewalReminder();
+  if (!reminder) return;
+  const pending = { token, reminder };
+  try {
+    sessionStorage.setItem(renewalKey, JSON.stringify(pending));
+  } catch (_) {
+    // The current history entry survives sign-in's reload and stays in this tab.
+    try { history.replaceState({ ...history.state, [renewalKey]: pending }, ''); }
+    catch (_) { /* Keep sign-in available if both handoffs are unavailable. */ }
+  }
+}
 async function login(ev){
   ev.preventDefault();const job=begin('login');if(!job)return;
   const u=document.getElementById('loginUsername')?.value.trim()||'',password=document.getElementById('loginPassword')?.value||'',btn=document.getElementById('loginSubmitBtn');
@@ -18,12 +48,7 @@ async function login(ev){
     const r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},signal:job.controller.signal,body:JSON.stringify({username:u,password})});
     const d=await r.json().catch(()=>({}));if(!current(job))return;if(!r.ok||!d.success||!d.token)throw new Error(d.error||'Unable to sign in. Please try again.');
     const uid=String(d.user?.username||u).trim().toLowerCase();store('pte_user_id',uid);store('pte_session_token',d.token);
-    try {
-      sessionStorage.removeItem('pte_login_renewal');
-      if (d.renewalReminder) {
-        sessionStorage.setItem('pte_login_renewal', JSON.stringify({ token: d.token, reminder: d.renewalReminder }));
-      }
-    } catch (_) { /* Keep sign-in available when storage is blocked. */ }
+    queueRenewalReminder(d.token, d.renewalReminder);
     const pw=document.getElementById('loginPassword');if(pw)pw.value='';if(btn)btn.textContent='Signed in · Loading workspace…';
     if(typeof window.enterApp==='function')location.reload();
   }catch(e){if(current(job)){error('loginError',e.name==='AbortError'?'Sign-in timed out. Please retry.':e.message||'Connection error. Try again.');if(btn){btn.disabled=false;btn.textContent='Sign in';}}}finally{finish(job);}
@@ -63,5 +88,5 @@ function toggleForgot(show){
 }
 function install(){document.getElementById('loginSubmitForm')?.addEventListener('submit',login);document.getElementById('emailResetRequestForm')?.addEventListener('submit',requestReset);installResetForm();}
 window.toggleForgotPasswordMode=toggleForgot;
-window.PortalAuthBoot={login,requestReset,completeReset,toggleForgot,cancel};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+window.PortalAuthBoot={login,requestReset,completeReset,toggleForgot,cancel,takeRenewalReminder};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();

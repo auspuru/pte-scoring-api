@@ -854,7 +854,7 @@ window.exitImpersonation = exitImpersonation;
 function signOut() {
   globalThis.EssayGuide?.close();
   document.getElementById('portal-renewal-dialog')?.close();
-  try { sessionStorage.removeItem('pte_login_renewal'); } catch (_) {}
+  window.PortalAuthBoot?.takeRenewalReminder();
   authFlowRevision++;window.PortalAuthBoot?.cancel?.();
   savePortalEssayDraft();
   resetWritingLabFrame();
@@ -12360,15 +12360,9 @@ function bootForLoggedOut() {
   hideLoginError();
 }
 
-function showLoginRenewalReminder(token) {
-  let pending;
-  try {
-    const storedReminder = sessionStorage.getItem('pte_login_renewal');
-    sessionStorage.removeItem('pte_login_renewal');
-    pending = JSON.parse(storedReminder);
-  } catch (_) { return; }
-  if (pending?.token !== token) return;
-  const { daysLeft, expiresOn } = pending.reminder || {};
+function showLoginRenewalReminder(reminder) {
+  if (!reminder) return;
+  const { daysLeft, expiresOn } = reminder;
   const tag = { 7: 'Renewal reminder', 3: 'Expiring soon', 2: 'Renewal urgent', 1: 'Expires tomorrow' }[daysLeft];
   const expiry = new Date(expiresOn + 'T00:00:00Z');
   if (!tag || !Number.isFinite(expiry.getTime())) return;
@@ -12484,6 +12478,7 @@ async function initApp() {
     return;
   }
 
+  const renewalReminder = window.PortalAuthBoot?.takeRenewalReminder(verdict === 'enter' ? savedSessionToken : undefined);
   if (verdict === 'login') {
     showLoading(false);
     LocalStore.setUserId('');
@@ -12494,7 +12489,7 @@ async function initApp() {
     const ready = await enterApp(last);
     showLoading(false);
     if (ready && bootAuthRevision === authFlowRevision && sessionToken === savedSessionToken) {
-      showLoginRenewalReminder(savedSessionToken);
+      showLoginRenewalReminder(renewalReminder);
     }
   }
 }

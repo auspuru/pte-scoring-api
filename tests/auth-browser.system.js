@@ -533,11 +533,26 @@ test('Renewal reminder opens once per sign-in and uses the updated expiry', { ti
  await page.reload();
  await ready();
  assert.equal(await page.$(dialog + '[open]'), null);
+ const blockRenewalStorage = () => {
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+   if (this === sessionStorage && key === 'pte_login_renewal') {
+    throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+   }
+   return setItem.call(this, key, value);
+  };
+ };
+ await page.evaluateOnNewDocument(blockRenewalStorage);
+ await page.evaluate(blockRenewalStorage);
  await page.evaluate(() => signOut());
  await signIn();
  await page.waitForSelector(dialog + '[open]');
+ assert.equal(await page.evaluate(() => history.state?.pte_login_renewal), undefined);
  await page.keyboard.press('Escape');
  await page.waitForSelector(dialog + '[open]', { hidden: true });
+ await page.reload();
+ await ready();
+ assert.equal(await page.$(dialog + '[open]'), null);
  await page.evaluate(() => signOut());
  await setExpiry(10);
  await signIn();
