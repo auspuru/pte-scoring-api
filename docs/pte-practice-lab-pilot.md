@@ -15,7 +15,6 @@ Reviewed Reading definitions are enabled by default. Open a covered question thr
 | How Winds Form (`pte:RFIB_001`) | Drop-down blanks | 77 |
 | Bird Navigation (`pte:RFIB_003`) | Drop-down blanks | 93 |
 | Bus routes (`v3:8`) | Multiple choice, multiple answers | 81 |
-| Pure competition (`v2:16`) | Multiple choice, single answer | 88 |
 
 The static vocabulary file stores definitions by question UID, exact passage text and zero-based word position. Blank markers and answer controls are outside the word sequence. Edit the passage in the bank and regenerate and review its definitions before replacing the saved revision.
 
@@ -38,7 +37,7 @@ The trial reused 11 of 84 positions in Water Scarcity and 3 of 28 in Mountain Fo
 
 ### Draft the Reading passage bank
 
-The batch covers 422 Reading questions. It includes 372 questions with a single passage and 211 separately keyed paragraphs in 50 Reorder Paragraphs questions. For a reviewed Reorder question, open Word meanings alongside the original sorting controls. The glossary uses the visible source and target order without reading the answer key.
+The batch covers 416 Reading questions across Drop-down, Drag-and-drop, Multiple Answers, and Reorder Paragraphs. It includes 366 questions with a single passage and 211 separately keyed paragraphs in 50 Reorder Paragraphs questions. Single Answer practice retains its existing passage display. For a reviewed Reorder question, open Word meanings alongside the original sorting controls. The glossary uses the visible source and target order without reading the answer key.
 
 ```bash
 node scripts/generate-reading-vocabulary.js --bank --resume /path/to/workspace/reading-bank-draft.json

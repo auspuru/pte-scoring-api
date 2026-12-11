@@ -155,7 +155,7 @@
       const query = hash.indexOf('?');
       if (query < 0) return null;
       const path = hash.slice(0, query);
-      if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-')) return null;
+      if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-') || path === '/reading-mcsa') return null;
       return new URLSearchParams(hash.slice(query + 1)).get('question');
     }
 
