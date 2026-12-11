@@ -1302,3 +1302,18 @@ for(const essayCompletes of [true,false])test('One approved independent Full Moc
   assert.deepEqual(after.assessment.items[id],before.assessment.items[id]);
  }
 });
+
+test('Portal renewal login wiring accepts the previous scoring snapshot and rejects source drift', () => {
+ const assessment = require('../full-mock/assessment');
+ const pins = require('../content/full-mock/portal-renewal-compatible-pins.json');
+ const adapters = { assess: () => { throw Error('Validation must not grade.'); } };
+ const engine = assessment.createEngine({ store: {}, adapters });
+ const previous = structuredClone(engine.snapshot);
+ Object.assign(previous.scoringSources.files, pins.previousFiles);
+ const state = { paperHash: previous.paperHash, assessment: assessment.stateFor(previous) };
+ assert.equal(engine.validate(state), adapters);
+ assert.deepEqual(state.assessment.snapshot, previous);
+ previous.scoringSources.files['server.js'].sha256 = '0'.repeat(64);
+ state.assessment = assessment.stateFor(previous);
+ assert.throws(() => engine.validate(state), /different assessment version/);
+});

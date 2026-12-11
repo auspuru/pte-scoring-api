@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "cde7d2f",
-  "checkedAt": "2026-12-10",
-  "scope": "Hide raw provider values in normal Speaking Practice feedback.",
+  "baseCommit": "28b8fbe837dd8dcc194b6a2f5f885d483a5e4f09",
+  "checkedAt": "2026-12-11",
+  "scope": "Portal sign-in adds renewal reminder metadata. Saved scoring snapshots retain their original grader configuration.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "8cf296ebd393cad72bf6fc512803c812020650b8da622725b410511ba5776fc5",
+        "sha256": "d85336f6d14cf7f8137ff91033ad407439ff02e2daf4cd9f3f3a056b090373ee",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf",
+        "sha256": "147fcb2e31e29effbe508e2080bd9183bf83c0322669d12da8582e8b4fd81d4e",
         "version": null
       },
       "situation-content-policy-developed.js": {

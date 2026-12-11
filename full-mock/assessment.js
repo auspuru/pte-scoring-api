@@ -202,6 +202,8 @@ const practiceNextPins = require('../content/full-mock/practice-next-compatible-
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatible-pins.json');
 const recentSourcePins = [
+  // Renewal notices only add login metadata; keep frozen scoring sources compatible.
+  require('../content/full-mock/portal-renewal-compatible-pins.json'),
   ...mockPronScorePins,
   require('../content/full-mock/practice-score-privacy-compatible-pins.json'),
   require('../content/full-mock/mock-prosody-compatible-pins.json'),

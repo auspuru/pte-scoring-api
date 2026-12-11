@@ -18,6 +18,12 @@ async function login(ev){
     const r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},signal:job.controller.signal,body:JSON.stringify({username:u,password})});
     const d=await r.json().catch(()=>({}));if(!current(job))return;if(!r.ok||!d.success||!d.token)throw new Error(d.error||'Unable to sign in. Please try again.');
     const uid=String(d.user?.username||u).trim().toLowerCase();store('pte_user_id',uid);store('pte_session_token',d.token);
+    try {
+      sessionStorage.removeItem('pte_login_renewal');
+      if (d.renewalReminder) {
+        sessionStorage.setItem('pte_login_renewal', JSON.stringify({ token: d.token, reminder: d.renewalReminder }));
+      }
+    } catch (_) { /* Keep sign-in available when storage is blocked. */ }
     const pw=document.getElementById('loginPassword');if(pw)pw.value='';if(btn)btn.textContent='Signed in · Loading workspace…';
     if(typeof window.enterApp==='function')location.reload();
   }catch(e){if(current(job)){error('loginError',e.name==='AbortError'?'Sign-in timed out. Please retry.':e.message||'Connection error. Try again.');if(btn){btn.disabled=false;btn.textContent='Sign in';}}}finally{finish(job);}

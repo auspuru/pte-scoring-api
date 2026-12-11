@@ -56,6 +56,11 @@
             background-size: 24px 24px;
             opacity: 0.15;
         }
+        #portal-renewal-dialog { width: min(480px, calc(100vw - 32px)); box-sizing: border-box; }
+        #portal-renewal-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: .85rem; font-weight: 750; }
+        #portal-renewal-title { margin: 12px 0 8px; }
+        #portal-renewal-dialog .dialog-actions a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 9px; background: #174ea6; color: #fff; font-weight: 750; text-decoration: none; }
+        #portal-renewal-dialog .dialog-actions button { background: var(--bg-card); color: var(--ink); border: 1px solid var(--line); }
 </style>
 <script src="/vendor/fuse.js/7.5.0/fuse.min.js" defer></script>
 <script src="/portal-ux.js?v=sha256-c42ac81b9932" defer></script>
@@ -63,7 +68,7 @@
 <link rel="stylesheet" href="/portal-ux.css?v=sha256-9c5eb526fc2a">
 <script src="/essay-feedback.js?v=sha256-c4ccbf8b132b" defer></script>
 <script src="/essay-next-steps.js?v=sha256-f99c9220aec6" defer></script>
-<script src="/auth-boot.js?v=source-sha256-740d0d28ebc6" defer></script>
+<script src="/auth-boot.js?v=source-sha256-3cb709f23a83" defer></script>
 <script src="/portal-accessibility.js?v=20260930-typing-latency" defer></script>
 <script src="swt-feedback.js?v=sha256-ddf39fbcae1d" defer></script>
 <script src="swt-highlight-guide.js?v=sha256-781927aaa708" defer></script>
@@ -105,7 +110,7 @@
 <script src="/essay-guidance-data.js?v=sha256-95750f33bfcc" defer></script>
 <script src="/essay-guidance.js?v=sha256-d5e99fac567d" defer></script>
 <script src="/speaking-sample.js?v=sha256-a3f8cca409d3" defer></script>
-<script src="index.min.js?v=source-sha256-d56e64ff01cd" defer></script>
+<script src="index.min.js?v=source-sha256-aecf2b4bafd0" defer></script>
 <script src="/swt-new-question.js?v=sha256-b620ba5e8cbc" defer></script>
 <script src="/practice-writing-workspace.js?v=sha256-9326e261ca24" defer></script>
 
@@ -1688,5 +1693,15 @@
 <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="loading-veil hidden" id="loadingVeil" role="status" aria-live="polite"><img class="ipt-assessment-logo hidden" id="loadingBrandLogo" src="assets/ipt-brisbane-logo.webp?v=20260924-logo" alt="IPT Brisbane — IELTS and PTE Tutorial" width="180" height="109"><div class="spinner" aria-hidden="true"></div><span>Getting your next practice ready...</span></div>
 
+<dialog id="portal-renewal-dialog" class="portal-confirm-dialog" aria-labelledby="portal-renewal-title" aria-describedby="portal-renewal-date portal-renewal-message">
+  <span id="portal-renewal-tag"></span>
+  <h2 id="portal-renewal-title"></h2>
+  <p id="portal-renewal-date"></p>
+  <p id="portal-renewal-message">Would you like to renew your portal access? Contact IPT Brisbane today to arrange your renewal.</p>
+  <form method="dialog" class="dialog-actions">
+    <button class="secondary" autofocus>Dismiss</button>
+    <a href="https://iptbrisbane.com.au/contact-us/" target="_blank" rel="noopener noreferrer" class="primary">Contact IPT Brisbane</a>
+  </form>
+</dialog>
 </body>
 </html>
