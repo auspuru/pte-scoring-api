@@ -29,14 +29,17 @@ for(const width of [1363,390,320])test('Practice choices are usable before slow 
 for(const width of [1363,390,320])test('SWT question selection opens an unobstructed passage and summary at '+width+'px',{timeout:45000},async t=>{
  const f=await fixture(t),username='swt-layout-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
- const page=await browser.newPage();await page.setViewport({width,height:900});await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.click('#loginSubmitBtn');
+ const page=await browser.newPage();await page.setViewport({width,height:900});
+ await page.setRequestInterception(true);
+ page.on('request',request=>new URL(request.url()).origin===f.base?request.continue():request.abort());
+ await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.click('#loginSubmitBtn');
  await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
  await page.evaluate(()=>switchSection('swt'));await page.waitForSelector('[data-swt-open]',{visible:true});await page.locator('[data-swt-open="1"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});
  const layout=await page.evaluate(()=>{const nav=document.getElementById('swtQuestionNavigation'),grid=document.getElementById('swtPracticeGrid');return{position:getComputedStyle(nav).position,bottom:nav.getBoundingClientRect().bottom,gridTop:grid.getBoundingClientRect().top,highlight:!!document.querySelector('[data-swt-mode="highlight"],#swtHighlightPane'),overflow:document.documentElement.scrollWidth>innerWidth+1};});
  assert.equal(layout.position,'static');assert(layout.bottom<=layout.gridTop+1,'Navigation cannot cover the passage or editor');assert.equal(layout.highlight,false);assert.equal(layout.overflow,false);
  await page.evaluate(()=>setSwtPracticeMode('highlight'));assert.equal(await page.evaluate(()=>swtPracticeMode),'summary');
  await page.type('#summaryInput','A preserved summary draft for the first passage.');
- await page.locator('#navNext').click();await page.waitForFunction(()=>document.getElementById('navCurrent').textContent==='02');await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved summary draft for the first passage.');
+ await page.locator('#navNext').click();await page.waitForFunction(()=>document.getElementById('swtReadHeading')?.textContent.startsWith('#2 · '));await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('swtReadHeading')?.textContent.startsWith('#1 · ')&&document.getElementById('summaryInput').value==='A preserved summary draft for the first passage.');
  await page.$eval('#swtQuestionNavigation',e=>e.scrollIntoView({block:'start',behavior:'instant'}));
  const fs=require('node:fs/promises'),path=require('node:path');await fs.mkdir(path.resolve(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:path.resolve(__dirname,'../.cache/swt-practice-'+width+'.png')});
 });

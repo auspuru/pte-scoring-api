@@ -138,10 +138,20 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
       assert(await page.$eval('.fm-image-viewport',node=>node.scrollLeft>0));
       await clickControl(page,'[data-fm="close-image"]');assert.equal((await f.state()).current.endsAt,saved.current.endsAt);
       const oldViewport=page.viewport();await page.setViewport({...oldViewport,height:420});
-      await page.$eval('#fullMockPane',node=>{node.scrollTop=0;});
-      await page.mouse.move(180,240);await page.mouse.wheel({deltaY:900});
-      await page.waitForFunction(()=>document.getElementById('fullMockPane').scrollTop>0);
-      await page.mouse.wheel({deltaY:-4000});await page.waitForFunction(()=>document.getElementById('fullMockPane').scrollTop===0);
+      const frame = await page.$eval('.fm-exam-body', node => {
+        node.scrollTop = 0;
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, top: y, bottom: y + height };
+      });
+      await page.mouse.move(frame.x, frame.y);
+      await page.mouse.wheel({deltaY:900});
+      await page.waitForFunction(()=>document.querySelector('.fm-exam-body').scrollTop>0);
+      const scrolled = await page.$eval('.fm-exam-body', node => {
+        const { top, bottom } = node.getBoundingClientRect();
+        return { top, bottom, paneScroll: document.getElementById('fullMockPane').scrollTop };
+      });
+      assert.deepEqual(scrolled, { top: frame.top, bottom: frame.bottom, paneScroll: 0 });
+      await page.mouse.wheel({deltaY:-4000});await page.waitForFunction(()=>document.querySelector('.fm-exam-body').scrollTop===0);
       await page.setViewport(oldViewport);
 
       assert.equal(await page.$eval('.fm-image-title',node=>node.textContent),q.title);

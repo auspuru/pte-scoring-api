@@ -1104,5 +1104,11 @@
       "feedback": "a3495dc7e60fb3dc1b7976828f4963841cef9f3fa913b5752f4edf71ccdcddad",
       "scoreCards": "7493e15ace37d38bea17f44b1f1f14bcb5c87408a3bb7f5e16f5aba935ab8c6d"
     }
+  },
+  "essayDraftResume": {
+    "scope": "Resume the last nonempty essay draft when a later blank session exists.",
+    "files": {
+      "public/practice-writing-workspace.js": "25d05c3190dea687a4f39de95026b47f2bf995913b3e7859ad6ee3cd7da9f608"
+    }
   }
 }
