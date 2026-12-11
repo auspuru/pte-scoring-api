@@ -128,8 +128,8 @@
 <link rel="stylesheet" href="/mock-report-ui.css?v=sha256-7bc5e68eb6c0">
 <link rel="stylesheet" href="/portal-layout.css?v=sha256-bba5fbbef121">
 <link rel="stylesheet" href="/practice-writing-workspace.css?v=sha256-6120644e9214">
-<link rel="stylesheet" href="/contextual-vocabulary.css?v=sha256-7ffc4e852926">
-<script src="/contextual-vocabulary.js?v=sha256-851b1b9336b0" defer></script>
+<link rel="stylesheet" href="/contextual-vocabulary.css?v=sha256-370f568a1554">
+<script src="/contextual-vocabulary.js?v=sha256-74447996fe62" defer></script>
 </head>
 <body>
 
@@ -1316,6 +1316,11 @@
 <div class="modal-overlay" id="userMenuModal">
   <div class="modal u-inline-064">
     <h2 id="userMenuTitle">Account</h2>
+    <div class="reading-language-tabs" id="readingLanguageTabs" role="tablist" aria-label="Account and settings" hidden>
+      <button type="button" class="tb-text-btn" id="readingAccountTab" role="tab" aria-selected="true" aria-controls="readingAccountPanel">Account</button>
+      <button type="button" class="tb-text-btn" id="readingSettingsTab" role="tab" aria-selected="false" aria-controls="readingSettingsPanel" tabindex="-1">Settings</button>
+    </div>
+    <div id="readingAccountPanel" role="tabpanel" aria-labelledby="readingAccountTab">
     <p class="u-inline-065" id="userMenuEmail">—</p>
     <p class="u-inline-066" id="userMenuStats">—</p>
     <div class="study-plan-settings u-inline-067">
@@ -1351,6 +1356,32 @@
         <button type="submit" class="tb-text-btn dark" id="changePasswordSubmit">Update password</button>
       </form>
       <button class="tb-text-btn u-inline-075" onclick="signOutUser()">→ Sign out</button>
+    </div>
+    </div>
+    <div id="readingSettingsPanel" role="tabpanel" aria-labelledby="readingSettingsTab" hidden>
+      <form id="readingLanguageForm" class="reading-language-form">
+        <h3>Reading vocabulary</h3>
+        <label class="field" for="readingVocabularyLanguage">
+          <span class="field-label">Translation language</span>
+          <input class="field-input" id="readingVocabularyLanguage" list="readingVocabularyLanguages" maxlength="32" autocomplete="off" value="en" aria-describedby="readingVocabularyLanguageHint">
+        </label>
+        <datalist id="readingVocabularyLanguages">
+          <option value="en" label="English only"></option>
+          <option value="hi" label="Hindi"></option>
+          <option value="ne" label="Nepali"></option>
+          <option value="pa" label="Punjabi"></option>
+          <option value="zh" label="Chinese"></option>
+          <option value="vi" label="Vietnamese"></option>
+          <option value="ar" label="Arabic"></option>
+          <option value="ur" label="Urdu"></option>
+          <option value="bn" label="Bengali"></option>
+          <option value="es" label="Spanish"></option>
+          <option value="ko" label="Korean"></option>
+        </datalist>
+        <p id="readingVocabularyLanguageHint">Choose a language or enter a language code such as hi or zh-Hant. English meanings are always shown.</p>
+        <button type="submit" class="tb-text-btn">Save language</button>
+        <p id="readingVocabularyLanguageStatus" role="status"></p>
+      </form>
     </div>
     <div class="modal-actions">
       <button class="tb-text-btn" onclick="closeUserMenu()">Close</button>

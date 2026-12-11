@@ -443,6 +443,26 @@ if (USE_POSTGRES) {
   console.log(`🐘 Postgres pool created — SSL ${sslDisabled ? 'disabled (local)' : 'enabled'}, URL from ${DATABASE_URL_SOURCE}`);
 }
 
+const readingVocabulary = require('./reading-vocabulary');
+const vocabularyBudget = Number(process.env.READING_VOCABULARY_DAILY_LIMIT ?? 500);
+const lookupReadingVocabulary = readingVocabulary.createService({
+  store: readingVocabulary.createStore({ pool: pgPool, directory: path.join(DATA_DIR, 'reading-vocabulary') }),
+  generate: readingVocabulary.createProvider(),
+  enabled: Boolean(process.env.OPENAI_API_KEY),
+  dailyLimit: Number.isSafeInteger(vocabularyBudget) && vocabularyBudget >= 0 ? vocabularyBudget : 500
+});
+app.post('/api/reading/vocabulary', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const token = req.headers['x-session-token'] || '';
+  if (!verifySessionToken(token) && !verifyImpersonationToken(token)) {
+    return res.status(401).json({ error: 'Please sign in to look up a word.' });
+  }
+  try { res.json(await lookupReadingVocabulary(req.body)); }
+  catch (error) {
+    res.status(error.status || 503).json({ error: error.status ? error.message : 'Enhanced definitions are temporarily unavailable.' });
+  }
+});
+
 const serviceReadiness = createReadiness({ probeStorage: async () => {
   if (USE_POSTGRES) {
     if (!pgPool) throw new Error('Storage unavailable');
@@ -455,6 +475,7 @@ app.get('/api/ready', serviceReadiness.handler);
 async function pgInitSchema() {
   if (!pgPool) return;
   const ddl = `
+    ${readingVocabulary.schema}
     CREATE TABLE IF NOT EXISTS accounts (
       username       TEXT PRIMARY KEY,
       password_hash  TEXT NOT NULL,
