@@ -12,19 +12,25 @@ const failure = (status, message) => Object.assign(new Error(message), { status 
 const normalize = text => passageWords(text.normalize('NFKC')).map(match => match[0].toLowerCase()).join(' ');
 const includes = (text, term) => (' ' + text + ' ').includes(' ' + term + ' ');
 
+function languageCode(value) {
+  if (typeof value !== 'string' || value.length > 32) throw failure(400, 'Choose a valid explanation language.');
+  let code;
+  try {
+    code = new Intl.Locale(value.trim()).baseName;
+    if (!languageNames.of(code)) code = null;
+  } catch {}
+  if (!code) throw failure(400, 'Choose a valid explanation language.');
+  return new Intl.Locale(code).language === 'en' ? 'en' : code;
+}
+
 function lookupInput(body = {}) {
   const { id, revision, position, segment, language = 'en' } = body || {};
   if (typeof id !== 'string' || id.length > 256 || typeof revision !== 'string' || revision.length > 16000 ||
       !Number.isSafeInteger(position) || position < 0 ||
       (segment != null && (typeof segment !== 'string' || segment.length > 256)) ||
       typeof language !== 'string' || language.length > 32) throw failure(400, 'Invalid vocabulary lookup.');
-  let code, languageName;
-  try {
-    code = new Intl.Locale(language.trim()).baseName;
-    languageName = languageNames.of(code);
-  } catch {}
-  if (!languageName) throw failure(400, 'Choose a valid explanation language.');
-  if (new Intl.Locale(code).language === 'en') code = 'en';
+  const code = languageCode(language);
+  const languageName = languageNames.of(code);
   const sourceId = segment == null ? id : paragraphId(id, segment);
   const source = sources.get(sourceId);
   if (!source || source.passage !== revision) throw failure(404, 'This passage revision is unavailable.');
@@ -128,6 +134,12 @@ CREATE TABLE IF NOT EXISTS reading_vocabulary_budget (
   day date PRIMARY KEY, calls integer NOT NULL
 );`;
 
+const preferenceSchema = `
+CREATE TABLE IF NOT EXISTS reading_vocabulary_preferences (
+  username text PRIMARY KEY REFERENCES accounts(username) ON DELETE CASCADE,
+  language text NOT NULL
+);`;
+
 function createStore({ pool, directory }) {
   if (!pool) {
     const ready = mkdir(directory, { recursive: true });
@@ -149,6 +161,8 @@ function createStore({ pool, directory }) {
     };
     return {
       get: read,
+      getPreference: (username, createdAt) => read(digest(['preference', username, createdAt])),
+      setPreference: (username, createdAt, language) => write(digest(['preference', username, createdAt]), language),
       withLock: (_key, work) => work({
         get: read, put: write,
         reserve(day, max) {
@@ -168,6 +182,15 @@ function createStore({ pool, directory }) {
   const get = async (db, key) => (await db.query('SELECT entry FROM reading_vocabulary_cache WHERE key=$1', [key])).rows[0]?.entry;
   return {
     get: key => get(pool, key),
+    async getPreference(username) {
+      const { rows } = await pool.query('SELECT language FROM reading_vocabulary_preferences WHERE username=$1', [username]);
+      return rows[0]?.language ?? null;
+    },
+    async setPreference(username, _createdAt, language) {
+      await pool.query(`
+        INSERT INTO reading_vocabulary_preferences(username, language) VALUES($1,$2)
+        ON CONFLICT(username) DO UPDATE SET language=EXCLUDED.language`, [username, language]);
+    },
     async withLock(key, work) {
       const client = await pool.connect();
       const lockId = BigInt.asIntN(64, BigInt('0x' + key.slice(0, 16))).toString();
@@ -230,4 +253,4 @@ function createService({ store, generate, dailyLimit = 500, enabled = true, now 
   };
 }
 
-module.exports = { schema, createProvider, createService, createStore, lookupInput };
+module.exports = { schema, preferenceSchema, createProvider, createService, createStore, lookupInput, languageCode };

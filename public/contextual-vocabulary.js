@@ -139,7 +139,9 @@
     const roots = { reading: doc.getElementById('readingPane') };
     if (swtPilot) roots.swt = doc.getElementById('swtPane');
     const controls = new WeakMap();
-    let current, readingData, readingRequest;
+    let current, readingData, readingRequest, preference;
+    const languageSaves = new Map();
+    const preferenceUrl = '/api/reading/vocabulary/preference';
 
     function node(tag, text) {
       const element = doc.createElement(tag);
@@ -148,6 +150,7 @@
     }
 
     function vocabularyToken() {
+      if (typeof sessionToken === 'string' && sessionToken) return sessionToken;
       try {
         const token = env.sessionStorage?.getItem('pte_impersonate_token');
         if (token) return token;
@@ -160,13 +163,88 @@
       return owner ? 'ipt-reading-vocabulary-language:' + owner : '';
     }
 
-    function preferredLanguage() {
-      const key = languageKey();
+    function browserLanguage(key) {
       try {
         return key && readingLanguage(env.localStorage.getItem(key) || '') || 'en';
       } catch {
         return 'en';
       }
+    }
+
+    function currentPreference(token = vocabularyToken()) {
+      const key = languageKey();
+      if (preference?.token !== token || preference.key !== key) {
+        preference = { token, key, language: browserLanguage(key), loaded: false, revision: 0 };
+      }
+      return preference;
+    }
+
+    function isCurrentPreference(state) {
+      return preference === state && vocabularyToken() === state.token && languageKey() === state.key;
+    }
+
+    function loadPreference(state) {
+      if (state.loaded || !state.token || !env.fetch) return Promise.resolve(state.language);
+      if (state.loading) return state.loading;
+      const revision = state.revision;
+      state.loading = (async () => {
+        try {
+          const response = await env.fetch(preferenceUrl, {
+            headers: { 'x-session-token': state.token },
+            cache: 'no-store',
+            signal: env.AbortSignal?.timeout?.(5000)
+          });
+          if (!response.ok) return state.language;
+          const { language } = await response.json();
+          if (isCurrentPreference(state) && state.revision === revision) {
+            const saved = typeof language === 'string' && readingLanguage(language);
+            if (saved) state.language = saved;
+            if (saved || language === null) state.loaded = true;
+          }
+        } catch {
+          // The previous browser choice or English stays available.
+        } finally {
+          state.loading = null;
+        }
+        return state.language;
+      })();
+      return state.loading;
+    }
+
+    function savePreference(state, language) {
+      const revision = ++state.revision;
+      state.language = language;
+      state.loaded = true;
+      const previous = languageSaves.get(state.key);
+      const save = (async () => {
+        await previous;
+        if (!isCurrentPreference(state) || state.revision !== revision || !state.token || !env.fetch) return false;
+        try {
+          const response = await env.fetch(preferenceUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-session-token': state.token },
+            body: JSON.stringify({ language }),
+            signal: env.AbortSignal?.timeout?.(10000)
+          });
+          if (!response.ok) return false;
+          const result = await response.json();
+          const saved = typeof result.language === 'string' && readingLanguage(result.language);
+          if (!saved) return false;
+          if (isCurrentPreference(state) && state.revision === revision) {
+            state.language = saved;
+            try { env.localStorage.setItem(state.key, saved); }
+            catch { /* The authoritative preference is already saved to the account. */ }
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+      languageSaves.set(state.key, save);
+      void save.then(() => {
+        if (languageSaves.get(state.key) === save) languageSaves.delete(state.key);
+      });
+      return save;
     }
 
     function bindLanguageSettings() {
@@ -179,13 +257,29 @@
       const custom = doc.getElementById('readingVocabularyCustomLanguage');
       const code = doc.getElementById('readingVocabularyLanguageCode');
       const status = doc.getElementById('readingVocabularyLanguageStatus');
+      if (buttons.length !== 2 || !input?.options || !custom || !code || !status) return;
       const options = new Set([...input.options].map(option => option.value));
+      let view = 0;
       function updateCustom() {
         custom.hidden = input.value !== 'other';
         code.disabled = custom.hidden;
       }
-      input.addEventListener('change', updateCustom);
+      function showLanguage(language) {
+        input.value = options.has(language) ? language : 'other';
+        code.value = input.value === 'other' ? language : '';
+        updateCustom();
+      }
+      function editing() {
+        view++;
+        status.textContent = '';
+      }
+      input.addEventListener('change', () => {
+        editing();
+        updateCustom();
+      });
+      code.addEventListener('input', editing);
       function selectTab(button) {
+        const shown = ++view;
         for (const tab of buttons) {
           const selected = tab === button;
           tab.setAttribute('aria-selected', String(selected));
@@ -193,11 +287,12 @@
           doc.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
         }
         if (button === buttons[1]) {
-          const language = preferredLanguage();
-          input.value = options.has(language) ? language : 'other';
-          code.value = input.value === 'other' ? language : '';
-          updateCustom();
+          const state = currentPreference();
+          showLanguage(state.language);
           status.textContent = '';
+          void loadPreference(state).then(language => {
+            if (shown === view && modal.classList.contains('show') && isCurrentPreference(state)) showLanguage(language);
+          });
         }
       }
       tabs.addEventListener('click', event => {
@@ -211,7 +306,7 @@
         selectTab(next);
         next.focus();
       });
-      form.addEventListener('submit', event => {
+      form.addEventListener('submit', async event => {
         event.preventDefault();
         const language = readingLanguage(input.value === 'other' ? code.value : input.value);
         if (!language) {
@@ -219,18 +314,16 @@
           code.focus();
           return;
         }
-        try {
-          const key = languageKey();
-          if (!key) return;
-          env.localStorage.setItem(key, language);
-          input.value = options.has(language) ? language : 'other';
-          code.value = input.value === 'other' ? language : '';
-          updateCustom();
-          status.textContent = 'Language saved for this browser.';
-          if (current?.task === 'reading') close();
-        } catch {
-          status.textContent = 'The browser could not save your language.';
-        }
+        const shown = ++view;
+        const state = currentPreference();
+        showLanguage(language);
+        status.textContent = 'Saving language…';
+        if (current?.task === 'reading') close();
+        const saved = await savePreference(state, language);
+        if (shown !== view || !modal.classList.contains('show') || !isCurrentPreference(state)) return;
+        showLanguage(state.language);
+        status.textContent = saved ? 'Language saved to your account.'
+          : 'Could not save to your account. This language is active in this tab only.';
       });
       const observer = new env.MutationObserver(() => {
         if (!modal.classList.contains('show')) selectTab(buttons[0]);
@@ -390,13 +483,16 @@
       const revision = readingRevision(block, entry.id);
       const token = vocabularyToken();
       if (!id || !revision || !token || !env.fetch) return;
-      const language = preferredLanguage();
+      const state = currentPreference(token);
+      const stillCurrent = () => current === opened && available(block, 'reading') && questionId('reading') === id
+        && isCurrentPreference(state);
       const segment = block.dataset.vocabularyParagraph;
-      const stillOpen = () => current === opened && available(block, 'reading') && questionId('reading') === id
-        && vocabularyToken() === token && preferredLanguage() === language;
       details.setAttribute('role', 'status');
       details.textContent = 'Loading vocabulary details…';
       positionReadingPopup();
+      if (!stillCurrent()) return;
+      const language = await loadPreference(state);
+      const stillOpen = () => stillCurrent() && state.language === language;
       if (!stillOpen()) return;
       try {
         const response = await env.fetch('/api/reading/vocabulary', {

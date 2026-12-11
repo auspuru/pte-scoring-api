@@ -445,8 +445,9 @@ if (USE_POSTGRES) {
 
 const readingVocabulary = require('./reading-vocabulary');
 const vocabularyBudget = Number(process.env.READING_VOCABULARY_DAILY_LIMIT ?? 500);
+const vocabularyStore = readingVocabulary.createStore({ pool: pgPool, directory: path.join(DATA_DIR, 'reading-vocabulary') });
 const lookupReadingVocabulary = readingVocabulary.createService({
-  store: readingVocabulary.createStore({ pool: pgPool, directory: path.join(DATA_DIR, 'reading-vocabulary') }),
+  store: vocabularyStore,
   generate: readingVocabulary.createProvider(),
   enabled: Boolean(process.env.OPENAI_API_KEY),
   dailyLimit: Number.isSafeInteger(vocabularyBudget) && vocabularyBudget >= 0 ? vocabularyBudget : 500
@@ -462,6 +463,27 @@ app.post('/api/reading/vocabulary', async (req, res) => {
     res.status(error.status || 503).json({ error: error.status ? error.message : 'Enhanced definitions are temporarily unavailable.' });
   }
 });
+
+async function readingVocabularyPreference(req, res) {
+  res.set('Cache-Control', 'no-store');
+  const token = req.headers['x-session-token'] || '';
+  const username = verifySessionToken(token) || verifyImpersonationToken(token);
+  if (!username) return res.status(401).json({ error: 'Please sign in to manage your language.' });
+  try {
+    const owner = canonicalUserId(username);
+    const createdAt = pgPool ? null : (await getPracticeAccount(owner))?.createdAt;
+    if (req.method === 'POST') {
+      const language = readingVocabulary.languageCode(req.body?.language);
+      await vocabularyStore.setPreference(owner, createdAt, language);
+      return res.json({ language });
+    }
+    res.json({ language: await vocabularyStore.getPreference(owner, createdAt) });
+  } catch (error) {
+    res.status(error.status || 503).json({ error: error.status ? error.message : 'Language settings are temporarily unavailable.' });
+  }
+}
+app.get('/api/reading/vocabulary/preference', readingVocabularyPreference);
+app.post('/api/reading/vocabulary/preference', readingVocabularyPreference);
 
 const serviceReadiness = createReadiness({ probeStorage: async () => {
   if (USE_POSTGRES) {
@@ -486,6 +508,7 @@ async function pgInitSchema() {
       blocked        BOOLEAN DEFAULT FALSE,
       role           TEXT DEFAULT 'user'
     );
+    ${readingVocabulary.preferenceSchema}
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_starts_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_expires_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
