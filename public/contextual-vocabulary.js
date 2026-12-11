@@ -1,0 +1,267 @@
+(function (root, factory) {
+  const vocabulary = factory();
+  if (typeof module === 'object' && module.exports) module.exports = vocabulary;
+  else if (new URLSearchParams(root.location.search).get('practiceVocabulary') === '1') vocabulary.install(root);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const clips = {
+    irrigation: { file: 'irrigation-kokoro.mp3' },
+    benefits: { file: 'benefits.mp3' },
+    species: { file: 'species.mp3' },
+    yield: {
+      file: 'yield-human.mp3',
+      author: 'Dvortygirl',
+      source: 'https://commons.wikimedia.org/wiki/File:En-us-yield.ogg',
+      license: 'https://creativecommons.org/licenses/by-sa/3.0/'
+    }
+  };
+  const passages = {
+    reading: [
+      {
+        id: 'pte:RFIB_016',
+        revision: "Corporate social responsibility (CSR) refers to a company's commitment to operate in a manner that benefits not only shareholders but also employees, communities, and the environment. Proponents argue that businesses with strong CSR programmes enjoy greater customer loyalty and attract higher-quality employees who value [[1]] work. Sceptics counter that CSR is largely cosmetic — a marketing tool that allows corporations to appear ethical while [[2]] the pursuit of profit. The debate ultimately centres on whether a company's [[3]] extend beyond the legal minimum to encompass [[4]] social goods.",
+        word: 'benefits', part: 'verb',
+        context: 'operate in a manner that benefits not only shareholders but also employees',
+        meaning: 'Helps or has a positive effect on someone. Here, the company operates in a way that helps its shareholders and others.'
+      },
+      {
+        id: 'pte:RFIB_043',
+        revision: "Prolonged drought threatens food security by reducing crop yields and reducing the availability of water for irrigation. Regions [[1]] on rain-fed agriculture are particularly vulnerable, as even a single season of poor rainfall can deplete food reserves and trigger price spikes that affect the poorest communities most severely. Climate change is expected to increase the frequency and [[2]] of droughts in many regions, making adaptation strategies — including drought-resistant crop varieties and water-harvesting technologies — increasingly [[3]].",
+        word: 'irrigation', part: 'noun',
+        context: 'reducing the availability of water for irrigation',
+        meaning: 'Supplying water to crops so they can grow. During a drought, farmers have less water available for this.'
+      },
+      {
+        id: 'pte:RFIB_045',
+        revision: "Fresh water constitutes only about three percent of the earth's total water supply, and most of that is locked in glaciers or underground aquifers. Over two billion people already live in countries experiencing water [[1]], and demand is projected to exceed supply by more than forty percent by 2030. Agriculture accounts for roughly seventy percent of global fresh water use, making improvements in irrigation [[2]] central to any meaningful solution. Without major changes in how water is managed, [[3]] between agricultural, industrial, and domestic users will intensify.",
+        word: 'irrigation', part: 'noun',
+        context: 'making improvements in irrigation',
+        meaning: 'The process of supplying water to crops. Here, improving the way farms water crops can help address water scarcity.'
+      }
+    ],
+    swt: [
+      {
+        id: 4,
+        revision: "Rigorous scientific inquiry demands systematic adherence to empirical protocols that ensure validity, reliability, and reproducibility of research outcomes (Popper, 1959; Kuhn, 1962). Firstly, researchers must formulate precise research questions grounded in comprehensive literature reviews, identifying gaps in existing knowledge frameworks and articulating testable hypotheses with operationalizable variables. Secondly, study designs must incorporate appropriate control groups, randomization techniques, and statistical power calculations to minimize confounding variables and selection biases that could compromise internal validity. Furthermore, data collection procedures should employ standardized instruments with established psychometric properties, ensuring inter-rater reliability and construct validity across diverse populations and contexts (Cronbach, 1951). Consequently, peer review processes—whether double-blind or open—serve as critical mechanisms for methodological transparency, enabling the identification of analytical errors, replication of findings, and progressive refinement of theoretical frameworks. Investigations adhering to these standards yield credible evidence that advances disciplinary knowledge and informs evidence-based practice in applied domains. Research quality also depends on transparent data management and clear documentation of analytical decisions. Researchers should record how samples were selected, how missing information was handled and which procedures were changed after data collection began. Sharing methods, limitations and appropriate materials makes later scrutiny more meaningful, while replication by independent teams can reveal whether an apparent finding is robust or dependent on one dataset, setting or analytical choice.",
+        word: 'yield', part: 'verb',
+        context: 'these standards yield credible evidence',
+        meaning: 'Produce a result. Here, research that follows the stated standards produces evidence that can be trusted.'
+      },
+      {
+        id: 18,
+        revision: "Living off-grid can be a rewarding and fulfilling experience, offering a number of benefits, including reduced environmental impact, greater self-reliance, improved health, reduced cost of living, and greater freedom and flexibility. Off-grid homes typically produce their own energy and water, which reduces their reliance on fossil fuels and other resources. This can help to reduce your carbon footprint and protect the environment. When you live off-grid, you are responsible for meeting your own basic needs, such as generating your own electricity and water, growing your own food, and maintaining your home. This can teach you valuable skills and help you to become more self-sufficient. Living off-grid often involves spending more time outdoors and eating fresh, healthy food, which can lead to a number of health benefits, such as improved cardiovascular health, reduced stress levels, and increased energy levels. Additionally, off-grid homes typically have lower utility bills than traditional homes, and many people who live off-grid choose to grow their own food, which can further reduce their cost of living. Finally, living off-grid gives you the freedom to live where you want and how you want, and you are not bound by the constraints of public utilities or infrastructure. Additionally, living off-grid can give you the flexibility to work from home or to pursue other activities that are difficult to do when living in a traditional community. While living off-grid is not without its challenges, it requires careful planning and preparation, the benefits can be significant. If you are considering living off-grid, there are a number of resources available to help you get started.",
+        word: 'benefits', part: 'plural noun',
+        context: 'benefits, including reduced environmental impact',
+        meaning: 'Advantages of living off-grid. The passage includes using fewer resources and being more self-reliant.'
+      },
+      {
+        id: 20,
+        revision: "In 1837, at the age of 28, Darwin wrote \"Species Change\" in one of his notebooks, which was the earliest record of his evolutionary ideas. Prior to this, he had sailed around the world for 5 years on the HMS Beagle, observing numerous signs that species were not fixed in South America, Oceania, and other places. After returning to England, he wrote \"cuidado\" (meaning \"be careful\" in Spanish) in another notebook, realizing that the theory of evolution was a radical and dangerous view, and that there was insufficient evidence to make it public at that time.\n\nOver the next 20 years, Darwin continuously accumulated a vast amount of data and first presented his views to a small circle of scientists. It was not until 1859, when \"On the Origin of Species\" was published, that his ideas became accessible to the general readership, causing a great sensation. The first edition of 1,250 copies sold out on the day of publication, and the circulation reached 4,250 copies within a year, receiving both praise from the scientific community and fierce criticism from the religious community and conservative forces.\n\nTo this day, \"On the Origin of Species\" remains one of the most important works in human history, and one of the few works that still has scientific value more than 150 years after its publication. Darwin was well aware that his work was only the beginning. He wrote in the book: \"In the distant future, I see open fields for far more important research.\"",
+        word: 'species', part: 'plural noun',
+        context: 'observing numerous signs that species were not fixed',
+        meaning: 'Groups of living things of the same kind. Darwin observed signs that these groups can change over time.'
+      }
+    ]
+  };
+
+  const sourceSelectors = {
+    reading: [
+      '#readingPane:not([hidden]) .reading-individual-layout .reading-passage',
+      '#readingPane:not([hidden]) .reading-results-view[data-review-session] .reading-original-question p'
+    ].join(', '),
+    swt: [
+      '#swtPane:not([hidden]) #swtPracticeScreen.active #passageBody:not(.swt-highlight-source)',
+      '#swtPane:not([hidden]) #swtResultsScreen.active #annotatedPassage'
+    ].join(', ')
+  };
+  const controlSelector = 'button, a, input, select, textarea, [contenteditable], [role="button"]';
+
+  const normalizeSource = text => text.replace(/\s+/gu, ' ').trim()
+    .replace(/\s*(\[\[\d+\]\])\s*/g, '$1');
+
+  function findWords(source, task, id, rendered = source) {
+    const entry = passages[task]?.find(item => String(item.id) === String(id));
+    if (!entry || normalizeSource(entry.revision) !== normalizeSource(source)) return [];
+    const contextStart = rendered.indexOf(entry.context);
+    if (contextStart < 0 || rendered.indexOf(entry.context, contextStart + 1) >= 0) return [];
+    return [{ ...entry, start: contextStart + entry.context.indexOf(entry.word) }];
+  }
+
+  function sourceText(block, task) {
+    if (task === 'swt') {
+      if (block.id === 'passageBody') return [...block.children].map(paragraph => paragraph.textContent).join('\n\n');
+      return block.textContent;
+    }
+    const source = block.cloneNode(true);
+    for (const blank of source.querySelectorAll('select[data-answer], button[data-blank]')) {
+      const index = Number(blank.dataset.answer ?? blank.dataset.blank);
+      blank.replaceWith('[[' + (index + 1) + ']]');
+    }
+    source.querySelectorAll('button[data-clear]').forEach(button => button.remove());
+    return source.textContent.replace(/\[Blank (\d+)\]/g, '[[$1]]');
+  }
+
+  function install(env) {
+    const doc = env.document;
+    const roots = { reading: doc.getElementById('readingPane'), swt: doc.getElementById('swtPane') };
+    const controls = new WeakMap();
+    let current;
+
+    function node(tag, text) {
+      const element = doc.createElement(tag);
+      if (text) element.textContent = text;
+      return element;
+    }
+
+    function close(restoreFocus = false) {
+      if (!current) return;
+      const { audio, panel, word } = current;
+      current = null;
+      audio.pause();
+      panel.remove();
+      word.setAttribute('aria-expanded', 'false');
+      word.removeAttribute('aria-controls');
+      if (restoreFocus && word.isConnected) word.focus({ preventScroll: true });
+    }
+
+    function available(block, task) {
+      return block.isConnected && block.matches(sourceSelectors[task]) &&
+        !block.closest('[hidden], fieldset[disabled]') && !env.PortalExamMode?.isActive?.();
+    }
+
+    function questionId(task) {
+      const hash = env.location.hash.slice(1);
+      const query = hash.indexOf('?');
+      if (query < 0) return null;
+      const path = hash.slice(0, query);
+      if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-')) return null;
+      return new URLSearchParams(hash.slice(query + 1)).get('question');
+    }
+
+    function wordsIn(block, task) {
+      const id = questionId(task);
+      if (!id || !available(block, task)) return [];
+      return findWords(sourceText(block, task), task, id, block.textContent);
+    }
+
+    function open(word, entry, block, task) {
+      if (!wordsIn(block, task).some(candidate => candidate.id === entry.id)) return;
+      if (current?.word === word) {
+        close(true);
+        return;
+      }
+      close();
+      const panel = node('section');
+      panel.id = 'practice-vocabulary-meaning';
+      panel.className = 'practice-vocabulary-card';
+      panel.setAttribute('aria-label', 'Meaning in context');
+      const heading = node('p');
+      heading.className = 'practice-vocabulary-heading';
+      heading.append(node('strong', entry.word), doc.createTextNode(' · ' + entry.part));
+      const definition = node('p', entry.meaning);
+      const audio = node('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = '/assets/contextual-vocabulary/' + clips[entry.word].file;
+      audio.setAttribute('aria-label', 'Pronunciation of ' + entry.word);
+      const clip = clips[entry.word];
+      const credit = node('p');
+      credit.className = 'practice-vocabulary-credit';
+      if (clip.author) {
+        const source = node('a', 'Human recording by ' + clip.author);
+        source.href = clip.source;
+        const license = node('a', 'CC BY-SA 3.0');
+        license.href = clip.license;
+        license.rel = 'license';
+        credit.append(source, ' · ', license, ' · Converted to MP3');
+      } else {
+        credit.textContent = 'Kokoro · American English';
+      }
+      const status = node('p');
+      status.setAttribute('role', 'status');
+      const dismiss = node('button', 'Close');
+      dismiss.type = 'button';
+      dismiss.className = 'portal-button';
+      dismiss.addEventListener('click', () => close(true));
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          close(true);
+        }
+      });
+      const showAudioError = () => {
+        if (current?.panel === panel) status.textContent = 'Pronunciation audio could not play.';
+      };
+      audio.addEventListener('error', showAudioError);
+      panel.append(heading, definition, audio, credit, status, dismiss);
+      block.insertAdjacentElement('afterend', panel);
+      word.setAttribute('aria-expanded', 'true');
+      word.setAttribute('aria-controls', panel.id);
+      current = { audio, block, panel, task, word };
+      panel.tabIndex = -1;
+      panel.focus();
+      audio.play().catch(showAudioError);
+    }
+
+    function decorate(block, task) {
+      if (!available(block, task)) return;
+      const words = wordsIn(block, task);
+      if (!words.length) {
+        block.querySelectorAll('.practice-vocabulary-word').forEach(word => word.replaceWith(word.textContent));
+      }
+      if (!words.length) return;
+      const walker = doc.createTreeWalker(block, env.NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let offset = 0;
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        nodes.push({ text, start: offset, end: offset + text.length });
+        offset += text.length;
+      }
+      for (const entry of words) {
+        const end = entry.start + entry.word.length;
+        const match = nodes.find(item => item.start <= entry.start && item.end >= end);
+        if (!match || match.text.parentElement.closest(controlSelector)) continue;
+        const remainder = match.text.splitText(entry.start - match.start);
+        remainder.splitText(entry.word.length);
+        const button = node('button', remainder.data);
+        button.type = 'button';
+        button.className = 'practice-vocabulary-word';
+        button.setAttribute('aria-label', entry.word + ', meaning and pronunciation');
+        button.setAttribute('aria-expanded', 'false');
+        controls.set(button, { entry, block, task });
+        remainder.replaceWith(button);
+      }
+    }
+
+    function update(task) {
+      if (current && (!current.word.isConnected || !wordsIn(current.block, current.task).length)) close();
+      roots[task]?.querySelectorAll(sourceSelectors[task]).forEach(block => decorate(block, task));
+    }
+
+    for (const [task, container] of Object.entries(roots)) {
+      if (!container) continue;
+      const observer = new env.MutationObserver(records => {
+        const changed = records.some(record => {
+          if (record.type === 'attributes') return record.target === container || record.target.matches('.swt-sub-screen, #passageBody');
+          const element = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+          return element?.closest(sourceSelectors[task]) ||
+            [...record.addedNodes, ...record.removedNodes].some(item => item.nodeType === 1);
+        });
+        if (changed) update(task);
+      });
+      observer.observe(container, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+      container.addEventListener('click', event => {
+        const button = event.target.closest('.practice-vocabulary-word');
+        const target = controls.get(button);
+        if (target) open(button, target.entry, target.block, target.task);
+      });
+      update(task);
+    }
+    env.addEventListener('hashchange', () => Object.keys(roots).forEach(update));
+    env.addEventListener('pagehide', () => close());
+    doc.addEventListener('visibilitychange', () => { if (doc.hidden) close(); });
+  }
+
+  return { findWords, install, passages };
+});

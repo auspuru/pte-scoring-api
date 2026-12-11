@@ -11,6 +11,8 @@ const rtsContent=require('./situation-content-policy-developed');
 const diReferences=require('./di-practice-references');
 const {createPromptNarrator}=require('./speaking-practice-prompts');
 const approvedAudio=require('./approved-audio');
+const kokoro=require('./speaking-kokoro-coaching');
+const {createJobs,createWorker,hash}=require('./scoring-jobs');
 const {BACKGROUND_REQUEST_MS}=require('./mock-recovery-policy');
 const {deliveryTrait,azureScore90}=require('./speaking-feedback-view');
 const PRACTICE_PROSODY_LOCALE='en-US';
@@ -236,10 +238,14 @@ async function transcribeRecording(recording,{apiKey=process.env.OPENAI_API_KEY,
   const data=await response.json();if(typeof data.text!=='string'||data.text.length>6000)throw fail('The transcript could not be read. Enter your spoken words manually.',503);
   return data.text;
 }
-function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,transcriptionAvailable=!!process.env.OPENAI_API_KEY,assessDelivery=delivery.assessRecording,reviewFluency,gradePearsonContent=pearsonContent.grade,deliveryAssessmentAvailable=delivery.isConfigured(),azureComparisonAvailable=delivery.isConfigured(),narratePrompt=createPromptNarrator(path.join(directory||'data','rts-practice-prompts'))}) {
+function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel,transcribe=transcribeRecording,transcriptionAvailable=!!process.env.OPENAI_API_KEY,assessDelivery=delivery.assessRecording,reviewFluency,gradePearsonContent=pearsonContent.grade,deliveryAssessmentAvailable=delivery.isConfigured(),azureComparisonAvailable=delivery.isConfigured(),narratePrompt=createPromptNarrator(path.join(directory||'data','rts-practice-prompts')),generateCoaching=kokoro.createGenerator()}) {
   approvedAudio.install(app);
   const store=createStore(pool,directory,{table:'speaking_lab_attempts'}),router=express.Router();
   const azureJobs=new Map();
+  const coachingStore=generateCoaching&&createStore(pool,path.join(directory||'data','coaching-audio'),{table:'speaking_coaching_audio'});
+  const coachingJobs=generateCoaching&&createJobs({pool,directory:path.join(directory||'data','coaching-jobs'),table:'speaking_kokoro_jobs'});
+  const coachingWorker=coachingJobs&&createWorker({store:coachingJobs,concurrency:1,run:generateComparison});
+  const comparisonId=(user,id)=>hash([user,id]);
   let practiceAssessments,recordingAssessments;
   const versionFor=()=>delivery.VERSION;
   const snapshot=(assessed,hash)=>({...assessed,status:'assessed',assessedAt:new Date().toISOString(),recordingHash:hash});
@@ -263,7 +269,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   if(assessDelivery===delivery.assessRecording)console.info('[speaking-delivery-config]',JSON.stringify(delivery.configurationSummary()));
   const wrap=fn=>(req,res)=>Promise.resolve(fn(req,res)).catch(e=>{res.set('Cache-Control','no-store');res.status(e.status||503).json({error:e.status?e.message:'This action could not finish. Your saved work is safe; please retry.'});});
   const get=(uid,id)=>practiceAssessments.get(uid,id);
-  router.get('/catalog',(_,res)=>res.json({version:bank.version,contentVersion:scoring.VERSION,describeFeedbackVersion:practiceImageFeedback.VERSION,source:bank.source,transcriptionAvailable,deliveryAssessment:deliveryAssessmentAvailable?'audio':'teacher',deliveryAssessmentAvailable,deliveryVersion:delivery.VERSION,deliveryVersions:Object.fromEntries([...new Set(bank.questions.map(q=>q.type))].map(type=>[type,delivery.VERSION])),deliveryProvider:'azure',types:bank.types,questions:bank.questions.filter(diReferences.available).map(q=>({id:q.id,type:q.type,title:q.title,seconds:q.seconds,preparation:q.preparation,...(q.topic?{topic:q.topic}:{}),...(q.predictionSource?.sourceId?{predictionSource:{sourceId:q.predictionSource.sourceId,provider:q.predictionSource.provider,week:q.predictionSource.week,weekly:q.predictionSource.weekly,monthly:q.predictionSource.monthly,priority:q.predictionSource.priority}}:{}),...(q.type==='di'?{imageCategory:q.imageCategory||q.visual?.kind||'unclassified'}:{})}))}));
+  router.get('/catalog',(_,res)=>res.json({version:bank.version,contentVersion:scoring.VERSION,describeFeedbackVersion:practiceImageFeedback.VERSION,source:bank.source,transcriptionAvailable,kokoroCoachingAvailable:!!generateCoaching,deliveryAssessment:deliveryAssessmentAvailable?'audio':'teacher',deliveryAssessmentAvailable,deliveryVersion:delivery.VERSION,deliveryVersions:Object.fromEntries([...new Set(bank.questions.map(q=>q.type))].map(type=>[type,delivery.VERSION])),deliveryProvider:'azure',types:bank.types,questions:bank.questions.filter(diReferences.available).map(q=>({id:q.id,type:q.type,title:q.title,seconds:q.seconds,preparation:q.preparation,...(q.topic?{topic:q.topic}:{}),...(q.predictionSource?.sourceId?{predictionSource:{sourceId:q.predictionSource.sourceId,provider:q.predictionSource.provider,week:q.predictionSource.week,weekly:q.predictionSource.weekly,monthly:q.predictionSource.monthly,priority:q.predictionSource.priority}}:{}),...(q.type==='di'?{imageCategory:q.imageCategory||q.visual?.kind||'unclassified'}:{})}))}));
   router.use(async(req,res,next)=>{try{const uid=verifyToken(req.headers['x-session-token']||'');const account=uid&&await getAccount(uid);if(!account||account.blocked)return res.status(401).json({error:'Please sign in to your practice account.'});req.speakingUser=uid;res.set('Cache-Control','no-store');next();}catch{res.status(503).json({error:'Your account could not be checked. Please retry.'});}});
   const rateLimit=require('express-rate-limit');
   const limits={windowMs:600000,max:40,keyGenerator:req=>req.speakingUser,standardHeaders:true,legacyHeaders:false};
@@ -298,6 +304,97 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(a.practiceJob)recordingAssessments.wake();
   }));
   router.get('/attempts/:id/recording',wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id);if(!a.recording)throw fail('No recording is saved for this attempt.',404);res.set('X-Content-Type-Options','nosniff');res.type(a.recording.mime).send(Buffer.from(a.recording.data,'base64'));}));
+  async function coachingAttempt(user,id) {
+    const attempt=await store.get(user,id);
+    const question=attempt&&attemptQuestion(attempt);
+    if(!coachingJobs||!kokoro.TASKS.has(question?.type)||!attempt.recording||attempt.practiceReviewBlocked) {
+      throw fail('Kokoro comparison is unavailable for this response.',404);
+    }
+    return {attempt,question};
+  }
+  function coachingMetadata({text,version,duration,limit,segments,audioKey}) {
+    return {text,version,duration,limit,segments,audioKey};
+  }
+  function currentComparison(value,attempt,question) {
+    return value?.version===kokoro.versionFor(question)&&value.recordingHash===kokoro.recordingHash(attempt.recording)
+      &&value.duration<=kokoro.responseLimit(question);
+  }
+  async function savedCoaching(user,attempt,question,{includeAudio=false}={}) {
+    const job=await coachingJobs.get(user,comparisonId(user,attempt.id),{omitComparisonAudio:!includeAudio});
+    const current=job?.data.result;
+    if(currentComparison(current,attempt,question))return current;
+    const legacy=await coachingStore.get(user,attempt.id);
+    return currentComparison(legacy,attempt,question)?legacy:null;
+  }
+  async function generateComparison(ctx) {
+    const {owner,group_id:id}=ctx.row;
+    const {text,requestId,version,recordingHash}=ctx.data;
+    let source;
+    try {
+      source=await coachingAttempt(owner,id);
+    } catch(error) {
+      if(error.status===404)return {status:'failed'};
+      throw error;
+    }
+    const {attempt,question}=source;
+    if(recordingHash!==kokoro.recordingHash(attempt.recording)||version!==kokoro.versionFor(question))return {status:'failed'};
+    if(ctx.data.result?.audioKey===requestId)return {status:'ready'};
+    const limit=kokoro.responseLimit(question);
+    let audio,duration,segments;
+    try {
+      const generated=await generateCoaching(text,limit,{fillLimit:question.type==='sgd'});
+      audio=Buffer.isBuffer(generated)?generated:generated.audio;
+      duration=kokoro.wavDuration(audio);
+      if(duration>limit)throw Error('The Kokoro recording exceeded the response limit.');
+      segments=kokoro.completeSegments(generated.segments,duration);
+    } catch {
+      return {status:'failed'};
+    }
+    await ctx.save(data=>{data.result={text,version,recordingHash,limit,duration,segments,audioKey:requestId,audio:audio.toString('base64')};});
+    return {status:'ready'};
+  }
+  router.get('/attempts/:id/kokoro',wrap(async(req,res)=>{
+    const {attempt,question}=await coachingAttempt(req.speakingUser,req.params.id);
+    const saved=await savedCoaching(req.speakingUser,attempt,question);
+    res.json(saved?coachingMetadata(saved):null);
+  }));
+  router.get('/attempts/:id/kokoro/audio',wrap(async(req,res)=>{
+    const {attempt,question}=await coachingAttempt(req.speakingUser,req.params.id);
+    const saved=await savedCoaching(req.speakingUser,attempt,question,{includeAudio:true});
+    if(!saved)throw fail('No Kokoro comparison is saved yet.',404);
+    if(req.query.key!==undefined&&req.query.key!==saved.audioKey)throw fail('A newer comparison is saved. Reopen this attempt to load it.',409);
+    res.type('audio/wav').set('X-Content-Type-Options','nosniff').send(Buffer.from(saved.audio,'base64'));
+  }));
+  router.post('/attempts/:id/kokoro',limiter,wrap(async(req,res)=>{
+    const user=req.speakingUser;
+    const {attempt,question}=await coachingAttempt(user,req.params.id);
+    const input=req.body?.text??attempt.transcript;
+    if(typeof input!=='string'||!input.trim()||input.length>6000)throw fail('Enter up to 6,000 characters for the coaching transcript.');
+    const text=input.trim();
+    const saved=await savedCoaching(user,attempt,question);
+    if(saved?.text===text)return res.json(coachingMetadata(saved));
+    const version=kokoro.versionFor(question),recordingHash=kokoro.recordingHash(attempt.recording);
+    const inputHash=hash([version,recordingHash,text]);
+    const job=await coachingJobs.enqueueComparison({
+      id:comparisonId(user,attempt.id),owner:user,groupId:attempt.id,inputHash,
+      data:{requestId:crypto.randomUUID(),version,recordingHash,text},
+    });
+    if(job?.input_hash!==inputHash)throw fail('This attempt already has a comparison in progress.',409);
+    if(job.status==='ready')return res.json(coachingMetadata(job.data.result));
+    coachingWorker.wake().catch(()=>{});
+    res.status(202).json({jobId:job.data.requestId,status:'pending'});
+  }));
+  router.get('/attempts/:id/kokoro/jobs/:jobId',wrap(async(req,res)=>{
+    const user=req.speakingUser;
+    const {attempt,question}=await coachingAttempt(user,req.params.id);
+    const job=await coachingJobs.get(user,comparisonId(user,attempt.id),{omitComparisonAudio:true});
+    if(!job||job.data.requestId!==req.params.jobId||job.data.recordingHash!==kokoro.recordingHash(attempt.recording)
+      ||job.data.version!==kokoro.versionFor(question))throw fail('This synthesis request is no longer available. Please retry.',404);
+    if(job.status==='failed')throw fail('Kokoro could not finish. Your recording is saved. Please retry.',503);
+    if(job.status==='ready')return res.json(coachingMetadata(job.data.result));
+    coachingWorker.wake().catch(()=>{});
+    res.json({jobId:job.data.requestId,status:'pending'});
+  }));
   router.post('/attempts/:id/transcribe',limiter,wrap(async(req,res)=>{
     const a=await store.update(req.speakingUser,req.params.id,async a=>{if(!a)throw fail('Attempt not found.',404);if(a.status==='submitted'||a.assessment?.status==='pending')throw fail('This response is already submitted or being assessed.',409);if(!a.recording)throw fail('Record or upload your response first.');if(a.transcription)return a;if(a.transcript.trim())throw fail('A transcript already exists. Review it or start a fresh attempt.',409);a.transcription=await transcribe(a.recording);a.transcript=a.transcription;a.revision++;return a;});res.json(present(a));
   }));
@@ -537,6 +634,6 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(!entry||entry.textSha256!==crypto.createHash('sha256').update(q.text).digest('hex'))throw fail('This prompt recording is unavailable. Please retry later.',503);
     res.type('audio/mpeg').set('Cache-Control','public,max-age=3600').sendFile(path.join(folder,q.id+'.mp3'));
   }));
-  return {store,waitForAssessments:()=>Promise.all([practiceAssessments.wait(),recordingAssessments.wait()]),stopPracticeAssessments:recordingAssessments.stop};
+  return {store,waitForAssessments:()=>Promise.all([practiceAssessments.wait(),recordingAssessments.wait()]),stopPracticeAssessments:recordingAssessments.stop,startCoaching:()=>coachingWorker?.start(),stopCoaching:()=>coachingWorker?.stop()};
 }
 module.exports={installSpeakingLab,transcribeRecording,question,present,attemptQuestion,gradePracticeContent};

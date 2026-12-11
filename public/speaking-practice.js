@@ -1,8 +1,8 @@
 (function(root,factory){
-  const api=factory(typeof module==='object'&&module.exports?require('./practice-studio'):root.PracticeStudio,typeof module==='object'&&module.exports?require('./speaking-start-cue'):root.SpeakingStartCue,typeof module==='object'&&module.exports?require('./speaking-images'):root.SpeakingImages,typeof module==='object'&&module.exports?require('./speaking-sample'):root.SpeakingSample);
+  const api=factory(typeof module==='object'&&module.exports?require('./practice-studio'):root.PracticeStudio,typeof module==='object'&&module.exports?require('./speaking-start-cue'):root.SpeakingStartCue,typeof module==='object'&&module.exports?require('./speaking-images'):root.SpeakingImages,typeof module==='object'&&module.exports?require('./speaking-sample'):root.SpeakingSample,typeof module==='object'&&module.exports?require('./speaking-reference-audio'):root.SpeakingReferenceAudio);
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.SpeakingPractice=api.createController(root,{getUserId:()=>typeof currentUserId==='undefined'?'':currentUserId});
-})(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample){
+})(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample,referenceAudio){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function passageMarkup(q) {
@@ -59,6 +59,7 @@
     return [...results].map(row=>row.q);
   }
   function createController(env,{getUserId=()=>env.currentUserId||''}={}) {
+    const referencePlayer=referenceAudio?.createPlayer(env),referenceHosts=new WeakSet();
     const doc=env.document,now=()=>env.Date?env.Date.now():Date.now(),pendingUploads=new Map(),startCue=cues.create(env),imageViewer=images.create(env);
     let host,catalog,owner='',activeType='',attempt=null,serial=0,visible=false,busy=false,saveQueue=Promise.resolve();
     let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackBlob,playbackRequest,uploadBlob=null,notice='';
@@ -121,7 +122,7 @@
     }
     let captureGeneration=0,levelContext,levelTimer,permissionTimer;
     let historyCache=null,historyRequest=null,historyScope='',focusedQuestion='';
-    let comparisonTimer,comparisonBusy=false;
+    let comparisonTimer,comparisonBusy=false,kokoroState;
     let assessmentTimer,assessmentPolling=false,navigationPending=false,captureCompletion=null;
     const assessmentRequests=new Map(),uploadRequests=new Map(),contentRetries=new Set(),imageRetries=new Set();
     const recordingPrefix=user=>JSON.stringify(user)+':';
@@ -206,6 +207,8 @@
     }
     function clearAudio(keepCue=false) {
       stopPronunciation();
+      referencePlayer?.stop();
+      doc.getElementById('speaking-reference-player')?.pause?.();
       imageViewer.close();
       captureGeneration++;env.clearInterval(permissionTimer);stopLevel();if(keepCue)startCue.cancel();else startCue.close();
       env.clearInterval(clockId);stopPrompt();releasePromptSource();
@@ -223,6 +226,8 @@
       for(const player of host?.querySelectorAll?.('audio')||[])player.pause?.();
       if(playbackUrl)env.URL.revokeObjectURL(playbackUrl);
       playbackUrl='';playbackBlob=null;
+      if(kokoroState?.url)env.URL.revokeObjectURL(kokoroState.url);
+      kokoroState=null;
     }
     function reset() {
       stopComparisonPoll();stopAssessmentPoll();
@@ -234,9 +239,22 @@
       if(!reviewQuestionId){rememberClock();cacheDraft();if(attempt?.status==='draft'&&!busy)saveTranscript().catch(()=>{});}
       if(reviewQuestionId)releasePlayback();
       visible=false;serial++;clearAudio();if(['preparing','listening','loading-prompt','lead-in','ready','cue','permission'].includes(phase))phase='idle';
+      for(const audio of host?.querySelectorAll?.('audio')||[])audio.pause();
     }
     function chrome(content, repeatReview=false) {
       stopPronunciation();
+      referencePlayer?.stop();
+      doc.getElementById('speaking-reference-player')?.pause?.();
+      if(host.addEventListener&&!referenceHosts.has(host)){
+        referenceHosts.add(host);
+        host.addEventListener('play',event=>{
+          if(event.target.tagName!=='AUDIO')return;
+          if(event.target.id==='speaking-reference-player'&&!canHearReference()){event.target.pause();return;}
+          stopPronunciation();
+          referencePlayer?.stop();
+          for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();
+        },true);
+      }
       const locked=!!(busy||navigationPending||uploadBlob||phase==='saving'||phase==='recording');
       imageViewer.close();host.innerHTML='<div class="speaking-workspace practice-studio" '+(attempt||reviewQuestionId?'data-practice-question':'')+(repeatReview?' data-repeat-review':'')+'>'+studio.navigation('speaking','speaking-'+activeType,{disabled:locked})+'<div class="practice-studio-content"><p id="speaking-notice" role="status" aria-live="polite">'+esc(notice)+'</p>'+(!attempt&&!reviewQuestionId?'<section class="practice-studio-library">'+content+'</section>':content)+'</div><dialog id="speaking-image-dialog" class="speaking-image-viewer" aria-label="Full-size question image"></dialog></div>';
       images.bindFallback(host);
@@ -437,6 +455,8 @@
       return request.work;
     }
     function mountPlayback() {
+      const capture=doc.getElementById('speaking-capture-replay');
+      if(capture)capture.hidden=!(playbackUrl||attempt.recording);
       const node=doc.getElementById('speaking-playback');if(!node)return;
       const mime=attempt.recording?.mime||uploadBlob?.type.split(';')[0];
       node.innerHTML=playbackUrl?'<audio controls src="'+playbackUrl+'" aria-label="Your recorded response"></audio><a class="portal-button" href="'+playbackUrl+'" download="'+attempt.questionId+'-response.'+(mime==='audio/mp4'?'mp4':mime==='audio/wav'?'wav':mime==='audio/mpeg'?'mp3':'webm')+'">Download for teacher review</a>':attempt.recording?(reviewQuestionId?'<button type="button" class="portal-button" data-speaking-action="load-recording">Load saved recording</button>':'Your recording is saved. Loading playback…'):'';
@@ -448,6 +468,110 @@
           void env.MockSpeechFeedback.show(playbackBlob,feedback,{compact:true});
         }else feedback.textContent='Pitch variation unavailable';
       }
+    }
+    function mountKokoro() {
+      const panel=doc.getElementById('speaking-kokoro');
+      if(!panel)return;
+      const id=attempt.id,session=token(),user=owner;
+      const url='/attempts/'+id+'/kokoro';
+      if(!kokoroState)kokoroState={id,text:attempt.transcript||'',status:'Checking for a saved comparison…'};
+      const state=kokoroState;
+      const current=()=>kokoroState===state&&attempt?.id===id&&token()===session&&identity()===user;
+      function apply() {
+        if(!current())return;
+        const target=doc.getElementById('speaking-kokoro');
+        if(!target)return;
+        const editor=target.querySelector('textarea');
+        const button=target.querySelector('button');
+        const status=target.querySelector('[role="status"]');
+        const player=target.querySelector('audio');
+        if(editor.value!==state.text)editor.value=state.text;
+        editor.disabled=state.busy;
+        button.disabled=state.busy||!state.text.trim()||(!!state.url&&state.savedText===state.text.trim());
+        status.textContent=state.status;
+        player.hidden=!state.url||state.savedText!==state.text.trim();
+        if(player.hidden)player.pause();
+        if(state.url&&player.getAttribute('src')!==state.url)player.src=state.url;
+        if(!state.url)player.removeAttribute('src');
+        const moments=target.querySelector('#speaking-kokoro-moments');
+        moments.innerHTML=player.hidden?'':kokoroMoments(state.segments,savedDelivery(attempt.result).fluency?.evidence);
+      }
+      async function loadAudio(audioKey) {
+        const suffix=audioKey?'?key='+encodeURIComponent(audioKey):'';
+        const response=await env.fetch('/api/speaking'+url+'/audio'+suffix,{
+          headers:{'x-session-token':session},cache:'no-store',signal:AbortSignal.timeout(30000)
+        });
+        if(response.status===409)throw Error('A newer comparison is saved. Reopen this attempt to load it.');
+        if(!response.ok)throw Error('The comparison audio could not load. Try again.');
+        const blob=await response.blob();
+        if(!current())return;
+        if(state.url)env.URL.revokeObjectURL(state.url);
+        state.url=env.URL.createObjectURL(blob);
+      }
+      async function generate() {
+        if(state.busy||!state.text.trim())return;
+        state.busy=true;state.status='Preparing Kokoro audio… You can still replay your recording.';
+        apply();
+        try{
+          let saved=await api(url,{text:state.text});
+          while(saved.jobId&&current()){
+            await new Promise(resolve=>env.setTimeout(resolve,2500));
+            if(!current())return;
+            saved=await api(url+'/jobs/'+saved.jobId);
+          }
+          if(!current())return;
+          await loadAudio(saved.audioKey);
+          if(!current())return;
+          state.savedText=saved.text;
+          state.segments=saved.segments;
+          state.status='Kokoro comparison ready.';
+        }catch(error){state.status=error.message;}
+        finally{state.busy=false;apply();}
+      }
+      async function initialise() {
+        state.started=true;state.busy=true;apply();
+        try{
+          const saved=await api(url);
+          if(!current())return;
+          if(saved){
+            state.text=saved.text;
+            await loadAudio(saved.audioKey);
+            if(!current())return;
+            state.savedText=saved.text;
+            state.segments=saved.segments;
+            state.status='Kokoro comparison ready.';
+          }else{
+            if(!state.edited&&!state.text)state.text=attempt.transcript||'';
+            state.status=state.text?'Prepare a comparison using this transcript.':'Enter the words you said to prepare a comparison.';
+            if(state.text){state.busy=false;await generate();}
+          }
+        }catch(error){state.status=error.message;}
+        finally{state.busy=false;apply();}
+      }
+      const editor=panel.querySelector('textarea');
+      editor.oninput=()=>{state.edited=true;state.text=editor.value;apply();};
+      panel.querySelector('button').onclick=generate;
+      if(!state.started)initialise();
+      else if(!state.busy&&!state.edited&&!state.text&&attempt.transcript){
+        state.text=attempt.transcript;
+        generate();
+      }else apply();
+    }
+    function kokoroMoments(segments,evidence) {
+      if(!imageSample||!Array.isArray(segments)||!Array.isArray(evidence))return '';
+      const words=text=>(' '+(String(text??'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).join(' ')+' ');
+      return evidence.filter(item=>item?.kind==='score-impact'&&item.start>=0&&item.end>item.start)
+        .flatMap(item=>{
+          const phrase=words(item.phrase);
+          if(phrase.trim().split(' ').length<3)return [];
+          const matches=segments.filter(segment=>words(segment.text).includes(phrase));
+          if(matches.length!==1||words(matches[0].text).split(phrase).length!==2)return [];
+          const [match]=matches;
+          const original=imageSample.replayLink('speaking-playback',item.start,item.end,'Replay your recording');
+          const model=imageSample.replayLink('speaking-kokoro-player',match.start,match.end,'Replay Kokoro phrase');
+          if(!original||!model)return [];
+          return ['<p>'+esc(item.observation||item.impact)+' '+original+' · '+model+'</p>'];
+        }).slice(0,2).join('');
     }
     const selectedQuestionId=()=>reviewQuestionId||attempt?.questionId;
     function navigationQuestions() {
@@ -537,17 +661,18 @@
         word.toLowerCase().replace(/[’‘]/g,"'")===expected[i].expected);
       const missed=[];
       const replacements=[];
-      let original=esc(reference);
+      let original=referenceAudio?.renderWords(q)??esc(reference);
       if(aligned){
         let end=0;
         original=words.map(({0:word,index},i)=>{
           const before=esc(reference.slice(end,index));
           end=index+word.length;
           const change=expected[i];
+          const wordHtml=referenceAudio?.renderWord(q,word)??esc(word);
           if(change.kind==='omission')missed.push(word);
           if(change.kind==='replacement')replacements.push(word+' (heard “'+change.actual+'”)');
           return before+(change.kind==='omission'||change.kind==='replacement'
-            ?'<mark class="speaking-repeat-mark">'+esc(word)+'</mark>':esc(word));
+            ?'<mark class="speaking-repeat-mark">'+wordHtml+'</mark>':wordHtml);
         }).join('')+esc(reference.slice(end));
       }
       const extras=aligned?changes.filter(change=>change.kind==='insertion').map(change=>change.actual):[];
@@ -572,7 +697,7 @@
         ?'<div id="speaking-review-prompt">'+(promptSource&&promptAttemptId===attempt.id?reviewAudio(promptSource)
           :'<button type="button" class="portal-button" data-speaking-action="load-review-prompt">Load question audio</button>')+'</div>'
         :reviewAudio(q.audioUrl,q.type==='rs'?'Hear original sentence':undefined);
-      return studio.feedbackQuestion(text+image+audio);
+      return studio.feedbackQuestion(text+image+audio+(referenceAudio?.renderModel(q)||''));
     }
     async function loadReviewPrompt(button) {
       const url=attempt?.question.audioUrl;
@@ -680,6 +805,14 @@
         ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Scores</h3>'
           +'<div class="speaking-metrics'+(r?.deliveryScale===90&&r.fluencyLabel!=='Fluency'?' has-prosody':'')+'" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
       const reference=q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
+      const kokoro=catalog.kokoroCoachingAvailable&&attempt.recording&&['di','rl','sgd','rts'].includes(q.type)
+        ? '<section class="speaking-card" id="speaking-kokoro"><h3>Hear your words in Kokoro</h3>'
+          +'<label for="speaking-kokoro-transcript">Coaching transcript</label><textarea id="speaking-kokoro-transcript" rows="4" maxlength="6000"></textarea>'
+          +'<p class="speaking-footnote">Edits apply to the coaching audio.'+(q.type==='sgd'?' The Kokoro comparison is limited to 90 seconds.':'')+'</p>'
+          +'<button class="portal-button" type="button">Generate Kokoro audio</button><p role="status"></p>'
+          +'<div id="speaking-kokoro-player"><audio controls preload="none" aria-label="Kokoro comparison" hidden></audio></div>'
+          +'<div id="speaking-kokoro-moments"></div></section>'
+        : '';
       const review=reviewing
         ? reviewQuestion(q,repeat)+summary
           +'<section class="speaking-card speaking-result-card" aria-labelledby="speaking-feedback-heading"><h3 id="speaking-feedback-heading">Feedback</h3>'
@@ -687,10 +820,11 @@
             :r?feedback(r,delivery):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
-          +reference
+          +kokoro+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
-          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?'<div class="speaking-read-aloud-passage">'+passageMarkup(q)+'</div>'+pronunciationHint:esc(q.text))+'</div>':'')+promptImage(q)+examPanel
-          +(attempt.recording||uploadBlob?'<section class="speaking-card"><h3>Your response</h3><div id="speaking-playback"></div><p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
+          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?'<div class="speaking-read-aloud-passage">'+passageMarkup(q)+'</div>'+pronunciationHint:esc(q.text))+'</div>':'')+(q.type==='ra'?(referenceAudio?.renderModel(q)||''):'')+promptImage(q)+examPanel
+          +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
+          +(attempt.recording||uploadBlob?'<p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p>':'')+'</section>';
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
@@ -702,6 +836,7 @@
         // Measure pitch from the saved audio without playing the recording.
         if(attempt.recording&&!playbackUrl&&(!reviewing||doc.getElementById('speaking-pitch-feedback')))void loadPlayback();
       }
+      if(reviewing&&kokoro)mountKokoro();
       if(pending)pollAssessment();else if(reviewing)pollComparison();
       refreshControls();
     }
@@ -849,6 +984,13 @@
       for(const button of host?.querySelectorAll?.('[data-speaking-action="submit"], [data-speaking-action="refresh-di-feedback"]')||[])button.disabled=busy;
       for(const button of host?.querySelectorAll?.('[data-speaking-pronounce]')||[])button.disabled=!canPronounce();
       const levelPanel=doc.getElementById('speaking-level-panel');if(levelPanel)levelPanel.hidden=!stream;
+      const referenceAllowed=canHearReference();
+      for(const word of host?.querySelectorAll?.('[data-speaking-action="pronounce-word"]')||[])word.disabled=!referenceAllowed;
+      const referenceModel=doc.getElementById('speaking-reference-player');
+      if(referenceModel){
+        if(!referenceAllowed)referenceModel.pause?.();
+        doc.getElementById('speaking-reference-model').hidden=!referenceAllowed;
+      }
       if(skip)skip.hidden=phase!=='preparing'||attempt?.question.type==='rts';
       if(skipAudio){
         skipAudio.hidden=!canSkipPrompt();
@@ -914,7 +1056,10 @@
       if(timedListeningTask())return cueRecording();
       return record();
     }
+    const canHearReference=()=>!busy&&['idle','ready','preparing','error','paused'].includes(phase);
     function record() {
+      referencePlayer?.stop();
+      doc.getElementById('speaking-reference-player')?.pause?.();
       env.clearInterval(clockId);if(!visible||doc.hidden||!stream){clearAudio();phase='idle';refreshControls();return;}
       if(stream.getAudioTracks?.().some(track=>track.readyState==='ended')){clearAudio();phase='error';message('Microphone disconnected. Reconnect it, then use Retry microphone.');refreshControls();return;}
       stopPronunciation();
@@ -1004,6 +1149,7 @@
     }
     async function begin(respondNow=false) {
       if(busy||attempt.recording||uploadBlob||!['idle','error','paused'].includes(phase))return;
+      referencePlayer?.stop();
       restoringClock=readClock();startCue.unlock();
       if(!env.navigator.mediaDevices?.getUserMedia||!env.MediaRecorder){phase='error';message('Microphone recording is unavailable in this browser. Open this HTTPS portal directly in Safari or Chrome.');refreshControls();return;}
       if(stream&&attempt.question.audioUrl){levelContext?.resume().catch(()=>{});return respondNow?record():promptSkipped||['preparing','ready'].includes(restoringClock?.phase)?prepare():playPrompt(serial,owner);}
@@ -1143,6 +1289,7 @@
         return resume(d.speakingFeedback||d.speakingAttempt,{capture:false,feedback,questionId});
       }
       const action=d.speakingAction;
+      if(action==='pronounce-word'&&canHearReference())return referencePlayer?.play(b,host);
       if(action==='reattempt')return openSelectedQuestion(attempt.questionId,{fresh:true});
       if(action==='load-review-prompt')return loadReviewPrompt(b);
       if(action==='load-recording'){

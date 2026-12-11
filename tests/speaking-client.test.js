@@ -353,7 +353,7 @@ test('Describe Image renders quoted Keep/Change/Try coaching safely and refreshe
  assert.match(h.host.innerHTML,/Image coaching could not be completed/);
 });
 
-test('Read Aloud opens directly in timed preparation with Skip preparation as the only normal control',async()=>{
+test('Read Aloud offers its Kokoro reference in timed preparation and pauses it before recording',async()=>{
   const h=harness();await h.controller.open('ra');assert.equal((h.nodes.get('speaking-library-list').innerHTML.match(/data-speaking-question=/g)||[]).length,readAloudCount);
   await h.click({speakingQuestion:'ra-1'});
   assert.equal(h.nodes.get('speaking-phase').textContent,'Preparation');
@@ -364,11 +364,20 @@ test('Read Aloud opens directly in timed preparation with Skip preparation as th
   assert.equal(h.nodes.get('speaking-finish').hidden,true);
   assert.doesNotMatch(h.host.innerHTML,/Stop recording|Confirm what you said|Audio file under 3 MB|Save transcript/);
   assert.match(h.host.innerHTML,/Question list/);
+  assert.match(h.host.innerHTML,/speaking-reference\/kokoro-af-heart-v1\/references\/ra-1\.mp3/);
+  assert.equal((h.host.innerHTML.match(/id="speaking-pronunciation-status"/g)||[]).length,1);
+  const model=h.nodes.get('speaking-reference-model'),player=h.nodes.get('speaking-reference-player');
+  assert.equal(model.hidden,false);
+  player.paused=false;player.pause=()=>{player.paused=true;};
   await h.click({speakingAction:'skip'});assert.equal(h.recorders[0].state,'recording');
+  assert.equal(player.paused,true);
+  assert.equal(model.hidden,true);
   assert.equal(h.nodes.get('speaking-skip').hidden,true);
   h.tick(40001);await flush();
   assert.equal(h.recorders[0].state,'inactive');assert.equal([...h.attempts.values()][0].status,'submitted');
   assert.match(h.host.innerHTML,/Your result/);assert.match(h.host.innerHTML,/Sample response/);assert.match(h.host.innerHTML,/Question list/);
+  assert.equal(h.nodes.get('speaking-reference-model').hidden,false);
+  assert.equal((h.host.innerHTML.match(/id="speaking-pronunciation-status"/g)||[]).length,1);
 });
 
 test('Submit response ends recording early, saves the audio and starts scoring immediately',async()=>{
@@ -396,7 +405,8 @@ test('Repeat Sentence hides the transcript prompt, plays once automatically, the
   const a=[...h.attempts.values()][0];assert.equal(a.status,'submitted');assert.match(h.host.innerHTML,/Content checked/);
   assert(h.requests.some(r=>r.url.endsWith('/submit')));
   assert.match(h.host.innerHTML,/data-repeat-review/);
-  assert.match(h.host.innerHTML,/<mark class="speaking-repeat-mark">remain<\/mark>/);
+  assert.match(h.host.innerHTML,/<mark class="speaking-repeat-mark"><button[^>]*data-word="remain"[^>]*>remain<\/button><\/mark>/);
+  assert.equal((h.host.innerHTML.match(/data-word="remain"/g)||[]).length,1);
   assert.match(h.host.innerHTML,/<h4>Words you missed<\/h4><p>remain<\/p>/);
   assert.match(h.host.innerHTML,/<audio controls preload="none" aria-label="Hear original sentence"/);
   assert.doesNotMatch(h.host.innerHTML,/<audio[^>]*autoplay/);
@@ -596,6 +606,27 @@ test('Next during recording saves the audio and stops the old timer',async()=>{
  assert.match(h.nodes.get('speaking-playback').innerHTML,/Load saved recording/);
  await h.click({speakingAction:'load-recording'});
  assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls/);
+});
+
+test('A stopped recording is playable before the upload finishes',async()=>{
+ const h=harness(),fetch=h.env.fetch;
+ let finishUpload;
+ const uploadGate=new Promise(resolve=>{finishUpload=resolve;});
+ h.env.fetch=async(url,options)=>{
+  if(url.endsWith('/recording')&&options?.body)await uploadGate;
+  return fetch(url,options);
+ };
+ await h.controller.open('di');
+ await h.click({speakingQuestion:'di-1'});
+ await h.click({speakingAction:'skip'});
+ await h.click({speakingAction:'finish'});
+ assert.equal(h.nodes.get('speaking-capture-replay').hidden,false);
+ assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls src="blob:recording-/);
+ assert.equal([...h.attempts.values()][0].recording,undefined);
+ finishUpload();
+ await flush();
+ assert.ok([...h.attempts.values()][0].recording);
+ h.controller.reset();
 });
 
 test('Respond now stops the situation audio and starts exactly one recording',async()=>{

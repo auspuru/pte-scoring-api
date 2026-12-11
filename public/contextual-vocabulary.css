@@ -1,0 +1,54 @@
+button.practice-vocabulary-word {
+  appearance: none;
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.practice-vocabulary-word:hover,
+.practice-vocabulary-word[aria-expanded="true"] {
+  background: rgba(58, 115, 163, 0.16);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.practice-vocabulary-word:focus-visible,
+.practice-vocabulary-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.practice-vocabulary-card {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin-block: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--swt-border, #c1cdd2);
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.practice-vocabulary-card p {
+  margin: 0;
+}
+
+.practice-vocabulary-card [role="status"]:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.practice-vocabulary-card audio {
+  width: min(100%, 22rem);
+}
+
+.practice-vocabulary-card .practice-vocabulary-credit {
+  font-size: 0.875rem;
+}

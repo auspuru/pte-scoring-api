@@ -6820,6 +6820,7 @@ const httpServer = app.listen(PORT, '0.0.0.0', async () => {
   try {
     await ensureDataDir();
     await Promise.all([speakingLab.store.initialise(), writingLab.store.initialise(), speakingMock.store.initialise(), fullMock.store.initialise(),listeningMock.store.initialise()]);
+    await speakingLab.startCoaching()?.catch(()=>console.warn('[speaking-coaching] Queue startup will retry.'));
     await speakingMock.start();
     fullMock.start();
     listeningMock.start();
@@ -6918,6 +6919,7 @@ installGracefulShutdown(httpServer, {
     await mockTestAlerts.stop();
     await speakingAlerts.stop();
     await academyAzure.stop();
+    await speakingLab.stopCoaching();
     await speakingMock.stop();
     await fullMock.stop();
     await listeningMock.stop();

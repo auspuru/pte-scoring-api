@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - name: Verify committed frontend assets
         run: git diff --exit-code -- public/index.min.js public/utility.css public/vendor
+      - name: Verify Kokoro audio duration
+        run: node --test tests/speaking-kokoro-generator.test.js
       - name: Verify production release
         env:
           FULL_MOCK_TEST_DATABASE_URL: postgresql://full_mock_test:full_mock_test@127.0.0.1:5432/full_mock_test
