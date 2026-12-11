@@ -136,13 +136,41 @@
 
     function close(restoreFocus = false) {
       if (!current) return;
-      const { audio, panel, word, entry } = current;
+      const { audio, panel, word } = current;
       current = null;
       audio?.pause();
       panel.remove();
       word.setAttribute('aria-expanded', 'false');
       word.removeAttribute('aria-controls');
-      if (restoreFocus && word.isConnected) word.focus({ preventScroll: entry.position == null });
+      if (restoreFocus && word.isConnected) word.focus({ preventScroll: true });
+    }
+
+    function positionReadingPopup() {
+      if (current?.task !== 'reading') return;
+      const { panel, word } = current;
+      const viewport = env.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const width = viewport?.width ?? env.innerWidth;
+      const bottom = top + (viewport?.height ?? env.innerHeight);
+      const anchor = word.getBoundingClientRect();
+      if (anchor.bottom <= top || anchor.top >= bottom ||
+          anchor.right <= left || anchor.left >= left + width) {
+        close();
+        return;
+      }
+      const gap = 8;
+      const popupWidth = Math.min(320, width - gap * 2);
+      const above = anchor.top - top - gap * 2;
+      const below = bottom - anchor.bottom - gap * 2;
+      panel.style.width = popupWidth + 'px';
+      panel.style.maxHeight = Math.max(above, below) + 'px';
+      const height = panel.getBoundingClientRect().height;
+      const placeBelow = below >= height || below >= above;
+      panel.style.left = Math.max(left + gap, Math.min(
+        anchor.left + (anchor.width - popupWidth) / 2, left + width - popupWidth - gap
+      )) + 'px';
+      panel.style.top = (placeBelow ? anchor.bottom + gap : anchor.top - gap - height) + 'px';
     }
 
     function available(block, task) {
@@ -240,12 +268,29 @@
         }
       });
       panel.append(dismiss);
-      block.insertAdjacentElement('afterend', panel);
+      panel.tabIndex = -1;
+      if (task === 'reading') {
+        panel.classList.add('practice-vocabulary-popup');
+        if (typeof panel.showPopover === 'function') {
+          panel.setAttribute('popover', 'manual');
+          block.insertAdjacentElement('afterend', panel);
+          panel.showPopover();
+        } else {
+          doc.body.append(panel);
+        }
+      } else {
+        block.insertAdjacentElement('afterend', panel);
+      }
       word.setAttribute('aria-expanded', 'true');
       word.setAttribute('aria-controls', panel.id);
       current = { audio, block, panel, task, word, entry };
-      panel.tabIndex = -1;
-      panel.focus();
+      if (task === 'reading') {
+        positionReadingPopup();
+        if (!panel.isConnected) return;
+        panel.focus({ preventScroll: true });
+      } else {
+        panel.focus();
+      }
       audio?.play().catch(showAudioError);
     }
 
@@ -383,6 +428,10 @@
       update(task);
     }
     env.addEventListener('hashchange', () => Object.keys(roots).forEach(update));
+    env.addEventListener('scroll', positionReadingPopup, { capture: true, passive: true });
+    env.addEventListener('resize', positionReadingPopup);
+    env.visualViewport?.addEventListener('scroll', positionReadingPopup);
+    env.visualViewport?.addEventListener('resize', positionReadingPopup);
     env.addEventListener('pagehide', () => close());
     doc.addEventListener('visibilitychange', () => { if (doc.hidden) close(); });
   }

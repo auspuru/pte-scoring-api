@@ -34,6 +34,19 @@ button.practice-vocabulary-word {
   line-height: 1.5;
 }
 
+.practice-vocabulary-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--card, #fff);
+  color: var(--ink, #171717);
+  box-shadow: 0 6px 24px rgba(15, 35, 55, 0.18);
+}
+
 .practice-vocabulary-card p {
   margin: 0;
 }
