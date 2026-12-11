@@ -3,7 +3,7 @@
   if (typeof module === 'object' && module.exports) module.exports = vocabulary;
   else {
     const setting = new URLSearchParams(root.location.search).get('practiceVocabulary');
-    if (setting !== '0') vocabulary.install(root, { swtPilot: setting === '1' });
+    if (setting !== '0') vocabulary.install(root);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -83,6 +83,7 @@
 
   const normalizeSource = text => text.replace(/\s+/gu, ' ').trim()
     .replace(/\s*(\[\[\d+\]\])\s*/g, '$1');
+  const normalizeSwtSource = text => text.replace(/\s+/gu, ' ').trim();
 
   function passageWords(text) {
     return [...text.matchAll(/\[\[\d+\]\]|\[Blank \d+\]|\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{M}\p{N}]+(?:[’'-][\p{L}\p{M}\p{N}]+)*/gu)]
@@ -103,6 +104,27 @@
       return null;
     }
   }
+
+  function translationLanguages() {
+    const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+    const languages = new Map([
+      ['zh-Hans', 'Mandarin Chinese (Simplified)'],
+      ['zh-Hant', 'Chinese (Traditional)'],
+      ['yue', 'Cantonese'],
+      ['fil', 'Filipino']
+    ]);
+    for (const first of 'abcdefghijklmnopqrstuvwxyz') {
+      for (const second of 'abcdefghijklmnopqrstuvwxyz') {
+        const code = first + second;
+        if (code === 'en' || code === 'zh' || new Intl.Locale(code).language !== code) continue;
+        const name = names.of(code);
+        if (name) languages.set(code, name);
+      }
+    }
+    return [...languages].sort(([, a], [, b]) => a.localeCompare(b, 'en'));
+  }
+
+  const languageSearchText = value => value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 
   function readingDefinitions(data, id, revision) {
     const entries = data?.[id]?.[revision];
@@ -139,7 +161,7 @@
     const roots = { reading: doc.getElementById('readingPane') };
     if (swtPilot) roots.swt = doc.getElementById('swtPane');
     const controls = new WeakMap();
-    let current, readingData, readingRequest, preference;
+    let current, readingData, readingRequest, preference, inlineLanguage;
     const languageSaves = new Map();
     const preferenceUrl = '/api/reading/vocabulary/preference';
 
@@ -256,17 +278,109 @@
       const input = doc.getElementById('readingVocabularyLanguage');
       const custom = doc.getElementById('readingVocabularyCustomLanguage');
       const code = doc.getElementById('readingVocabularyLanguageCode');
+      const matches = doc.getElementById('readingVocabularyLanguageMatches');
       const status = doc.getElementById('readingVocabularyLanguageStatus');
-      if (buttons.length !== 2 || !input?.options || !custom || !code || !status) return;
+      if (buttons.length !== 2 || !input?.options || !custom || !code || !matches || !status) return;
+      const languages = translationLanguages();
+      const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
       const options = new Set([...input.options].map(option => option.value));
+      const toolbar = node('div');
+      toolbar.className = 'reading-inline-language';
+      const inline = input.cloneNode(true);
+      inline.id = 'readingInlineVocabularyLanguage';
+      inline.removeAttribute('aria-describedby');
+      const label = node('label', 'Vocabulary language');
+      label.htmlFor = inline.id;
+      const announcement = node('span');
+      announcement.setAttribute('role', 'status');
+      toolbar.append(label, inline, announcement);
+      let inlinePreference, returnFocus;
+      function showInline(language) {
+        let savedOption = inline.querySelector('[data-saved-language]');
+        if (!options.has(language)) {
+          if (!savedOption) {
+            savedOption = node('option');
+            savedOption.dataset.savedLanguage = '';
+            inline.prepend(savedOption);
+          }
+          savedOption.value = language;
+          savedOption.textContent = languages.find(([value]) => value === language)?.[1] || languageNames.of(language) || language;
+        } else {
+          savedOption?.remove();
+        }
+        inline.value = language;
+      }
+      inlineLanguage = anchor => {
+        if (!anchor) {
+          toolbar.remove();
+          return;
+        }
+        if (toolbar.nextElementSibling !== anchor) {
+          anchor.before(toolbar);
+          announcement.textContent = '';
+        }
+        const state = currentPreference();
+        if (state === inlinePreference) return;
+        inlinePreference = state;
+        showInline(state.language);
+        void loadPreference(state).then(language => {
+          if (isCurrentPreference(state)) showInline(language);
+        });
+      };
+      inline.addEventListener('change', async event => {
+        event.stopPropagation();
+        const state = currentPreference();
+        const language = inline.value;
+        if (language === 'other') {
+          showInline(state.language);
+          returnFocus = inline;
+          inline.focus({ preventScroll: true });
+          doc.getElementById('userBadge').click();
+          buttons[1].click();
+          input.value = 'other';
+          editing();
+          code.value = '';
+          updateCustom();
+          return;
+        }
+        announcement.textContent = 'Saving language…';
+        if (current) close();
+        const save = savePreference(state, language);
+        const revision = state.revision;
+        const saved = await save;
+        if (!isCurrentPreference(state) || state.revision !== revision) return;
+        showInline(state.language);
+        announcement.textContent = saved ? 'Language saved.'
+          : 'This language is active in this tab only.';
+      });
       let view = 0;
+      function filterLanguages() {
+        const query = languageSearchText(code.value);
+        const found = languages.filter(([value, name]) =>
+          languageSearchText(name).includes(query) || value.toLowerCase() === query);
+        const customCode = readingLanguage(code.value);
+        const customName = customCode && languageNames.of(customCode);
+        if (customName && !found.some(([value]) => value === customCode)) found.unshift([customCode, customName]);
+        const placeholder = node('option', found.length ? 'Choose a language' : 'No matching languages');
+        placeholder.value = '';
+        matches.replaceChildren(placeholder, ...found.map(([value, name]) => {
+          const option = node('option', name);
+          option.value = value;
+          return option;
+        }));
+        const exact = found.find(([value, name]) =>
+          value === customCode || languageSearchText(name) === query);
+        matches.value = exact?.[0] || '';
+      }
       function updateCustom() {
         custom.hidden = input.value !== 'other';
         code.disabled = custom.hidden;
+        matches.disabled = custom.hidden;
+        if (!custom.hidden) filterLanguages();
       }
       function showLanguage(language) {
         input.value = options.has(language) ? language : 'other';
-        code.value = input.value === 'other' ? language : '';
+        code.value = input.value === 'other' ? (languages.find(([value]) => value === language)?.[1] || language) : '';
         updateCustom();
       }
       function editing() {
@@ -277,7 +391,11 @@
         editing();
         updateCustom();
       });
-      code.addEventListener('input', editing);
+      code.addEventListener('input', () => {
+        editing();
+        filterLanguages();
+      });
+      matches.addEventListener('change', editing);
       function selectTab(button) {
         const shown = ++view;
         for (const tab of buttons) {
@@ -308,25 +426,35 @@
       });
       form.addEventListener('submit', async event => {
         event.preventDefault();
-        const language = readingLanguage(input.value === 'other' ? code.value : input.value);
+        const language = readingLanguage(input.value === 'other' ? matches.value || code.value : input.value);
         if (!language) {
-          status.textContent = 'Enter a valid language code, such as en, hi or zh-Hant.';
+          status.textContent = 'Choose a matching language or enter its full name.';
           code.focus();
           return;
         }
         const shown = ++view;
         const state = currentPreference();
         showLanguage(language);
+        showInline(language);
         status.textContent = 'Saving language…';
-        if (current?.task === 'reading') close();
+        if (current) close();
         const saved = await savePreference(state, language);
+        if (isCurrentPreference(state)) showInline(state.language);
         if (shown !== view || !modal.classList.contains('show') || !isCurrentPreference(state)) return;
         showLanguage(state.language);
         status.textContent = saved ? 'Language saved to your account.'
           : 'Could not save to your account. This language is active in this tab only.';
       });
       const observer = new env.MutationObserver(() => {
-        if (!modal.classList.contains('show')) selectTab(buttons[0]);
+        if (!modal.classList.contains('show')) {
+          selectTab(buttons[0]);
+          if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+          returnFocus = null;
+        } else if (returnFocus) {
+          env.requestAnimationFrame(() => {
+            if (modal.classList.contains('show') && !code.disabled) code.focus();
+          });
+        }
       });
       observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
       tabs.hidden = false;
@@ -346,7 +474,7 @@
     }
 
     function positionReadingPopup() {
-      if (current?.task !== 'reading') return;
+      if (!current?.panel.classList.contains('practice-vocabulary-popup')) return;
       const { panel, word } = current;
       const viewport = env.visualViewport;
       const left = viewport?.offsetLeft ?? 0;
@@ -375,16 +503,22 @@
 
     function available(block, task) {
       return block.isConnected && block.matches(sourceSelectors[task]) &&
-        !block.closest('[hidden], fieldset[disabled]') && !env.PortalExamMode?.isActive?.();
+        !block.closest('[hidden], fieldset[disabled]') && !env.PortalExamMode?.isActive?.() &&
+        !(task === 'swt' && typeof swtPracticeMode !== 'undefined' && swtPracticeMode === 'highlight');
     }
 
     function questionId(task) {
       const hash = env.location.hash.slice(1);
       const query = hash.indexOf('?');
-      if (query < 0) return null;
-      const path = hash.slice(0, query);
+      const path = query < 0 ? hash : hash.slice(0, query);
       if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-') || path === '/reading-mcsa') return null;
-      return new URLSearchParams(hash.slice(query + 1)).get('question');
+      const id = query < 0 ? null : new URLSearchParams(hash.slice(query + 1)).get('question');
+      if (task === 'swt' && doc.querySelector('#swtPracticeScreen.active') &&
+        typeof currentPassageId !== 'undefined' && typeof swtPassageAt === 'function') {
+        const passage = swtPassageAt(currentPassageId);
+        if (passage?.id != null) return String(passage.id);
+      }
+      return id;
     }
 
     function blockId(block, task) {
@@ -401,6 +535,28 @@
 
     function extendedWords(block, id) {
       return readingDefinitions(readingData, id, readingRevision(block, id));
+    }
+
+    function swtRevision(block) {
+      return normalizeSwtSource(sourceText(block, 'swt'));
+    }
+
+    function swtWords(block, id) {
+      if (!id || !/^\d+$/u.test(id)) return [];
+      const revision = swtRevision(block);
+      const [curated] = findWords(revision, 'swt', id);
+      return passageWords(revision).map(({ 0: word, index }, position) => {
+        const entry = { id, word, position, revision };
+        return index === curated?.start
+          ? { ...entry, part: curated.part, meaning: curated.meaning, audio: curated.word } : entry;
+      });
+    }
+
+    function matchesEntry(block, task, entry) {
+      if (entry.position == null) return wordsIn(block, task).some(candidate => candidate.id === entry.id);
+      if (entry.id !== blockId(block, task)) return false;
+      if (task === 'swt') return entry.revision === swtRevision(block);
+      return extendedWords(block, entry.id)[entry.position]?.meaning === entry.meaning;
     }
 
     function readingRevision(block, id) {
@@ -477,14 +633,14 @@
       return disclosure;
     }
 
-    async function loadReadingDetails(opened, heading, definition, details) {
-      const { request, entry, block } = opened;
-      const id = questionId('reading');
-      const revision = readingRevision(block, entry.id);
+    async function loadVocabularyDetails(opened, heading, definition, details) {
+      const { request, entry, block, task } = opened;
+      const id = questionId(task);
+      const revision = task === 'swt' ? entry.revision : readingRevision(block, entry.id);
       const token = vocabularyToken();
       if (!id || !revision || !token || !env.fetch) return;
       const state = currentPreference(token);
-      const stillCurrent = () => current === opened && available(block, 'reading') && questionId('reading') === id
+      const stillCurrent = () => current === opened && available(block, task) && questionId(task) === id
         && isCurrentPreference(state);
       const segment = block.dataset.vocabularyParagraph;
       details.setAttribute('role', 'status');
@@ -495,7 +651,7 @@
       const stillOpen = () => stillCurrent() && state.language === language;
       if (!stillOpen()) return;
       try {
-        const response = await env.fetch('/api/reading/vocabulary', {
+        const response = await env.fetch('/api/' + task + '/vocabulary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-session-token': token },
           body: JSON.stringify({ id, revision, position: entry.position, language, segment }),
@@ -533,16 +689,14 @@
         }
       } catch {
         if (request.signal.aborted || !stillOpen()) return;
-        details.textContent = 'Additional vocabulary details are unavailable.';
+        details.textContent = entry.meaning ? 'Additional vocabulary details are unavailable.' : 'Meaning unavailable. Try again shortly.';
       } finally {
         if (stillOpen()) positionReadingPopup();
       }
     }
 
     function open(word, entry, block, task) {
-      if (!available(block, task)) return;
-      if (entry.position == null ? !wordsIn(block, task).some(candidate => candidate.id === entry.id)
-        : extendedWords(block, blockId(block, task))[entry.position]?.meaning !== entry.meaning || entry.id !== blockId(block, task)) return;
+      if (!available(block, task) || !matchesEntry(block, task, entry)) return;
       if (current?.word === word) {
         close(true);
         return;
@@ -561,7 +715,7 @@
       details.className = 'reading-vocabulary-details';
       let audio, showAudioError;
       panel.append(heading);
-      if (task === 'reading') {
+      if (task === 'reading' || entry.position != null) {
         const contextual = node('div');
         contextual.className = 'reading-vocabulary-context';
         contextual.append(node('strong', 'In this sentence'), definition);
@@ -596,7 +750,7 @@
         };
         audio.addEventListener('error', showAudioError);
         panel.append(audio, credit, status);
-      } else if (task === 'reading') {
+      } else if (task === 'reading' || entry.position != null) {
         readingPronunciation(panel, entry);
       }
       const dismiss = node('button', 'Close');
@@ -611,7 +765,7 @@
       });
       panel.append(dismiss);
       panel.tabIndex = -1;
-      if (task === 'reading') {
+      if (task === 'reading' || entry.position != null) {
         panel.classList.add('practice-vocabulary-popup');
         if (typeof panel.showPopover === 'function') {
           panel.setAttribute('popover', 'manual');
@@ -625,9 +779,9 @@
       }
       word.setAttribute('aria-expanded', 'true');
       word.setAttribute('aria-controls', panel.id);
-      const request = task === 'reading' && entry.position != null ? new env.AbortController() : null;
+      const request = entry.position != null ? new env.AbortController() : null;
       current = { audio, block, panel, task, word, entry, request };
-      if (task === 'reading') {
+      if (task === 'reading' || entry.position != null) {
         positionReadingPopup();
         if (!panel.isConnected) return;
         panel.focus({ preventScroll: true });
@@ -635,25 +789,65 @@
         panel.focus();
       }
       audio?.play().catch(showAudioError);
-      if (request) void loadReadingDetails(current, heading, definition, details);
+      if (request) void loadVocabularyDetails(current, heading, definition, details);
     }
 
-    function wrap(text, start, entry, block, task) {
-      const remainder = text.splitText(start);
-      remainder.splitText(entry.word.length);
-      const button = node('button', remainder.data);
+    function wordButton(entry, block, task) {
+      const button = node('button');
       button.type = 'button';
       button.className = 'practice-vocabulary-word';
       button.setAttribute('aria-label', entry.word + (entry.audio ? ', meaning and pronunciation' : ', meaning'));
       button.setAttribute('aria-expanded', 'false');
       controls.set(button, { entry, block, task });
+      return button;
+    }
+
+    function wrap(text, start, entry, block, task) {
+      const remainder = text.splitText(start);
+      remainder.splitText(entry.word.length);
+      const button = wordButton(entry, block, task);
+      button.textContent = remainder.data;
       remainder.replaceWith(button);
     }
 
-    function decorateReading(block, words) {
+    function decorateSwtReview(block, words) {
+      const matches = passageWords(block.textContent);
+      if (matches.length !== words.length || matches.some(([word], i) => word !== words[i].word)) return;
+      const walker = doc.createTreeWalker(block, env.NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let offset = 0;
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.length) continue;
+        nodes.push({ text, start: offset, end: offset + text.length });
+        offset += text.length;
+      }
+      // Evidence highlights can end inside a hyphenated word. Wrap the full
+      // occurrence while retaining the original highlighted text fragments.
+      for (let i = matches.length - 1; i >= 0; i--) {
+        const start = matches[i].index;
+        const end = start + words[i].word.length;
+        const first = nodes.find(item => item.start <= start && start < item.end);
+        const last = nodes.find(item => item.start < end && end <= item.end);
+        if (!first || !last || first.text.parentElement?.closest(controlSelector) ||
+            last.text.parentElement?.closest(controlSelector)) continue;
+        if (first === last) {
+          wrap(first.text, start - first.start, words[i], block, 'swt');
+          continue;
+        }
+        const range = doc.createRange();
+        range.setStart(first.text, start - first.start);
+        range.setEnd(last.text, end - last.start);
+        const button = wordButton(words[i], block, 'swt');
+        button.append(range.extractContents());
+        range.insertNode(button);
+      }
+    }
+
+    function decoratePositions(block, words, task) {
       for (const word of block.querySelectorAll('.practice-vocabulary-word')) {
         if (controls.get(word)?.entry.position == null) word.replaceWith(word.textContent);
       }
+      if (task === 'swt') block.normalize();
       const walker = doc.createTreeWalker(block, env.NodeFilter.SHOW_TEXT);
       const occurrences = [];
       for (let text = walker.nextNode(); text; text = walker.nextNode()) {
@@ -661,22 +855,26 @@
         if (control && !control.matches('.practice-vocabulary-word')) continue;
         for (const match of passageWords(text.data)) occurrences.push({ text, start: match.index, word: match[0], control });
       }
-      if (occurrences.length !== words.length || occurrences.some((item, i) => item.word !== words[i].word)) return;
-      const previous = wordsIn(block, 'reading')[0];
+      if (occurrences.length !== words.length || occurrences.some((item, i) => item.word !== words[i].word)) {
+        if (task === 'swt' && block.id === 'annotatedPassage') decorateSwtReview(block, words);
+        return;
+      }
+      const previous = task === 'reading' ? wordsIn(block, task)[0] : null;
       for (let i = words.length - 1; i >= 0; i--) {
         const { text, start, control } = occurrences[i];
         if (control) continue;
         const entry = words[i];
-        const audio = previous?.word === entry.word ? previous.word : undefined;
-        wrap(text, start, { ...entry, audio }, block, 'reading');
+        const audio = previous?.word === entry.word ? previous.word : entry.audio;
+        wrap(text, start, { ...entry, audio }, block, task);
       }
     }
 
     function decorate(block, task) {
       if (!available(block, task)) return;
-      const extended = task === 'reading' && extendedWords(block, blockId(block, task));
+      const id = blockId(block, task);
+      const extended = task === 'swt' ? swtWords(block, id) : extendedWords(block, id);
       if (extended?.length) {
-        decorateReading(block, extended);
+        decoratePositions(block, extended, task);
         return;
       }
       block.querySelectorAll('.practice-vocabulary-word').forEach(word => {
@@ -732,9 +930,7 @@
     function update(task) {
       if (current) {
         const { word, block, task, entry } = current;
-        const matching = entry.position == null ? wordsIn(block, task).length
-          : entry.id === blockId(block, task) && extendedWords(block, entry.id)[entry.position]?.meaning === entry.meaning;
-        if (!word.isConnected || !available(block, task) || !matching) close();
+        if (!word.isConnected || !available(block, task) || !matchesEntry(block, task, entry)) close();
       }
       const id = questionId(task);
       const board = task === 'reading' && id && !env.PortalExamMode?.isActive?.() && roots.reading?.querySelector(
@@ -754,14 +950,27 @@
           .catch(() => {});
       }
       blocks.forEach(block => decorate(block, task));
+      if (task === 'reading') {
+        const passage = blocks.find(block =>
+          block.matches('.reading-individual-layout .reading-passage') && available(block, task) &&
+          block.querySelector('.practice-vocabulary-word'));
+        const reorderAnchor = reorder?.nextElementSibling?.matches('.reading-reorder-vocabulary') ? reorder : null;
+        inlineLanguage?.((passage || reorderAnchor)?.closest('fieldset'));
+      }
     }
 
+    bindLanguageSettings();
     for (const [task, container] of Object.entries(roots)) {
       if (!container) continue;
       const observer = new env.MutationObserver(records => {
         const changed = records.some(record => {
           if (record.type === 'attributes') return record.target === container || record.target.matches('.swt-sub-screen, #passageBody');
           const element = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+          if (task === 'swt') {
+            const passageBlocks = '#passageBody, #annotatedPassage';
+            return element?.closest(passageBlocks) || [...record.addedNodes, ...record.removedNodes].some(item =>
+              item.nodeType === 1 && (item.matches(passageBlocks) || item.querySelector(passageBlocks)));
+          }
           return element?.closest(sourceSelectors[task]) ||
             [...record.addedNodes, ...record.removedNodes].some(item => item.nodeType === 1);
         });
@@ -771,7 +980,6 @@
       container.addEventListener('click', activateWord);
       update(task);
     }
-    bindLanguageSettings();
     env.addEventListener('hashchange', () => Object.keys(roots).forEach(update));
     env.addEventListener('scroll', positionReadingPopup, { capture: true, passive: true });
     env.addEventListener('resize', positionReadingPopup);

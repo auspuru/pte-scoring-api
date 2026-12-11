@@ -446,19 +446,24 @@ if (USE_POSTGRES) {
 const readingVocabulary = require('./reading-vocabulary');
 const vocabularyBudget = Number(process.env.READING_VOCABULARY_DAILY_LIMIT ?? 500);
 const vocabularyStore = readingVocabulary.createStore({ pool: pgPool, directory: path.join(DATA_DIR, 'reading-vocabulary') });
-const lookupReadingVocabulary = readingVocabulary.createService({
+const lookupPracticeVocabulary = readingVocabulary.createService({
   store: vocabularyStore,
+  getSwtPassage: async id => {
+    const passage = await PassageAPI.getById(id);
+    return passage && studentPassage(passage);
+  },
   generate: readingVocabulary.createProvider(),
   enabled: Boolean(process.env.OPENAI_API_KEY),
   dailyLimit: Number.isSafeInteger(vocabularyBudget) && vocabularyBudget >= 0 ? vocabularyBudget : 500
 });
-app.post('/api/reading/vocabulary', async (req, res) => {
+app.post(['/api/reading/vocabulary', '/api/swt/vocabulary'], async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const token = req.headers['x-session-token'] || '';
   if (!verifySessionToken(token) && !verifyImpersonationToken(token)) {
     return res.status(401).json({ error: 'Please sign in to look up a word.' });
   }
-  try { res.json(await lookupReadingVocabulary(req.body)); }
+  const task = req.path.split('/')[2].toLowerCase();
+  try { res.json(await lookupPracticeVocabulary(req.body, task)); }
   catch (error) {
     res.status(error.status || 503).json({ error: error.status ? error.message : 'Enhanced definitions are temporarily unavailable.' });
   }

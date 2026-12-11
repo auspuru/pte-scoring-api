@@ -23,16 +23,19 @@ function languageCode(value) {
   return new Intl.Locale(code).language === 'en' ? 'en' : code;
 }
 
-function lookupInput(body = {}) {
-  const { id, revision, position, segment, language = 'en' } = body || {};
-  if (typeof id !== 'string' || id.length > 256 || typeof revision !== 'string' || revision.length > 16000 ||
+const normalizeSwtRevision = text => text.replace(/\s+/gu, ' ').trim();
+
+function lookupInput(body = {}, swtSource) {
+  const { id, revision: suppliedRevision, position, segment, language = 'en' } = body || {};
+  if (typeof id !== 'string' || id.length > 256 || typeof suppliedRevision !== 'string' || suppliedRevision.length > 16000 ||
       !Number.isSafeInteger(position) || position < 0 ||
       (segment != null && (typeof segment !== 'string' || segment.length > 256)) ||
       typeof language !== 'string' || language.length > 32) throw failure(400, 'Invalid vocabulary lookup.');
   const code = languageCode(language);
   const languageName = languageNames.of(code);
-  const sourceId = segment == null ? id : paragraphId(id, segment);
-  const source = sources.get(sourceId);
+  const sourceId = swtSource ? 'swt:' + swtSource.id : segment == null ? id : paragraphId(id, segment);
+  const source = swtSource ? { passage: normalizeSwtRevision(swtSource.text) } : sources.get(sourceId);
+  const revision = swtSource ? normalizeSwtRevision(suppliedRevision) : suppliedRevision;
   if (!source || source.passage !== revision) throw failure(404, 'This passage revision is unavailable.');
   const match = passageWords(revision)[position];
   if (!match) throw failure(404, 'This word is unavailable.');
@@ -217,7 +220,7 @@ function createStore({ pool, directory }) {
   };
 }
 
-function createService({ store, generate, dailyLimit = 500, enabled = true, now = () => new Date() }) {
+function createService({ store, generate, dailyLimit = 500, enabled = true, getSwtPassage, now = () => new Date() }) {
   const pending = new Map();
   async function entry(input, english) {
     const key = digest([input.key, english ? input.code : 'en']);
@@ -241,8 +244,20 @@ function createService({ store, generate, dailyLimit = 500, enabled = true, now 
     try { return await work; }
     finally { pending.delete(key); }
   }
-  return async body => {
-    const input = lookupInput(body);
+  return async (body, task = 'reading') => {
+    let swtSource;
+    if (task === 'swt') {
+      const rawId = body?.id;
+      const id = typeof rawId === 'number' || (typeof rawId === 'string' && /^\d{1,10}$/u.test(rawId)) ? Number(rawId) : NaN;
+      if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || body.segment != null) {
+        throw failure(400, 'Invalid SWT passage lookup.');
+      }
+      const source = await getSwtPassage(id);
+      if (typeof source?.text !== 'string' || !source.text.trim()) throw failure(404, 'This passage revision is unavailable.');
+      swtSource = { id, text: source.text };
+      body = { ...body, id: String(id) };
+    }
+    const input = lookupInput(body, swtSource);
     const english = await entry(input);
     if (input.code === 'en') return english;
     try {

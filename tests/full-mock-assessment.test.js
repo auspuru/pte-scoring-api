@@ -1025,6 +1025,9 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
+ ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
+  ['account language release','cached vocabulary release','first vocabulary release'][index],pins
+ ]),
  ['post-Kokoro practice',kokoroPracticePins[0]],
  ['pre-Kokoro practice',kokoroPracticePins[1]],
  ...['verified-interruption','practice-list-navigation','read-only-practice'].map(phase=>[

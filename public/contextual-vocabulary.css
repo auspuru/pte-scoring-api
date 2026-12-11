@@ -126,3 +126,21 @@ button.practice-vocabulary-word {
 .reading-language-form p {
   margin: 0;
 }
+
+.reading-inline-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: .65rem;
+  row-gap: .35rem;
+  margin-block-end: .65rem;
+}
+
+.reading-inline-language label {
+  font-weight: 600;
+}
+
+.reading-inline-language select {
+  width: auto;
+  max-width: 100%;
+}
