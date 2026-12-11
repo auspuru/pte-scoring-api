@@ -96,6 +96,7 @@
     if (!code || code.length > 32) return null;
     try {
       const [language] = Intl.getCanonicalLocales(code);
+      if (language === 'zh') return 'zh-Hans';
       const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
       return names.of(new Intl.Locale(language).language) ? language : null;
     } catch {
@@ -175,7 +176,15 @@
       if (!tabs || !form || !modal) return;
       const buttons = [...tabs.querySelectorAll('[role="tab"]')];
       const input = doc.getElementById('readingVocabularyLanguage');
+      const custom = doc.getElementById('readingVocabularyCustomLanguage');
+      const code = doc.getElementById('readingVocabularyLanguageCode');
       const status = doc.getElementById('readingVocabularyLanguageStatus');
+      const options = new Set([...input.options].map(option => option.value));
+      function updateCustom() {
+        custom.hidden = input.value !== 'other';
+        code.disabled = custom.hidden;
+      }
+      input.addEventListener('change', updateCustom);
       function selectTab(button) {
         for (const tab of buttons) {
           const selected = tab === button;
@@ -184,7 +193,10 @@
           doc.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
         }
         if (button === buttons[1]) {
-          input.value = preferredLanguage();
+          const language = preferredLanguage();
+          input.value = options.has(language) ? language : 'other';
+          code.value = input.value === 'other' ? language : '';
+          updateCustom();
           status.textContent = '';
         }
       }
@@ -201,17 +213,19 @@
       });
       form.addEventListener('submit', event => {
         event.preventDefault();
-        const language = readingLanguage(input.value);
+        const language = readingLanguage(input.value === 'other' ? code.value : input.value);
         if (!language) {
           status.textContent = 'Enter a valid language code, such as en, hi or zh-Hant.';
-          input.focus();
+          code.focus();
           return;
         }
         try {
           const key = languageKey();
           if (!key) return;
           env.localStorage.setItem(key, language);
-          input.value = language;
+          input.value = options.has(language) ? language : 'other';
+          code.value = input.value === 'other' ? language : '';
+          updateCustom();
           status.textContent = 'Language saved for this browser.';
           if (current?.task === 'reading') close();
         } catch {
