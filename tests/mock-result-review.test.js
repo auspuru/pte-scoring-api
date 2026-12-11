@@ -203,15 +203,15 @@ test('Speaking remote DI retries use the retained receipt and a distinct idempot
  for(let n=1;n<=2;n++){const d=await service.diagnostics('owner',a.id);await service.repair('owner',a.id,command(d.review,'analyse','review:remote-round-'+n));await service.wait();}
  assert.equal(operations.length,2);assert.equal(new Set(operations).size,2);assert.equal((await service.diagnostics('owner',a.id)).review.canRetry,false);
 });
-async function fullFixture(t,{recover=false}={}){
+async function fullFixture(t,{recover=false,owner="owner",id=randomUUID(),paperId,failedNumbers}={}){
  const {loadPaper}=require('../full-mock/paper'),session=require('../full-mock/session'),assessment=require('../full-mock/assessment'),adapters=require('../full-mock/adapters'),{inputHash}=require('../full-mock/aggregation');
- const paper=loadPaper(),directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-review-')),store=require('../full-mock/store').createStore({directory});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const state=session.create(randomUUID(),paper,1000,{preview:true});session.end(state,paper,2000);state.assessment=assessment.stateFor(assessment.snapshot());state.assessment.status='needs-attention';
+ const paper=loadPaper(paperId),directory=await fs.mkdtemp(path.join(os.tmpdir(),'full-review-')),store=require('../full-mock/store').createStore({directory});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const state=session.create(id,paper,1000,{preview:true});session.end(state,paper,2000);state.assessment=assessment.stateFor(assessment.snapshot(undefined,undefined,paper));state.assessment.status='needs-attention';
  const index=paper.questions.findIndex(q=>q.question.type==='rs'),selected=paper.questions[index];
- for(const [i,q]of paper.questions.entries()){const r=state.responses[i+1];if(i===index)r.segments=[{id:randomUUID(),mime:'audio/webm',finished:true,chunkCount:1,chunks:{0:{stored:true,sha256:'a'.repeat(64),bytes:100}}}];
-  state.assessment.items[q.id]={status:i===index?'failed':'assessed',inputHash:inputHash(r),snapshotHash:state.assessment.snapshotHash,...(i===index?{result:{status:'failed',reason:'delivery-unavailable'},stages:{transcription:{status:'complete',value:'Retained transcript'},content:{status:'complete',value:{total:3}},delivery:{status:'partial',uncertain:false,traits:{pronunciation:{score:4}}}}}:{result:adapters.result(q.question,adapters.maxima(q.question)),stages:{}})};
+ for(const [i,q]of paper.questions.entries()){const r=state.responses[i+1],failed=failedNumbers?failedNumbers.includes(i+1):i===index;if(failed)r.segments=[{id:randomUUID(),mime:'audio/webm',finished:true,chunkCount:1,chunks:{0:{stored:true,sha256:'a'.repeat(64),bytes:100}}}];
+  state.assessment.items[q.id]={status:failed?'failed':'assessed',inputHash:inputHash(r),snapshotHash:state.assessment.snapshotHash,...(failed?{result:{status:'failed',reason:'delivery-unavailable'},stages:{transcription:{status:'complete',value:'Retained transcript'},content:{status:'complete',value:{total:3}},delivery:{status:'partial',uncertain:false,traits:{pronunciation:{score:4}}}}}:{result:adapters.result(q.question,adapters.maxima(q.question)),stages:{}})};
  }
- await store.create('owner',state.id,paper,()=>state,1000);let calls=0;
+ await store.create(owner,state.id,paper,()=>state,1000);let calls=0;
  const makeEngine=()=>assessment.createEngine({store,paper,now:()=>3000,assemble:async()=>({status:'ready',recording:{}}),adapters:{assess:async(q,r,options)=>{calls++;return recover?adapters.result(q,adapters.maxima(q),{stages:options.previous}):{status:'failed',reason:'delivery-unavailable',stages:options.previous};}}});const engine=makeEngine();t.after(()=>engine.stop());
  return{paper,store,state,index,selected,engine,makeEngine,calls:()=>calls};
 }
@@ -296,4 +296,43 @@ test('Full Mock review distinguishes incomplete uploads, recoverable interruptio
  assert.match(classify().questions[0].reason,/503/);
  job.stages.transcription.failureCode='unintelligible_audio';
  assert.equal(classify().questions[0].status,'unrecoverable');
+});
+
+test('Only the authorized Rajdeep attempt can publish the listed delivery exclusions immediately',async t=>{
+ const owner='rajdeep',id='d75fd16e-17b3-4777-8845-42a7952fe035';
+ const f=await fullFixture(t,{owner,id,paperId:'full-mock-4',failedNumbers:[5,8]});
+ const aggregation=require('../full-mock/aggregation');
+ await f.store.update(owner,id,a=>{
+  a.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};
+  a.assessment.recovery={status:'scheduled',nextAt:10000};
+  return a;
+ });
+ const {state,paper}=await f.store.get(owner,id);
+ const plan=review.fullPlan(state,paper,3000,owner);
+ assert.equal(plan.publishWithExclusions,true);
+ assert.deepEqual(plan.questions.map(row=>row.number),[5,8]);
+ assert.match(require('../public/admin-result-review').render({review:plan}),/Publish with exclusions/);
+ assert.equal(review.fullPlan(state,paper,3000,'another').canPublish,false);
+ assert.equal(review.fullPlan({...state,id:randomUUID()},paper,3000,owner).canPublish,false);
+ const busy=structuredClone(state);
+ busy.assessment.lease={expiresAt:4000};
+ assert.equal(review.fullPlan(busy,paper,3000,owner).canPublish,false);
+ const changed=structuredClone(state);
+ changed.assessment.items[paper.questions[8].id].status='failed';
+ assert.equal(review.fullPlan(changed,paper,3000,owner).canPublish,false);
+ const body=command(plan,'publish','review:rajdeep-publication');
+ await assert.rejects(f.engine.review(owner,id,{...body,confirmPublish:false}),{status:400});
+ await assert.rejects(f.engine.review(owner,id,{...body,evidenceHash:'stale'}),{status:409});
+ assert.equal((await f.engine.results(owner,id)).ready,false);
+ await f.engine.review(owner,id,body);
+ await f.engine.review(owner,id,body);
+ const {state:published}=await f.store.get(owner,id);
+ assert.deepEqual(published.responses,state.responses);
+ assert.deepEqual(published.assessment.items,state.assessment.items);
+ assert.equal(published.assessment.recovery.status,'complete');
+ const result=await f.engine.results(owner,id);
+ assert.equal(result.ready,true);
+ assert.equal(result.excludedCount,2);
+ assert.ok(result.profiles.overall.practiceIndexRange);
+ assert.equal(f.calls(),0);
 });

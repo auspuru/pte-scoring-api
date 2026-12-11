@@ -1,6 +1,6 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AdminResultReview=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
- const publishLabel=r=>r.questions.some(q=>q.status==='unrecoverable')
+ const publishLabel=r=>r.publishWithExclusions?'Publish with exclusions':r.questions.some(q=>q.status==='unrecoverable')
   ?'Exclude unresolved '+(r.questions.length===1?'question':'questions')+' and publish results':'Publish results';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function render(d){const r=d.review;if(!r||d.ready||r.published)return '';
@@ -10,9 +10,9 @@
   const confirmation=r.requireComplete?'I confirm publication of these results.':'I confirm publication with the listed exclusions.';
   return '<section data-result-review><h5>Analyse and publish results</h5><p>'+esc(r.assessedCount)+' assessed · '+esc(r.excludedCount??0)+' excluded · '+esc(r.questions.length)+' unresolved · Retry rounds '+esc(r.retries)+'/'+esc(r.limit)+'</p><ul>'+r.questions.map(q=>'<li>Question '+esc(q.number)+' · '+esc(q.type.toUpperCase())+' — '+esc(q.reason)+(q.status?' ('+esc(q.status)+')':q.retryable?'':' (cannot safely retry)')+'</li>').join('')+'</ul>'+(r.problem?'<p>'+esc(r.problem)+'</p>':'')
    +(deadlineOnly?'<p>These questions were not reached before the overall timer expired. There are no recorded answers to retry. Analysis cannot recover answers that were never recorded.</p>':'')
-   +'<p>Only missing assessments are retried, up to twice. Your final publication remains a separate action. '+summary+'</p>'
+   +'<p>'+(r.publishWithExclusions?'Publishing will stop automatic recovery for the listed questions. ':'Only missing assessments are retried, up to twice. Your final publication remains a separate action. ')+summary+'</p>'
    +(r.canAnalyse||r.canRetry||r.busy?'<button type="button" class="btn-sm" data-result-analyse>'+(!r.started?(r.questions.some(q=>q.status==='unrecoverable')&&!r.questions.some(q=>q.retryable)?'Analyse unresolved recordings':'Analyse and retry up to twice'):'Continue analysis')+'</button>':'')
-   +(r.canPublish?'<p>Analysis complete. Review the summary before publishing.</p><label>Report note<textarea data-result-note rows="3">'+note+'</textarea></label><label><input type="checkbox" data-result-confirm> '+confirmation+'</label><button type="button" class="btn-sm" data-result-publish>'+publishLabel(r)+'</button>':'')+'</section>';
+   +(r.canPublish?'<p>'+(r.publishWithExclusions?'Review the listed exclusions before publishing.':'Analysis complete. Review the summary before publishing.')+'</p><label>Report note<textarea data-result-note rows="3">'+note+'</textarea></label><label><input type="checkbox" data-result-confirm> '+confirmation+'</label><button type="button" class="btn-sm" data-result-publish>'+publishLabel(r)+'</button>':'')+'</section>';
  }
  async function act(event,{host,diagnostic,request,commit,lock,notice,operations,operationId=()=>crypto.randomUUID(),pause=()=>new Promise(r=>setTimeout(r,2000))}){
   const publish=event.target.closest('[data-result-publish]'),analyse=event.target.closest('[data-result-analyse]');if(!publish&&!analyse)return false;
