@@ -144,3 +144,13 @@ button.practice-vocabulary-word {
   width: auto;
   max-width: 100%;
 }
+
+.practice-vocabulary-language {
+  display: grid;
+  width: 100%;
+  gap: .25rem;
+}
+
+.practice-vocabulary-language select {
+  max-width: 100%;
+}
