@@ -302,7 +302,13 @@ test('Only the authorized Rajdeep attempt can publish the listed delivery exclus
  const owner='rajdeep',id='d75fd16e-17b3-4777-8845-42a7952fe035';
  const f=await fullFixture(t,{owner,id,paperId:'full-mock-4',failedNumbers:[5,8]});
  const aggregation=require('../full-mock/aggregation');
+ const pins=require('../content/full-mock/rajdeep-publication-compatible-pins.json');
+ const {digest}=require('../full-mock/paper');
  await f.store.update(owner,id,a=>{
+  Object.assign(a.assessment.snapshot.scoringSources.files,pins.previousFiles);
+  assert.equal(digest(a.assessment.snapshot.scoringSources),pins.previousDigest);
+  a.assessment.snapshotHash=digest(a.assessment.snapshot);
+  for(const job of Object.values(a.assessment.items))job.snapshotHash=a.assessment.snapshotHash;
   a.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};
   a.assessment.recovery={status:'scheduled',nextAt:10000};
   return a;
@@ -335,6 +341,7 @@ test('Only the authorized Rajdeep attempt can publish the listed delivery exclus
  const {state:published}=await f.store.get(owner,id);
  assert.deepEqual(published.responses,state.responses);
  assert.deepEqual(published.assessment.items,state.assessment.items);
+ assert.equal(published.assessment.snapshotHash,state.assessment.snapshotHash);
  assert.equal(published.assessment.recovery.status,'complete');
  const result=await f.engine.results(owner,id);
  assert.equal(result.ready,true);
