@@ -1071,5 +1071,33 @@
       "scoreCards": "09e433e724be0d0cfd5b864542a785a250927e69c5818543b3ef44932f16018c",
       "loadPlayback": "126af83286291e6d0979c6f4181895a14c76608fd1a39e9a8fa3d60842656973"
     }
+  },
+  "portalReleaseBaseline": {
+    "scope": "Bind the reviewed upstream portal navigation, practice pitch and PronScore display, and mock delivery and recovery revisions through 28b8fbe. Historical scoring compatibility pins remain unchanged.",
+    "files": {
+      "full-mock/assessment.js": "8cf296ebd393cad72bf6fc512803c812020650b8da622725b410511ba5776fc5",
+      "full-mock/adapters.js": "0c634b2d01b79e066c052349f5c619afd08de4cddcaa0c2ec82bdc251ce1b7c6",
+      "full-mock/report.js": "450d3c0734b924a54aed6d08ebe4b92409d28112d44abd8111020624ce00f1dd",
+      "speaking-scoring.js": "c0e62aac292a02b65cab9c7557d11228af9dc0dabe7f23f4117118150a88d5ff",
+      "speaking-mock-report.js": "977a3734ae027992ce5f39a5921fbf15461a16f6b017b022c55a5f2addcdf7cf",
+      "speaking-lab.js": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
+      "public/mock-report-ui.js": "fa0e36ef2e968c05f681bcd2660ccd6199513d302183045278dc1acac8f6b556",
+      "public/mock-report-ui.css": "7bc5e68eb6c09b45fd734d38457293eba71e8b7892886b4963dff23021398f72",
+      "public/full-mock-report.js": "736f657c77766bdef08bbe131539e8d608c4b6822c42c4796437b265a7156a34",
+      "public/speaking-practice.js": "6f1ad2c55f69bfdb4d0e34645c6e411f930a4cba41ff5397ecaca084d6c272ff",
+      "public/reading-practice.js": "e578ec76726b0eec8d986a707341240f6b3d31af323c0863ff4cf6031a73741d",
+      "content/full-mock/scoring-lock.json": "88061b0e3cc17a3af68add6d982dcdbfd572e4303b920ea8051b8adb7fdd2686",
+      "speaking-mock.js": "d46ffb039857cba72accda493826e05af3747d99a256a03877cb76704100758e",
+      "speaking-delivery.js": "49d309f78ce31f08b08146c822dbb8d09b1c6dce75e955bb033c0663ded0cfa8",
+      "speaking-pearson-content.js": "10d59b497c089a1b651bd899b08d964aabcf51879b920c48bea0005ca8344d09",
+      "speaking-transcript-content.js": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf",
+      "public/speaking-mock-client.js": "aa131b91a3c35a6106e2d93dfc2f9d24054972e504d7a2da2a5fce491cd886d0",
+      "public/admin.html": "67be566657f8f0829f42cbf73580e91024dfef09b6879578992ab343111f7adc",
+      "public/admin-result-review.js": "ac262cc36d68bc1a545b28652481e9f48338e4c4175038992a899755cbecfbdc"
+    },
+    "speakingFunctions": {
+      "feedback": "a3495dc7e60fb3dc1b7976828f4963841cef9f3fa913b5752f4edf71ccdcddad",
+      "scoreCards": "7493e15ace37d38bea17f44b1f1f14bcb5c87408a3bb7f5e16f5aba935ab8c6d"
+    }
   }
 }

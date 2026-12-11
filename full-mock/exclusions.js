@@ -353,7 +353,7 @@ function createSupport({ store, validate, now = Date.now }) {
   function inspectRecord(owner, record, {snapshotUnavailable=false}={}) {
     const { state, paper } = record;
     const result = require('./aggregation').aggregate(paper, state);
-    const review=snapshotUnavailable?null:require('../mock-result-review').fullPlan(state,paper,now());
+    const review=snapshotUnavailable?null:require('../mock-result-review').fullPlan(state,paper,now(),owner);
     const reopened=state.assessment.excludedRecovery?.status==='reopened'?state.assessment.excludedRecovery.questionIds:[];
     return { owner, attemptId:state.id, title:state.title, submittedAt:state.submittedAt, paperHash:state.paperHash,
       snapshotHash:state.assessment.snapshotHash, evidenceHash:evidenceHash(state), ready:result.ready,

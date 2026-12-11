@@ -91,8 +91,11 @@ test('Legacy saved practice retry repairs only content and preserves recording, 
  await service.store.update('alice',id,a=>({...a,fluencyPolicy:require('../speaking-fluency').SECOND_REVIEW_VERSION,status:'submitted',transcript,transcription:transcript,recording,
   result:{total:null,maximum:6,scoringMode:'unavailable',contentStatus:'unavailable',contentPolicyVersion:academy.VERSION,score_provisional:true,pronunciation,fluency,deliveryVersion}}));
  const repaired=await post('/attempts/'+id+'/submit',{});
- assert.equal(repaired.result.total,3);assert.equal(calls,2);assert.deepEqual(repaired.result.pronunciation,pronunciation);assert.deepEqual(repaired.result.fluency,fluency);
+ assert.equal(repaired.result.total,3);assert.equal(calls,2);
+ assert.deepEqual(repaired.result.pronunciation,{score:4,maximum:5,score90:79.2});
+ assert.deepEqual(repaired.result.fluency,{score:5,maximum:5,score90:85.5});
  const saved=(await service.store.get('alice',id));assert.deepEqual(saved.recording,recording);assert.equal(saved.transcript,transcript);
+ assert.deepEqual(saved.result.pronunciation,pronunciation);assert.deepEqual(saved.result.fluency,fluency);
  await post('/attempts/'+id+'/submit',{});assert.equal(calls,2,'Confirmed content is reused.');
 });
 

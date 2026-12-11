@@ -27,14 +27,19 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const store=createStore({directory}),{state,selected,position,response,bytes}=fixture();
  let now=3000,providerCalls=0;
  const makeEngine=()=>createEngine({store,paper,now:()=>now,adapters:{assess:async()=>{providerCalls++;throw Error('Provider should not be called');}}});
- const pins=require('../content/full-mock/portal-audit-fixes-compatible-pins.json');
- const assessment=state.assessment;
- const prosodyPins=require('../content/full-mock/mock-prosody-compatible-pins.json');
- Object.assign(assessment.snapshot.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles);
- Object.assign(assessment.snapshot.scoringSources.files,prosodyPins.previousFiles);
- assert.equal(digest(assessment.snapshot.scoringSources),prosodyPins.previousDigest);
- Object.assign(assessment.snapshot.scoringSources.files,pins.previousFiles);
- assert.equal(digest(assessment.snapshot.scoringSources),pins.previousDigest);
+ const assessment=state.assessment,sourceSnapshot=assessment.snapshot.scoringSources;
+ const compatibility=[
+  require('../content/full-mock/rajdeep-publication-compatible-pins.json'),
+  ...require('../content/full-mock/mock-pronscore-compatible-pins.json'),
+  require('../content/full-mock/practice-score-privacy-compatible-pins.json'),
+  require('../content/full-mock/mock-prosody-compatible-pins.json'),
+  require('../content/full-mock/portal-audit-fixes-compatible-pins.json')
+ ];
+ for(const pins of compatibility){
+  for(const [file,sha256] of Object.entries(pins.currentFiles))assert.equal(sourceSnapshot.files[file].sha256,sha256,file);
+  Object.assign(sourceSnapshot.files,pins.previousFiles);
+  assert.equal(digest(sourceSnapshot),pins.previousDigest);
+ }
  assessment.snapshotHash=digest(assessment.snapshot);
  assessment.completionPolicy.snapshotHash=assessment.snapshotHash;
  for(const job of Object.values(assessment.items))job.snapshotHash=assessment.snapshotHash;
