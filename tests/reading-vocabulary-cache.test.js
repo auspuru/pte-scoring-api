@@ -67,12 +67,24 @@ test('validates bank revision and exact occurrence before spending and never sen
   const slash = segmentId.lastIndexOf('/');
   assert.doesNotThrow(() => lookupInput({ id: segmentId.slice(0, slash), segment: decodeURIComponent(segmentId.slice(slash + 1)), revision: passage, position: 0 }));
   const provider = createProvider({ apiKey: 'fake', request: async (_url, options) => {
-    const messages = JSON.parse(options.body).messages;
-    assert.match(messages[0].content, /plain English/);
-    assert.deepEqual(JSON.parse(messages[1].content), { word: input.word, sentence: input.context });
-    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(english) } }] }) };
+    const { messages, response_format: format } = JSON.parse(options.body);
+    assert.equal(format.type, 'json_schema');
+    assert.equal(format.json_schema.strict, true);
+    assert.deepEqual(format.json_schema.schema.properties.senses.items.required, ['meaning', 'example']);
+    assert.match(messages[0].content, /JSON object/);
+    const payload = JSON.parse(messages[1].content);
+    if (payload.entry) {
+      assert.deepEqual(format.json_schema.schema.required, ['context', 'grammar', 'senses']);
+      assert.deepEqual(payload, { language: 'Spanish', entry: english });
+    } else {
+      assert.deepEqual(format.json_schema.schema.required, ['context', 'grammar', 'senses', 'phrase']);
+      assert.match(messages[0].content, /plain English/);
+      assert.deepEqual(payload, { word: input.word, sentence: input.context });
+    }
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(payload.entry ? spanish : english) } }] }) };
   } });
   assert.deepEqual(await provider(input), english);
+  assert.deepEqual(await provider(lookupInput({ ...lookup, language: 'es' }), english), spanish);
 });
 
 test('persists the daily call cap and keeps English available when translation fails', async t => {
