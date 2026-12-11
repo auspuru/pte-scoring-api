@@ -137,3 +137,32 @@ test('the portal lookup route requires a session and serves a shared saved entry
     assert.equal((await f.request(endpoint, { ...lookup, position: 0 }, token)).status, 503);
   }
 });
+
+test('Reading language preference is private to the signed-in account and persists across sessions', async t => {
+  const { fixture } = require('./helpers/auth-server');
+  const f = await fixture(t);
+  const endpoint = '/api/reading/vocabulary/preference';
+  assert.equal((await f.request(endpoint)).status, 401);
+  assert.equal((await f.request(endpoint, { language: 'hi' })).status, 401);
+  async function register(username) {
+    const response = await f.request('/api/auth/register', {
+      username, email: username + '@example.test', password: 'Test-pass-123'
+    });
+    assert.equal(response.body.success, true);
+    return response.body.token;
+  }
+  const alice = await register('language-alice');
+  const bob = await register('language-bob');
+  const get = token => f.request(endpoint, undefined, token);
+  assert.deepEqual((await get(alice)).body, { language: null });
+  assert.equal((await f.request(endpoint, { language: 'invalid language' }, alice)).status, 400);
+  assert.deepEqual((await f.request(endpoint, {
+    language: 'zh-hant', username: 'language-bob'
+  }, alice)).body, { language: 'zh-Hant' });
+  assert.deepEqual((await get(bob)).body, { language: null });
+  const login = await f.request('/api/auth/login', { username: 'language-alice', password: 'Test-pass-123' });
+  assert.ok(login.body.token);
+  assert.deepEqual((await get(login.body.token)).body, { language: 'zh-Hant' });
+  assert.deepEqual((await f.request(endpoint, { language: 'en' }, login.body.token)).body, { language: 'en' });
+  assert.deepEqual((await get(alice)).body, { language: 'en' });
+});
