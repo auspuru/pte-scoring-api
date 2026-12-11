@@ -103,7 +103,8 @@ for(const [fluencyPolicy,contentVersion,deliveryBandPolicy] of [
   assert.equal(response.deliveryScale,90);
   assert.equal(response.providers.azure.pronunciation.score90,88.2);
   assert.equal(response.providers.azure.fluency.score90,82);
-  assert.equal(response.prosodyScore,82);
+  assert.equal(saved.responses[index].azure.pronunciation.prosody,82);
+  assert.equal(response.prosodyScore,undefined);
   assert.doesNotMatch(JSON.stringify(response.providers),/prosody/i);
  }
  await jobs.ensure('student',saved);await jobs.wait();

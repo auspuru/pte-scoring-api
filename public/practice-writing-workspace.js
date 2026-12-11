@@ -376,7 +376,13 @@
   }finally{leaving=false;}
  }
  env.backToEssayQuestions=returnToEssayQuestions;
- function currentEssayDraft(id,{includeEmpty=false}={}){const saved=(LocalStore.get(getPteStorageKey('essay-question-drafts'))||{})[id];return saved&&saved.writeStep===2&&(includeEmpty||saved.essayText?.trim())&&['write','loading'].includes(saved.view)&&!getPracticeHistory().some(a=>a.questionId===id&&a.essayText===saved.essayText)?saved:archived('essay',id)[0];}
+ function currentEssayDraft(id,{includeEmpty=false}={}){
+  const saved=(LocalStore.get(getPteStorageKey('essay-question-drafts'))||{})[id];
+  const unfinished=saved?.writeStep===2&&['write','loading'].includes(saved.view)
+    &&!getPracticeHistory().some(a=>a.questionId===id&&a.essayText===saved.essayText);
+  if(unfinished&&saved.essayText?.trim())return saved;
+  return archived('essay',id)[0]||(unfinished&&includeEmpty?saved:undefined);
+ }
  function essayRows(){const {query,rank}=studio.createTextMatcher(practiceState.pickerSearch),history=getPracticeHistory();return essays.filter(e=>e.question?.trim()).map((e,i)=>{const records=newestFirst(studio.essayAttempts(e,history));return {e,number:i+1,done:records.length,latest:records[0],latestScore:studio.latestWritingScore(records,'essay'),draft:currentEssayDraft(e.id)};}).filter(({e,number,done,draft})=>(studio.matchesQuestionNumber(query,number) ?? rank([number,e.id,e.title,e.question].join(' ')))&&(essayStatus==='all'||essayStatus==='new'&&!done&&!draft||essayStatus==='done'&&done||essayStatus==='draft'&&draft));}
  function essaySeed(e){
   if(!/^seed_\d+$/.test(e.id))return null;

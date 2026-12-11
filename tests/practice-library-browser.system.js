@@ -266,7 +266,7 @@ test('Essay and SWT question lists show the newest score and recognise a legacy 
   savePracticeHistory([{id:'older-high-score',date:date-2000,questionId:q.id,questionTitle:q.title,questionText:q.question,essayText:'An older synthetic answer.',scores:{total:26}},{id:'newer-legacy-score',date:date-1000,questionId:'previous-library-id',questionTitle:q.title,questionText:q.question,essayText:'The latest synthetic answer.',scores:{total:0}}]);
   switchSection('practice');
  });
- await page.waitForSelector('#practiceQuestionPicker .practice-library-score');const row=await page.$eval('#practiceQuestionPicker .practice-library-row',node=>node.textContent);assert.match(row,/Completed · 2 saved attempts/);assert.match(row,/Latest score: 0 \/ 26/);assert(!row.includes('Not attempted'));
+ await page.waitForSelector('#practiceQuestionPicker .practice-library-score');const row=await page.$eval('#practiceQuestionPicker .practice-library-row',node=>node.textContent);assert.match(row,/Completed · 2 submitted/);assert.match(row,/Latest score: 0 \/ 26/);assert(!row.includes('Not attempted'));
  await require('node:fs/promises').mkdir(require('node:path').join(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:require('node:path').join(__dirname,'../.cache/practice-library-latest-essay-score.png')});
  await page.select('#essayQuestionStatus','done');await page.waitForFunction(()=>document.querySelectorAll('#practiceQuestionPicker .practice-library-row').length===1);await page.select('#essayQuestionStatus','new');await page.waitForFunction(()=>!document.querySelector('#practiceQuestionPicker .practice-library-score'));
  // Feed saved SWT history through normal account sync, then open its question list.

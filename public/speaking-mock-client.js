@@ -102,29 +102,50 @@
       const begin=doc.getElementById('sm-check-begin');if(begin)begin.disabled=!ready||busy;
       const heard=doc.getElementById('sm-check-heard');if(heard)heard.disabled=!check?.played;
       const play=doc.getElementById('sm-check-play');if(play)play.disabled=!check?.blob?.size||check.recorder?.state==='recording';
-      const record=doc.getElementById('sm-check-record');if(record)record.disabled=busy||check?.recorder?.state==='recording';
+      const record=doc.getElementById('sm-check-record');
+      if(record){
+        const recording=check?.recorder?.state==='recording';
+        record.textContent=recording?'Stop':'Record';
+        record.disabled=busy||Boolean(check?.recorder&&!recording);
+      }
     }
     function start(paperId,reattemptId,practiceSet){
       if(busy)return;const practice=practiceSet||(reattemptId?a?.practiceSet:null);release();check={paperId,reattemptId,practiceSet:practice,ticket:serial,confirmed:false,played:false};
-      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Before you begin</p><h1>Check your microphone and headphones</h1><p>Record a few words, play them through your headset, then confirm you can hear your voice clearly. The test starts after this check.</p><label class="sm-check-meter">Microphone level<meter id="sm-check-level" min="0" max="1" value="0"></meter></label><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label><div class="sm-check-actions"><button type="button" class="portal-button" id="sm-check-record" data-sm="check-record">Record a 10-second sample</button><button type="button" class="portal-button" id="sm-check-play" data-sm="check-play" disabled>Play my sample</button></div><p id="sm-check-status" role="status">Your sample stays on this device.</p><label class="sm-check-confirm"><input type="checkbox" id="sm-check-heard" disabled> I can hear my recorded voice clearly.</label><p id="sm-notice" role="status"></p><div class="sm-check-actions"><button type="button" class="portal-button" data-sm="'+(practice?'practice-sets':'reload')+'">Back</button><button type="button" class="portal-button primary" id="sm-check-begin" data-sm="check-begin" disabled>Begin '+(practice?'practice set':'speaking mock')+'</button></div></section>');
+      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Before you begin</p><h1>Check your microphone and headphones</h1><p>Select Record, say a few words, then select Stop. Select Listen and confirm you can hear your voice clearly. The test starts after this check.</p><label class="sm-check-meter">Microphone level<meter id="sm-check-level" min="0" max="1" value="0"></meter></label><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label><div class="sm-check-actions"><button type="button" class="portal-button" id="sm-check-record" data-sm="check-record">Record</button><button type="button" class="portal-button" id="sm-check-play" data-sm="check-play" disabled>Listen</button></div><p id="sm-check-status" role="status">Your sample stays on this device.</p><label class="sm-check-confirm"><input type="checkbox" id="sm-check-heard" disabled> I can hear my recorded voice clearly.</label><p id="sm-notice" role="status"></p><div class="sm-check-actions"><button type="button" class="portal-button" data-sm="'+(practice?'practice-sets':'reload')+'">Back</button><button type="button" class="portal-button primary" id="sm-check-begin" data-sm="check-begin" disabled>Begin '+(practice?'practice set':'speaking mock')+'</button></div></section>');
       checkTimer=env.setInterval(()=>{
         if(!check)return;
         if(analyser){const values=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(values);const level=Math.sqrt(values.reduce((sum,n)=>sum+((n-128)/128)**2,0)/values.length);const meter=doc.getElementById('sm-check-level');if(meter)meter.value=Math.min(1,level*5);}
-        if(check.recorder?.state==='recording'&&localNow()-check.startedAt>=10000)check.recorder.stop();
       },100);
     }
     async function recordCheck(){
-      if(!check||busy||check.recorder?.state==='recording')return;busy=true;const active=check;checkControls();
+      if(!check||busy)return;
+      if(check.recorder){
+        if(check.recorder.state==='recording')check.recorder.stop();
+        checkControls();
+        return;
+      }
+      busy=true;const active=check;checkControls();
       try{
         await microphone();if(check!==active||!valid(active.ticket))return;
         active.audio?.pause();if(active.url)env.URL.revokeObjectURL(active.url);active.url=null;active.blob=null;active.played=false;active.confirmed=false;const heard=doc.getElementById('sm-check-heard');if(heard)heard.checked=false;
         const type=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(value=>env.MediaRecorder.isTypeSupported?.(value));
         const recorded=new env.MediaRecorder(stream,type?{mimeType:type}:undefined),chunks=[];active.recorder=recorded;
         recorded.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
-        recorded.onstop=()=>{if(check!==active||!valid(active.ticket))return;active.blob=new env.Blob(chunks,{type:recorded.mimeType||type||'audio/webm'});if(active.blob.size)active.url=env.URL.createObjectURL(active.blob);doc.getElementById('sm-check-status').textContent=active.blob.size?'Sample recorded. Play it through your headset.':'No sample was captured. Check the microphone and record again.';checkControls();};
-        recorded.onerror=()=>{if(check===active){message('The sample could not be recorded. Check your microphone and try again.');if(recorded.state==='recording')recorded.stop();}};
-        active.startedAt=localNow();recorded.start();doc.getElementById('sm-check-status').textContent='Speak clearly for 10 seconds…';message('');
-      }catch(error){if(check===active)message(error.message||'Allow microphone access, then record the sample again.');}
+        recorded.onstop=()=>{if(check!==active||active.recorder!==recorded||!valid(active.ticket))return;active.recorder=null;active.blob=new env.Blob(chunks,{type:recorded.mimeType||type||'audio/webm'});if(active.blob.size)active.url=env.URL.createObjectURL(active.blob);doc.getElementById('sm-check-status').textContent=active.blob.size?'Sample recorded. Select Listen to hear it through your headset.':'No sample was captured. Check the microphone and record again.';checkControls();};
+        recorded.onerror=()=>{
+          if(check!==active||active.recorder!==recorded)return;
+          active.recorder=null;
+          if(recorded.state==='recording')recorded.stop();
+          message('The sample could not be recorded. Check your microphone and try again.');
+          checkControls();
+        };
+        recorded.start();doc.getElementById('sm-check-status').textContent='Recording… Select Stop when you’re ready.';message('');
+      }catch(error){
+        if(check===active){
+          active.recorder=null;
+          message(error.message||'Allow microphone access, then record the sample again.');
+        }
+      }
       finally{busy=false;checkControls();}
     }
     async function playCheck(){
@@ -133,7 +154,7 @@
       const audio=new env.Audio(active.url);active.audio=audio;audio.volume=volume;
       audio.onended=()=>{if(check!==active||active.audio!==audio||!valid(active.ticket))return;active.played=true;doc.getElementById('sm-check-status').textContent='If you heard your voice clearly, confirm below to begin.';checkControls();};
       audio.onerror=()=>{if(check===active)message('The sample could not play. Check your headset connection and record another sample.');};
-      try{await audio.play();if(check===active){message('');doc.getElementById('sm-check-status').textContent='Playing your sample…';}}catch{if(check===active)message('Playback was blocked. Select Play my sample again.');}checkControls();
+      try{await audio.play();if(check===active){message('');doc.getElementById('sm-check-status').textContent='Playing your sample…';}}catch{if(check===active)message('Playback was blocked. Select Listen again.');}checkControls();
     }
     async function beginMock(){
       if(busy||!check?.blob?.size||!check.played||!check.confirmed)return;

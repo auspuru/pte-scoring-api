@@ -30,6 +30,21 @@ for(const [mobile,paperIndex] of [[false,0],[true,0],[false,3],[true,4]])test('S
  try{
  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForSelector('[data-sm="start"]');await click('[data-sm="start"][data-paper="'+bank.papers[paperIndex].id+'"]');
  await page.waitForSelector('#sm-check-record');assert.equal(created,0);assert.equal(uploads,0);assert(await page.$eval('#sm-check-begin',node=>node.disabled));
+ await click('#sm-check-record');
+ await page.waitForFunction(()=>document.getElementById('sm-check-record').textContent==='Stop'&&document.getElementById('sm-check-level').value>0);
+ // A single meter reading can precede the first encodable audio frames.
+ await page.$eval('#sm-check-level', meter => {
+   let readings = 0;
+   window.__headsetSignalReady = false;
+   const observer = new MutationObserver(() => {
+     if (meter.value > 0 && ++readings === 3) {
+       window.__headsetSignalReady = true;
+       observer.disconnect();
+     }
+   });
+   observer.observe(meter, { attributes: true, attributeFilter: ['value'] });
+ });
+ await page.waitForFunction(() => window.__headsetSignalReady);
  await click('#sm-check-record');await page.waitForFunction(()=>!document.getElementById('sm-check-play').disabled);assert.equal(created,0);assert.equal(uploads,0);
  await click('#sm-check-play');await page.waitForFunction(()=>!document.getElementById('sm-check-heard').disabled);assert(await page.$eval('#sm-check-begin',node=>node.disabled));
  await click('#sm-check-heard');await click('#sm-check-begin');await page.waitForSelector('#sm-next');await page.waitForFunction(()=>/^(40:00|39:\d{2})$/.test(document.getElementById('sm-overall-time')?.textContent||''));assert.equal(created,1);assert(await page.$eval('#sm-next',node=>node.getBoundingClientRect().bottom<=innerHeight),'Next is inside the protected viewport');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Speaking header overflows the viewport');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','speaking-mock-timer-'+(paperIndex+1)+'-'+(mobile?'mobile':'desktop')+'.png')});assert.equal(uploads,0);assert(await page.evaluate(()=>!!document.fullscreenElement));
