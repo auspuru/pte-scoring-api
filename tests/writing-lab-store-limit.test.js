@@ -125,5 +125,5 @@ test('Postgres result reads project audio before transfer and enforce account ow
   assert.match(query.sql,/ORDER BY position/);assert.match(query.sql,/WHERE id=\$1 AND username=\$2/);assert.deepEqual(query.params,[id,'alice']);
   assert.deepEqual(await store.list('alice',{omitMockAudio:true}),[]);
   const history=queries.at(-1);assert.match(history.sql,/\(response->'recording'\) - 'data'/);
-  assert.match(history.sql,/WHERE username=\$1 ORDER BY updated_at DESC LIMIT 50/);assert.deepEqual(history.params,['alice']);
+  assert.match(history.sql,/WHERE username=\$1\s+ORDER BY updated_at DESC LIMIT 50/);assert.deepEqual(history.params,['alice']);
 });

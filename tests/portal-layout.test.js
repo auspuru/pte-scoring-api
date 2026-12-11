@@ -81,6 +81,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.mockProsodyScoring.files,
   ...preservation.practiceScorePrivacy.files,
   ...preservation.portalReleaseBaseline.files,
+  ...preservation.readAloudPronunciation.files,
   ...require('../content/full-mock/rajdeep-publication-compatible-pins.json').currentFiles
  };
  for(const [file,hash] of Object.entries(files)){

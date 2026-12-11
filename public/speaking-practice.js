@@ -5,6 +5,18 @@
 })(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function passageMarkup(q) {
+    if(q.type!=='ra')return esc(q.text);
+    let end=0;
+    const words=q.text.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’‘\u2010\u2011-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*|[.,](?<=\d[.,])\d+)*/gu);
+    const parts=[];
+    for(const {0:word,index} of words){
+      parts.push(esc(q.text.slice(end,index)),'<button type="button" data-speaking-pronounce aria-label="Hear '+esc(word)+' in American English">'+esc(word)+'</button>');
+      end=index+word.length;
+    }
+    return parts.join('')+esc(q.text.slice(end));
+  }
+  const pronunciationHint='<p class="speaking-footnote">Select any word to hear it in American English. Pronunciation plays between recordings.</p>';
   function acousticMeasurements(praat,span){
     const valid=(value,min,max)=>Number.isFinite(value)&&(span===undefined||(value>=min&&value<=max));
     const measurements=[
@@ -51,6 +63,48 @@
     let host,catalog,owner='',activeType='',attempt=null,serial=0,visible=false,busy=false,saveQueue=Promise.resolve();
     let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackBlob,playbackRequest,uploadBlob=null,notice='';
     let practiceMode='timed',promptRequest,promptSource='',promptAttemptId='',promptSkipped=false,reviewQuestionId='';
+    let wordUtterance=null,wordAudio=null;
+    const canPronounce=()=>attempt?.question.type==='ra'&&phase!=='recording';
+    function stopPronunciation(){
+      if(wordUtterance){
+        wordUtterance=null;
+        env.speechSynthesis.cancel();
+      }
+      if(wordAudio){
+        wordAudio.pause();
+        wordAudio.removeAttribute('src');
+        wordAudio.load();
+        wordAudio=null;
+      }
+    }
+    function pronounce(word){
+      const speech=env.speechSynthesis;
+      stopPronunciation();
+      const fallback=()=>{
+        const url='/speaking-pronunciation/'+encodeURIComponent(attempt.questionId)+'?word='+encodeURIComponent(word);
+        const audio=new env.Audio(url);
+        wordAudio=audio;
+        audio.play().catch(()=>{
+          if(wordAudio===audio)message('Pronunciation could not play. Select the word to try again.');
+        });
+      };
+      try{
+        const voice=speech?.getVoices().find(voice=>voice.lang.toLowerCase()==='en-us');
+        if(voice&&env.SpeechSynthesisUtterance){
+          const utterance=new env.SpeechSynthesisUtterance(word);
+          utterance.lang='en-US';
+          utterance.voice=voice;
+          wordUtterance=utterance;
+          utterance.onend=()=>{if(wordUtterance===utterance)wordUtterance=null;};
+          utterance.onerror=()=>{if(wordUtterance===utterance){wordUtterance=null;fallback();}};
+          speech.speak(utterance);
+          return;
+        }
+      }catch{
+        wordUtterance=null;
+      }
+      fallback();
+    }
     const modeOf=a=>a?.practiceMode==='untimed'?'untimed':'timed';
     const timedListeningTask=()=>modeOf(attempt)==='timed'&&['rl','sgd'].includes(attempt?.question.type);
     const timedPromptTask=()=>modeOf(attempt)==='timed'&&!!attempt?.question.audioUrl;
@@ -151,6 +205,7 @@
       }catch{stopLevel();}
     }
     function clearAudio(keepCue=false) {
+      stopPronunciation();
       imageViewer.close();
       captureGeneration++;env.clearInterval(permissionTimer);stopLevel();if(keepCue)startCue.cancel();else startCue.close();
       env.clearInterval(clockId);stopPrompt();releasePromptSource();
@@ -181,6 +236,7 @@
       visible=false;serial++;clearAudio();if(['preparing','listening','loading-prompt','lead-in','ready','cue','permission'].includes(phase))phase='idle';
     }
     function chrome(content, repeatReview=false) {
+      stopPronunciation();
       const locked=!!(busy||navigationPending||uploadBlob||phase==='saving'||phase==='recording');
       imageViewer.close();host.innerHTML='<div class="speaking-workspace practice-studio" '+(attempt||reviewQuestionId?'data-practice-question':'')+(repeatReview?' data-repeat-review':'')+'>'+studio.navigation('speaking','speaking-'+activeType,{disabled:locked})+'<div class="practice-studio-content"><p id="speaking-notice" role="status" aria-live="polite">'+esc(notice)+'</p>'+(!attempt&&!reviewQuestionId?'<section class="practice-studio-library">'+content+'</section>':content)+'</div><dialog id="speaking-image-dialog" class="speaking-image-viewer" aria-label="Full-size question image"></dialog></div>';
       images.bindFallback(host);
@@ -508,7 +564,7 @@
     }
     function reviewQuestion(q, repeat) {
       const text=repeat?.original?'<p class="speaking-review-prompt">'+repeat.original+'</p>'
-        :q.text?'<p class="speaking-review-prompt">'+esc(q.text)+'</p>'
+        :q.text?'<p class="speaking-review-prompt">'+passageMarkup(q)+'</p>'+(q.type==='ra'?pronunciationHint:'')
         :q.reference&&q.audioUrl?'<details class="speaking-inner-details"><summary>Prompt transcript</summary><p class="speaking-review-prompt">'+esc(q.reference)+'</p></details>':'';
       const image=promptImage(q);
       const requestAudio=q.audioUrl?.startsWith('/api/speaking/attempts/');
@@ -633,7 +689,7 @@
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
           +reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
-          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+esc(q.text)+'</div>':'')+promptImage(q)+examPanel
+          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?'<div class="speaking-read-aloud-passage">'+passageMarkup(q)+'</div>'+pronunciationHint:esc(q.text))+'</div>':'')+promptImage(q)+examPanel
           +(attempt.recording||uploadBlob?'<section class="speaking-card"><h3>Your response</h3><div id="speaking-playback"></div><p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p></section>':'');
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       renderQuestionHistory();
@@ -791,6 +847,7 @@
     function refreshControls() {
       const retryMic=doc.getElementById('speaking-record'),skip=doc.getElementById('speaking-skip'),skipAudio=doc.getElementById('speaking-skip-audio'),finish=doc.getElementById('speaking-finish'),retrySave=doc.getElementById('speaking-upload-retry'),retryAssess=doc.getElementById('speaking-assess-retry');
       for(const button of host?.querySelectorAll?.('[data-speaking-action="submit"], [data-speaking-action="refresh-di-feedback"]')||[])button.disabled=busy;
+      for(const button of host?.querySelectorAll?.('[data-speaking-pronounce]')||[])button.disabled=!canPronounce();
       const levelPanel=doc.getElementById('speaking-level-panel');if(levelPanel)levelPanel.hidden=!stream;
       if(skip)skip.hidden=phase!=='preparing'||attempt?.question.type==='rts';
       if(skipAudio){
@@ -860,6 +917,7 @@
     function record() {
       env.clearInterval(clockId);if(!visible||doc.hidden||!stream){clearAudio();phase='idle';refreshControls();return;}
       if(stream.getAudioTracks?.().some(track=>track.readyState==='ended')){clearAudio();phase='error';message('Microphone disconnected. Reconnect it, then use Retry microphone.');refreshControls();return;}
+      stopPronunciation();
       forgetClock();const id=attempt.id,user=owner,session=token(),chunks=[],capturedStream=stream;let capturedBytes=0;
       let completeCapture;captureCompletion={id,promise:new Promise(resolve=>{completeCapture=resolve;})};
       let activeRecorder;
@@ -1069,6 +1127,7 @@
     }
     async function click(e) {
       const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+      if(d.speakingPronounce!==undefined){if(canPronounce())pronounce(b.textContent);return;}
       if(d.speakingMode&&!attempt&&['timed','untimed'].includes(d.speakingMode)){practiceMode=d.speakingMode;try{env.localStorage.setItem('ipt-speaking-mode:'+owner,practiceMode);}catch{}const opened=library();host.querySelector('.practice-timed-switch')?.focus({preventScroll:true});return opened;}
       if(d.speakingPage!==undefined&&!attempt){filters().page=Number(d.speakingPage)||0;renderLibraryList();return;}
       if(d.speakingAction==='clear-filters'&&!attempt){libraryFilters.delete(activeType);return library();}
