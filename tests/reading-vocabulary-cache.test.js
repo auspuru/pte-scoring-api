@@ -166,3 +166,52 @@ test('Reading language preference is private to the signed-in account and persis
   assert.deepEqual((await f.request(endpoint, { language: 'en' }, login.body.token)).body, { language: 'en' });
   assert.deepEqual((await get(alice)).body, { language: 'en' });
 });
+
+test('SWT lookup uses the published passage, exact word occurrence and shared translation cache', async t => {
+  const { fixture } = require('./helpers/auth-server');
+  const f = await fixture(t);
+  const passage = await f.request('/api/passages/18');
+  assert.equal(passage.status, 200);
+  const revision = passage.body.text;
+  const positions = passageWords(revision).flatMap(([word], position) => word === 'benefits' ? [position] : []);
+  assert.ok(positions.length >= 2);
+  const calls = [];
+  const service = createService({
+    store: createStore({ directory: path.join(f.directory, 'reading-vocabulary') }),
+    getSwtPassage: async id => id === 18 ? passage.body : null,
+    generate: async (input, english) => {
+      calls.push(input.context);
+      return english ? {
+        context: 'Resultados positivos.',
+        grammar: 'Sustantivo plural.',
+        senses: [{ meaning: 'Ventajas.', example: 'Caminar tiene varias ventajas.' }]
+      } : {
+        context: input.context.includes('health') ? 'Improvements to your health.' : 'Good things that result.',
+        grammar: 'Plural noun.',
+        phrase: '',
+        senses: [{ meaning: 'Advantages.', example: 'Walking has several benefits.' }]
+      };
+    }
+  });
+  const body = { id: 18, revision, position: positions[0], language: 'es' };
+  const first = await service(body, 'swt');
+  assert.ok(first.translation);
+  await service({ ...body, position: positions[1], language: 'en' }, 'swt');
+  assert.equal(calls.length, 3);
+  assert.notEqual(calls[0], calls[2]);
+  assert.match(calls[0], /⟦benefits⟧/);
+  const account = await f.request('/api/auth/register', {
+    username: 'swt-vocabulary', email: 'swt-vocabulary@example.test', password: 'Test-pass-123'
+  });
+  const route = '/api/swt/vocabulary';
+  assert.equal((await f.request(route, body)).status, 401);
+  const auth = account.body.token;
+  assert.ok(auth);
+  const cached = await f.request(route, { ...body, id: '18', revision: revision.replace(/\s+/gu, ' ') }, auth);
+  assert.equal(cached.status, 200);
+  assert.deepEqual(cached.body, first);
+  assert.equal((await f.request(route, { ...body, revision: revision + ' Edited.' }, auth)).status, 404);
+  assert.equal((await f.request(route, { ...body, id: '18.5' }, auth)).status, 400);
+  assert.equal((await f.request(route, { ...body, position: 10000 }, auth)).status, 404);
+  assert.equal((await f.request('/api/reading/vocabulary', { ...body, id: '18' }, auth)).status, 404);
+});

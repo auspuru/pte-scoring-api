@@ -202,6 +202,8 @@ const practiceNextPins = require('../content/full-mock/practice-next-compatible-
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatible-pins.json');
 const recentSourcePins = [
+  // Vocabulary transport and individual practice timing do not change mock scoring.
+  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json'),
   // Keep the exact post-Kokoro snapshot and its predecessor available to saved attempts.
   ...require('../content/full-mock/kokoro-practice-compatible-pins.json'),
   require('../content/full-mock/rajdeep-publication-compatible-pins.json'),
