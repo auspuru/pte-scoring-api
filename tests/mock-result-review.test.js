@@ -298,7 +298,7 @@ test('Full Mock review distinguishes incomplete uploads, recoverable interruptio
  assert.equal(classify().questions[0].status,'unrecoverable');
 });
 
-test('Only the authorized Rajdeep attempt can publish the listed delivery exclusions after recovery stops',async t=>{
+test('Only the authorized Rajdeep attempt can publish the listed delivery exclusions while recovery is scheduled',async t=>{
  const owner='rajdeep',id='d75fd16e-17b3-4777-8845-42a7952fe035';
  const f=await fullFixture(t,{owner,id,paperId:'full-mock-4',failedNumbers:[5,8]});
  const aggregation=require('../full-mock/aggregation');
@@ -311,12 +311,6 @@ test('Only the authorized Rajdeep attempt can publish the listed delivery exclus
   for(const job of Object.values(a.assessment.items))job.snapshotHash=a.assessment.snapshotHash;
   a.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};
   a.assessment.recovery={status:'scheduled',nextAt:10000};
-  return a;
- });
- const scheduled=await f.store.get(owner,id);
- assert.equal(review.fullPlan(scheduled.state,scheduled.paper,3000,owner).canPublish,false);
- await f.store.update(owner,id,a=>{
-  a.assessment.recovery={status:'held'};
   return a;
  });
  const {state,paper}=await f.store.get(owner,id);

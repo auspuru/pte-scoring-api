@@ -107,7 +107,6 @@ function fullQuestionStatus(type,response,job){
 function canPublishRajdeepAttempt(owner,a,paper,plan,result){
  return owner==='rajdeep'&&a.id==='d75fd16e-17b3-4777-8845-42a7952fe035'
   &&paper.id==='full-mock-4'&&paper.version===1
-  &&['held','exhausted'].includes(a.assessment.recovery?.status)
   &&!plan.busy&&!a.instructorReview&&!plan.problem
   &&plan.questions.length>0&&plan.questions.every(row=>{
    const job=a.assessment.items[row.id],response=a.responses[row.number];
