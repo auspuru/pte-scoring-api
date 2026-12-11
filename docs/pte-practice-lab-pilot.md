@@ -6,7 +6,7 @@ To include the SWT contextual vocabulary pilot, open the portal with `?practiceV
 
 ## Reading all-word pilot
 
-Reviewed Reading definitions are enabled by default. Open a covered question through the Reading practice libraries. Add `?practiceVocabulary=0` to turn the controls off, or `?practiceVocabulary=1` to include the existing SWT pilot. The original benchmark questions and early coverage are listed below.
+Reviewed Reading definitions are enabled by default. Open a covered question through the Reading practice libraries. Add `?practiceVocabulary=0` to turn the controls off, or `?practiceVocabulary=1` to include the existing SWT pilot. The release covers all 416 in-scope questions, with 40,460 definition positions. Examples from the original pilot are listed below.
 
 | Question | Task | Visible words |
 | --- | --- | ---: |
