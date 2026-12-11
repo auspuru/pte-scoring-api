@@ -21,6 +21,14 @@ python -c 'import numpy as np; np.savez("kokoro-voices.npz", af_heart=np.fromfil
 
 Provide absolute paths for `PTE_KOKORO_PYTHON`, `PTE_KOKORO_MODEL` and `PTE_KOKORO_VOICES` in that instance. The first points to the virtual environment’s Python binary. The others point to the quantized ONNX model and converted voice archive. Comparison controls appear when all three settings are provided. Run the API regression with those same settings to include real inference.
 
+For Railway, set `PTE_KOKORO_BUILD=1` to install the runtime in the build image. The build script verifies the model and voice checksums and synthesizes a short smoke-test clip. Set the runtime variables to the resulting paths.
+
+| Variable | Railway build path |
+| --- | --- |
+| `PTE_KOKORO_PYTHON` | `/app/.kokoro/venv/bin/python` |
+| `PTE_KOKORO_MODEL` | `/app/.kokoro/kokoro.onnx` |
+| `PTE_KOKORO_VOICES` | `/app/.kokoro/kokoro-voices.npz` |
+
 ```bash
 node --test tests/speaking-kokoro-coaching.test.js
 ```
