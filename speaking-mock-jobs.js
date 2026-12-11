@@ -26,16 +26,17 @@ function confirmedPartialAzure(data,response){
   const validation=stage?.failure==='validation'&&stage.detail?.code==='confirmed_delivery_validation';
   const queued=data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY);
   const {missing}=report.deliveryTraits(response,'azure',data.fluencyPolicy,data.deliveryBandPolicy);
-  const missingNativeProsody=data.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&data.nativeAzureCompleted&&
-    (validation||queued)&&missing.length===1&&missing[0]==='fluency';
-  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data)||missingNativeProsody)
+  const missingNativeTrait=delivery.prosodyPolicy(data.deliveryBandPolicy)&&data.nativeAzureCompleted&&
+    (validation||queued)&&missing.length===1&&
+    (missing[0]==='fluency'||data.deliveryBandPolicy===delivery.PRONSCORE_PROSODY_VERSION);
+  return ((!data.nativeAzureStarted&&(validation||queued))||canRetryOldAzureSetup(data)||missingNativeTrait)
     &&!!fluency.contentVersionFor(data.fluencyPolicy)&&azure?.recordingHash===data.recordingHash&&missing.length===1;
 }
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
   profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),...prosodyProfile(a.assessmentProfile)});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
-const prosodyProfile=profile=>profile?.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION?{deliveryBandPolicy:profile.deliveryBandPolicy}:{};
+const prosodyProfile=profile=>delivery.prosodyPolicy(profile?.deliveryBandPolicy)?{deliveryBandPolicy:profile.deliveryBandPolicy}:{};
 function questionJob(question,response,index,profile,patch={}){
   return {index,recordingHash:response.recording.hash,questionHash:hash(question),diBackend:profile?.diBackend||'academy',
     ...(question.type==='rts'?{rtsContentPolicyVersion:rtsContent.forSavedQuestion(question,profile?.rtsContentPolicyVersion).rtsContentPolicyVersion}:{}),
@@ -153,7 +154,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       const useNative=singleReview&&typeof assessNativeAzure==='function'&&(ctx.data.nativeAzureStarted||
         confirmedPartialAzure(ctx.data,response())||(saved.profile?.nativeAzureFeedback&&delivery.strictAzurePolicy(bandPolicy)));
       const scoreNative=async()=>{
-        const retryProsody=d.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&
+        const retryProsody=delivery.prosodyPolicy(d.deliveryBandPolicy)&&
           ctx.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&!ctx.data.nativeProsodyRetried;
         if(ctx.data.nativeAzureCompleted&&!retryProsody||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
@@ -327,7 +328,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       !completion.pendingCurrentReview(a)&&!row.data.assessmentExclusion&&!report.exclusionFor(a,question,index)&&
       held.length===1&&held[0][0]==='azure'&&
       (canRecover(a,row,held)||
-        (row.data.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION&&held[0][1].failure==='validation'||canRetryOldAzureSetup(row.data))&&
+        (delivery.prosodyPolicy(row.data.deliveryBandPolicy)&&held[0][1].failure==='validation'||canRetryOldAzureSetup(row.data))&&
         !Object.values(row.data.stages).some(stage=>stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))&&question&&
       response?.recording?.hash===recordingHash&&hash(question)===questionHash&&
       confirmedPartialAzure(row.data,{...response,...retainMarks(question,response,patch,fluencyPolicy,row.data.deliveryBandPolicy)});

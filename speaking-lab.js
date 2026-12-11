@@ -23,10 +23,12 @@ function savedAzureDelivery(a){
   const cached=a.result?.deliveryComparisons?.azure;
   return a.recording?.hash&&cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
     &&cached.deliveryProvider==='azure-speech-pronunciation'&&!cached.score_provisional
-    &&(a.deliveryBandPolicy!==delivery.PRACTICE_PROSODY_VERSION||cached.deliveryVersion===a.deliveryBandPolicy)?cached:null;
+    &&(!delivery.prosodyPolicy(a.deliveryBandPolicy)||cached.deliveryVersion===a.deliveryBandPolicy)?cached:null;
 }
 function azureTrait(assessed,name){
   const trait=assessed?.[name],score=trait?.score;
+  if(assessed?.deliveryVersion===delivery.PRONSCORE_PROSODY_VERSION&&name==='pronunciation'&&
+      (!Number.isFinite(trait?.pronScore)||trait.raw!==trait.pronScore||trait.raw<0||trait.raw>100))return null;
   return assessed?.deliveryEvidence?.sufficient!==false&&!assessed?.deliveryFailureTraits?.includes(name)
     &&!trait?.score_provisional&&!['unavailable','pending','failed','error'].includes(trait?.status)
     &&Number.isInteger(score)&&score>=0&&score<=5&&(trait.maximum==null||trait.maximum===5)?trait:null;
@@ -39,7 +41,7 @@ function fluencyMonotone(azure){
   return null;
 }
 function needsAzureDelivery(azure){
-  if(azure?.deliveryVersion===delivery.PRACTICE_PROSODY_VERSION){
+  if(delivery.prosodyPolicy(azure?.deliveryVersion)){
     if(azure.deliveryEvidence?.sufficient===false)return false;
     return !azureTrait(azure,'pronunciation')||
       (!azure.deliveryEvidence?.fluencyCoverageHold&&!azureTrait(azure,'fluency'));
@@ -100,7 +102,7 @@ function present(a) {
   return {practiceMode:a.practiceMode||'timed',id:a.id,questionId:a.questionId,status:a.status,startedAt:a.startedAt,transcript:a.transcript||'',revision:a.revision||0,
     recording:a.recording?{mime:a.recording.mime,bytes:Buffer.byteLength(a.recording.data,'base64')}:null,
     assessment:assessmentForClient(a),
-    ...(a.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION?{fluencyLabel:'Fluency'}:{}),
+    ...(delivery.prosodyPolicy(a.deliveryBandPolicy)?{fluencyLabel:'Fluency'}:{}),
     transcribed:!!a.transcription,result:azureResult(a,q),question:shown};
 }
 function attemptQuestion(a){
@@ -150,11 +152,12 @@ function azureResult(a,q){
     const image=confirmed&&q.type==='di';
     const azure=savedAzureDelivery(a);
     const strictAzure=usesStrictAzure(a);
-    const prosodyFluency=a.deliveryBandPolicy===delivery.PRACTICE_PROSODY_VERSION;
+    const prosodyFluency=delivery.prosodyPolicy(a.deliveryBandPolicy);
     const prosodyScore90=strictAzure&&azure?.prosodyLocale===PRACTICE_PROSODY_LOCALE&&azure.deliveryEvidence?.sufficient!==false
       ? azureScore90(prosodyFluency?azureTrait(azure,'fluency')?.raw:azure.pronunciation?.prosody) : null;
     const monotone=prosodyFluency?fluencyMonotone(azure):azure?.pronunciation?.monotone;
-    const pronunciation=deliveryTrait(alignedPracticeReplay(azure?.retainedPronunciation||practiceDeliveryTrait(azure,'pronunciation',q.type),azure?.reviewEvidence,'pronunciation'),{strictAzure});
+    const retainedPronunciation=a.deliveryBandPolicy===delivery.PRONSCORE_PROSODY_VERSION?null:azure?.retainedPronunciation;
+    const pronunciation=deliveryTrait(alignedPracticeReplay(retainedPronunciation||practiceDeliveryTrait(azure,'pronunciation',q.type),azure?.reviewEvidence,'pronunciation'),{strictAzure});
     const pronScore=azure?.pronunciation?.pronScore??azure?.azurePronunciationComparison?.pronunciationComposite;
     if(pronunciation&&Number.isFinite(pronScore)&&pronScore>=0&&pronScore<=100)pronunciation.pronScore=pronScore;
     return {quickRecovery:true,contentGate,total:confirmed?source.total:null,maximum:source.maximum,
@@ -276,7 +279,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const current=approvedAudio.current(source);
     const q=current.type==='rts'?{...current,rtsContentPolicyVersion:rtsContent.VERSION}:current;
     const practiceMode=req.body.practiceMode??'timed';if(!['timed','untimed'].includes(practiceMode))throw fail('Choose timed or untimed practice.');
-    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:delivery.PRACTICE_PROSODY_VERSION,...(q.type==='rs'?{repeatContentPolicy:pearsonContent.PRACTICE_REPEAT_80}:{}),questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
+    const a=await store.update(req.speakingUser,req.body.id,old=>{if(old&&(old.questionId!==q.id||(req.body.practiceMode!==undefined&&(old.practiceMode||'timed')!==practiceMode)))throw fail('This attempt belongs to another question or practice mode.',409);if(!old&&!diReferences.available(q))throw fail('This image is awaiting a clearer source. Please choose another question.',422);return old||{id:req.body.id,questionId:q.id,practiceMode,fluencyPolicy:contextualFluency.AZURE_CONTENT_VERSION,deliveryBandPolicy:delivery.PRONSCORE_PROSODY_VERSION,...(q.type==='rs'?{repeatContentPolicy:pearsonContent.PRACTICE_REPEAT_80}:{}),questionSnapshot:structuredClone(q),status:'draft',startedAt:Date.now(),transcript:'',revision:0};});res.json(present(a));
   }));
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{
@@ -410,7 +413,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     if(assessed?.deliveryProvider!=='azure-speech-pronunciation')return a;
     const next=snapshot(assessed,a.recording.hash);
     if(prosodyLocale)next.prosodyLocale=prosodyLocale;
-    const prosodyFluency=next.deliveryVersion===delivery.PRACTICE_PROSODY_VERSION;
+    const prosodyFluency=delivery.prosodyPolicy(next.deliveryVersion);
     if(cached?.deliveryEvidence?.sufficient!==false&&next.deliveryEvidence?.sufficient!==false){
       for(const trait of ['pronunciation','fluency']){
         if(azureTrait(cached,trait)&&(prosodyFluency||!azureTrait(next,trait))){

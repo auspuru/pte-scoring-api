@@ -300,7 +300,7 @@ function buildReport(paper, state, at = Date.now()) {
   const result = aggregate(paper, state); // Enforces submission, paper and snapshot integrity.
   const swtSnapshotVersion = state.assessment?.snapshot?.scoringSources?.files?.['swt-scoring-policy.js']?.version;
   const strictAzure = state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === STRICT_VERSION
-    || state.assessment?.snapshot?.configuration?.delivery?.version === require('../speaking-delivery').PRACTICE_PROSODY_VERSION;
+    || require('../speaking-delivery').prosodyPolicy(state.assessment?.snapshot?.configuration?.delivery?.version);
   const publicationHeld = require('../mock-result-review').held(state);
   const items = result.items.map((marks, index) => {
     const candidate = paper.questions[index], q = candidate.question, response = state.responses[index + 1], job = state.assessment?.items?.[candidate.id];

@@ -109,7 +109,14 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
- // Remove the later, independently pinned PronScore and Azure prosody branches first.
+ // Project the current PronScore policy back to the exact Accuracy-based adapter.
+ project("      const compositeDelivery=bandPolicy===require('../speaking-delivery').PRONSCORE_PROSODY_VERSION;\n");
+ project("require('../speaking-delivery').prosodyPolicy(bandPolicy)", "bandPolicy===require('../speaking-delivery').PRACTICE_PROSODY_VERSION");
+ project(`            if(compositeDelivery&&(raw.deliveryVersion!==bandPolicy||
+                key==='pronunciation'&&trait.raw!==trait.pronScore))continue;
+`);
+ assert.equal(sha(source),require('../content/full-mock/pronunciation-composite-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
+ // Remove the later, independently pinned PronScore field and Azure prosody branches first.
  project(`    ...(key==='pronunciation'&&['azure-speech-pronunciation','azure'].includes(raw.deliveryProvider)
       && Number.isFinite(trait.pronScore)&&trait.pronScore>=0&&trait.pronScore<=100?{pronScore:trait.pronScore}:{}),
 `);

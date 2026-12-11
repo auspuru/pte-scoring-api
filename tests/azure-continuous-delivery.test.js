@@ -110,3 +110,38 @@ test('Azure receives every sample from the start and returns native prosody and 
   assert.equal(extractAssessment({NBest:[{Words:[{PronunciationAssessment:{Feedback:{Intonation:{ErrorTypes:[]}}}}]}]}).monotone,false);
   assert.equal(extractAssessment({NBest:[{Words:[]}]}).monotone,undefined);
 });
+
+test('New Speaking Mock scores the Azure composite and checks recording-bound evidence', async () => {
+  const delivery = require('../speaking-delivery');
+  const report = require('../speaking-mock-report');
+  const { AZURE_CONTENT_V2 } = require('../speaking-fluency');
+  const question = { type:'rs' }, recording = { hash:'recording-one' };
+  const bandPolicy = delivery.PRONSCORE_PROSODY_VERSION;
+  const assess = async () => [{
+    accuracy:99, fluency:96, prosody:88, pronScore:82, duration:4e7, weight:4,
+    transcript:'These words were recorded', words:[
+      {word:'tomorrow',accuracy:58,errorType:'Mispronunciation',start:1,end:1.4},
+      {word:'answer',accuracy:0,errorType:'Omission',start:1.5,end:1.8},
+      {word:'today',accuracy:10,errorType:'Insertion',start:2,end:2.3},
+      {word:'practice',accuracy:60,errorType:'UnexpectedBreak',start:3,end:3.2}
+    ]
+  }];
+  const raw = await continuous.assessRecording({}, {
+    question, bandPolicy, nativeFeedback:true, prepare:async () => [wav(4)], assess
+  });
+  assert.equal(raw.pronunciation.raw, 82);
+  assert.equal(raw.fluency.raw, 88);
+  assert.equal(raw.nativeFeedback.accuracy, 99);
+  assert.deepEqual(raw.pronunciation.words.map(row => row.word), ['tomorrow']);
+  assert.deepEqual(raw.pronunciation.evidence.map(row => [row.kind,row.phrase]), [['practice-cue','tomorrow']]);
+  const azure = {...raw, status:'assessed', recordingHash:recording.hash};
+  const traits = result => report.deliveryTraits({recording,azure:result}, 'azure',
+    AZURE_CONTENT_V2, bandPolicy, report.MIDPOINT_DELIVERY_SCALE);
+  assert.deepEqual(traits(azure), {pronunciation:3, fluency:4, missing:[], manualTraits:[]});
+  assert.deepEqual(traits({...azure,recordingHash:'wrong-recording'}).missing, ['pronunciation','fluency']);
+  const noPronScore = delivery.aggregate([{...(await assess())[0],pronScore:null}], {bandPolicy,questionType:'rs'});
+  assert.equal(noPronScore.pronunciation.raw, null);
+  assert.equal(noPronScore.fluency.raw, 88);
+  assert.deepEqual(noPronScore.deliveryFailureTraits, ['pronunciation']);
+  assert.deepEqual(traits({...azure,pronunciation:noPronScore.pronunciation}).missing, ['pronunciation']);
+});
