@@ -1,7 +1,10 @@
 (function (root, factory) {
   const vocabulary = factory();
   if (typeof module === 'object' && module.exports) module.exports = vocabulary;
-  else if (new URLSearchParams(root.location.search).get('practiceVocabulary') === '1') vocabulary.install(root);
+  else {
+    const setting = new URLSearchParams(root.location.search).get('practiceVocabulary');
+    if (setting !== '0') vocabulary.install(root, { swtPilot: setting === '1' });
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -68,7 +71,8 @@
   const sourceSelectors = {
     reading: [
       '#readingPane:not([hidden]) .reading-individual-layout .reading-passage',
-      '#readingPane:not([hidden]) .reading-results-view[data-review-session] .reading-original-question p'
+      '#readingPane:not([hidden]) .reading-results-view[data-review-session] .reading-original-question p',
+      '#readingPane:not([hidden]) .reading-individual-layout .reading-reorder-vocabulary[open] [data-vocabulary-paragraph]'
     ].join(', '),
     swt: [
       '#swtPane:not([hidden]) #swtPracticeScreen.active #passageBody:not(.swt-highlight-source)',
@@ -79,6 +83,21 @@
 
   const normalizeSource = text => text.replace(/\s+/gu, ' ').trim()
     .replace(/\s*(\[\[\d+\]\])\s*/g, '$1');
+
+  function passageWords(text) {
+    return [...text.matchAll(/\[\[\d+\]\]|\[Blank \d+\]|\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{M}\p{N}]+(?:[’'-][\p{L}\p{M}\p{N}]+)*/gu)]
+      .filter(match => !match[0].startsWith('['));
+  }
+
+  const paragraphId = (id, key) => id + '/' + encodeURIComponent(key);
+
+  function readingDefinitions(data, id, revision) {
+    const entries = data?.[id]?.[revision];
+    if (!Array.isArray(entries)) return [];
+    const words = passageWords(revision);
+    if (words.length !== entries.length || !entries.every(entry => entry?.meaning)) return [];
+    return words.map(([word], position) => ({ ...entries[position], id, word, position }));
+  }
 
   function findWords(source, task, id, rendered = source) {
     const entry = passages[task]?.find(item => String(item.id) === String(id));
@@ -102,11 +121,12 @@
     return source.textContent.replace(/\[Blank (\d+)\]/g, '[[$1]]');
   }
 
-  function install(env) {
+  function install(env, { swtPilot = true } = {}) {
     const doc = env.document;
-    const roots = { reading: doc.getElementById('readingPane'), swt: doc.getElementById('swtPane') };
+    const roots = { reading: doc.getElementById('readingPane') };
+    if (swtPilot) roots.swt = doc.getElementById('swtPane');
     const controls = new WeakMap();
-    let current;
+    let current, readingData, readingRequest;
 
     function node(tag, text) {
       const element = doc.createElement(tag);
@@ -116,13 +136,13 @@
 
     function close(restoreFocus = false) {
       if (!current) return;
-      const { audio, panel, word } = current;
+      const { audio, panel, word, entry } = current;
       current = null;
-      audio.pause();
+      audio?.pause();
       panel.remove();
       word.setAttribute('aria-expanded', 'false');
       word.removeAttribute('aria-controls');
-      if (restoreFocus && word.isConnected) word.focus({ preventScroll: true });
+      if (restoreFocus && word.isConnected) word.focus({ preventScroll: entry.position == null });
     }
 
     function available(block, task) {
@@ -139,14 +159,33 @@
       return new URLSearchParams(hash.slice(query + 1)).get('question');
     }
 
+    function blockId(block, task) {
+      const id = questionId(task);
+      return id && block.dataset.vocabularyParagraph
+        ? paragraphId(id, block.dataset.vocabularyParagraph) : id;
+    }
+
     function wordsIn(block, task) {
       const id = questionId(task);
       if (!id || !available(block, task)) return [];
       return findWords(sourceText(block, task), task, id, block.textContent);
     }
 
+    function extendedWords(block, id) {
+      const source = sourceText(block, 'reading');
+      const revisions = readingData?.[id];
+      if (!revisions) return [];
+      // Saved feedback adds padding around its printable blank labels.
+      const review = block.closest('.reading-original-question');
+      const revision = review ? Object.keys(revisions).find(text =>
+        text.replace(/\[\[\d+\]\]/g, ' $& ') === source) : source;
+      return readingDefinitions(readingData, id, revision);
+    }
+
     function open(word, entry, block, task) {
-      if (!wordsIn(block, task).some(candidate => candidate.id === entry.id)) return;
+      if (!available(block, task)) return;
+      if (entry.position == null ? !wordsIn(block, task).some(candidate => candidate.id === entry.id)
+        : extendedWords(block, blockId(block, task))[entry.position]?.meaning !== entry.meaning || entry.id !== blockId(block, task)) return;
       if (current?.word === word) {
         close(true);
         return;
@@ -158,28 +197,38 @@
       panel.setAttribute('aria-label', 'Meaning in context');
       const heading = node('p');
       heading.className = 'practice-vocabulary-heading';
-      heading.append(node('strong', entry.word), doc.createTextNode(' · ' + entry.part));
+      heading.append(node('strong', entry.phrase || entry.word));
+      if (entry.part) heading.append(doc.createTextNode(' · ' + entry.part));
       const definition = node('p', entry.meaning);
-      const audio = node('audio');
-      audio.controls = true;
-      audio.preload = 'none';
-      audio.src = '/assets/contextual-vocabulary/' + clips[entry.word].file;
-      audio.setAttribute('aria-label', 'Pronunciation of ' + entry.word);
-      const clip = clips[entry.word];
-      const credit = node('p');
-      credit.className = 'practice-vocabulary-credit';
-      if (clip.author) {
-        const source = node('a', 'Human recording by ' + clip.author);
-        source.href = clip.source;
-        const license = node('a', 'CC BY-SA 3.0');
-        license.href = clip.license;
-        license.rel = 'license';
-        credit.append(source, ' · ', license, ' · Converted to MP3');
-      } else {
-        credit.textContent = 'Kokoro · American English';
+      let audio, showAudioError;
+      panel.append(heading, definition);
+      if (entry.audio) {
+        const clip = clips[entry.audio];
+        audio = node('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = '/assets/contextual-vocabulary/' + clip.file;
+        audio.setAttribute('aria-label', 'Pronunciation of ' + entry.audio);
+        const credit = node('p');
+        credit.className = 'practice-vocabulary-credit';
+        if (clip.author) {
+          const source = node('a', 'Human recording by ' + clip.author);
+          source.href = clip.source;
+          const license = node('a', 'CC BY-SA 3.0');
+          license.href = clip.license;
+          license.rel = 'license';
+          credit.append(source, ' · ', license, ' · Converted to MP3');
+        } else {
+          credit.textContent = 'Kokoro · American English';
+        }
+        const status = node('p');
+        status.setAttribute('role', 'status');
+        showAudioError = () => {
+          if (current?.panel === panel) status.textContent = 'Pronunciation audio could not play.';
+        };
+        audio.addEventListener('error', showAudioError);
+        panel.append(audio, credit, status);
       }
-      const status = node('p');
-      status.setAttribute('role', 'status');
       const dismiss = node('button', 'Close');
       dismiss.type = 'button';
       dismiss.className = 'portal-button';
@@ -190,27 +239,65 @@
           close(true);
         }
       });
-      const showAudioError = () => {
-        if (current?.panel === panel) status.textContent = 'Pronunciation audio could not play.';
-      };
-      audio.addEventListener('error', showAudioError);
-      panel.append(heading, definition, audio, credit, status, dismiss);
+      panel.append(dismiss);
       block.insertAdjacentElement('afterend', panel);
       word.setAttribute('aria-expanded', 'true');
       word.setAttribute('aria-controls', panel.id);
-      current = { audio, block, panel, task, word };
+      current = { audio, block, panel, task, word, entry };
       panel.tabIndex = -1;
       panel.focus();
-      audio.play().catch(showAudioError);
+      audio?.play().catch(showAudioError);
+    }
+
+    function wrap(text, start, entry, block, task) {
+      const remainder = text.splitText(start);
+      remainder.splitText(entry.word.length);
+      const button = node('button', remainder.data);
+      button.type = 'button';
+      button.className = 'practice-vocabulary-word';
+      button.setAttribute('aria-label', entry.word + (entry.audio ? ', meaning and pronunciation' : ', meaning'));
+      button.setAttribute('aria-expanded', 'false');
+      controls.set(button, { entry, block, task });
+      remainder.replaceWith(button);
+    }
+
+    function decorateReading(block, words) {
+      for (const word of block.querySelectorAll('.practice-vocabulary-word')) {
+        if (controls.get(word)?.entry.position == null) word.replaceWith(word.textContent);
+      }
+      const walker = doc.createTreeWalker(block, env.NodeFilter.SHOW_TEXT);
+      const occurrences = [];
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        const control = text.parentElement.closest(controlSelector);
+        if (control && !control.matches('.practice-vocabulary-word')) continue;
+        for (const match of passageWords(text.data)) occurrences.push({ text, start: match.index, word: match[0], control });
+      }
+      if (occurrences.length !== words.length || occurrences.some((item, i) => item.word !== words[i].word)) return;
+      const previous = wordsIn(block, 'reading')[0];
+      for (let i = words.length - 1; i >= 0; i--) {
+        const { text, start, control } = occurrences[i];
+        if (control) continue;
+        const entry = words[i];
+        const audio = previous?.word === entry.word ? previous.word : undefined;
+        wrap(text, start, { ...entry, audio }, block, 'reading');
+      }
     }
 
     function decorate(block, task) {
       if (!available(block, task)) return;
-      const words = wordsIn(block, task);
+      const extended = task === 'reading' && extendedWords(block, blockId(block, task));
+      if (extended?.length) {
+        decorateReading(block, extended);
+        return;
+      }
+      block.querySelectorAll('.practice-vocabulary-word').forEach(word => {
+        if (controls.get(word)?.entry.position != null) word.replaceWith(word.textContent);
+      });
+      const words = task === 'reading' && readingData?.[questionId(task)] ? [] : wordsIn(block, task);
       if (!words.length) {
         block.querySelectorAll('.practice-vocabulary-word').forEach(word => word.replaceWith(word.textContent));
+        return;
       }
-      if (!words.length) return;
       const walker = doc.createTreeWalker(block, env.NodeFilter.SHOW_TEXT);
       const nodes = [];
       let offset = 0;
@@ -222,21 +309,62 @@
         const end = entry.start + entry.word.length;
         const match = nodes.find(item => item.start <= entry.start && item.end >= end);
         if (!match || match.text.parentElement.closest(controlSelector)) continue;
-        const remainder = match.text.splitText(entry.start - match.start);
-        remainder.splitText(entry.word.length);
-        const button = node('button', remainder.data);
-        button.type = 'button';
-        button.className = 'practice-vocabulary-word';
-        button.setAttribute('aria-label', entry.word + ', meaning and pronunciation');
-        button.setAttribute('aria-expanded', 'false');
-        controls.set(button, { entry, block, task });
-        remainder.replaceWith(button);
+        wrap(match.text, entry.start - match.start, { ...entry, audio: entry.word }, block, task);
       }
     }
 
+    function activateWord(event) {
+      const button = event.target.closest('.practice-vocabulary-word');
+      const target = controls.get(button);
+      if (target) open(button, target.entry, target.block, target.task);
+    }
+
+    function addReorderVocabulary(board, id) {
+      if (!board || !readingData || board.nextElementSibling?.matches('.reading-reorder-vocabulary')) return;
+      const paragraphs = [...board.querySelectorAll('button[data-paragraph]')];
+      if (!paragraphs.length || !paragraphs.every(paragraph =>
+        readingDefinitions(readingData, paragraphId(id, paragraph.dataset.paragraph), paragraph.textContent).length)) return;
+      const details = node('details');
+      details.className = 'reading-reorder-vocabulary';
+      details.append(node('summary', 'Word meanings'));
+      for (const paragraph of paragraphs) {
+        const copy = node('p', paragraph.textContent);
+        copy.dataset.vocabularyParagraph = paragraph.dataset.paragraph;
+        details.append(copy);
+      }
+      details.addEventListener('click', event => {
+        event.stopPropagation();
+        activateWord(event);
+      });
+      details.addEventListener('toggle', () => update('reading'));
+      board.after(details);
+    }
+
     function update(task) {
-      if (current && (!current.word.isConnected || !wordsIn(current.block, current.task).length)) close();
-      roots[task]?.querySelectorAll(sourceSelectors[task]).forEach(block => decorate(block, task));
+      if (current) {
+        const { word, block, task, entry } = current;
+        const matching = entry.position == null ? wordsIn(block, task).length
+          : entry.id === blockId(block, task) && extendedWords(block, entry.id)[entry.position]?.meaning === entry.meaning;
+        if (!word.isConnected || !available(block, task) || !matching) close();
+      }
+      const id = questionId(task);
+      const board = task === 'reading' && id && !env.PortalExamMode?.isActive?.() && roots.reading?.querySelector(
+        '.reading-individual-layout fieldset:not([disabled]) .reading-exam-reorder'
+      );
+      const reorder = board && !board.closest('[hidden]') ? board : null;
+      addReorderVocabulary(reorder, id);
+      const blocks = [...(roots[task]?.querySelectorAll(sourceSelectors[task]) ?? [])];
+      if (task === 'reading' && !readingRequest && env.fetch && id &&
+          (reorder || blocks.some(block => available(block, task)))) {
+        readingRequest = env.fetch('/reading-vocabulary-pilot.json')
+          .then(response => response.ok ? response.json() : null)
+          .then(data => {
+            readingData = data;
+            update('reading');
+          })
+          .catch(() => {});
+      }
+      blocks.forEach(block => decorate(block, task));
     }
 
     for (const [task, container] of Object.entries(roots)) {
@@ -251,11 +379,7 @@
         if (changed) update(task);
       });
       observer.observe(container, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
-      container.addEventListener('click', event => {
-        const button = event.target.closest('.practice-vocabulary-word');
-        const target = controls.get(button);
-        if (target) open(button, target.entry, target.block, target.task);
-      });
+      container.addEventListener('click', activateWord);
       update(task);
     }
     env.addEventListener('hashchange', () => Object.keys(roots).forEach(update));
@@ -263,5 +387,5 @@
     doc.addEventListener('visibilitychange', () => { if (doc.hidden) close(); });
   }
 
-  return { findWords, install, passages };
+  return { findWords, install, paragraphId, passageWords, passages, readingDefinitions };
 });

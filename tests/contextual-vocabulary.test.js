@@ -39,3 +39,46 @@ test('only the approved passage identity and complete source revision offer a de
   const review = revision.replace(/\[\[(\d+)\]\]/g, ' [[$1]] ');
   assert.equal(findWords(review, 'reading', id).length, 1);
 });
+
+test('all-word Reading definitions match each position of the exact bank passage', () => {
+  const { passageWords, readingDefinitions } = require('../public/contextual-vocabulary');
+  const data = require('../public/reading-vocabulary-pilot.json');
+  const sources = require('../scripts/reading-vocabulary-sources');
+  for (const [id, revisions] of Object.entries(data)) {
+    const passage = sources.get(id)?.passage;
+    assert(passage, id);
+    assert.deepEqual(Object.keys(revisions), [passage]);
+    const entries = readingDefinitions(data, id, passage);
+    const visibleWords = passageWords(passage);
+    assert.equal(entries.length, visibleWords.length);
+    entries.forEach((entry, index) => {
+      assert.equal(entry.position, index);
+      assert.equal(entry.word, visibleWords[index][0]);
+      assert.match(entry.meaning, /\S/);
+    });
+    assert.deepEqual(readingDefinitions(data, id, passage + ' '), []);
+    assert.deepEqual(readingDefinitions(data, 'other-id', passage), []);
+  }
+
+  const water = reading.find(question => question.uid === 'pte:RFIB_045');
+  const words = readingDefinitions(data, water.uid, water.passage);
+  const accounts = words.findIndex(({ word }) => word === 'accounts');
+  assert.equal(words[accounts].phrase, 'accounts for');
+  assert.equal(words[accounts + 1].phrase, 'accounts for');
+  assert.equal(words[accounts].meaning, words[accounts + 1].meaning);
+  assert(new Set(words.filter(({ word }) => word === 'of').map(({ meaning }) => meaning)).size > 1);
+});
+
+
+test('reorder definitions match a stable paragraph key and reject another paragraph or changed text', () => {
+  const { paragraphId, readingDefinitions } = require('../public/contextual-vocabulary');
+  const data = require('../public/reading-vocabulary-pilot.json');
+  const uid = 'pte-nepal:reading-reorder-user-20261125-003';
+  const { items } = reading.find(question => question.uid === uid);
+  for (const [item, other] of items.map((item, index) => [item, items[(index + 1) % items.length]])) {
+    const id = paragraphId(uid, item.key);
+    assert(readingDefinitions(data, id, item.text).length > 0);
+    assert.deepEqual(readingDefinitions(data, paragraphId(uid, other.key), item.text), []);
+    assert.deepEqual(readingDefinitions(data, id, item.text + ' '), []);
+  }
+});

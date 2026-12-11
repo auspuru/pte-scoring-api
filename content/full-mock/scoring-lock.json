@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "cde7d2f",
-  "checkedAt": "2026-12-10",
-  "scope": "Hide raw provider values in normal Speaking Practice feedback.",
+  "baseCommit": "37690386a1cc4abd6fd5d1a6646815622c095d0e",
+  "checkedAt": "2026-12-11",
+  "scope": "Preserve exact Full Mock snapshots on both sides of the Kokoro practice coaching release.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "4749704d5953769a3ca1adf2bcd29ef9ac1e93330ec833b0273343afdbd5756f",
+        "sha256": "4e012491ea4f1f2c4da3eca4414c81673d15aca95ea4fe4f07e1ae381122d94d",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf",
+        "sha256": "bee3acc215580c91b559cec289822e8ed1d71254111df6da5d4652af6d302789",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
+        "sha256": "aebb2d8b96914fd51e75175c832cd72cea55ae131ff7a31fff3c352f2e9c8475",
         "version": null
       },
       "speaking-pearson-content.js": {

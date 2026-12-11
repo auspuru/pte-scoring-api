@@ -109,12 +109,18 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.18em;
+  text-decoration: none;
+  cursor: pointer;
 }
 [data-speaking-pronounce]:enabled:hover,
-[data-speaking-pronounce]:focus-visible { color: var(--accent); }
-[data-speaking-pronounce]:disabled { cursor: default; text-decoration: none; }
+[data-speaking-pronounce][aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+[data-speaking-pronounce]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+[data-speaking-pronounce]:disabled { cursor: default; }
 #speaking-feedback-heading { margin-top: 0; }
 .speaking-workspace .practice-feedback-question audio { max-width: 100%; }
 .speaking-repeat-mark { background: #fff0d9; color: #7b4000; padding: 0 .125em; border-radius: .2em; text-decoration: underline dashed; text-underline-offset: .2em; }

@@ -1023,21 +1023,48 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
  assert.deepEqual((await f.state()).assessment.items,marked);assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
-for(const phase of ['verified-interruption','practice-list-navigation','read-only-practice'])test(phase+' preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
+const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
+const savedPracticeReleases=[
+ ['post-Kokoro practice',kokoroPracticePins[0]],
+ ['pre-Kokoro practice',kokoroPracticePins[1]],
+ ...['verified-interruption','practice-list-navigation','read-only-practice'].map(phase=>[
+  phase,require('../content/full-mock/'+phase+'-compatible-pins.json')
+ ])
+];
+for(const [release,pins] of savedPracticeReleases)test(release+' preserves the preceding Full Mock snapshot and confirmed marks',async t=>{
  let calls=0;
  const f=await fixture(t,{adapters:{assess:async q=>{calls++;return full(q);}}});
- const pins=require('../content/full-mock/'+phase+'-compatible-pins.json');
  const original=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(f.engine.snapshot,pins);
- await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
+ const first=paper.questions[0];
+ let confirmed;
+ await f.store.update('alice',f.id,state=>{
+  state.assessment=require('../full-mock/assessment').stateFor(original);
+  confirmed={
+   status:'assessed',inputHash:require('../full-mock/aggregation').inputHash(state.responses[1]),
+   snapshotHash:state.assessment.snapshotHash,result:full(first.question),assessedAt:1000
+  };
+  state.assessment.items[first.id]=confirmed;
+  return state;
+ });
  await f.engine.request('alice',f.id);
  await f.engine.drain();
  assert.equal((await f.engine.results('alice',f.id)).ready,true);
  const completed=structuredClone((await f.state()).assessment.items);
  await f.engine.request('alice',f.id,{retry:true});
  await f.engine.drain();
- assert.equal(calls,65);
+ assert.equal(calls,paper.questions.length-1);
+ assert.deepEqual(completed[first.id],confirmed);
  assert.deepEqual((await f.state()).assessment.snapshot,original);
  assert.deepEqual((await f.state()).assessment.items,completed);
+});
+
+test('Kokoro practice compatibility rejects source drift in a saved Full Mock',async t=>{
+ const f=await fixture(t);
+ const original=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(f.engine.snapshot,kokoroPracticePins[0]);
+ original.scoringSources.files['speaking-lab.js'].sha256='0'.repeat(64);
+ await f.store.update('alice',f.id,state=>{state.assessment=require('../full-mock/assessment').stateFor(original);return state;});
+ await assert.rejects(f.engine.request('alice',f.id),error=>error.status===409);
+ assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
 test('Individual Reading workspace finishes the deployed frozen mock without regrading confirmed marks',async t=>{
