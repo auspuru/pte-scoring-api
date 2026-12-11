@@ -204,6 +204,7 @@ const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatibl
 const recentSourcePins = [
   // Renewal notices only add login metadata; keep frozen scoring sources compatible.
   require('../content/full-mock/portal-renewal-compatible-pins.json'),
+  require('../content/full-mock/rajdeep-publication-compatible-pins.json'),
   ...mockPronScorePins,
   require('../content/full-mock/practice-score-privacy-compatible-pins.json'),
   require('../content/full-mock/mock-prosody-compatible-pins.json'),

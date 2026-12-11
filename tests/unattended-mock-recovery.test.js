@@ -109,6 +109,27 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ // Remove the later, independently pinned PronScore and Azure prosody branches first.
+ project(`    ...(key==='pronunciation'&&['azure-speech-pronunciation','azure'].includes(raw.deliveryProvider)
+      && Number.isFinite(trait.pronScore)&&trait.pronScore>=0&&trait.pronScore<=100?{pronScore:trait.pronScore}:{}),
+`);
+ assert.equal(sha(source),require('../content/full-mock/mock-pronscore-compatible-pins.json')[0].previousFiles['full-mock/adapters.js'].sha256);
+ project("    ...(trait.measure==='prosody'?{measure:'prosody'}:{}),\n");
+ project("      const prosodyDelivery=bandPolicy===require('../speaking-delivery').PRACTICE_PROSODY_VERSION;\n");
+ project('if (strict && !scriptedContent && !azureOnlyDelivery && !prosodyDelivery)', 'if (strict && !scriptedContent && !azureOnlyDelivery)');
+ project('raw = nativeDelivery ? nativeRaw : prosodyDelivery || singleReview', 'raw = nativeDelivery ? nativeRaw : singleReview');
+ project(`bandPolicy:prosodyDelivery ? bandPolicy : azureOnlyDelivery ? require('../speaking-delivery').STRICT_VERSION : bandPolicy`,
+ `bandPolicy:azureOnlyDelivery ? require('../speaking-delivery').STRICT_VERSION :
+                  savedDelivery??require('../speaking-delivery').STRICT_VERSION`);
+ project('if (!prosodyDelivery && reviewFluency', 'if (reviewFluency');
+ project('(prosodyDelivery || singleReview || azureOnlyDelivery)', '(singleReview || azureOnlyDelivery)');
+ project(`          if (!trait) continue;
+          if(prosodyDelivery){
+            if(!Number.isFinite(trait.raw)||trait.raw<0||trait.raw>100||key==='fluency'&&trait.measure!=='prosody')continue;
+            trait.score=trait.raw/20;
+          }
+          traits[key] = trait;`, '          if (trait) traits[key] = trait;');
+ assert.equal(sha(source),require('../content/full-mock/mock-prosody-compatible-pins.json').previousFiles['full-mock/adapters.js'].sha256);
  project(`      const transcriptContent = reviewFluency === null && (strict || singleReview);
       const savedContentTranscript = transcriptContent && stages.content?.status === 'complete' ? stages.content.value?.transcript : null;
       const transcript = savedContentTranscript || ((strict || singleReview) && !scriptedContent && !transcriptContent ? null : await stage('transcription', async () => {`,

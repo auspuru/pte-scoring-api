@@ -511,7 +511,7 @@ test('New Full Mock scoring freezes prosody and reports converted delivery witho
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
   const old=structuredClone(historical.assessment.snapshot);
   const portalRenewalPins = require('../content/full-mock/portal-renewal-compatible-pins.json');
-  for(const source of [portalRenewalPins, ...require('../content/full-mock/mock-pronscore-compatible-pins.json')])Object.assign(old.scoringSources.files,source.previousFiles);
+  for(const source of [portalRenewalPins, require('../content/full-mock/rajdeep-publication-compatible-pins.json'), ...require('../content/full-mock/mock-pronscore-compatible-pins.json')])Object.assign(old.scoringSources.files,source.previousFiles);
   Object.assign(old.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles,pins.previousFiles);
   assert.equal(digest(old.scoringSources),pins.previousDigest);
   assert.doesNotThrow(()=>engine.validate(complete(old)));

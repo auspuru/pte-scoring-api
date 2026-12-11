@@ -79,7 +79,10 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.curatedPracticePublication.files,
   ...preservation.portalAuditFixes.files,
   ...preservation.mockProsodyScoring.files,
-  ...preservation.practiceScorePrivacy.files
+  ...preservation.practiceScorePrivacy.files,
+  ...preservation.portalReleaseBaseline.files,
+  ...require('../content/full-mock/rajdeep-publication-compatible-pins.json').currentFiles,
+  ...require('../content/full-mock/portal-renewal-compatible-pins.json').currentFiles
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -102,7 +105,7 @@ test('Layout reuses existing controls, isolates native reports and routes saved 
 test('Speaking practice pins the reviewed grading, upload and feedback functions',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/speaking-practice.js'),'utf8');
  const pins={...preservation.practiceWorkspaceUpdates.preservedFunctions,...practiceFeedback.speakingFunctions,
-  ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions};
+  ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions,...preservation.portalReleaseBaseline.speakingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^    (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);
   const offset=match.index+match[0].length,next=/^    (?:async )?function /m.exec(source.slice(offset));

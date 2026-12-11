@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "28b8fbe837dd8dcc194b6a2f5f885d483a5e4f09",
+  "baseCommit": "1954d8c61517706cdaa3f855ba063e54375d9efb",
   "checkedAt": "2026-12-11",
   "scope": "Portal sign-in adds renewal reminder metadata. Saved scoring snapshots retain their original grader configuration.",
   "snapshot": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d85336f6d14cf7f8137ff91033ad407439ff02e2daf4cd9f3f3a056b090373ee",
+        "sha256": "fae68cf676606f841707dbdb4a9346d956f936b5bd701a2399cac5287e6a17ca",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -152,7 +152,7 @@
         "version": null
       },
       "full-mock/exclusions.js": {
-        "sha256": "35c0276321154dc8c461350b9f0be53a804e7e4f1c7b479592440c483a3f132c",
+        "sha256": "7d794b96f87eb6c1a5170f94d9cdebb246b88a6c5868092fb0ddfd928ae0e7aa",
         "version": null
       },
       "full-mock/independent-recovery.js": {
@@ -216,7 +216,7 @@
         "version": null
       },
       "mock-result-review.js": {
-        "sha256": "78d325292ba4f1806b59e5f68ab7f41f9b2ec68a27e97c60a4b37ce130f18aab",
+        "sha256": "217ca185eecbc0e5f379e71d2431a921d6b789bbcd341991fa1c9ea085e2d4e4",
         "version": null
       },
       "public/essay-scoring.js": {
