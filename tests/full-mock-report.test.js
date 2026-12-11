@@ -117,7 +117,7 @@ test('Full Mock speaking shows /6 Content and Azure /90 delivery with replayable
   assert.equal(item.transcript,'The words actually heard.');
   const {document}=parseHTML(renderer.review(item));
   assert.deepEqual([...document.querySelectorAll('.ipr-trait strong')].map(node=>node.textContent),['4','86.8','82']);
-  assert.deepEqual([...document.querySelectorAll('.ipr-trait small')].map(node=>node.textContent),['/6','/90','PronScore: Unavailable','/90']);
+  assert.deepEqual([...document.querySelectorAll('.ipr-trait small')].map(node=>node.textContent),['/6','/90','/90']);
   assert.deepEqual([...document.querySelectorAll('td a[data-speaking-replay]')].map(node=>node.dataset.start),['1','1.3']);
   assert.doesNotMatch(document.querySelector('article').textContent,/Prosody|10\/13 marks/);
   state.deliveryReassessments={published:{status:'published',publishedAt:1061000,questionId:candidate.id,
@@ -485,22 +485,22 @@ test('student reports and history display indices out of 90 without modifying th
   assert.deepEqual(collapsed.practiceIndexRange, { low:92, high:99 });
 });
 
-test('New Full Mock scoring freezes prosody and reports converted delivery without raw diagnostics',()=>{
+test('New Full Mock scoring freezes PronScore and prosody and reports converted delivery without raw diagnostics',()=>{
   const delivery=require('../speaking-delivery');
   const engine=assessment.createEngine({store:{},paper,prosodyDelivery:true});
-  assert.equal(engine.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
+  assert.equal(engine.snapshot.configuration.delivery.version,delivery.PRONSCORE_PROSODY_VERSION);
   const state=complete(engine.snapshot),index=paper.questions.findIndex(row=>row.question.type==='rs');
   const candidate=paper.questions[index],job=state.assessment.items[candidate.id];
-  job.result=adapters.result(candidate.question,{content:3,pronunciation:4.15,fluency:3.35});
+  job.result=adapters.result(candidate.question,{content:3,pronunciation:4.12,fluency:3.35});
   job.stages.delivery={status:'complete',traits:{
-    pronunciation:{score:4.15,raw:83,pronScore:82.4,provider:'azure-speech-pronunciation'},
+    pronunciation:{score:4.12,raw:82.4,pronScore:82.4,provider:'azure-speech-pronunciation'},
     fluency:{score:3.35,raw:67,provider:'azure-speech-pronunciation',measure:'prosody'}
   }};
   job.stages.nativeAzure={status:'complete',value:{nativeFeedback:{locale:'en-US',accuracy:83,fluency:98,prosody:67}}};
   const item=reports.buildReport(paper,state).items[index],markup=renderer.review(item);
-  assert.equal(item.feedback.criteria.find(row=>row.key==='pronunciation').score90,74.7);
+  assert.equal(item.feedback.criteria.find(row=>row.key==='pronunciation').score90,74.2);
   assert.equal(item.feedback.criteria.find(row=>row.key==='pronunciation').pronScore90,74.2);
-  assert.match(markup,/PronScore: 74\.2\/90/);
+  assert.doesNotMatch(markup,/PronScore:/);
   assert.equal(item.feedback.criteria.find(row=>row.key==='fluency').score90,60.3);
   for(const key of ['raw','nativeAzure','nativeFeedback'])assert.equal(Boolean(containsKey(item,key)),false);
   assert.doesNotMatch(markup,/Raw Azure|\/100/);
@@ -508,8 +508,15 @@ test('New Full Mock scoring freezes prosody and reports converted delivery witho
   const historical=complete();
   assert.doesNotThrow(()=>engine.validate(historical));
   assert.notEqual(historical.assessment.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
+  const compositePins=require('../content/full-mock/pronunciation-composite-compatible-pins.json');
+  const beforeComposite=structuredClone(engine.snapshot);
+  beforeComposite.configuration.delivery.version=delivery.PRACTICE_PROSODY_VERSION;
+  Object.assign(beforeComposite.scoringSources.files,compositePins.previousFiles);
+  assert.equal(digest(beforeComposite.scoringSources),compositePins.previousDigest);
+  assert.doesNotThrow(()=>engine.validate(complete(beforeComposite)));
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
   const old=structuredClone(historical.assessment.snapshot);
+  Object.assign(old.scoringSources.files,compositePins.previousFiles);
   Object.assign(old.scoringSources.files,require('../content/full-mock/rajdeep-publication-compatible-pins.json').previousFiles);
   for(const source of require('../content/full-mock/mock-pronscore-compatible-pins.json'))Object.assign(old.scoringSources.files,source.previousFiles);
   Object.assign(old.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles,pins.previousFiles);

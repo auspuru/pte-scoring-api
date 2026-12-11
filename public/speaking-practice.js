@@ -560,15 +560,10 @@
         :result?.deliveryComparisons?.azure?.status==='pending'?'Pending':delivery.stale?'Update available':'Unavailable';
       function card(label,value,kind,status,feedback='') {
         const ready=hasScore(value);
-        const pronScore=delivery.pronunciation?.pronScore;
-        const pronScoreLine=ready&&kind==='pronunciation'
-          ? '<small><strong>PronScore: '+(Number.isFinite(pronScore)&&pronScore>=0&&pronScore<=100?esc(Math.round(pronScore*9)/10)+'/90':'Unavailable')+'</strong></small>'
-          : '';
         return '<article class="speaking-metric '+kind+(ready?' is-ready':' is-pending')+'"><span class="speaking-metric-label">'+label+'</span>'
           +(ready?'<div class="speaking-metric-value"><strong>'+esc(value.score)+'</strong>'
             +(value.maximum!=null?'<span>/ '+esc(value.maximum)+'</span>':'')+'</div>'
             :'<span class="speaking-metric-status">'+status+'</span>')
-          +pronScoreLine
           +(ready&&value.descriptor?'<small>'+esc(value.descriptor)+'</small>':'')+feedback+'</article>';
       }
       const showDelivery=showSavedMarks&&!result?.contentGate;

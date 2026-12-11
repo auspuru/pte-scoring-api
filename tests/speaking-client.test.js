@@ -70,12 +70,12 @@ test('Speaking saved feedback presents original question, scores and feedback be
  assert.match(summary,/speaking-metric content is-ready[^]*?Content[^]*?<strong>0<\/strong><span>\/ 6/);
  assert.match(summary,/speaking-metric pronunciation is-ready[^]*?Pronunciation[^]*?<strong>3<\/strong><span>\/ 5/);
  assert.match(summary,/speaking-metric fluency is-ready[^]*?Oral fluency[^]*?<strong>2<\/strong><span>\/ 4/);
- assert.match(summary, /<strong>3<\/strong><span>\/ 5<\/span><\/div><small><strong>PronScore: 76\.1\/90<\/strong><\/small>/);
+ assert.doesNotMatch(summary,/PronScore:/);
  assert.equal((html.match(/class="speaking-metrics"/g)||[]).length,1);
  assert.doesNotMatch(html,/Task mark 0 \/ 6/);
  attempt.result={...attempt.result,pronunciation:{score:3,maximum:5}};
  await h.click({speakingAttempt:attempt.id});
- assert.match(h.host.innerHTML, /<strong>3<\/strong><span>\/ 5<\/span><\/div><small><strong>PronScore: Unavailable<\/strong><\/small>/);
+ assert.doesNotMatch(h.host.innerHTML,/PronScore:/);
  attempt.result={...attempt.result,score_provisional:true,pronunciation:{score:null,maximum:5}};
  await h.click({speakingAttempt:attempt.id});
  assert.match(h.host.innerHTML,/speaking-metric content is-pending[^]*?Content[^]*?Pending<\/span>/);
@@ -119,7 +119,7 @@ test('Speaking Practice shows decimal /90 delivery and US Prosody with recording
   assert.match(h.host.innerHTML,new RegExp('speaking-metric '+kind+' is-ready[^]*?<strong>'+String(value).replace('.','\\.')+'</strong><span>/ '+maximum));
  }
  assert.match(h.host.innerHTML,/Stress, rhythm and intonation/);
- assert.match(h.host.innerHTML,/data-start="1" data-end="1.25"[^]*?<mark>reading<\/mark>/);
+ assert.match(h.host.innerHTML,/data-start="1" data-end="1.25"[^]*?data-speaking-word="reading"/);
  assert.match(h.host.innerHTML,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
  attempt.result.fluency=null;
  attempt.result.deliveryEvidence={sufficient:true,fluencyCoverageHold:true};
@@ -969,4 +969,45 @@ test('Speaking search and status are saved on the list route before selecting a 
  assert.equal(updates.at(-1).context.search,'83');
  assert.equal(updates.at(-1).context.status,'done');
  h.controller.reset();
+});
+
+test('Pronunciation cues play an American reference and the selected English accent in place', async () => {
+ const {parseHTML}=require('linkedom');
+ const {bindReplay,deliveryFeedback}=require('../public/speaking-sample');
+ const evidence=[
+  {kind:'practice-cue',phrase:'schedule',start:1,end:2},
+  {kind:'practice-cue',phrase:'tomorrow',start:3,end:4},
+  {kind:'practice-cue',phrase:'two words',start:5,end:6}
+ ];
+ const {document,window}=parseHTML('<section id="feedback">'+deliveryFeedback('Pronunciation',{evidence})+'</section>');
+ const root=document.getElementById('feedback'), played=[], spoken=[];
+ window.Audio=class extends EventTarget {
+  constructor(src){super();this.src=src;}
+  async play(){played.push(this.src);}
+  pause(){}
+ };
+ window.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
+ window.speechSynthesis={
+  getVoices:()=>[{lang:'en-GB',localService:true},{lang:'en-US',localService:true}],
+  speak:utterance=>{spoken.push(utterance);utterance.onstart();},
+  cancel(){}
+ };
+ bindReplay(root);
+ const click=element=>element.dispatchEvent(new window.Event('click',{bubbles:true}));
+ assert.equal(root.querySelectorAll('[data-speaking-word]').length,2);
+ assert.equal(root.querySelectorAll('a[href^="http"]').length,0);
+ const sample=root.querySelector('[data-speaking-word="schedule"]');
+ click(sample.querySelector('[data-speaking-accent="en-US"]'));
+ assert.deepEqual(played,['/pronunciation-audio/schedule-us.ogg']);
+ sample.querySelector('option[value="en-AU"]').selected=true;
+ click(sample.querySelector('[data-speaking-accent="selected"]'));
+ assert.equal(played.at(-1),'/pronunciation-audio/schedule-au.ogg');
+ const other=root.querySelector('[data-speaking-word="tomorrow"]');
+ click(other.querySelector('[data-speaking-accent="en-US"]'));
+ assert.equal(spoken[0].voice.lang,'en-US');
+ other.querySelector('option[value="en-IN"]').selected=true;
+ click(other.querySelector('[data-speaking-accent="selected"]'));
+ assert.equal(spoken.length,1);
+ assert.match(other.querySelector('[role="status"]').textContent,/Indian English audio is unavailable/);
+ assert.doesNotMatch(deliveryFeedback('Fluency',{evidence}),/data-speaking-accent/);
 });

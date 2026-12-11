@@ -574,9 +574,7 @@
         const trait=providers[provider]?.[kind];
         const displayed=score(trait,response.deliveryScale);
         const status=response.contentGated||response.unanswered?'Not scored':response.pendingAssessment?'Pending':'Unavailable';
-        const pronScore=kind==='pronunciation'&&displayed!=='—'&&!response.contentGated&&!response.unanswered&&!response.unavailableTraits?.includes(kind)
-          ? '<small>PronScore: '+(Number.isFinite(trait?.pronScore90)?esc(trait.pronScore90)+'/90':'Unavailable')+'</small>' : '';
-        return '<span class="sm-trait-score '+(kind==='fluency'?'sm-score-sand':'sm-score-mint')+'">'+esc(kind==='fluency'?response.fluencyLabel||'Oral fluency':'Pronunciation')+'<strong>'+(response.unavailableTraits?.includes(kind)?'Not assessed':displayed)+'</strong>'+(displayed==='—'?'<small>'+status+'</small>':'')+pronScore+'</span>';
+        return '<span class="sm-trait-score '+(kind==='fluency'?'sm-score-sand':'sm-score-mint')+'">'+esc(kind==='fluency'?response.fluencyLabel||'Oral fluency':'Pronunciation')+'<strong>'+(response.unavailableTraits?.includes(kind)?'Not assessed':displayed)+'</strong>'+(displayed==='—'?'<small>'+status+'</small>':'')+'</span>';
       }).join('')).join('');
       const list=(title,items)=>Array.isArray(items)&&items.length?'<h5>'+title+'</h5><ul>'+unique(items).map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'';
       const showDeliveryCoaching=!response.exclusion&&!response.unanswered&&!response.contentGated;
