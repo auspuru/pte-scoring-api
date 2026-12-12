@@ -274,7 +274,7 @@ test('Speaking practice restores a failed recording upload after reload for its 
   });
   await page.goto(origin);
   await page.locator('#speaking-library-list [data-speaking-question]').click();
-  await page.locator('#speaking-record').click();
+  await page.locator('[data-ra-start]').click();
   await page.locator('#speaking-ready-start').click();
   await page.waitForFunction(()=>window.capturedBytes>100);
   await page.locator('#speaking-finish').click();
@@ -491,7 +491,13 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  });
  await page.goto('http://127.0.0.1:'+server.address().port);
  const click=selector=>page.locator(selector).click();
- await click('[data-ra-preview="ra-1"]');
+ await page.waitForSelector('#speaking-library-list [data-speaking-question]');
+ assert.equal(await page.$('[data-ra-preview]'),null);
+ await click('[data-speaking-question="ra-1"]');
+ await click('[data-speaking-move="1"]');
+ await page.waitForSelector('[data-ra-preview="ra-2"]');
+ await click('[data-speaking-move="-1"]');
+ await click('[data-practice-question] [data-ra-preview="ra-1"]');
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>window.clip?.currentTime>0);
  assert.match(await page.evaluate(()=>clip.src),/ra-1-en-us\.mp3$/);
@@ -516,7 +522,7 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  await page.waitForFunction(()=>clip.currentTime>0);
  assert.equal(await page.evaluate(()=>micCalls),0);
  assert.deepEqual(writes,[]);
- await click('.ra-preview [data-speaking-question]');
+ await click('.ra-preview [data-ra-start]');
  await page.waitForSelector('#speaking-phase');
  assert.equal(await page.$('.ra-preview'),null);
  assert(await page.evaluate(()=>clip.paused));
