@@ -86,7 +86,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.kokoroPracticePlayback.files,
   ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json')[0].currentFiles,
   ...require('../content/full-mock/pronunciation-composite-compatible-pins.json').currentFiles,
-  ...preservation.pronunciationCompositeFeedback.files
+  ...preservation.pronunciationCompositeFeedback.files,
+  ...preservation.readAloudSamples.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

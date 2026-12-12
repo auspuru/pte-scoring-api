@@ -1138,5 +1138,11 @@
     "speakingFunctions": {
       "scoreCards": "09e433e724be0d0cfd5b864542a785a250927e69c5818543b3ef44932f16018c"
     }
+  },
+  "readAloudSamples": {
+    "files": {
+      "public/speaking-practice.js": "b04f1c3f1664485464451a14a7ef63235f4dd2245e81d4cce35133c9623f71c7",
+      "public/speaking-practice.css": "6eaae4304a39c41bade6c9720dd50d5eb6effcd85ab27797428b04ccc30c1713"
+    }
   }
 }

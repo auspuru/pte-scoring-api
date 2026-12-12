@@ -455,3 +455,70 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
  assert.equal(requests.filter(([method,route])=>method==='POST'&&route==='/attempts').length,1);
  assert.equal(requests.filter(([method,route])=>method==='POST'&&route!=='/attempts').length,0);
 });
+
+for (const width of [390,1365]) test('Read Aloud sample before individual practice at '+width+'px',{timeout:45000},async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'ra-preview-'));
+ const app=express();
+ app.use(express.json());
+ const writes=[];
+ app.use((req,res,next)=>{if(req.method==='POST')writes.push(req.path);next();});
+ installSpeakingLab(app,{directory,verifyToken:token=>token==='fixture'?'fixture':null,getAccount:async()=>({})});
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+ <link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css">
+ <main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script>
+ <script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script>
+ <script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script>
+ <script>SpeakingPractice.open('ra',null,{mode:innerWidth>500?'timed':'untimed'})</script>`));
+ app.use(express.static(path.join(root,'public')));
+ const server=app.listen(0,'127.0.0.1');
+ let browser;
+ t.after(async()=>{await browser?.close();server.closeAllConnections();server.close();await fs.rm(directory,{recursive:true,force:true});});
+ await new Promise(resolve=>server.once('listening',resolve));
+ browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH});
+ const page=await browser.newPage();
+ await page.setViewport({width,height:820});
+ page.setDefaultTimeout(6000);
+ await page.evaluateOnNewDocument(()=>{
+  window.micCalls=0;
+  navigator.mediaDevices.getUserMedia=async()=>{micCalls++;throw Error('No microphone');};
+  const NativeAudio=Audio;
+  window.Audio=function(src){return window.clip=new NativeAudio(src);};
+  Object.defineProperty(window,'speechSynthesis',{value:{
+   getVoices:()=>[{lang:'en-IN'},{lang:'en-US'},{lang:'hi-IN'}],
+   speak:u=>window.spoken=u,cancel:()=>window.spoken=null
+  }});
+  window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ });
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ const click=selector=>page.locator(selector).click();
+ await click('[data-ra-preview="ra-1"]');
+ await click('.ra-preview [data-listen]');
+ await page.waitForFunction(()=>window.clip?.currentTime>0);
+ assert.match(await page.evaluate(()=>clip.src),/ra-1-en-us\.mp3$/);
+ assert(await page.$eval('.ra-preview',el=>el.scrollWidth<=el.clientWidth));
+ await page.select('.ra-preview [name=rate]','0.75');
+ assert(await page.evaluate(()=>clip.paused));
+ await click('.ra-preview [data-listen]');
+ assert.equal(await page.evaluate(()=>clip.playbackRate),0.75);
+ await page.select('.ra-preview [name=accent]','en-gb');
+ await click('.ra-preview [data-listen]');
+ await page.waitForFunction(()=>clip.currentTime>0);
+ assert.match(await page.evaluate(()=>clip.src),/ra-1-en-gb\.mp3$/);
+ await page.select('.ra-preview [name=accent]','en-in');
+ await click('.ra-preview [data-listen]');
+ assert.equal(await page.evaluate(()=>spoken.lang),'en-IN');
+ await click('.ra-preview [data-speaking-pronounce]');
+ assert.equal(await page.evaluate(()=>spoken.lang),'en-US');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.evaluate(()=>spoken),null);
+ await click('[data-ra-preview="ra-1"]');
+ await click('.ra-preview [data-listen]');
+ await page.waitForFunction(()=>clip.currentTime>0);
+ assert.equal(await page.evaluate(()=>micCalls),0);
+ assert.deepEqual(writes,[]);
+ await click('.ra-preview [data-speaking-question]');
+ await page.waitForSelector('#speaking-phase');
+ assert.equal(await page.$('.ra-preview'),null);
+ assert(await page.evaluate(()=>clip.paused));
+ assert.equal(writes.length,1);
+});
