@@ -74,7 +74,8 @@ test('validates bank revision and exact occurrence before spending and never sen
     assert.match(messages[0].content, /JSON object/);
     const payload = JSON.parse(messages[1].content);
     if (payload.entry) {
-      assert.deepEqual(format.json_schema.schema.required, ['context', 'grammar', 'senses']);
+      assert.match(messages[0].content, /specific meaning in context/);
+      assert.deepEqual(format.json_schema.schema.required, ['context', 'grammar', 'senses', 'synonyms']);
       assert.deepEqual(payload, { language: 'Spanish', entry: english });
     } else {
       assert.deepEqual(format.json_schema.schema.required, ['context', 'grammar', 'senses', 'phrase']);
@@ -214,4 +215,32 @@ test('SWT lookup uses the published passage, exact word occurrence and shared tr
   assert.equal((await f.request(route, { ...body, id: '18.5' }, auth)).status, 400);
   assert.equal((await f.request(route, { ...body, position: 10000 }, auth)).status, 404);
   assert.equal((await f.request('/api/reading/vocabulary', { ...body, id: '18' }, auth)).status, 404);
+});
+
+test('translated synonyms upgrade the language cache once and keep the old translation available', async t => {
+  const { createHash } = require('node:crypto');
+  const folder = await directory(t);
+  const store = createStore({ directory: folder });
+  const input = lookupInput({ ...lookup, language: 'es' });
+  const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  await store.withLock(input.key, async database => {
+    await database.put(digest([input.key, 'en']), { ...english, headword: 'accounts' });
+    await database.put(digest([input.key, 'es']), spanish);
+  });
+  const body = { ...lookup, language: 'es' };
+  const disabled = createService({ store, enabled: false, generate: async () => assert.fail('Provider disabled') });
+  assert.deepEqual((await disabled(body)).translation, spanish);
+
+  let calls = 0;
+  const upgraded = createService({ store, generate: async (_input, existing) => {
+    assert.ok(existing, 'English is reused');
+    calls++;
+    return { ...spanish, synonyms: [
+      spanish.context, '  constituye  ', 'CONSTITUYE', input.hidden[0], '', 'equivale a', 'representa', 'otra opción'
+    ] };
+  } });
+  const expected = { ...spanish, synonyms: ['constituye', 'equivale a', 'representa'] };
+  assert.deepEqual((await upgraded(body)).translation, expected);
+  assert.deepEqual((await disabled(body)).translation, expected);
+  assert.equal(calls, 1);
 });

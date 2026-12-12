@@ -733,6 +733,20 @@
           }
           const translation = generalMeanings(data.translation, language);
           if (translation) section.append(translation);
+          const synonyms = Array.isArray(data.translation.synonyms)
+            ? data.translation.synonyms.filter(term => typeof term === 'string' && term.trim()) : [];
+          if (synonyms.length) {
+            const list = node('p');
+            list.append(node('strong', 'Synonyms'), ' ');
+            for (const [index, term] of synonyms.entries()) {
+              const word = node('bdi', term.trim());
+              word.lang = language;
+              word.dir = 'auto';
+              if (index) list.append(', ');
+              list.append(word);
+            }
+            section.append(list);
+          }
           if (section.children.length > 1) details.append(section);
         }
         if (data.translationUnavailable === true) {
