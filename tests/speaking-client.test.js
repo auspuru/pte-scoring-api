@@ -53,6 +53,7 @@ function harness({includePredictions=false,audioCue=false}={}) {
 async function flush(){for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));}
 async function deliveryReport(h,result,type='rts'){
  await h.controller.open(type);await h.click({speakingQuestion:bank.questions.find(q=>q.type===type).id});
+ if(type==='ra')await h.click({raStart:bank.questions.find(q=>q.type===type).id});
  const a=[...h.attempts.values()][0];Object.assign(a,{status:'submitted',transcript:'A saved response explaining the technical problem and asking for an extension.',recording:{mime:'audio/webm',data:Buffer.alloc(300).toString('base64')},result:{total:6,maximum:6,overview:'Content assessed.',strengths:[],improvements:[],scoringMode:'ai',deliveryProvider:'azure-speech-pronunciation',deliveryVersion:'test-delivery',...result}});
  await h.click({speakingAttempt:a.id});return a;
 }
@@ -353,9 +354,15 @@ test('Describe Image renders quoted Keep/Change/Try coaching safely and refreshe
  assert.match(h.host.innerHTML,/Image coaching could not be completed/);
 });
 
+async function selectReadAloud(h,id){
+  await h.click({speakingQuestion:id});
+  assert.match(h.host.innerHTML,/Listen to sample/);
+  await h.click({raStart:id});
+}
+
 test('Read Aloud offers its Kokoro reference in timed preparation and pauses it before recording',async()=>{
   const h=harness();await h.controller.open('ra');assert.equal((h.nodes.get('speaking-library-list').innerHTML.match(/data-speaking-question=/g)||[]).length,readAloudCount);
-  await h.click({speakingQuestion:'ra-1'});
+  await selectReadAloud(h,'ra-1');
   assert.equal(h.nodes.get('speaking-phase').textContent,'Preparation');
   assert.equal(h.nodes.get('speaking-skip').hidden,false);
   assert.equal(h.nodes.get('speaking-record').hidden,true);
@@ -381,7 +388,7 @@ test('Read Aloud offers its Kokoro reference in timed preparation and pauses it 
 });
 
 test('Submit response ends recording early, saves the audio and starts scoring immediately',async()=>{
-  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+  const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
   assert.equal(h.recorders[0].state,'recording');assert.equal(h.nodes.get('speaking-finish').hidden,false);
   h.tick(12000);await h.click({speakingAction:'finish'});await flush();
   assert.equal(h.recorders[0].state,'inactive');assert.equal([...h.attempts.values()][0].status,'submitted');
@@ -424,7 +431,7 @@ test('Audio-prompt tasks show Skip preparation only after the prompt has finishe
 });
 
 test('Leaving during recording saves the captured response rather than exposing manual practice controls',async()=>{
-  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});const id=[...h.attempts.keys()][0];
+  const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');const id=[...h.attempts.keys()][0];
   await h.click({speakingAction:'skip'});h.controller.leave();await flush();
   assert.equal(h.recorders[0].state,'inactive');assert(h.attempts.get(id).recording);
 });
@@ -437,7 +444,7 @@ test('A denied microphone exposes only a technical retry path, not transcript or
 });
 
 test('Failed recording uploads keep the captured response and offer only retry saving',async()=>{
-  const h=harness();h.env.rejectUpload=true;await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+  const h=harness();h.env.rejectUpload=true;await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
   h.tick(40001);await flush();
   assert.equal(h.nodes.get('speaking-upload-retry').hidden,false);
   assert(!h.requests.some(r=>r.url.endsWith('/submit')));
@@ -446,7 +453,7 @@ test('Failed recording uploads keep the captured response and offer only retry s
 });
 
 test('A hidden tab interrupts preparation and requires a technical restart instead of continuing the countdown',async()=>{
-  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
+  const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');
   h.doc.hidden=true;h.events.visibilitychange();h.tick(40000);
   assert.equal(h.recorders.length,0);assert.equal(h.nodes.get('speaking-record').hidden,false);assert.match(h.nodes.get('speaking-notice').textContent,/interrupted/);
 });
@@ -454,7 +461,7 @@ test('A hidden tab interrupts preparation and requires a technical restart inste
 test('Countdown labels round up consistently at minute boundaries',()=>{assert.equal(time(59.9),'1:00');assert.equal(time(120),'2:00');assert.equal(time(-1),'0:00');});
 
 test('Question navigation is available during preparation and after submission',async()=>{
-  const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
+  const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');
   assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/>Next<\/button>/);
   await h.click({speakingAction:'skip'});h.tick(40001);await flush();
   assert.match(h.host.innerHTML,new RegExp('Question 1 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/>Next<\/button>/);
@@ -463,7 +470,7 @@ test('Question navigation is available during preparation and after submission',
 test('Recorder retries a supported MP4 format when the advertised WebM encoder fails',async()=>{
  const h=harness(),Base=h.env.MediaRecorder,formats=[];
  h.env.MediaRecorder=class extends Base {static isTypeSupported(){return true;}constructor(stream,options){formats.push(options?.mimeType);if(options?.mimeType?.startsWith('audio/webm'))throw Error('Encoder unavailable');super(stream,options);}};
- await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  assert.equal(h.recorders[0].mimeType,'audio/mp4');assert.equal(h.recorders[0].state,'recording');assert.deepEqual(formats,['audio/webm;codecs=opus','audio/mp4']);
  h.tick(40001);await flush();
  const upload=h.requests.find(r=>r.url.endsWith('/recording')&&r.body);assert.equal(upload.body.type,'audio/mp4');assert.equal([...h.attempts.values()][0].status,'submitted');
@@ -472,7 +479,7 @@ test('Recorder retries a supported MP4 format when the advertised WebM encoder f
 test('A recorder start failure becomes a retryable technical error instead of exposing alternate answer entry',async()=>{
  const h=harness(),Base=h.env.MediaRecorder;
  h.env.MediaRecorder=class extends Base {start(){throw Error('Cannot start encoder');}};
- await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  assert.equal(h.nodes.get('speaking-record').hidden,false);assert.match(h.nodes.get('speaking-notice').textContent,/could not start recording/);assert(h.stops()>0);
  assert.doesNotMatch(h.host.innerHTML,/textarea|type="file"/);
 });
@@ -480,7 +487,7 @@ test('A recorder start failure becomes a retryable technical error instead of ex
 test('An unanswered microphone permission prompt times out and a late grant cannot hijack a restarted attempt',async()=>{
  const h=harness();let resolve,oldStops=0;
  h.env.navigator.mediaDevices.getUserMedia=()=>new Promise(r=>resolve=r);
- await h.controller.open('ra');const pending=h.click({speakingQuestion:'ra-1'});await flush();
+ await h.controller.open('ra');const pending=selectReadAloud(h,'ra-1');await flush();
  h.tick(21000);assert.equal(h.nodes.get('speaking-record').hidden,false);assert.match(h.nodes.get('speaking-notice').textContent,/still waiting/);
  h.env.navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[{stop(){}}],getAudioTracks:()=>[]});
  await h.click({speakingAction:'record'});await h.click({speakingAction:'skip'});
@@ -499,7 +506,7 @@ test('A mobile autoplay denial keeps the microphone ready and exposes one Play p
 });
 
 test('A completed timed recording is transcribed and assessed without showing an editable transcript first',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  assert.doesNotMatch(h.host.innerHTML,/speaking-transcript|Confirm what you said/);
  h.tick(40001);await flush();
  assert(h.requests.some(r=>r.url.endsWith('/submit')));assert.equal([...h.attempts.values()][0].status,'submitted');
@@ -595,7 +602,7 @@ test('Skipping preparation opens the next question without submitting an empty a
 });
 
 test('Next during recording saves the audio and stops the old timer',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  await h.click({speakingMove:'1'});await flush();
  assert.equal(h.recorders[0].state,'inactive');assert.match(h.host.innerHTML,/Question 2 of/);
  assert(h.requests.some(r=>r.url.endsWith('/recording')&&r.body));
@@ -693,7 +700,7 @@ test('Saved local full marks display pending content while preserving audio coac
 
 
 test('Next stays on the captured response when upload fails and retry preserves the recording',async()=>{
- const h=harness();h.env.rejectUpload=true;await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ const h=harness();h.env.rejectUpload=true;await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  await h.click({speakingMove:'1'});await flush();assert.match(h.host.innerHTML,/Question 1 of/);
  assert.equal(h.nodes.get('speaking-upload-retry').hidden,false);assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,0);
  h.env.rejectUpload=false;await h.click({speakingAction:'upload-retry'});await flush();await h.click({speakingMove:'1'});
@@ -701,7 +708,7 @@ test('Next stays on the captured response when upload fails and retry preserves 
 });
 
 test('Resume opens a saved draft for playback without submitting it',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');
  const a=[...h.attempts.values()][0];a.recording={mime:'audio/webm',data:Buffer.alloc(300).toString('base64')};
  await h.click({speakingAttempt:a.id});assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,0);
  assert.equal(h.recorders.length,0);assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls/);
@@ -714,14 +721,14 @@ test('A background assessment cannot delay Next or replace the next question',as
   if(url.endsWith('/submit')){h.requests.push({url,body:options.body});return new Promise(resolve=>{finish=()=>resolve({ok:true,json:async()=>({ ...present([...h.attempts.values()][0]),assessment:{status:'pending'} })});});}
   return request(url,options);
  };
- await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});await h.click({speakingAction:'skip'});
+ await h.controller.open('ra');await selectReadAloud(h,'ra-1');await h.click({speakingAction:'skip'});
  await Promise.all([h.click({speakingMove:'1'}),h.click({speakingMove:'1'})]);await flush();
- assert.match(h.host.innerHTML,/Question 2 of/);assert.equal(h.attempts.size,2);assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,1);
+ assert.match(h.host.innerHTML,/Question 2 of/);assert.equal(h.attempts.size,1);await h.click({raStart:'ra-2'});assert.equal(h.attempts.size,2);assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,1);
  finish();await flush();assert.match(h.host.innerHTML,/Question 2 of/);h.controller.reset();
 });
 
 test('NAV-08: Adjacent Speaking moves reuse one account-scoped history index',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');
  const reads=()=>h.requests.filter(r=>r.url==='/api/speaking/attempts'&&!r.body).length,before=reads();
  await h.click({speakingMove:'1'});await h.click({speakingMove:'1'});assert.equal(reads(),before);
  const count=h.attempts.size;await h.click({speakingMove:'-1'});assert.equal(h.attempts.size,count);assert.match(h.host.innerHTML,new RegExp('Question 2 of '+readAloudCount+'\\b'));assert.match(h.host.innerHTML,/<h2>#2 · Learning through retrieval<\/h2>/);
@@ -736,9 +743,9 @@ test('NAV-09: Opening a copied Speaking question link never creates an attempt o
 
 test('Untimed practice waits for Start question and submits the same attempt at the configured recording limit',async()=>{
  const h=harness();await h.controller.open('ra');assert.match(h.host.innerHTML,/role="switch" aria-checked="true" data-speaking-mode="untimed">Timed/);
- await h.click({speakingMode:'untimed'});assert.match(h.host.innerHTML,/role="switch" aria-checked="false" data-speaking-mode="timed">Timed/);await h.click({speakingQuestion:'ra-1'});
- assert.equal([...h.attempts.values()][0].practiceMode,'untimed');assert.equal(h.nodes.get('speaking-phase').textContent,'Ready to start');assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');
- h.tick(120000);assert.equal(h.recorders.length,0);await h.click({speakingAction:'record'});
+ await h.click({speakingMode:'untimed'});assert.match(h.host.innerHTML,/role="switch" aria-checked="false" data-speaking-mode="timed">Timed/);await selectReadAloud(h,'ra-1');
+ assert.equal([...h.attempts.values()][0].practiceMode,'untimed');assert.equal(h.nodes.get('speaking-clock').textContent,'Untimed');
+ h.tick(120000);assert.equal(h.recorders.length,0);
  assert.equal(h.nodes.get('speaking-phase').textContent,'Ready when you are');await h.click({speakingAction:'ready-record'});assert.equal(h.recorders[0].state,'recording');
  h.tick(39999);assert.equal(h.recorders[0].state,'recording');assert(!h.requests.some(r=>r.url.endsWith('/recording')&&r.body));
  h.tick(1);await h.click({speakingAction:'finish'});await flush();assert.equal([...h.attempts.values()][0].status,'submitted');assert.match(h.host.innerHTML,/Untimed practice/);
@@ -756,10 +763,10 @@ test('Timed fixed-audio RTS waits for prompt playback then gives the full prepar
  h.audio[0].onended();assert.equal(h.nodes.get('speaking-clock').textContent,'0:10');h.tick(9999);assert.equal(h.recorders.length,0);h.tick(2);assert.equal(h.recorders.length,1);assert.equal(h.nodes.get('speaking-clock').textContent,'0:40');h.controller.reset();await flush();
 });
 test('Mode-specific navigation does not resume a timed attempt as untimed, and preference is account scoped',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-2'});const timed=[...h.attempts.values()][0];await h.click({speakingAction:'list'});
- await h.click({speakingMode:'untimed'});await h.click({speakingQuestion:'ra-1'});await h.click({speakingMove:'1'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-2');const timed=[...h.attempts.values()][0];await h.click({speakingAction:'list'});
+ await h.click({speakingMode:'untimed'});await selectReadAloud(h,'ra-1');await h.click({speakingMove:'1'});await h.click({raStart:'ra-2'});
  const attempts=[...h.attempts.values()];assert.equal(attempts.length,3);assert.equal(attempts.at(-1).questionId,'ra-2');assert.equal(attempts.at(-1).practiceMode,'untimed');assert.equal(timed.practiceMode,'timed');
- h.controller.reset();h.user('bob');await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});assert.equal([...h.attempts.values()].at(-1).practiceMode,'timed');h.controller.reset();
+ h.controller.reset();h.user('bob');await h.controller.open('ra');await selectReadAloud(h,'ra-1');assert.equal([...h.attempts.values()].at(-1).practiceMode,'timed');h.controller.reset();
 });
 test('A failed RTS prompt keeps recording stopped and exposes a retry action',async()=>{
  const h=harness();h.env.Audio=class{constructor(){h.audio.push(this);}async play(){throw Error('Recording unavailable');}pause(){}};
@@ -767,7 +774,7 @@ test('A failed RTS prompt keeps recording stopped and exposes a retry action',as
 });
 
 test('Speaking direct saved response retains feedback with navigation disabled until a list selection exists',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');
  const a=[...h.attempts.values()][0];
  Object.assign(a,{status:'submitted',transcript:'Exact synthetic answer.'});
  h.controller.reset();
@@ -931,10 +938,10 @@ for(const type of ['rs','rl','sgd','rts'])test(type+': timed prompt has the full
  await h.click({speakingMove:'-1'});assert.equal([...h.attempts.keys()].filter(a=>a===id).length,1);assert.match(h.nodes.get('speaking-phase').textContent,/paused/);assert.equal(h.nodes.get('speaking-record').textContent,'Resume practice');h.controller.reset();
 });
 test('Resume draft retains preparation time while Practise and Reattempt create fresh responses',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});const id=[...h.attempts.keys()][0];h.tick(12000);
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');const id=[...h.attempts.keys()][0];h.tick(12000);
  await h.click({speakingAction:'list'});h.tick(100000);await h.click({speakingAttempt:id});assert.equal(h.attempts.size,1);assert.equal(h.nodes.get('speaking-clock').textContent,'0:23');assert.match(h.nodes.get('speaking-phase').textContent,/paused/);
  await h.click({speakingAction:'record'});assert.equal(h.nodes.get('speaking-clock').textContent,'0:23');h.tick(22000);assert.equal(h.recorders.length,0);
- await h.click({speakingAction:'reattempt'});await flush();assert.equal(h.attempts.size,2);assert(h.attempts.has(id));assert.equal(h.nodes.get('speaking-clock').textContent,'0:35');assert.match(h.nodes.get('speaking-question-history').innerHTML,/Previous attempts|Saved draft/);h.controller.reset();
+ await h.click({speakingAction:'reattempt'});await h.click({raStart:'ra-1'});await flush();assert.equal(h.attempts.size,2);assert(h.attempts.has(id));assert.equal(h.nodes.get('speaking-clock').textContent,'0:35');assert.match(h.nodes.get('speaking-question-history').innerHTML,/Previous attempts|Saved draft/);h.controller.reset();
 });
 test('A lead-in resumes with remaining time and a fresh reattempt cancels outgoing playback callbacks',async()=>{
  const h=harness();await h.controller.open('rs');await h.click({speakingQuestion:'rs-1'});h.tick(2000);await h.click({speakingAction:'list'});
@@ -943,9 +950,9 @@ test('A lead-in resumes with remaining time and a fresh reattempt cancels outgoi
 });
 
 test('Primary Practise starts a fresh Speaking response while explicit Resume preserves the earlier transcript',async()=>{
- const h=harness();await h.controller.open('ra');await h.click({speakingQuestion:'ra-1'});const original=[...h.attempts.values()][0];original.transcript='An earlier saved response.';
+ const h=harness();await h.controller.open('ra');await selectReadAloud(h,'ra-1');const original=[...h.attempts.values()][0];original.transcript='An earlier saved response.';
  await h.click({speakingAction:'list'});assert.match(h.nodes.get('speaking-library-list').innerHTML,new RegExp('data-speaking-attempt="'+original.id+'"'));
- await h.click({speakingQuestion:'ra-1'});assert.equal(h.attempts.size,2);assert.equal([...h.attempts.values()][1].transcript,'');assert.equal(original.transcript,'An earlier saved response.');
+ await selectReadAloud(h,'ra-1');assert.equal(h.attempts.size,2);assert.equal([...h.attempts.values()][1].transcript,'');assert.equal(original.transcript,'An earlier saved response.');
  await h.click({speakingAction:'list'});await h.click({speakingAttempt:original.id});assert.equal(h.attempts.size,2);assert(h.requests.some(r=>r.url.includes('/attempts/'+original.id)));assert.equal(original.transcript,'An earlier saved response.');h.controller.reset();
 });
 
@@ -963,7 +970,7 @@ for(const mode of ['session-over-stale-local','session-with-blocked-local','loca
  h.env.fetch=async(url,options)=>{const actual=options.headers['x-session-token'];seen.push(actual);return actual===expected?send(url,options):{ok:false,status:401,json:async()=>({error:'Please sign in to your practice account.'})};};
  await h.controller.open('ra');const question=bank.questions.find(q=>q.type==='ra');
  assert(h.nodes.get('speaking-library-list')?.innerHTML.includes('data-speaking-question="'+question.id+'"'),'A valid portal session must open Speaking practice.');
- await h.click({speakingQuestion:question.id});assert.equal(h.attempts.size,1);assert(seen.length>=2);assert(seen.every(token=>token===expected));h.controller.reset();
+ await selectReadAloud(h,question.id);assert.equal(h.attempts.size,1);assert(seen.length>=2);assert(seen.every(token=>token===expected));h.controller.reset();
 });
 
  test('Unavailable semantic review never announces completion and retries reuse the original recording',async()=>{

@@ -65,9 +65,23 @@
     let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackBlob,playbackRequest,uploadBlob=null,notice='';
     let practiceMode='timed',promptRequest,promptSource='',promptAttemptId='',promptSkipped=false,reviewQuestionId='';
     let preview = null;
-    function previewButton(question) {
-      if (question.type !== 'ra') return '';
-      return '<button type="button" class="portal-button" data-ra-preview="'+esc(question.id)+'">Listen to sample</button>';
+    let readyQuestionId = '';
+    function showReadAloud(q) {
+      clearAudio();
+      releasePlayback();
+      attempt=null;reviewQuestionId='';phase='idle';notice='';
+      readyQuestionId=q.id;
+      const title='#'+questionNumber(q.id)+' · '+q.title;
+      chrome('<div class="speaking-heading"><div><p class="portal-eyebrow">Read Aloud · '+modeName(practiceMode)+'</p><h2>'+esc(title)+'</h2></div></div>'
+        +'<p class="speaking-intro">'+esc(q.instruction)+'</p>'
+        +'<section class="speaking-card"><h3>Ready to start</h3>'
+        +'<p>Listen as often as you like before starting your question.</p>'
+        +'<div class="speaking-exam-actions"><button type="button" class="portal-button" data-ra-preview="'+esc(q.id)+'">Listen to sample</button>'
+        +'<button type="button" class="portal-button primary" data-ra-start="'+esc(q.id)+'">Start question</button></div></section>'
+        +questionNavigation(),false,q.id);
+      studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
+      env.PortalQuestionNavigation?.update({question:q.id,mode:practiceMode,feedback:false,context:filters()});
+      studio.focusQuestion?.(host,'.speaking-heading h2');
     }
     function closePreview() {
       if (!preview) return;
@@ -78,7 +92,7 @@
       dialog.remove();
     }
     async function previewPassage(id) {
-      if (busy || attempt || activeType !== 'ra' || preview) return;
+      if (busy || id !== readyQuestionId || attempt || activeType !== 'ra' || preview) return;
       const q = catalog.questions.find(item => item.type === 'ra' && item.id === id);
       if (!q) return;
       const dialog = doc.createElement('dialog');
@@ -90,7 +104,7 @@
         + '<div class="ra-preview-controls"><label>Accent <select name="accent"><option value="en-us">American English · Kokoro</option><option value="en-gb">British English · Kokoro</option></select></label>'
         + '<label>Speed <select name="rate"><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option value="1" selected>1×</option></select></label></div>'
         + '<p role="status">Loading passage…</p><div class="ra-preview-controls"><button type="button" class="portal-button" data-listen disabled>Play sample</button>'
-        + '<button type="button" class="portal-button" data-close>Close</button><button type="button" class="portal-button primary" data-speaking-question="'+esc(id)+'">Start attempt</button></div>';
+        + '<button type="button" class="portal-button" data-close>Close</button><button type="button" class="portal-button primary" data-ra-start="'+esc(id)+'">Start question</button></div>';
       const status = dialog.querySelector('[role=status]');
       const accent = dialog.querySelector('[name=accent]');
       const speed = dialog.querySelector('[name=rate]');
@@ -356,7 +370,7 @@
     }
     function reset() {
       stopComparisonPoll();stopAssessmentPoll();
-      cacheDraft();serial++;visible=false;navigationPending=false;assessmentRequests.clear();contentRetries.clear();imageRetries.clear();owner='';attempt=null;reviewQuestionId='';activeType='';libraryFilters.clear();catalog=null;historyCache=null;historyScope='';historyRequest=null;focusedQuestion='';pausedClocks.clear();restoringClock=null;clearAudio();pendingUploads.clear();releasePlayback();uploadBlob=null;phase='idle';busy=false;
+      readyQuestionId='';cacheDraft();serial++;visible=false;navigationPending=false;assessmentRequests.clear();contentRetries.clear();imageRetries.clear();owner='';attempt=null;reviewQuestionId='';activeType='';libraryFilters.clear();catalog=null;historyCache=null;historyScope='';historyRequest=null;focusedQuestion='';pausedClocks.clear();restoringClock=null;clearAudio();pendingUploads.clear();releasePlayback();uploadBlob=null;phase='idle';busy=false;
       if(host)host.replaceChildren();
     }
     function leave() {
@@ -366,7 +380,8 @@
       visible=false;serial++;clearAudio();if(['preparing','listening','loading-prompt','lead-in','ready','cue','permission'].includes(phase))phase='idle';
       for(const audio of host?.querySelectorAll?.('audio')||[])audio.pause();
     }
-    function chrome(content, repeatReview=false) {
+    function chrome(content, repeatReview=false, readyId='') {
+      readyQuestionId=readyId;
       closePreview();
       stopPronunciation();
       referencePlayer?.stop();
@@ -382,7 +397,7 @@
         },true);
       }
       const locked=!!(busy||navigationPending||uploadBlob||phase==='saving'||phase==='recording');
-      imageViewer.close();host.innerHTML='<div class="speaking-workspace practice-studio" '+(attempt||reviewQuestionId?'data-practice-question':'')+(repeatReview?' data-repeat-review':'')+'>'+studio.navigation('speaking','speaking-'+activeType,{disabled:locked})+'<div class="practice-studio-content"><p id="speaking-notice" role="status" aria-live="polite">'+esc(notice)+'</p>'+(!attempt&&!reviewQuestionId?'<section class="practice-studio-library">'+content+'</section>':content)+'</div><dialog id="speaking-image-dialog" class="speaking-image-viewer" aria-label="Full-size question image"></dialog></div>';
+      imageViewer.close();host.innerHTML='<div class="speaking-workspace practice-studio" '+(attempt||reviewQuestionId||readyQuestionId?'data-practice-question':'')+(repeatReview?' data-repeat-review':'')+'>'+studio.navigation('speaking','speaking-'+activeType,{disabled:locked})+'<div class="practice-studio-content"><p id="speaking-notice" role="status" aria-live="polite">'+esc(notice)+'</p>'+(!attempt&&!reviewQuestionId&&!readyQuestionId?'<section class="practice-studio-library">'+content+'</section>':content)+'</div><dialog id="speaking-image-dialog" class="speaking-image-viewer" aria-label="Full-size question image"></dialog></div>';
       images.bindFallback(host);
       imageSample?.bindReplay(host,{resolveAudio:async playerId=>{
         const id=attempt?.id,ticket=serial,user=owner,session=token();
@@ -420,7 +435,8 @@
             const history=await loadHistory();if(!valid(ticket,user)||!visible)return;
             const saved=history.filter(a=>a.questionId===target.id&&matchingMode(a)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
             if(saved)return resume(saved.id,{capture:false});
-            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+'<p>'+esc(target.instruction)+'</p>'+previewButton(target)+'<button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
+            if(target.type==='ra')return showReadAloud(target);
+            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+'<p>'+esc(target.instruction)+'</p><button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
           }
           attempt=null;releasePlayback();phase='idle';await start(target.id);return;
         }
@@ -482,7 +498,6 @@
           status,
           detail:q.predictionSource?'Weekly Prediction':'',
           actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
-            +previewButton(q)
             +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
             +(draft?'<button type="button" class="portal-button practice-library-resume" data-speaking-resume-question="'+esc(q.id)+'" data-speaking-attempt="'+esc(draft.id)+'">Resume draft</button>':'')
         };
@@ -505,10 +520,13 @@
       restoreListPosition();
       try{const history=await loadHistory(true);if(!valid(ticket,user)||attempt||reviewQuestionId||activeType!==type)return;renderLibraryList();if(doc.activeElement===doc.body)restoreListPosition();const node=doc.getElementById('speaking-history');if(node)node.innerHTML=history.filter(a=>a.type===type&&matchingMode(a)).map(a=>'<article class="speaking-history-row"><div><strong>'+esc(type==='rs'?(questionNumber(a.questionId,type)?'#'+questionNumber(a.questionId,type):'Saved question'):a.title)+'</strong><p>'+modeName(modeOf(a))+' · '+(a.assessment?.status==='pending'?'Feedback pending':a.assessment?.status==='error'?(retryBlocked(a)?'Saved — feedback unavailable':'Saved — assessment needs retry'):a.result?(a.result.scoringMode==='local'||a.result.score_provisional||a.result.total==null?'Content review pending':contentScoreLabel(a.result)+' content'):a.status==='submitted'?'Feedback pending':'Saved draft')+'</p></div><button class="portal-button" '+(completed(a)?'data-speaking-feedback':'data-speaking-attempt')+'="'+esc(a.id)+'" '+(completed(a)?'data-speaking-feedback-question':'data-speaking-resume-question')+'="'+esc(a.questionId)+'">'+(completed(a)?'View feedback':'Resume draft')+'</button></article>').join('')||'<p>Your attempts will appear here.</p>';}catch(e){const node=doc.getElementById('speaking-history');if(node)node.textContent=e.message;}
     }
-    async function start(questionId) {
+    async function start(questionId, confirmed=false) {
       stopComparisonPoll();stopAssessmentPoll();
-      if(busy)return;const needsCue=cueType(catalog.questions.find(q=>q.id===questionId)?.type);if(needsCue&&practiceMode==='timed')startCue.unlock();busy=true;message('Preparing your question…');const ticket=serial,user=owner;let shouldBegin=false;
-      try{const a=await api('/attempts',{id:env.crypto.randomUUID(),questionId,practiceMode});if(!valid(ticket,user))return;clearAudio(needsCue);releasePlayback();uploadBlob=null;attempt=a;reviewQuestionId='';promptSkipped=false;practiceMode=modeOf(a);phase='idle';notice='';render();shouldBegin=practiceMode==='timed';}catch(e){message(e.message);}finally{busy=false;refreshControls();}
+      if(busy)return;
+      const target=catalog.questions.find(q=>q.id===questionId);
+      if(target?.type==='ra'&&!confirmed)return showReadAloud(target);
+      const needsCue=cueType(target?.type);if(needsCue&&practiceMode==='timed')startCue.unlock();busy=true;message('Preparing your question…');const ticket=serial,user=owner;let shouldBegin=false;
+      try{const a=await api('/attempts',{id:env.crypto.randomUUID(),questionId,practiceMode});if(!valid(ticket,user))return;clearAudio(needsCue);releasePlayback();uploadBlob=null;attempt=a;reviewQuestionId='';promptSkipped=false;practiceMode=modeOf(a);phase='idle';notice='';render();shouldBegin=confirmed||practiceMode==='timed';}catch(e){message(e.message);}finally{busy=false;refreshControls();}
       if(shouldBegin&&valid(ticket,user)&&attempt?.status==='draft'&&!attempt.recording)await begin();
     }
     async function resume(id,{capture=true,feedback,questionId}={}) {
@@ -700,7 +718,7 @@
           return ['<p>'+esc(item.observation||item.impact)+' '+original+' · '+model+'</p>'];
         }).slice(0,2).join('');
     }
-    const selectedQuestionId=()=>reviewQuestionId||attempt?.questionId;
+    const selectedQuestionId=()=>reviewQuestionId||attempt?.questionId||readyQuestionId;
     function navigationQuestions() {
       const id=selectedQuestionId(),type=attempt?.question.type||activeType;
       return studio.selectedQueue(catalog.questions.filter(q=>q.type===type),libraryFilters.get(type)?.queue,id);
@@ -1396,6 +1414,10 @@
     }
     async function click(e) {
       const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+      if(d.raStart && d.raStart===readyQuestionId && !busy && !navigationPending && visible){
+        closePreview();
+        return start(d.raStart,true);
+      }
       if(d.raPreview)return previewPassage(d.raPreview);
       if(d.speakingPronounce!==undefined){if(canPronounce())pronounce(b);return;}
       if(d.speakingMode&&!attempt&&['timed','untimed'].includes(d.speakingMode)){practiceMode=d.speakingMode;try{env.localStorage.setItem('ipt-speaking-mode:'+owner,practiceMode);}catch{}const opened=library();host.querySelector('.practice-timed-switch')?.focus({preventScroll:true});return opened;}
