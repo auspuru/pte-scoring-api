@@ -83,16 +83,16 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
  const question=questions.find(q=>q.type==='rs');
  const assessed=(accuracy,prosody,duration,monotone=false)=>({
   RecognitionStatus:'Success',Duration:duration*1e7,NBest:[{
-   PronunciationAssessment:{AccuracyScore:accuracy,FluencyScore:99,ProsodyScore:prosody,PronScore:85},
+   PronunciationAssessment:{AccuracyScore:accuracy,FluencyScore:99,ProsodyScore:prosody,PronScore:accuracy===null?null:85},
    Words:[{Word:'students',PronunciationAssessment:{Feedback:{Intonation:{ErrorTypes:monotone?['Monotone']:[]}}}}],
   }],
  });
  const cases=[
-  {results:[assessed(98,undefined,4),assessed(94,80,4,true)],first:[88.2,undefined],final:[88.2,72],monotone:true,hold:false,fraction:1},
-  {results:[assessed(null,80,1),assessed(98,80,1)],first:[undefined,undefined],final:[88.2,undefined],monotone:null,hold:true,fraction:.25},
-  {results:[assessed(null,90,4,true),assessed(98,80,1)],first:[undefined,81],final:[88.2,81],monotone:true,hold:false,fraction:1},
-  {results:[assessed(null,80,1),assessed(98,undefined,4)],first:[undefined,undefined],final:[88.2,undefined],monotone:null,hold:true,fraction:.25},
-  {results:[assessed(null,80,1),assessed(98,90,4)],first:[undefined,undefined],final:[88.2,81],monotone:false,hold:false,fraction:1},
+  {results:[assessed(98,undefined,4),assessed(94,80,4,true)],first:[76.5,undefined],final:[76.5,72],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,80,1)],first:[undefined,undefined],final:[76.5,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,90,4,true),assessed(98,80,1)],first:[undefined,81],final:[76.5,81],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,undefined,4)],first:[undefined,undefined],final:[76.5,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,80,1),assessed(98,90,4)],first:[undefined,undefined],final:[76.5,81],monotone:false,hold:false,fraction:1},
  ];
  const calls=cases.map(()=>0);
  let uncertainCalls=0;
@@ -106,7 +106,7 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   },
   assessDelivery:(recording,options)=>{
    const fixture=delivery.pcmData(Buffer.from(recording.data,'base64'))[0];
-   assert.equal(options.bandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+   assert.equal(options.bandPolicy,delivery.PRONSCORE_PROSODY_VERSION);
    return delivery.assessRecording(recording,{...options,apiKey:'test',endpoint:'https://fixture.invalid',
     request:async()=>{
      if(fixture===cases.length){
@@ -127,7 +127,7 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
  for(const type of ['ra','rs','di','rl','sgd','rts']){
   const id=randomUUID(),questionId=questions.find(q=>q.type===type).id;
   await post('',{id,questionId});
-  assert.equal((await lab.store.get('alice',id)).deliveryBandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+  assert.equal((await lab.store.get('alice',id)).deliveryBandPolicy,delivery.PRONSCORE_PROSODY_VERSION);
  }
  const savedDraftId=randomUUID();
  await post('',{id:savedDraftId,questionId:question.id});
@@ -155,7 +155,7 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   assert.equal(Boolean(final.result.deliveryEvidence.fluencyCoverageHold),scenario.hold);
   assert.equal(final.result.deliveryEvidence.azureRecognizedFraction,scenario.fraction);
   const saved=await lab.store.get('alice',id);
-  assert.equal(saved.deliveryBandPolicy,delivery.PRACTICE_PROSODY_VERSION);
+  assert.equal(saved.deliveryBandPolicy,delivery.PRONSCORE_PROSODY_VERSION);
   assert.equal(saved.result.deliveryComparisons.azure.fluency.acousticFluency,undefined);
   if(index===0)assert.deepEqual(saved.result.deliveryComparisons.azure.azurePronunciationComparison,
     {pronunciationComposite:85,pronunciationAccuracy:94,prosody:80});

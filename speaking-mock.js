@@ -77,7 +77,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
   if(!provisional&&(submitted||completeOnly)&&!mockJobs.complete(a))return{serverNow:now,id:a.id,paperId:a.paperId,title:a.title,status:a.status,startedAt:a.startedAt,deadline:a.deadline,index:a.index,reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),integrity:a.integrity,grading:{status:'processing'},resultsReady:false,resultStatus:progress||{status:'preparing',ready:false,total:a.questionCount},speakingReport:null,overall:null,overallAzure:null,combinedOverall:null,overallFeedback:null,combinedComparisons:null,...continuation,...(a.status==='active'&&a.index<a.questions.length?{question:bank.publicQuestion(a.questions[a.index],false),timing:timing(a,now)}:{})};
 
   const currentReport=provisional||(submitted?speakingReport.summarize(a):null);
-  const prosodyScoring=a.assessmentProfile?.deliveryBandPolicy===azure.PRACTICE_PROSODY_VERSION;
+  const prosodyScoring=azure.prosodyPolicy(a.assessmentProfile?.deliveryBandPolicy);
   const readiness=provisional?provisionalStatus(provisional,a,now):{status:'ready',ready:true};
   const hasExclusions=!!currentReport?.azure.excludedCount;
   const savedContent=!provisional&&!hasExclusions&&!a.questions.some(q=>q.type==='di')&&a.combinedOverall?.status==='assessed'&&a.combinedOverall.sourceFingerprint===combined.fingerprint(a)?a.combinedOverall.content:null;
@@ -148,7 +148,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   randomPractice.registerSpeaking(app,store);
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
-  const profile=(uid,questions,{newAttempt=false}={})=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:newAttempt&&prosodyScoring?azure.PRACTICE_PROSODY_VERSION:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
+  const profile=(uid,questions,{newAttempt=false}={})=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:newAttempt&&prosodyScoring?azure.PRONSCORE_PROSODY_VERSION:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
     ...(newAttempt&&prosodyScoring?{deliveryScoreScale:speakingReport.MIDPOINT_DELIVERY_SCALE}:{}),
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,

@@ -144,7 +144,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
       const strict = q.type !== 'asq' && fluencyPolicy === contextualFluency.QUICK_RECOVERY_VERSION;
       const singleReview = q.type === 'asq' ? undefined : contextualFluency.contentVersionFor(fluencyPolicy);
       const bandPolicy=savedDelivery??require('../speaking-delivery').STRICT_VERSION;
-      const prosodyDelivery=bandPolicy===require('../speaking-delivery').PRACTICE_PROSODY_VERSION;
+      const prosodyDelivery=require('../speaking-delivery').prosodyPolicy(bandPolicy);
+      const compositeDelivery=bandPolicy===require('../speaking-delivery').PRONSCORE_PROSODY_VERSION;
       const nativeDelivery=Boolean(nativeAzureFeedback&&singleReview&&bandPolicy===require('../speaking-delivery').STRICT_VERSION);
       if ((strict || singleReview) && contentOnly) return failed('content-unavailable');
       if(completionPolicy===require('./aggregation').COMPLETION_POLICY&&stages.transcription?.status!=='complete'&&quietRecording(recording)){
@@ -234,6 +235,8 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
           if (!trait) continue;
           if(prosodyDelivery){
             if(!Number.isFinite(trait.raw)||trait.raw<0||trait.raw>100||key==='fluency'&&trait.measure!=='prosody')continue;
+            if(compositeDelivery&&(raw.deliveryVersion!==bandPolicy||
+                key==='pronunciation'&&trait.raw!==trait.pronScore))continue;
             trait.score=trait.raw/20;
           }
           traits[key] = trait;

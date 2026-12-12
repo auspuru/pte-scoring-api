@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {cap} = require('../rts-practice-content');
-const {PRACTICE_PROSODY_VERSION} = require('../speaking-delivery');
+const {PRONSCORE_PROSODY_VERSION} = require('../speaking-delivery');
 const {confirmed,SINGLE_REVIEW_V3} = require('../speaking-pearson-content');
 const questions = require('../content/user-rts-20261124.json');
 
@@ -84,9 +84,9 @@ test('Recording-based practice persists and reopens the capped café score witho
     azureComparisonAvailable:false,
     assessDelivery:async (_, {bandPolicy})=>{
       deliveryCalls++;
-      assert.equal(bandPolicy,PRACTICE_PROSODY_VERSION);
+      assert.equal(bandPolicy,PRONSCORE_PROSODY_VERSION);
       return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:bandPolicy,
-        pronunciation:{score:4,raw:96},fluency:{score:5,raw:95,measure:'prosody'},
+        pronunciation:{score:4,raw:96,pronScore:96},fluency:{score:5,raw:95,measure:'prosody'},
         deliveryEvidence:{sufficient:true}};
     }
   });

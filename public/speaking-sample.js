@@ -156,13 +156,86 @@
       timer=setTimeout(()=>done(Error('Recording seek timed out')),8000);
     });
   }
+  const accentNames = {
+    'en-US':'American English', 'en-AU':'Australian English', 'en-GB':'British English',
+    'en-CA':'Canadian English', 'en-IN':'Indian English', 'en-ZA':'South African English',
+    'en-NZ':'New Zealand English', 'en-IE':'Irish English', 'en-NG':'Nigerian English',
+    'en-KE':'Kenyan English', 'en-HK':'Hong Kong English', 'en-SG':'Singapore English'
+  };
+  const scheduleClips = {'en-US':'us', 'en-AU':'au', 'en-GB':'uk'};
+  const wordPattern = /^[a-z]+(?:['’–-][a-z]+)*$/i;
+  const referencePlayers = new WeakMap();
+
+  function wordReference(word) {
+    if (typeof word !== 'string' || word.length > 60 || !wordPattern.test(word)) return '';
+    const text = escapeHtml(word);
+    const recorded = word.toLowerCase() === 'schedule';
+    return '<div class="speaking-word-reference" data-speaking-word="'+text+'">'
+      + '<button type="button" class="portal-button speaking-word-play" data-speaking-accent="en-US" aria-label="Play '+text+' in American English">▶ '+text+'</button>'
+      + '<span class="speaking-word-status" role="status"></span>'
+      + '<details class="speaking-accent-options"><summary>Compare English accents</summary>'
+      + '<label>English accent <select aria-label="English accent for '+text+'">'
+      + Object.entries(accentNames).map(([locale,label]) => '<option value="'+locale+'">'+label+'</option>').join('')
+      + '</select></label> <button type="button" class="portal-button" data-speaking-accent="selected">Listen</button>'
+      + '<p>For words without a recording, playback uses an English voice available on your device.</p>'
+      + (recorded?'<details><summary>Recording credits</summary><p>Wikimedia Commons recordings. American English by Dvortygirl (CC BY-SA 3.0), Australian English by Commander Keane (CC BY-SA 4.0), and British English by Soundguys (CC BY-SA 4.0).</p></details>':'')
+      + '</details></div>';
+  }
+
+  function stopWordReference(root) {
+    referencePlayers.get(root)?.stop();
+    referencePlayers.delete(root);
+  }
+
+  function playWordReference(root, button) {
+    const panel = button.closest('[data-speaking-word]');
+    const word = panel?.dataset.speakingWord;
+    const locale = button.dataset.speakingAccent === 'selected'
+      ? panel?.querySelector('select')?.value : button.dataset.speakingAccent;
+    const status = panel?.querySelector('[role="status"]');
+    if (!status || !word || word.length > 60 || !wordPattern.test(word) || !Object.hasOwn(accentNames,locale)) return;
+    const view = root.ownerDocument.defaultView;
+    const synthesizer = view?.speechSynthesis;
+    const name = accentNames[locale];
+    const file = word.toLowerCase() === 'schedule' && scheduleClips[locale];
+    stopWordReference(root);
+    replayRequests.delete(root);
+    for (const audio of root.querySelectorAll('audio')) if (audio.paused === false) audio.pause();
+    let active = true;
+    const ready = () => { if (active && status.isConnected) status.textContent = 'Playing '+name+(file?'.':' device voice.'); };
+    const ended = () => { if (active) status.textContent = ''; };
+    const failed = () => { if (active) status.textContent = name+' audio is unavailable for this word on this device.'; };
+    if (file && view?.Audio) {
+      const audio = new view.Audio('/pronunciation-audio/schedule-'+file+'.ogg');
+      referencePlayers.set(root,{stop(){ active = false; audio.pause(); status.textContent=''; }});
+      audio.addEventListener('ended',ended,{once:true});
+      audio.play().then(ready,failed);
+      return;
+    }
+    const voices = synthesizer?.getVoices().filter(voice => voice.lang.replace('_','-').toLowerCase() === locale.toLowerCase()) || [];
+    const voice = voices.find(item => item.localService) || voices[0];
+    if (!voice || !view.SpeechSynthesisUtterance) { failed(); return; }
+    const utterance = new view.SpeechSynthesisUtterance(word);
+    utterance.lang = locale;
+    utterance.voice = voice;
+    utterance.onstart = ready;
+    utterance.onend = ended;
+    utterance.onerror = failed;
+    referencePlayers.set(root,{stop(){ active = false; synthesizer.cancel(); status.textContent=''; }});
+    status.textContent = 'Loading '+name+' device voice…';
+    synthesizer.speak(utterance);
+  }
+
   function bindReplay(root,{resolveAudio}={}) {
     if (!root?.addEventListener || boundPlayers.has(root)) return;
     boundPlayers.add(root);
     root.addEventListener('click',async event=>{
+      const word=event.target.closest?.('button[data-speaking-accent]');
+      if (word && root.contains(word)) { playWordReference(root,word); return; }
       const link=event.target.closest?.('a[data-speaking-replay]');
       if (!link || !root.contains(link)) return;
       event.preventDefault();
+      stopWordReference(root);
       const playerId=link.dataset.speakingReplay,start=Number(link.dataset.start),end=Number(link.dataset.end);
       if (!safePlayerId(playerId)||!validRange(start,end)) return;
       const container=root.querySelector('#'+playerId),ticket={};
@@ -216,8 +289,12 @@
     const strength=evidence.find(row=>row?.kind==='strength');
     const issues=evidence.filter(row=>row?.kind==='score-impact');
     const cues=evidence.filter(row=>row?.kind==='practice-cue').slice(0,3);
-    const show=row=>'<p>'+replayLink(playerId,row.start,row.end)+(row.phrase?' <mark>'+escapeHtml(row.phrase)+'</mark>':'')+
-      (row.observation||row.impact?' '+escapeHtml([row.observation,row.impact].filter(Boolean).join(' ')):'')+'</p>';
+    const show=row=>{
+      const word = label==='Pronunciation' && row.kind==='practice-cue' && wordReference(row.phrase);
+      return '<div class="speaking-feedback-evidence">'+replayLink(playerId,row.start,row.end)
+        +(word || (row.phrase?' <mark>'+escapeHtml(row.phrase)+'</mark>':''))
+        +(row.observation||row.impact?' <span>'+escapeHtml([row.observation,row.impact].filter(Boolean).join(' '))+'</span>':'')+'</div>';
+    };
     const displayed=deliveryMark(trait);
     const mark=displayed?.reason||displayed?.descriptor;
     const step=trait?.coaching||trait?.nextStep;

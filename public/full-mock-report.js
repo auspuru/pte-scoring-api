@@ -108,14 +108,12 @@
         const display=imageSample.contentMark(value,maximum);
         return [key,{label,value:display.score,maximum:display.maximum}];
       }
-      const detail=key==='pronunciation'&&row&&Object.hasOwn(row,'pronScore90')
-        ? 'PronScore: '+(Number.isFinite(row.pronScore90)?row.pronScore90+'/90':'Unavailable') : undefined;
       if(scaledSpeaking&&(key==='pronunciation'||key==='fluency')){
         if(feedback.gated)return [key,{label,value:'Not scored',maximum:null}];
         if(item.status==='assessed'&&row?.score90==null)return [key,{label,value:'Not assessed',maximum:null}];
-        return [key,{label,value:row?.score90??null,maximum:90,detail}];
+        return [key,{label,value:row?.score90??null,maximum:90}];
       }
-      return [key,{label,value,maximum,detail}];
+      return [key,{label,value,maximum}];
     }));
     const traitRow = () => layout.traits(Object.values(marks));
     const markLabel = row => {

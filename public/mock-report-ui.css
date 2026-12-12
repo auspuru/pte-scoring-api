@@ -30,3 +30,30 @@
 @media(max-width:560px){.swt-mock-section>h4{padding:12px;font-size:16px}.swt-mock-section>div{padding:13px}.swt-mock-answer{font-size:14px}.swt-mock-feedback{gap:14px}}
 
 .ipr-trait:has(.ipr-trait-detail){display:inline-grid;grid-template-columns:auto auto auto;justify-items:start}.ipr-trait-detail{grid-column:1/-1}
+
+.speaking-feedback-evidence {
+  margin-block: .75rem;
+}
+.speaking-word-reference .speaking-word-play {
+  background: #e2d8ff;
+  color: #402893;
+  min-height: 36px;
+  padding: .2rem .55rem;
+}
+.speaking-word-reference .speaking-word-play:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.speaking-word-status {
+  display: block;
+}
+.speaking-accent-options {
+  margin-block: .4rem;
+}
+.speaking-accent-options summary {
+  cursor: pointer;
+}
+.speaking-accent-options select {
+  max-width: 100%;
+  font: inherit;
+}

@@ -58,7 +58,7 @@ function exclusionFor(a,q,index){
 }
 function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
-  const prosodyScoring=bandPolicy===delivery.PRACTICE_PROSODY_VERSION;
+  const prosodyScoring=delivery.prosodyPolicy(bandPolicy);
   const azureOnly=!!fluency.contentVersionFor(policy);
   const effective=strict?original:manual.effective(response,provider),values={},missing=[],manualTraits=[];
   for(const name of ['pronunciation','fluency']){
@@ -72,7 +72,7 @@ function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale){
       (name==='fluency'?trait?.fluencyPolicy===policy:pearsonPronunciation(response)?.score===score);
     const prosodyConfirmed=!prosodyScoring||override||
       recordingMatchedAzure&&original.deliveryVersion===bandPolicy&&bounded(trait?.raw,100)&&
-      (name!=='fluency'||trait.measure==='prosody');
+      (name==='fluency'?trait.measure==='prosody':bandPolicy!==delivery.PRONSCORE_PROSODY_VERSION||trait.raw===trait.pronScore);
     const valid=vetted&&prosodyConfirmed&&Number.isInteger(score)&&bounded(score,5)&&(trait.maximum==null||number(trait.maximum)===5)&&!unavailable(trait)
       &&(override||original?.status==='assessed'&&!unavailable(original)&&fresh&&original.deliveryEvidence?.sufficient!==false);
     values[name]=valid?score:null;
@@ -94,7 +94,7 @@ function confirmedInsufficientSpeech(q,response,provider,bandPolicy){
     ||response.transcriptionStatus!=='assessed'||!response.transcript?.trim()
     ||evidence?.sufficient!==false||!Number.isFinite(evidence.durationSeconds)||evidence.durationSeconds<=0
     ||!Number.isInteger(evidence.spokenWords)||evidence.spokenWords<1||result.deliveryFailureTraits?.length)return false;
-  if(bandPolicy===delivery.PRACTICE_PROSODY_VERSION&&
+  if(delivery.prosodyPolicy(bandPolicy)&&
     (result.deliveryVersion!==bandPolicy||result.fluency?.measure!=='prosody'))return false;
   for(const name of ['pronunciation','fluency'])if(!bounded(result[name]?.raw,100)||unavailable(result[name]))return false;
   const expected=require('./speaking-delivery').deliveryEvidence(q,response.transcript,evidence.durationSeconds,{contentIndependent:true});

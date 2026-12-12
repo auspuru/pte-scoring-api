@@ -201,7 +201,9 @@ const imageFeedbackPins = require('../content/full-mock/practice-image-feedback-
 const practiceNextPins = require('../content/full-mock/practice-next-compatible-pins.json');
 const retiredAudioReviewPins = require('../content/full-mock/retired-audio-review-compatible-pins.json');
 const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatible-pins.json');
+const pronunciationCompositePins = require('../content/full-mock/pronunciation-composite-compatible-pins.json');
 const recentSourcePins = [
+  pronunciationCompositePins,
   // Vocabulary transport and individual practice timing do not change mock scoring.
   ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json'),
   // Keep the exact post-Kokoro snapshot and its predecessor available to saved attempts.
@@ -1112,7 +1114,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
   const useProsody=prosodyDelivery&&paper.module!=='listening';
   const currentConfiguration=useProsody?{...providerConfiguration,delivery:{...providerConfiguration.delivery,
-    locale:'en-US',version:require('../speaking-delivery').PRACTICE_PROSODY_VERSION}}:providerConfiguration;
+    locale:'en-US',version:require('../speaking-delivery').PRONSCORE_PROSODY_VERSION}}:providerConfiguration;
   const currentSnapshot = snapshot(currentConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
   const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration);
   const previousConfiguration = previousAdapters && previousProviderConfiguration;
@@ -1130,12 +1132,15 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const current = isActivePaper ? currentSnapshot : build(currentConfiguration);
     const previous = previousConfiguration ? build(previousConfiguration) : null;
     const beforeProsody=useProsody?build(providerConfiguration):null;
+    const beforePronunciationComposite=useProsody?build({...currentConfiguration,delivery:{
+      ...currentConfiguration.delivery,version:require('../speaking-delivery').PRACTICE_PROSODY_VERSION
+    }}):null;
     const archived = historical.map(entry => ({ adapters:entry.adapters, snapshot:build(entry.providerConfiguration), resumeWithoutSnapshot:entry.resumeWithoutSnapshot }));
     const resume = archived.find(entry => entry.resumeWithoutSnapshot === true)
       ?? { snapshot:previous ?? beforeProsody ?? current, adapters:previous ? previousAdapters : adapters };
     const preRts = preRtsSources ? deepFreeze({ ...resume.snapshot, scoringSources:preRtsSources }) : null;
     return [paperHash, { current, hash: digest(current), compatibleAdapters: new Map(), preRts, preRtsHash: preRts && digest(preRts),
-      preRtsAdapters:resume.adapters, previous, beforeProsody, historical:archived, legacy:legacy ? build(legacy) : null }];
+      preRtsAdapters:resume.adapters, previous, beforeProsody, beforePronunciationComposite, historical:archived, legacy:legacy ? build(legacy) : null }];
   }));
   const independent = require('./independent-recovery').createRunner({store,now,assemble,validate,assess:assessWithSnapshot,
     config:paper.module==='listening'?null:independentRecovery});
@@ -1148,7 +1153,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       if (cached) return cached;
       // Reuse a verified match for subsequent scoring stages of the same
       // frozen snapshot. Its integrity is still checked on every read.
-      const candidates = [[trusted.current, adapters], [trusted.beforeProsody, adapters], [trusted.previous, previousAdapters],
+      const candidates = [[trusted.current, adapters], [trusted.beforePronunciationComposite, adapters], [trusted.beforeProsody, adapters], [trusted.previous, previousAdapters],
         ...(trusted.historical || []).map(value => [value.snapshot, value.adapters]), [trusted.legacy, legacyAdapters]];
       for (const [candidate, adapter] of candidates) {
         if (candidate && (saved.snapshotHash===digest(candidate)||compatibleTransportUpgrade(saved.snapshot,candidate))) {
@@ -1357,7 +1362,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
-            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, mockPronScorePins[0].previousFiles['full-mock/adapters.js'].sha256, retiredAudioReviewPins.previousFiles['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
+            legacyDelivery:![currentSnapshot.scoringSources.files['full-mock/adapters.js']?.sha256, pronunciationCompositePins.previousFiles['full-mock/adapters.js'].sha256, mockPronScorePins[0].previousFiles['full-mock/adapters.js'].sha256, retiredAudioReviewPins.previousFiles['full-mock/adapters.js']?.sha256, nativeAzurePins.previousFiles['full-mock/adapters.js'].sha256, deliveryDeadlinePins.previousFiles['full-mock/adapters.js']?.sha256, deliveryTraitRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, confirmedRateLimitPins.previousFiles['full-mock/adapters.js']?.sha256, deadlinePins.previousFiles['full-mock/adapters.js']?.sha256, independentRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, historicalRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, completeCoveragePins.previousFiles['full-mock/adapters.js']?.sha256, reportRecoveryPins.previousFiles['full-mock/adapters.js']?.sha256, speakingVersionPins.previousFiles['full-mock/adapters.js']?.sha256, evidenceReviewPins.previousFiles['full-mock/adapters.js']?.sha256, deliveryReviewPins.previousFiles['full-mock/adapters.js']?.sha256, naturalPausePins.previousFiles['full-mock/adapters.js']?.sha256, singleReviewAzurePins.previousFiles['full-mock/adapters.js']?.sha256, quickRecoveryFluencyPins.previousFiles['full-mock/adapters.js']?.sha256, writingDescriptorPins.previousFiles['full-mock/adapters.js']?.sha256, fluencySecondReviewPins.previousFiles['full-mock/adapters.js']?.sha256, praatPins.previousFiles['full-mock/adapters.js']?.sha256, fluencyPins.previousFiles['full-mock/adapters.js']?.sha256, sstVocabularyPins.previousFiles['full-mock/adapters.js']?.sha256, sstCoachingPins.previousFiles['full-mock/adapters.js']?.sha256, SWT_VOCABULARY_UPGRADE.previousFiles['full-mock/adapters.js']?.sha256, PREVIOUS_SWT_SOURCES.files['full-mock/adapters.js'].sha256, require('../content/full-mock/di-number-context-previous-sources.json').files['full-mock/adapters.js'].sha256].includes(state.assessment.snapshot.scoringSources.files['full-mock/adapters.js']?.sha256),
             sstCoaching:!!state.assessment.snapshot.scoringSources.files['sst-coverage.js'],
             sstVocabularyAccuracy:!!state.assessment.snapshot.scoringSources.files['sst-vocabulary-policy.js'],
             legacySstForm: state.assessment.snapshot.scoringSources.files['writing-lab-scoring.js']?.version !== currentSnapshot.scoringSources.files['writing-lab-scoring.js']?.version,
@@ -1553,7 +1558,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       ?? (pin && fluencyHashes.includes(pin.sha256) ? pin.version : undefined);
     const singleEssayReview = state.assessment.snapshot.scoringSources.files['essay-assessment-service.js']?.version === require('../essay-assessment-service').SINGLE_REVIEW_VERSION;
     const configuredDelivery=state.assessment.snapshot.configuration.delivery.version;
-    const savedDelivery=configuredDelivery===require('../speaking-delivery').PRACTICE_PROSODY_VERSION
+    const savedDelivery=require('../speaking-delivery').prosodyPolicy(configuredDelivery)
       ? configuredDelivery : state.assessment.snapshot.scoringSources.files['speaking-delivery.js']?.version;
     const nativeAzureFeedback=[nativeAzurePins.currentFiles,nativeAzurePins.prosodySdk.currentFiles].some(files=>
       state.assessment.snapshot.scoringSources.files['azure-continuous-delivery.js']?.sha256===files['azure-continuous-delivery.js']);

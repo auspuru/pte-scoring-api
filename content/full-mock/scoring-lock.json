@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "5fa0227950941f70e693ae166655f332191763fc",
-  "checkedAt": "2026-12-11",
-  "scope": "Preserve saved Full Mock snapshots across vocabulary transport and individual untimed Reading changes.",
+  "baseCommit": "9c138fc96010f1c473e844b80aedcf25cc60381b",
+  "checkedAt": "2026-12-12",
+  "scope": "Use Azure PronScore for new speaking attempts and retain the exact historical AccuracyScore policy.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "2efcf2ba5b033a93a755a78521e03aaa81cc80821f2af1170307b173dbc69d9f",
+        "sha256": "5aded8c2f4e9d57c00be42c9492189a22bcb37ed153cebbf5789071356465b05",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "0c634b2d01b79e066c052349f5c619afd08de4cddcaa0c2ec82bdc251ce1b7c6",
+        "sha256": "612ed9cdcf3a7f4fa3ef40a81bf45cfc218d9bb0a5121199e0c33b3429a8e76a",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "0bfdb6662f354e436b80d7f53db9dd2e4d6b454a6f54203c3f375da5fe99b565",
+        "sha256": "d40b524e2a72deb1a5209b239587e9e12075fbab3c6d980ae79abab395f3cf8a",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "450d3c0734b924a54aed6d08ebe4b92409d28112d44abd8111020624ce00f1dd",
+        "sha256": "553e7a081f1c9c4e4f8bb6dc6ab86850cd56b972ef8154c3a98cd7b5f96596d8",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "49d309f78ce31f08b08146c822dbb8d09b1c6dce75e955bb033c0663ded0cfa8",
+        "sha256": "a968878be59b9d4e46a45a1ce1369223db748961dc2e0e367784f9b0326055de",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "aebb2d8b96914fd51e75175c832cd72cea55ae131ff7a31fff3c352f2e9c8475",
+        "sha256": "092f299dc713810f1a8dfd92c403891c0118e06c271d636cac2de35f3fed0faf",
         "version": null
       },
       "speaking-pearson-content.js": {

@@ -34,7 +34,9 @@ test('The reviewed practice controllers retain token ordering and the exact capt
  const pins={...preservation.practiceFeedbackUpdates.files,...preservation.practiceNextUpdate.files,
   ...preservation.singleReviewAzureUpdate.files,...preservation.speakingReplayUpdate.files,...preservation.completeMockCoverage.files,
   ...preservation.speakingRecordingReliability.files,...preservation.strictAzureDelivery.files,...preservation.practiceProsodyFeedback.files,...preservation.portalReleaseBaseline.files,...preservation.readAloudPronunciation.files,
-  ...preservation.kokoroPracticePlayback.files};
+  ...preservation.kokoroPracticePlayback.files,
+  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json')[0].currentFiles,
+  ...preservation.pronunciationCompositeFeedback.files};
  for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
   const source=fs.readFileSync(path.join(root,file),'utf8');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'),pins[file],file);

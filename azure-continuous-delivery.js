@@ -107,13 +107,18 @@ async function assessRecording(recording, { assess = assessWav, prepare = delive
     const transcript=segments.map(segment=>segment.transcript||'').join(' ').trim();
     const evidence=delivery.deliveryEvidence(question,transcript,seconds,{contentIndependent:true});
     const assessed=delivery.aggregate(segments,{evidence,bandPolicy,questionType:question?.type});
+    if(bandPolicy===delivery.PRONSCORE_PROSODY_VERSION&&Number.isInteger(assessed.pronunciation.score)){
+      const words=segments.flatMap(item=>item.words||[]).filter(word=>
+        Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.start>=0&&word.end>word.start&&word.end<=seconds);
+      assessed.pronunciation.evidence=delivery.pronunciationFeedback(words,{azureOnly:true,usesPronScore:true});
+    }
     const recognized=segments.reduce((total,segment)=>total+segment.weight,0);
     const audible=audibleSpan(wav);
     // The whole stream reached Azure and the session finished. Coverage helps
     // explain its result, but does not override a confirmed native score.
     if(audible>0)assessed.deliveryEvidence.azureRecognizedFraction=Math.min(1,recognized/audible);
     const labels=segments.map(segment=>segment.monotone).filter(value=>typeof value==='boolean');
-    return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.raw,fluency:assessed.fluency.raw,
+    return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.accuracy,fluency:assessed.fluency.raw,
       prosody:assessed.pronunciation.prosody,monotone:labels.length?labels.includes(true):null}};
   }
   const assessed = delivery.aggregate(segments);

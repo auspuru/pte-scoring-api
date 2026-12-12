@@ -469,10 +469,10 @@ test('Strict Azure Speaking Mock preserves historical marks without exposing raw
  assert.match(h.nodes.get('sm-result-rows').innerHTML,/<td>4\/6<\/td><td>86\.8\/90 \/ 82\/90<\/td>/);
  const feedback=h.nodes.get('sm-review-details').innerHTML;
  assert.match(feedback,/Content <strong>4\/6<\/strong>/);
- assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong><small>PronScore: 76\.1\/90<\/small>/);
+ assert.match(feedback,/Pronunciation<strong>86\.8\/90<\/strong>/);
  assert.match(feedback,/Oral fluency<strong>82\/90<\/strong>/);
  assert.match(feedback,/data-start="1.3" data-end="2.75"[^]*?<mark>notes … class<\/mark>/);
- assert.doesNotMatch(feedback,/81\.6|Raw Azure|\/100/);
+ assert.doesNotMatch(feedback,/81\.6|Raw Azure|PronScore:|\/100/);
  const saved=await h.lab.store.get('alice',id),present=require('../speaking-mock').present;
  const scored=present(saved);
  delete saved.responses[index].azure.pronunciation.prosody;
