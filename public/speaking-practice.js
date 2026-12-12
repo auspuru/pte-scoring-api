@@ -64,8 +64,120 @@
     let host,catalog,owner='',activeType='',attempt=null,serial=0,visible=false,busy=false,saveQueue=Promise.resolve();
     let phase='idle',deadline=0,clockId,promptAudio,stream,recorder,playbackUrl='',playbackBlob,playbackRequest,uploadBlob=null,notice='';
     let practiceMode='timed',promptRequest,promptSource='',promptAttemptId='',promptSkipped=false,reviewQuestionId='';
+    let preview = null;
+    function previewButton(question) {
+      if (question.type !== 'ra') return '';
+      return '<button type="button" class="portal-button" data-ra-preview="'+esc(question.id)+'">Listen to sample</button>';
+    }
+    function closePreview() {
+      if (!preview) return;
+      const {dialog, stop} = preview;
+      preview = null;
+      stop();
+      dialog.close();
+      dialog.remove();
+    }
+    async function previewPassage(id) {
+      if (busy || attempt || activeType !== 'ra' || preview) return;
+      const q = catalog.questions.find(item => item.type === 'ra' && item.id === id);
+      if (!q) return;
+      const dialog = doc.createElement('dialog');
+      dialog.className = 'ra-preview';
+      dialog.setAttribute('aria-labelledby','ra-preview-title');
+      dialog.innerHTML = '<h3 id="ra-preview-title">'+esc(q.title)+'</h3>'
+        + '<p class="speaking-footnote">Listen as often as you like before starting. Select a word for American pronunciation.</p>'
+        + '<div class="speaking-read-aloud-passage"></div>'
+        + '<div class="ra-preview-controls"><label>Accent <select name="accent"><option value="en-us">American English · Kokoro</option><option value="en-gb">British English · Kokoro</option></select></label>'
+        + '<label>Speed <select name="rate"><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option value="1" selected>1×</option></select></label></div>'
+        + '<p role="status">Loading passage…</p><div class="ra-preview-controls"><button type="button" class="portal-button" data-listen disabled>Play sample</button>'
+        + '<button type="button" class="portal-button" data-close>Close</button><button type="button" class="portal-button primary" data-speaking-question="'+esc(id)+'">Start attempt</button></div>';
+      const status = dialog.querySelector('[role=status]');
+      const accent = dialog.querySelector('[name=accent]');
+      const speed = dialog.querySelector('[name=rate]');
+      const play = dialog.querySelector('[data-listen]');
+      const speech = env.speechSynthesis;
+      const voices = new Map();
+      let audio, utterance;
+      function stop() {
+        stopPronunciation();
+        audio?.pause();
+        audio = null;
+        if (utterance) {
+          utterance = null;
+          speech.cancel();
+        }
+        play.textContent = 'Play sample';
+      }
+      function listVoices() {
+        if (!speech || !env.SpeechSynthesisUtterance) return;
+        const available = speech.getVoices();
+        for (const [locale, label] of [['en-au','Australian'],['en-in','Indian'],['en-za','South African']]) {
+          const voice = available.find(v => v.lang.toLowerCase().replace('_','-') === locale);
+          if (!voice || voices.has(locale)) continue;
+          voices.set(locale,voice);
+          const option = doc.createElement('option');
+          option.value = locale;
+          option.textContent = label+' English · device voice';
+          accent.append(option);
+        }
+      }
+      preview = {dialog,id,stop(){
+        speech?.removeEventListener?.('voiceschanged',listVoices);
+        stop();
+      }};
+      dialog.querySelector('[data-close]').onclick = closePreview;
+      dialog.oncancel = event => { event.preventDefault(); closePreview(); };
+      host.append(dialog);
+      dialog.showModal();
+      listVoices();
+      speech?.addEventListener?.('voiceschanged',listVoices);
+      try {
+        const response = await env.fetch('/assets/ra-preview/passages.json');
+        if (!response.ok) throw Error();
+        const passages = await response.json();
+        if (preview?.dialog !== dialog) return;
+        const text = passages[id];
+        if (!Object.hasOwn(passages,id) || typeof text !== 'string') throw Error();
+        dialog.querySelector('.speaking-read-aloud-passage').innerHTML = passageMarkup({type:'ra',text});
+        status.textContent = '';
+        play.disabled = false;
+        accent.onchange = speed.onchange = () => { stop(); status.textContent = ''; };
+        play.onclick = () => {
+          const playing = audio || utterance;
+          stop();
+          status.textContent = '';
+          if (playing) return;
+          play.textContent = 'Stop sample';
+          const voice = voices.get(accent.value);
+          const sample = voice ? new env.SpeechSynthesisUtterance(text)
+            : new env.Audio('/assets/ra-preview/'+encodeURIComponent(id)+'-'+accent.value+'.mp3');
+          const finish = failed => {
+            if (sample !== audio && sample !== utterance) return;
+            audio = utterance = null;
+            play.textContent = 'Play sample';
+            status.textContent = failed ? 'Playback failed. Try another accent or replay the sample.' : '';
+          };
+          sample.onerror = () => finish(true);
+          if (voice) {
+            utterance = sample;
+            sample.lang = voice.lang;
+            sample.voice = voice;
+            sample.rate = Number(speed.value);
+            sample.onend = () => finish(false);
+            speech.speak(sample);
+          } else {
+            audio = sample;
+            sample.playbackRate = Number(speed.value);
+            sample.onended = () => finish(false);
+            sample.play().catch(() => finish(true));
+          }
+        };
+      } catch {
+        if (preview?.dialog === dialog) status.textContent = 'Sample unavailable. Close and reopen to retry.';
+      }
+    }
     let wordUtterance=null,wordAudio=null,selectedPronunciation=null;
-    const canPronounce=()=>attempt?.question.type==='ra'&&phase!=='recording';
+    const canPronounce=()=>!!preview||attempt?.question.type==='ra'&&phase!=='recording';
     function stopPronunciation(){
       selectedPronunciation?.setAttribute('aria-pressed','false');
       selectedPronunciation=null;
@@ -81,6 +193,8 @@
       }
     }
     function pronounce(button){
+      preview?.stop();
+      const questionId=preview?.id||attempt.questionId;
       const word=button.textContent;
       const speech=env.speechSynthesis;
       stopPronunciation();
@@ -89,11 +203,14 @@
       selectedPronunciation=button;
       button.setAttribute('aria-pressed','true');
       const fallback=()=>{
-        const url='/speaking-pronunciation/'+encodeURIComponent(attempt.questionId)+'?word='+encodeURIComponent(word);
+        const url='/speaking-pronunciation/'+encodeURIComponent(questionId)+'?word='+encodeURIComponent(word);
         const audio=new env.Audio(url);
         wordAudio=audio;
         audio.play().catch(()=>{
-          if(wordAudio===audio)message('Pronunciation could not play. Select the word to try again.');
+          if(wordAudio!==audio)return;
+          const error='Pronunciation could not play. Select the word to try again.';
+          if(preview)preview.dialog.querySelector('[role=status]').textContent=error;
+          else message(error);
         });
       };
       try{
@@ -213,6 +330,7 @@
       }catch{stopLevel();}
     }
     function clearAudio(keepCue=false) {
+      closePreview();
       stopPronunciation();
       referencePlayer?.stop();
       doc.getElementById('speaking-reference-player')?.pause?.();
@@ -249,6 +367,7 @@
       for(const audio of host?.querySelectorAll?.('audio')||[])audio.pause();
     }
     function chrome(content, repeatReview=false) {
+      closePreview();
       stopPronunciation();
       referencePlayer?.stop();
       doc.getElementById('speaking-reference-player')?.pause?.();
@@ -301,7 +420,7 @@
             const history=await loadHistory();if(!valid(ticket,user)||!visible)return;
             const saved=history.filter(a=>a.questionId===target.id&&matchingMode(a)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
             if(saved)return resume(saved.id,{capture:false});
-            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+'<p>'+esc(target.instruction)+'</p><button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
+            attempt=null;phase='idle';chrome(studio.heading('Speaking',catalog.types[type].name,target.title||target.id)+'<p>'+esc(target.instruction)+'</p>'+previewButton(target)+'<button class="portal-button primary" data-speaking-question="'+esc(target.id)+'">Start question</button><button class="portal-button" data-speaking-action="list">Question list</button>');return;
           }
           attempt=null;releasePlayback();phase='idle';await start(target.id);return;
         }
@@ -363,6 +482,7 @@
           status,
           detail:q.predictionSource?'Weekly Prediction':'',
           actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
+            +previewButton(q)
             +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
             +(draft?'<button type="button" class="portal-button practice-library-resume" data-speaking-resume-question="'+esc(q.id)+'" data-speaking-attempt="'+esc(draft.id)+'">Resume draft</button>':'')
         };
@@ -1060,6 +1180,7 @@
     }
     const canHearReference=()=>!busy&&['idle','ready','preparing','error','paused'].includes(phase);
     function record() {
+      closePreview();
       referencePlayer?.stop();
       doc.getElementById('speaking-reference-player')?.pause?.();
       env.clearInterval(clockId);if(!visible||doc.hidden||!stream){clearAudio();phase='idle';refreshControls();return;}
@@ -1275,12 +1396,14 @@
     }
     async function click(e) {
       const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+      if(d.raPreview)return previewPassage(d.raPreview);
       if(d.speakingPronounce!==undefined){if(canPronounce())pronounce(b);return;}
       if(d.speakingMode&&!attempt&&['timed','untimed'].includes(d.speakingMode)){practiceMode=d.speakingMode;try{env.localStorage.setItem('ipt-speaking-mode:'+owner,practiceMode);}catch{}const opened=library();host.querySelector('.practice-timed-switch')?.focus({preventScroll:true});return opened;}
       if(d.speakingPage!==undefined&&!attempt){filters().page=Number(d.speakingPage)||0;renderLibraryList();return;}
       if(d.speakingAction==='clear-filters'&&!attempt){libraryFilters.delete(activeType);return library();}
       if(d.speakingMove!==undefined&&!(e.detail>1))return moveQuestion(Number(d.speakingMove));
       if(d.speakingQuestion){
+        closePreview();
         if(!attempt&&!reviewQuestionId)rememberQuestionList(d.speakingQuestion,'practise');
         return openSelectedQuestion(d.speakingQuestion,{fresh:true});
       }

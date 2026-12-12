@@ -176,3 +176,21 @@
   padding: .65rem;
   font: inherit;
 }
+
+.ra-preview {
+  color:var(--ink);
+  background:var(--bg-card,white);
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:clamp(16px,4vw,32px);
+  width:min(42rem,92vw);
+  box-sizing:border-box;
+  max-height:88dvh;
+  overflow:auto;
+}
+.ra-preview::backdrop {background:rgb(15 23 42 / 50%)}
+.ra-preview h3 {margin-top:0}
+.ra-preview .speaking-read-aloud-passage {line-height:1.9;margin-block:1rem}
+.ra-preview-controls {display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.ra-preview-controls label {display:grid;gap:4px;max-width:100%}
+.ra-preview-controls select {color:inherit;background:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;max-width:100%}

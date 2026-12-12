@@ -57,3 +57,17 @@ test('playing another word replaces the previous selection and pauses passage au
   assert.equal(second.selected, 'false');
   assert.equal(players[1].playing, false);
 });
+
+test('individual Read Aloud samples cover the exact practice bank in both Kokoro accents', () => {
+  const folder = path.join(__dirname, '../public/assets/ra-preview');
+  const questions = require('../content/speaking-bank').questions.filter(q => q.type === 'ra');
+  const passages = JSON.parse(fs.readFileSync(path.join(folder, 'passages.json'), 'utf8'));
+  assert.deepEqual(passages, Object.fromEntries(questions.map(q => [q.id, q.text])));
+  for (const {id} of questions) {
+    for (const locale of ['en-us', 'en-gb']) {
+      const file = path.join(folder, id + '-' + locale + '.mp3');
+      const bytes = fs.readFileSync(file);
+      assert.ok(bytes.length > 28000 && bytes.toString('ascii', 0, 3) === 'ID3', file);
+    }
+  }
+});
