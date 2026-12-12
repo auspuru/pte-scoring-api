@@ -30,6 +30,8 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const assessment=state.assessment,sourceSnapshot=assessment.snapshot.scoringSources;
  const compatibility=[
   require('../content/full-mock/pronunciation-composite-compatible-pins.json'),
+  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json'),
+  ...require('../content/full-mock/kokoro-practice-compatible-pins.json'),
   require('../content/full-mock/rajdeep-publication-compatible-pins.json'),
   ...require('../content/full-mock/mock-pronscore-compatible-pins.json'),
   require('../content/full-mock/practice-score-privacy-compatible-pins.json'),

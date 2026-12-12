@@ -1,0 +1,156 @@
+button.practice-vocabulary-word {
+  appearance: none;
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.practice-vocabulary-word:hover,
+.practice-vocabulary-word[aria-expanded="true"] {
+  background: rgba(58, 115, 163, 0.16);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.practice-vocabulary-word:focus-visible,
+.practice-vocabulary-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.practice-vocabulary-card {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin-block: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--swt-border, #c1cdd2);
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.practice-vocabulary-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--ipt-surface, #fff);
+  color: var(--ink, #171717);
+  box-shadow: 0 6px 24px rgba(15, 35, 55, 0.18);
+}
+
+.practice-vocabulary-card p {
+  margin: 0;
+}
+
+.practice-vocabulary-card [role="status"]:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.practice-vocabulary-card audio {
+  width: min(100%, 22rem);
+}
+
+.practice-vocabulary-card .practice-vocabulary-credit {
+  font-size: 0.875rem;
+}
+
+.reading-vocabulary-details {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.reading-vocabulary-details:empty {
+  display: none;
+}
+
+.reading-vocabulary-context,
+.reading-vocabulary-details section,
+.reading-vocabulary-senses > div {
+  display: grid;
+  gap: .25rem;
+}
+
+.reading-vocabulary-senses summary {
+  cursor: pointer;
+}
+
+.reading-vocabulary-senses[open] > div {
+  margin-block-start: .25rem;
+}
+
+.reading-vocabulary-details ol {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.reading-vocabulary-details li + li {
+  margin-block-start: .5rem;
+}
+
+.reading-vocabulary-example {
+  color: var(--ink-soft, currentColor);
+}
+
+.reading-language-tabs:not([hidden]) {
+  display: flex;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+
+.reading-language-tabs [aria-selected="true"] {
+  background: var(--bg-hover, #edf3ee);
+  color: var(--ink, #223c43);
+}
+
+.reading-language-form {
+  display: grid;
+  gap: .65rem;
+  justify-items: start;
+  margin-block: 1rem;
+}
+
+.reading-language-form h3,
+.reading-language-form p {
+  margin: 0;
+}
+
+.reading-inline-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: .65rem;
+  row-gap: .35rem;
+  margin-block-end: .65rem;
+}
+
+.reading-inline-language label {
+  font-weight: 600;
+}
+
+.reading-inline-language select {
+  width: auto;
+  max-width: 100%;
+}
+
+.practice-vocabulary-language {
+  display: grid;
+  width: 100%;
+  gap: .25rem;
+}
+
+.practice-vocabulary-language select {
+  max-width: 100%;
+}

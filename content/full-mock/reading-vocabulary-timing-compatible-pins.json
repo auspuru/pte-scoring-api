@@ -1,0 +1,48 @@
+[
+  {
+    "previousDigest": "f78c4036c6b7319b42357ab178ed310d08b7e0c6cc1acbb766deea4d4daba3e6",
+    "previousFiles": {
+      "public/reading-practice.js": {
+        "sha256": "e578ec76726b0eec8d986a707341240f6b3d31af323c0863ff4cf6031a73741d",
+        "version": null
+      },
+      "server.js": {
+        "sha256": "66bff5e73ad9099d3d1a3591b72bde6d76dc6b70472e16a746d03e1210330d6e",
+        "version": null
+      },
+      "full-mock/assessment.js": {
+        "sha256": "4e012491ea4f1f2c4da3eca4414c81673d15aca95ea4fe4f07e1ae381122d94d",
+        "version": "full-mock-assessment-2026-10-29.1"
+      }
+    },
+    "currentFiles": {
+      "public/reading-practice.js": "baad0e16dba77a5a06fe614d94ae97c49c393017008ae92c30e2d39a11dff7da",
+      "server.js": "8a46f513c35d149fd4a3e147580d658c5cd4b72c341257692a0872c1a993a04f",
+      "full-mock/assessment.js": "0bfdb6662f354e436b80d7f53db9dd2e4d6b454a6f54203c3f375da5fe99b565"
+    }
+  },
+  {
+    "previousDigest": "ffb8dd5e4209c1972490e3d0e16f2e1d4eac07a02d23f88bb4fdb6e51f245e8f",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "e29cf0c6449d2510dd43029f818fe226e3baa07e445719b8a5470922d39dec69",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "66bff5e73ad9099d3d1a3591b72bde6d76dc6b70472e16a746d03e1210330d6e"
+    }
+  },
+  {
+    "previousDigest": "76896abed4a64ebb89444aa037354a79fd9faaeb67ab1fdce4a1494f6cf0834a",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "bee3acc215580c91b559cec289822e8ed1d71254111df6da5d4652af6d302789",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "e29cf0c6449d2510dd43029f818fe226e3baa07e445719b8a5470922d39dec69"
+    }
+  }
+]

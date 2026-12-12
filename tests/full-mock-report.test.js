@@ -515,11 +515,6 @@ test('New Full Mock scoring freezes PronScore and prosody and reports converted 
   assert.equal(digest(beforeComposite.scoringSources),compositePins.previousDigest);
   assert.doesNotThrow(()=>engine.validate(complete(beforeComposite)));
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
-  const old=structuredClone(historical.assessment.snapshot);
-  Object.assign(old.scoringSources.files,compositePins.previousFiles);
-  Object.assign(old.scoringSources.files,require('../content/full-mock/rajdeep-publication-compatible-pins.json').previousFiles);
-  for(const source of require('../content/full-mock/mock-pronscore-compatible-pins.json'))Object.assign(old.scoringSources.files,source.previousFiles);
-  Object.assign(old.scoringSources.files,require('../content/full-mock/practice-score-privacy-compatible-pins.json').previousFiles,pins.previousFiles);
-  assert.equal(digest(old.scoringSources),pins.previousDigest);
+  const old=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(historical.assessment.snapshot,pins);
   assert.doesNotThrow(()=>engine.validate(complete(old)));
 });

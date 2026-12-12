@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "1954d8c61517706cdaa3f855ba063e54375d9efb",
-  "checkedAt": "2026-12-11",
+  "baseCommit": "9c138fc96010f1c473e844b80aedcf25cc60381b",
+  "checkedAt": "2026-12-12",
   "scope": "Use Azure PronScore for new speaking attempts and retain the exact historical AccuracyScore policy.",
   "snapshot": {
     "schemaVersion": 1,
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "0debb13d6ed2aec99c33cfd114891b6dcacc6c63c9587d99425bcb7156dcecac",
+        "sha256": "d40b524e2a72deb1a5209b239587e9e12075fbab3c6d980ae79abab395f3cf8a",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -228,7 +228,7 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "e578ec76726b0eec8d986a707341240f6b3d31af323c0863ff4cf6031a73741d",
+        "sha256": "baad0e16dba77a5a06fe614d94ae97c49c393017008ae92c30e2d39a11dff7da",
         "version": null
       },
       "public/writing-lab-report.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "0a929fbeb12c04fb0559f23e4681d6f88c96e8b4fe18925782cc4803c8ba7ddf",
+        "sha256": "8a46f513c35d149fd4a3e147580d658c5cd4b72c341257692a0872c1a993a04f",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "6e851acad08e5df033c93fc1c46a61d0722451394d2c7e1053650cc2d20d7e8f",
+        "sha256": "092f299dc713810f1a8dfd92c403891c0118e06c271d636cac2de35f3fed0faf",
         "version": null
       },
       "speaking-pearson-content.js": {

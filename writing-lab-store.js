@@ -3,9 +3,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
-  if (!['writing_lab_attempts','speaking_lab_attempts','speaking_mock_attempts'].includes(table)) throw Error('Invalid attempt table.');
-  const namespace = table === 'writing_lab_attempts' ? 'writing-lab' : table==='speaking_mock_attempts'?'speaking-mock':'speaking-lab';
-  const indexName = table === 'writing_lab_attempts' ? 'writing_lab_user_idx' : table==='speaking_mock_attempts'?'speaking_mock_user_idx':'speaking_lab_user_idx';
+  if (!['writing_lab_attempts','speaking_lab_attempts','speaking_mock_attempts','speaking_coaching_audio'].includes(table)) throw Error('Invalid attempt table.');
+  const namespace = table === 'writing_lab_attempts' ? 'writing-lab' : table==='speaking_mock_attempts'?'speaking-mock':table==='speaking_coaching_audio'?'speaking-coaching':'speaking-lab';
+  const indexName = table === 'writing_lab_attempts' ? 'writing_lab_user_idx' : table==='speaking_mock_attempts'?'speaking_mock_user_idx':table==='speaking_coaching_audio'?'speaking_coaching_user_idx':'speaking_lab_user_idx';
   let ready;
   const locks = new Map();
   async function initialise() {

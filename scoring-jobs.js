@@ -5,7 +5,7 @@ const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof v
 const hash=value=>crypto.createHash('sha256').update(Buffer.isBuffer(value)||typeof value==='string'?value:JSON.stringify(canonical(value))).digest('hex');
 const fileLocks=new Map();
 function createJobs({pool,directory,table,now=Date.now}={}){
-  if(!['speaking_answer_jobs','academy_di_jobs','speaking_mock_alert_jobs','admin_alert_test_jobs','academy_azure_jobs','mock_admin_event_jobs','mock_test_watch_jobs'].includes(table))throw Error('Invalid job namespace.');
+  if(!['speaking_answer_jobs','speaking_kokoro_jobs','academy_di_jobs','speaking_mock_alert_jobs','admin_alert_test_jobs','academy_azure_jobs','mock_admin_event_jobs','mock_test_watch_jobs'].includes(table))throw Error('Invalid job namespace.');
   const speaking=table==='speaking_answer_jobs';
   const fixedLeaseMs=require('./speaking-assessment-window').WINDOW_MS+60000;
   const renew=(row,time)=>speaking?Number(row.lease_until):time+180000;
@@ -31,7 +31,38 @@ function createJobs({pool,directory,table,now=Date.now}={}){
     else row=await serial(async()=>{const old=await readFile(id);return old||write({id,owner,group_id:groupId,input_hash:inputHash,data,status:'pending',run_after:0,lease_until:0,updated_at:now()});});
     if(!row||row.owner!==owner||row.input_hash!==inputHash)throw Object.assign(Error('Job identity was reused with different input.'),{status:409});return row;
   }
-  async function get(owner,id){await initialise();const row=pool?(await pool.query(`SELECT * FROM ${table} WHERE id=$1 AND owner=$2`,[id,owner])).rows[0]:await readFile(id);return row?.owner===owner?row:null;}
+  async function get(owner,id,{omitComparisonAudio=false}={}){
+    await initialise();
+    const omitAudio=table==='speaking_kokoro_jobs'&&omitComparisonAudio;
+    const columns=omitAudio?"id,owner,group_id,input_hash,status,data #- '{result,audio}' AS data":'*';
+    const row=pool?(await pool.query(`SELECT ${columns} FROM ${table} WHERE id=$1 AND owner=$2`,[id,owner])).rows[0]:await readFile(id);
+    if(row?.owner!==owner)return null;
+    if(omitAudio&&!pool&&row.data.result)delete row.data.result.audio;
+    return row;
+  }
+  async function enqueueComparison({id,owner,groupId,inputHash,data}) {
+    if(table!=='speaking_kokoro_jobs')throw Error('Invalid comparison namespace.');
+    await initialise();
+    const time=now();
+    if(pool){
+      await pool.query(`INSERT INTO ${table}(id,owner,group_id,input_hash,data,updated_at)
+        VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(id) DO UPDATE SET input_hash=EXCLUDED.input_hash,
+          data=jsonb_build_object('result',${table}.data->'result') || EXCLUDED.data,
+          status='pending',run_after=0,lease_token=NULL,lease_until=0,updated_at=EXCLUDED.updated_at
+        WHERE ${table}.owner=EXCLUDED.owner AND ${table}.group_id=EXCLUDED.group_id
+          AND (${table}.status='failed' OR (${table}.status='ready' AND ${table}.input_hash<>EXCLUDED.input_hash))`,
+      [id,owner,groupId,inputHash,JSON.stringify(data),time]);
+      return get(owner,id,{omitComparisonAudio:true});
+    }
+    return serial(async()=>{
+      const old=await readFile(id);
+      if(old&&(old.owner!==owner||old.group_id!==groupId))return null;
+      if(old&&old.status!=='failed'&&(old.status!=='ready'||old.input_hash===inputHash))return old;
+      return write({id,owner,group_id:groupId,input_hash:inputHash,data:{result:old?.data.result,...data},
+        status:'pending',run_after:0,lease_until:0,updated_at:time});
+    });
+  }
   async function list(owner,groupId){await initialise();if(pool)return(await pool.query(`SELECT * FROM ${table} WHERE owner=$1 AND group_id=$2 ORDER BY id`,[owner,groupId])).rows;
     await fileLocks.get(fileKey)?.catch(()=>{});const rows=await Promise.all((await fs.readdir(directory)).filter(f=>f.endsWith('.json')).map(async f=>JSON.parse(await fs.readFile(path.join(directory,f),'utf8'))));return rows.filter(r=>r.owner===owner&&r.group_id===groupId);}
   async function claim(){await initialise();const token=crypto.randomUUID(),time=now();
@@ -97,7 +128,7 @@ function createJobs({pool,directory,table,now=Date.now}={}){
     }
     return serial(async()=>{const row=await readFile(id),data=change(row);return data?write({...row,data,status:'ready',run_after:0,lease_token:null,lease_until:0,updated_at:now()}):row;});
   }
-  return{initialise,enqueue,get,list,claim,save,heartbeat,retry,reopenSpeakingJob,retire,exclude};
+  return{initialise,enqueue,enqueueComparison,get,list,claim,save,heartbeat,retry,reopenSpeakingJob,retire,exclude};
 }
 function createWorker({store,run,onSettled=async()=>{},concurrency=2,intervalMs=2000,now=Date.now}={}){
   const active=new Set();let timer,stopped=false,pumping;

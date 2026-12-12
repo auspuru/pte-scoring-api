@@ -1,5 +1,5 @@
 {
-  "previousDigest": "23171756f9c5ed876a50abbc966f73b47f1baadd51c62a09e7b474162a90e67d",
+  "previousDigest": "6db04e71a25dfb66de65af0d75ef62b67c602cf48f136b5fb284092f30ce6a63",
   "previousFiles": {
     "azure-continuous-delivery.js": {
       "sha256": "2efcf2ba5b033a93a755a78521e03aaa81cc80821f2af1170307b173dbc69d9f",
@@ -10,7 +10,7 @@
       "version": "full-mock-adapters-2026-10-29.2"
     },
     "full-mock/assessment.js": {
-      "sha256": "4749704d5953769a3ca1adf2bcd29ef9ac1e93330ec833b0273343afdbd5756f",
+      "sha256": "0bfdb6662f354e436b80d7f53db9dd2e4d6b454a6f54203c3f375da5fe99b565",
       "version": "full-mock-assessment-2026-10-29.1"
     },
     "full-mock/report.js": {
@@ -22,16 +22,16 @@
       "version": "azure-delivery-2026-12-02.1"
     },
     "speaking-lab.js": {
-      "sha256": "bf34ee7b2c498bf336100e849e5d6403489b3bb5c22d2d794b65e012685ebd6d",
+      "sha256": "aebb2d8b96914fd51e75175c832cd72cea55ae131ff7a31fff3c352f2e9c8475",
       "version": null
     }
   },
   "currentFiles": {
     "azure-continuous-delivery.js": "5aded8c2f4e9d57c00be42c9492189a22bcb37ed153cebbf5789071356465b05",
     "full-mock/adapters.js": "612ed9cdcf3a7f4fa3ef40a81bf45cfc218d9bb0a5121199e0c33b3429a8e76a",
-    "full-mock/assessment.js": "0debb13d6ed2aec99c33cfd114891b6dcacc6c63c9587d99425bcb7156dcecac",
+    "full-mock/assessment.js": "d40b524e2a72deb1a5209b239587e9e12075fbab3c6d980ae79abab395f3cf8a",
     "full-mock/report.js": "553e7a081f1c9c4e4f8bb6dc6ab86850cd56b972ef8154c3a98cd7b5f96596d8",
     "speaking-delivery.js": "a968878be59b9d4e46a45a1ce1369223db748961dc2e0e367784f9b0326055de",
-    "speaking-lab.js": "6e851acad08e5df033c93fc1c46a61d0722451394d2c7e1053650cc2d20d7e8f"
+    "speaking-lab.js": "092f299dc713810f1a8dfd92c403891c0118e06c271d636cac2de35f3fed0faf"
   }
 }

@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-8f78757cdc59', 'reading review'],
-      ['reading-practice.js?v=sha256-e578ec76726b', 'reading practice']
+      ['reading-practice.js?v=sha256-baad0e16dba7', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12545,8 +12545,11 @@ function ensureSpeakingRuntimeLoaded() {
   if (window.SpeakingPractice) return Promise.resolve(window.SpeakingPractice);
   if (speakingRuntimeLoadPromise) return speakingRuntimeLoadPromise;
 
-  speakingRuntimeLoadPromise = Promise.all([ensureSpeakingCueLoaded(), loadMockSpeechFeedback()])
-    .then(()=>loadDeferredScript('speaking-practice.js?v=sha256-e28e8cd5a45a', 'speaking practice'))
+  speakingRuntimeLoadPromise = Promise.all([
+    ensureSpeakingCueLoaded(),
+    loadMockSpeechFeedback(),
+    window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-a55cda703ff2', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;

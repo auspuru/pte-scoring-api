@@ -1,6 +1,6 @@
 [build]
 builder = "NIXPACKS"
-buildCommand = "python3 -m venv /app/.venv-speaking-praat && /app/.venv-speaking-praat/bin/python -m pip install --no-cache-dir --only-binary=:all: -r requirements-speaking-praat.txt && /app/.venv-speaking-praat/bin/python -c 'import parselmouth; print(parselmouth.PRAAT_VERSION)' && npm run prepare:railway"
+buildCommand = '''python3 -m venv /app/.venv-speaking-praat && /app/.venv-speaking-praat/bin/python -m pip install --no-cache-dir --only-binary=:all: -r requirements-speaking-praat.txt && /app/.venv-speaking-praat/bin/python -c 'import parselmouth; print(parselmouth.PRAAT_VERSION)' && (if [ "${PTE_KOKORO_BUILD:-0}" = "1" ]; then sh scripts/prepare-kokoro-railway.sh; fi) && npm run prepare:railway'''
 
 [deploy]
 healthcheckPath = "/api/ready"

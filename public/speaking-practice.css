@@ -101,7 +101,78 @@
 #speakingPane .speaking-workspace[data-repeat-review],
 #speakingPane [data-repeat-review] > .practice-studio-content { max-width: none !important; }
 .speaking-review-prompt { overflow-wrap: anywhere; white-space: pre-wrap; }
+.speaking-read-aloud-passage { white-space: pre-wrap; }
+[data-speaking-pronounce] {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+[data-speaking-pronounce]:enabled:hover,
+[data-speaking-pronounce][aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+[data-speaking-pronounce]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+[data-speaking-pronounce]:disabled { cursor: default; }
 #speaking-feedback-heading { margin-top: 0; }
 .speaking-workspace .practice-feedback-question audio { max-width: 100%; }
 .speaking-repeat-mark { background: #fff0d9; color: #7b4000; padding: 0 .125em; border-radius: .2em; text-decoration: underline dashed; text-underline-offset: .2em; }
 .speaking-repeat-differences { border-top: 1px solid var(--line); }
+
+.speaking-pronunciation-word {
+  appearance: none;
+  display: inline;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: .2em;
+  padding: 0;
+  cursor: pointer;
+}
+
+.speaking-pronunciation-word:hover,
+.speaking-pronunciation-word[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.speaking-pronunciation-word:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.speaking-pronunciation-status:empty {
+  display: none;
+}
+
+.speaking-reference-model {
+  display: grid;
+  gap: .5rem;
+  margin-top: .875rem;
+}
+
+.speaking-reference-model[hidden] {
+  display: none;
+}
+
+#speaking-kokoro label {
+  display: block;
+  margin-bottom: .4rem;
+  font-weight: 600;
+}
+
+#speaking-kokoro-transcript {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 44rem;
+  padding: .65rem;
+  font: inherit;
+}

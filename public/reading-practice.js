@@ -176,6 +176,7 @@
     // matching optional IDs, but there is no object to update on the home page.
     if (before && merged.session && before.id === merged.session.id) { Object.assign(before, merged.session); merged.session = before; }
     state = merged;
+    normalizeUntimedPractice(state.session);
     lastSnapshot = progressSync().packReading(state);
     try { writeProgress(owner, lastSnapshot); } catch (_) { /* The cloud copy remains available. */ }
     if(practiceReview){
@@ -195,7 +196,7 @@
   }
   function recordTime() {
     const s = state?.session;
-    if (s && !s.done && !s.manualPause && !awaitingPracticeResponse(s) && activeSince && viewingQuestion && !host.hidden && !document.hidden) {
+    if (s && !s.done && !s.manualPause && activeSince && viewingQuestion && !host.hidden && !document.hidden) {
       const q = s.questions[s.index];
       const end = s.deadline == null ? Date.now() : Math.min(Date.now(), s.deadline);
       s.times[q.uid] = (s.times[q.uid] || 0) + Math.max(0, end - activeSince);
@@ -341,7 +342,15 @@
       host.onclick = () => { reset(); open(request); };
     }
   }
+  function normalizeUntimedPractice(s) {
+    if (!s || s.done || !s.practiceUid || s.practiceTiming?.mode !== 'untimed') return;
+    s.practiceTiming = { mode: 'untimed' };
+    s.deadline = null;
+    delete s.pausedRemainingSeconds;
+    delete s.pausedAt;
+  }
   function repairSession(s) {
+    normalizeUntimedPractice(s);
     s.assessments ||= {}; s.audioStates ||= {};
     s.flags = Array.isArray(s.flags) ? s.flags : [];
     s.checked = Array.isArray(s.checked) ? s.checked : [];
@@ -409,7 +418,7 @@
         // sequence. The current Listening bank owns the new audio practice flow.
         if(mock.isAudio(preparedQuestions[0])){
           if(skipAudio)session.audioSkipAvailable=true;
-        }else session.practiceTiming={mode:timed?'timed':'untimed',limitSeconds:plan.minutes*60,awaitingStart:!timed};
+        }else session.practiceTiming={mode:timed?'timed':'untimed'};
         const context=libraryView?.id===preparedQuestions[0].type?libraryView:null;
         session.practiceContext=context?{...context,queue:context.queue||libraryQuestions().map(q=>q.uid),selectedUid:practiceUid}:null;
       }
@@ -520,7 +529,7 @@
       + (drafts.length?`<details class="reading-home-help"><summary>Saved question drafts <span>${drafts.length}</span></summary><ul class="reading-history">${drafts.map(({r,i})=>`<li><strong>${escape(r.name)}</strong><button class="portal-button" data-draft="${i}">Continue</button></li>`).join('')}</ul></details>`:'')
       + (history.length?`<details class="reading-home-help"><summary>Question attempts <span>${history.length}</span></summary><ul class="reading-history">${history.map(({r,i})=>`<li><div><strong>${escape(r.name)}</strong><span>${r.earned}/${r.possible} points</span></div><button class="portal-button" data-history="${i}">Review</button></li>`).join('')}</ul></details>`:'');
     const reading=practiceSkill(id)==='reading';
-    const timingHelp=reading?'<span id="reading-practice-timing-help">On starts the question immediately. Off waits for Start question. Both modes time your response.</span>':'';
+    const timingHelp=reading?'<span id="reading-practice-timing-help">Turn on for a countdown. Turn off to practise without a time limit.</span>':'';
     const timerOption='<label class="practice-library-timer"><input type="checkbox" role="switch" data-reading-library-timed '+(libraryView.timed===true?'checked':'')+(reading?' aria-describedby="reading-practice-timing-help"':'')+'> Timed</label>'+timingHelp;
     host.innerHTML=studio.wrap(practiceSkill(id),practiceRoute(id),studio.questionLibrary({skill:reading?'Reading':'Listening',task:practiceRoute(id),title:library.name,total:libraryQuestions().length,searchAttrs:'data-library-search',searchPlaceholder:reading?'Title, passage text or #number':'Title, transcript or #number',search:query,filterAttrs:'data-library-status',filter:libraryView.status||'all',rowsAttrs:'data-library-list',rowsClass:'reading-library-rows',rows:libraryList(),options:timerOption,extras:saved+'<p data-start-status role="status" aria-live="polite"></p>'}));
     if(practiceSkill(id)==='listening'){const source=document.createElement?.('p');if(source){source.className='reading-note';source.innerHTML='Question source: Earlier bank · <button type="button" class="portal-button" data-action="current-listening-bank">Current bank</button>';host.querySelector?.('.practice-library-extras')?.prepend(source);}}
@@ -640,14 +649,6 @@
     }
   }
   function render() { if (!state.session) return home(); renderSession(); }
-  function awaitingPracticeResponse(s) {
-    return Boolean(s?.practiceTiming&&s.deadline==null&&!Number.isFinite(s.pausedRemainingSeconds));
-  }
-  function openPracticeResponse(s) {
-    if (!awaitingPracticeResponse(s)||s.practiceTiming.awaitingStart||s.done)return false;
-    s.deadline=Date.now()+s.practiceTiming.limitSeconds*1000;activeSince=Date.now();
-    return true;
-  }
   function renderSession() {
     if (state.session && !state.session.done && state.session.questions.some(q => q.optionOrderVersion !== 1)) {
       state.session.questions = mock.prepareQuestions(state.session.questions, state.session.id || state.session.startedAt);
@@ -674,17 +675,15 @@
     const navigationIndex=s.practiceUid?libraryQuestions.findIndex(item=>item.uid===s.practiceUid):s.index;
     const allQuestions=s.practiceUid?practiceLibraries().find(l=>l.id===q.type)?.questions||[]:s.questions,stableIndex=s.practiceUid?allQuestions.findIndex(item=>item.uid===s.practiceUid):s.index;
     const review=s.done || s.checked.includes(q.uid);
-    const awaiting=awaitingPracticeResponse(s);
-    const start=s.practiceTiming?.awaitingStart?'<button class="portal-button primary" data-action="start-question">Start question</button>':'';
-    const response=s.practiceTiming?'<p class="reading-note"><span data-timer>'+timerText()+'</span></p>':'';
+    const response=s.practiceTiming?.mode==='timed'?'<p class="reading-note"><span data-timer>'+timerText()+'</span></p>':'';
     const content = (s.practiceUid?readingPracticeToolbar(s):'')+`<div class="reading-session-toolbar ${s.practiceUid?'reading-practice-legacy-bar':''}"><button class="portal-button" data-action="home">← Back to questions</button><strong>${escape(s.name)}</strong><span class="reading-timer reading-time-mode" data-time-mode>${timeModeText(s)}</span><span class="reading-timer" ${s.practiceTiming?'':'data-timer'}>${timerText()}</span><span data-save-status role="status">${escape(saveNotice)}</span></div>
       ${s.done ? summary() : ''}
       <div class="reading-layout ${s.practiceUid?'reading-individual-layout':''}"><aside class="reading-card reading-nav" ${s.practiceUid?'hidden':''} aria-label="Reading questions"><h3>${s.done ? 'Review answers' : 'Your questions'}</h3><div class="reading-question-grid">${s.questions.map((item,i)=>`<button class="portal-button ${i===s.index?'primary':''}" data-question="${i}" ${i===s.index?'aria-current="step"':''} aria-label="Question ${i+1}${s.flags.includes(item.uid)?', flagged':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?', answered':''}">${i+1}${s.flags.includes(item.uid)?' ⚑':''}${s.answers[item.uid]?.some(x=>x!==''&&x!=null)?' •':''}</button>`).join('')}</div><p class="reading-note">• Answered · ⚑ Flagged</p></aside>
       <article class="reading-card reading-question"><div class="reading-question-heading"><span class="portal-eyebrow">${s.practiceUid?(stableIndex<0?'':'#'+(stableIndex+1)+' · ')+taskLabels[q.type]:'Question '+(stableIndex+1)+' of '+allQuestions.length+' · '+taskLabels[q.type]}</span><button class="portal-button" data-action="flag" aria-pressed="${s.flags.includes(q.uid)}">${s.flags.includes(q.uid)?'Unflag':'Flag for review'}</button></div><h2>${s.practiceUid&&q.title?escape(q.title):taskLabels[q.type]}</h2>${sourceMeta(q)?`<p class="reading-source-meta">${escape(sourceMeta(q))}</p>`:''}<p>${escape(q.instructions)}</p>
-      ${response}${start}${mock.isAudio(q)&&!start?audioHTML(q):''}
-      <fieldset ${review||awaiting?'disabled':''}><legend class="sr-only">Your answer</legend>${questionHTML(q,a)}</fieldset>
+      ${response}${mock.isAudio(q)?audioHTML(q):''}
+      <fieldset ${review?'disabled':''}><legend class="sr-only">Your answer</legend>${questionHTML(q,a)}</fieldset>
       ${review?explanation(q,a):''}
-      ${s.practiceUid?'<div class="reading-practice-submit">'+(!review&&!awaiting?'<button class="portal-button primary" data-action="check">Check answer</button>':'')+(!awaiting?'<button class="portal-button" data-action="submit">Finish and review</button>':'')+'<span data-save-status role="status">'+escape(saveNotice)+'</span></div></article></div>'+readingQuestionHistory(s,review):`<div class="reading-actions">${s.practiceUid?'<button class="portal-button" data-action="home">Question list</button><span>Selection '+(navigationIndex+1)+' of '+libraryQuestions.length+'</span>':''}<button class="portal-button" data-move="-1" ${navigationIndex<=0?'disabled':''}>← Back</button>${!s.done&&s.mode==='practice'&&!review?'<button class="portal-button primary" data-action="check">Check answer</button>':''}${!s.done&&review&&s.practiceUid?'<button class="portal-button" data-action="retry-question">Retry this question</button>':''}${!s.done?'<button class="portal-button" data-action="submit">Finish and review</button>':''}<button class="portal-button reading-next-action" data-move="1" ${navigationIndex<0||navigationIndex>=libraryQuestions.length-1?'disabled':''}>Next <span aria-hidden="true">→</span></button></div></article></div>`}`;
+      ${s.practiceUid?'<div class="reading-practice-submit">'+(!review?'<button class="portal-button primary" data-action="check">Check answer</button>':'')+'<button class="portal-button" data-action="submit">Finish and review</button><span data-save-status role="status">'+escape(saveNotice)+'</span></div></article></div>'+readingQuestionHistory(s,review):`<div class="reading-actions">${s.practiceUid?'<button class="portal-button" data-action="home">Question list</button><span>Selection '+(navigationIndex+1)+' of '+libraryQuestions.length+'</span>':''}<button class="portal-button" data-move="-1" ${navigationIndex<=0?'disabled':''}>← Back</button>${!s.done&&s.mode==='practice'&&!review?'<button class="portal-button primary" data-action="check">Check answer</button>':''}${!s.done&&review&&s.practiceUid?'<button class="portal-button" data-action="retry-question">Retry this question</button>':''}${!s.done?'<button class="portal-button" data-action="submit">Finish and review</button>':''}<button class="portal-button reading-next-action" data-move="1" ${navigationIndex<0||navigationIndex>=libraryQuestions.length-1?'disabled':''}>Next <span aria-hidden="true">→</span></button></div></article></div>`}`;
     host.innerHTML=s.practiceUid?studio.wrap(practiceSkill(q.type),practiceRoute(q.type),content):content;
     questionChanged(s);
   }
@@ -841,7 +840,7 @@
   }
   function timerText() {
     const s=state.session,left=remaining(s,s.done?s.finishedAt:Date.now());
-    if(left===null)return s.practiceTiming?(s.practiceTiming.awaitingStart?'Response timer starts when you answer.':'Get ready. Your response timer has not started.'):'Untimed practice';
+    if(left===null)return 'Untimed practice';
     return `${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}${s.done?' · Finished':''}`;
   }
   function tick() {
@@ -968,7 +967,7 @@
     if(changed){persist();renderTimerUpdate();resumeSwtAssessments();}
     return changed;
   }
-  function editable() { if(practiceReview||expireSession())return false; const s=state?.session; return s&&!s.done&&!s.manualPause&&!awaitingPracticeResponse(s)&&!s.checked.includes(s.questions[s.index].uid); }
+  function editable() { if(practiceReview||expireSession())return false; const s=state?.session; return s&&!s.done&&!s.manualPause&&!s.checked.includes(s.questions[s.index].uid); }
   function change(e) {
     if(!owner||identity()!==owner)return;
     if(e.target.hasAttribute?.('data-reading-library-timed')&&libraryView){libraryView.timed=e.target.checked;return;}
@@ -1172,13 +1171,6 @@
       return;
     }
     recordTime();const q=s.questions[s.index];
-    if(d.action==='start-question'&&s.practiceTiming?.awaitingStart&&!s.done){
-      s.practiceTiming.awaitingStart=false;
-      openPracticeResponse(s);
-      persist();renderSession();
-      host.querySelector('fieldset input, fieldset select, fieldset button, [data-action="skip-audio"]')?.focus();
-      return;
-    }
     const testing=exam.isExam(s)&&!s.done;
     if(testing&&d.action?.startsWith('exam-'))return examAction(d.action);
     // Exam questions can only advance through Next; review unlocks after submission.
@@ -1199,7 +1191,6 @@
     if(d.question!==undefined||d.move!==undefined){cancelAudio();s.index=Math.max(0,Math.min(s.questions.length-1,d.question!==undefined?Number(d.question):s.index+Number(d.move)));selectedWord='';persist();return renderSession();}
     if(d.action==='flag'){s.flags=s.flags.includes(q.uid)?s.flags.filter(x=>x!==q.uid):[...s.flags,q.uid];persist();return renderSession();}
     if(d.action==='submit'){
-      if(awaitingPracticeResponse(s))return;
       const unfinished=s.questions.filter(item=>mock.isAudio(item)&&s.audioStates[item.uid]?.status!=='complete').length;
       const audioScoring=completeEvidence(s)?'Unanswered audio items will receive zero marks.':'Audio items with no saved selections will be excluded.';
       const message=unfinished ? unfinished+' recording'+(unfinished===1?' has':'s have')+' not finished. Your saved selections will be scored. '+audioScoring+' Keep listening or finish and review?' : 'Finish this reading session and show the answers?';

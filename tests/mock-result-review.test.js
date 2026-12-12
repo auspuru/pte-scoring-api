@@ -305,9 +305,7 @@ test('Only the authorized Rajdeep attempt can publish the listed delivery exclus
  const pins=require('../content/full-mock/rajdeep-publication-compatible-pins.json');
  const {digest}=require('../full-mock/paper');
  await f.store.update(owner,id,a=>{
-  const compositePins=require('../content/full-mock/pronunciation-composite-compatible-pins.json');
-  Object.assign(a.assessment.snapshot.scoringSources.files,compositePins.previousFiles,pins.previousFiles);
-  assert.equal(digest(a.assessment.snapshot.scoringSources),pins.previousDigest);
+  a.assessment.snapshot=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(a.assessment.snapshot,pins);
   a.assessment.snapshotHash=digest(a.assessment.snapshot);
   for(const job of Object.values(a.assessment.items))job.snapshotHash=a.assessment.snapshotHash;
   a.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};

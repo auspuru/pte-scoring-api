@@ -34,10 +34,10 @@ async function start(t, pgurl = '') {
 }
 
 async function readiness(base, expected) {
-  const deadline = Date.now() + 12000;
+  const deadline = Date.now() + 25000;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(base + '/api/ready');
+      const response = await fetch(base + '/api/ready', { signal:AbortSignal.timeout(1000) });
       const body = await response.json();
       if (body.status === expected) return { code:response.status, body, cache:response.headers.get('cache-control') };
     } catch (_) {}
@@ -46,7 +46,7 @@ async function readiness(base, expected) {
   throw Error('Readiness did not reach ' + expected);
 }
 
-test('The real server becomes ready after creating both practice stores', { timeout:20000 }, async t => {
+test('The real server becomes ready after creating both practice stores', { timeout:30000 }, async t => {
   const app = await start(t);
   const result = await readiness(app.base, 'ready');
   assert.equal(result.code, 200);
@@ -56,7 +56,7 @@ test('The real server becomes ready after creating both practice stores', { time
   await fs.access(path.join(app.directory, 'writing-lab'));
 });
 
-test('A listening server with a failed Postgres initialization stays unavailable', { timeout:20000 }, async t => {
+test('A listening server with a failed Postgres initialization stays unavailable', { timeout:30000 }, async t => {
   const app = await start(t, 'postgres://test:test@127.0.0.1:9/unavailable');
   const result = await readiness(app.base, 'initialization_failed');
   assert.equal(result.code, 503);

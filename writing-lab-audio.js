@@ -325,6 +325,22 @@ async function prewarmNarration(narration, ids, { attempts=3, baseDelayMs=1000, 
 }
 function installNarration(app, directory, { prewarm=true } = {}) {
   const approvedAudio=require('./approved-audio');approvedAudio.install(app);
+  const {rateLimit}=require('express-rate-limit');
+  const readAloud=new Map(require('./content/speaking-bank').questions
+    .filter(q=>q.type==='ra').map(q=>[q.id,q.text]));
+  app.get('/speaking-pronunciation/:id',rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
+    const passage=readAloud.get(req.params.id),word=req.query.word;
+    if(typeof word!=='string'||word.length>100||!passage?.includes(word)||
+        !/^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}'’‘\u2010\u2011-]|(?<=\d)[.,](?=\d))*$/u.test(word)){
+      return res.sendStatus(404);
+    }
+    try{
+      const audio=await createLocalNarration({input:word});
+      res.type('audio/mpeg').set('Cache-Control','public,max-age=86400').send(audio);
+    }catch{
+      res.set('Cache-Control','no-store').sendStatus(503);
+    }
+  });
   let openAiNeuralRetryAt = 0;
   const narration=createNarration(directory,async input=>{
     if(input.preferLocal) return createLocalNarration(input);

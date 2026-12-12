@@ -443,6 +443,53 @@ if (USE_POSTGRES) {
   console.log(`🐘 Postgres pool created — SSL ${sslDisabled ? 'disabled (local)' : 'enabled'}, URL from ${DATABASE_URL_SOURCE}`);
 }
 
+const readingVocabulary = require('./reading-vocabulary');
+const vocabularyBudget = Number(process.env.READING_VOCABULARY_DAILY_LIMIT ?? 500);
+const vocabularyStore = readingVocabulary.createStore({ pool: pgPool, directory: path.join(DATA_DIR, 'reading-vocabulary') });
+const lookupPracticeVocabulary = readingVocabulary.createService({
+  store: vocabularyStore,
+  getSwtPassage: async id => {
+    const passage = await PassageAPI.getById(id);
+    return passage && studentPassage(passage);
+  },
+  generate: readingVocabulary.createProvider(),
+  enabled: Boolean(process.env.OPENAI_API_KEY),
+  dailyLimit: Number.isSafeInteger(vocabularyBudget) && vocabularyBudget >= 0 ? vocabularyBudget : 500
+});
+app.post(['/api/reading/vocabulary', '/api/swt/vocabulary'], async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const token = req.headers['x-session-token'] || '';
+  if (!verifySessionToken(token) && !verifyImpersonationToken(token)) {
+    return res.status(401).json({ error: 'Please sign in to look up a word.' });
+  }
+  const task = req.path.split('/')[2].toLowerCase();
+  try { res.json(await lookupPracticeVocabulary(req.body, task)); }
+  catch (error) {
+    res.status(error.status || 503).json({ error: error.status ? error.message : 'Enhanced definitions are temporarily unavailable.' });
+  }
+});
+
+async function readingVocabularyPreference(req, res) {
+  res.set('Cache-Control', 'no-store');
+  const token = req.headers['x-session-token'] || '';
+  const username = verifySessionToken(token) || verifyImpersonationToken(token);
+  if (!username) return res.status(401).json({ error: 'Please sign in to manage your language.' });
+  try {
+    const owner = canonicalUserId(username);
+    const createdAt = pgPool ? null : (await getPracticeAccount(owner))?.createdAt;
+    if (req.method === 'POST') {
+      const language = readingVocabulary.languageCode(req.body?.language);
+      await vocabularyStore.setPreference(owner, createdAt, language);
+      return res.json({ language });
+    }
+    res.json({ language: await vocabularyStore.getPreference(owner, createdAt) });
+  } catch (error) {
+    res.status(error.status || 503).json({ error: error.status ? error.message : 'Language settings are temporarily unavailable.' });
+  }
+}
+app.get('/api/reading/vocabulary/preference', readingVocabularyPreference);
+app.post('/api/reading/vocabulary/preference', readingVocabularyPreference);
+
 const serviceReadiness = createReadiness({ probeStorage: async () => {
   if (USE_POSTGRES) {
     if (!pgPool) throw new Error('Storage unavailable');
@@ -455,6 +502,7 @@ app.get('/api/ready', serviceReadiness.handler);
 async function pgInitSchema() {
   if (!pgPool) return;
   const ddl = `
+    ${readingVocabulary.schema}
     CREATE TABLE IF NOT EXISTS accounts (
       username       TEXT PRIMARY KEY,
       password_hash  TEXT NOT NULL,
@@ -465,6 +513,7 @@ async function pgInitSchema() {
       blocked        BOOLEAN DEFAULT FALSE,
       role           TEXT DEFAULT 'user'
     );
+    ${readingVocabulary.preferenceSchema}
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_starts_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_expires_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
@@ -6820,6 +6869,7 @@ const httpServer = app.listen(PORT, '0.0.0.0', async () => {
   try {
     await ensureDataDir();
     await Promise.all([speakingLab.store.initialise(), writingLab.store.initialise(), speakingMock.store.initialise(), fullMock.store.initialise(),listeningMock.store.initialise()]);
+    await speakingLab.startCoaching()?.catch(()=>console.warn('[speaking-coaching] Queue startup will retry.'));
     await speakingMock.start();
     fullMock.start();
     listeningMock.start();
@@ -6918,6 +6968,7 @@ installGracefulShutdown(httpServer, {
     await mockTestAlerts.stop();
     await speakingAlerts.stop();
     await academyAzure.stop();
+    await speakingLab.stopCoaching();
     await speakingMock.stop();
     await fullMock.stop();
     await listeningMock.stop();
