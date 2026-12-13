@@ -107,6 +107,36 @@ function present(a) {
     ...(delivery.prosodyPolicy(a.deliveryBandPolicy)?{fluencyLabel:'Fluency'}:{}),
     transcribed:!!a.transcription,result:azureResult(a,q),question:shown};
 }
+// Only the owner-scoped single-attempt GET needs word timings for replay.
+function practiceReviewWords(a,view){
+  if(a.status!=='submitted'||a.practiceReviewBlocked||a.assessment?.status!=='complete'||
+      !view.result?.pronunciation||!confirmedRecordingContent(a)||!(view.result.total>0))return [];
+  const azure=savedAzureDelivery(a),trait=azureTrait(azure,'pronunciation'),evidence=azure?.deliveryEvidence;
+  if(!trait||trait.manualOverride||trait.provider==='openai'||azure.retainedPronunciation||
+      evidence?.sufficient!==true||evidence.fluencyCoverageHold||!Number.isFinite(evidence.durationSeconds)||
+      (evidence.azureRecognizedFraction!=null&&(!Number.isFinite(evidence.azureRecognizedFraction)||evidence.azureRecognizedFraction<.5)))return [];
+  let source=trait.practiceWords;
+  if(!Array.isArray(source)){
+    // Older attempts may retain the Azure timeline or just a few replay cues.
+    const timeline=azure.reviewEvidence?.azure?.words;
+    if(Array.isArray(timeline)&&timeline.length){
+      source=timeline.slice(0,650).filter(item=>Number.isFinite(item?.accuracy)&&item.accuracy>=0&&item.accuracy<=100&&
+        ['None','Mispronunciation'].includes(item.errorType)).map(item=>({...item,flagged:delivery.pronunciationWordCue(item)}));
+    }else if(delivery.strictAzurePolicy(azure.deliveryVersion)&&Array.isArray(trait.evidence)){
+      source=trait.evidence.filter(cue=>['strength','practice-cue'].includes(cue?.kind))
+        .map(cue=>({word:cue.phrase,start:cue.start,end:cue.end,flagged:cue.kind==='practice-cue'}));
+    }else return [];
+  }
+  const words=[];
+  for(const item of source.slice(0,650)){
+    const {word,start,end,flagged}=item||{};
+    if(typeof word!=='string'||word.length>100||!/^([\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*)$/u.test(word)||
+        !Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||
+        end>Math.min(evidence.durationSeconds+.05,130)||typeof flagged!=='boolean')continue;
+    words.push({word,start,end,flagged});
+  }
+  return words.sort((a,b)=>a.start-b.start);
+}
 function attemptQuestion(a){
   const q=diReferences.forAttempt(a,rtsPrompts.forAttempt(a,bank.questions.find(q=>q.id===a.questionId)));
   // Attempts started before the policy was versioned must finish under the original rules.
@@ -290,7 +320,9 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
   router.get('/attempts/:id/prompt',limiter,wrap(async(req,res)=>{const a=await get(req.speakingUser,req.params.id),q=attemptQuestion(a);if(q.type!=='rts')throw fail('Situation audio not found.',404);const file=await narratePrompt(q);res.type('audio/mpeg').set('X-Content-Type-Options','nosniff').sendFile(path.resolve(file));}));
   router.get('/attempts/:id',wrap(async(req,res)=>{
     const a=await get(req.speakingUser,req.params.id);
-    res.json(present(a));
+    const view=present(a),words=practiceReviewWords(a,view);
+    if(words.length)view.reviewWords=words;
+    res.json(view);
     if(req.query.review!=='1'&&a.assessment?.status!=='pending')queueAzure(req.speakingUser,a);
   }));
   router.post('/attempts/:id/recording',recordingLimiter,express.raw({type:['audio/webm','audio/mp4','audio/wav','audio/mpeg'],limit:'3mb'}),wrap(async(req,res)=>{
@@ -575,7 +607,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       if(deliveryAssessmentAvailable&&needsAzureDelivery(azure)){
         const contextual=azure?.deliveryEvidence?.sufficient===true&&delivery.contextualBands(azure.deliveryVersion);
         const prosodyLocale=usesStrictAzure(a)?PRACTICE_PROSODY_LOCALE:undefined;
-        const options={question:q,transcript:a.result.transcript,transcribe,contentIndependent:true,acousticEvidence:true,includeScriptedContentEvidence:['ra','rs'].includes(q.type),
+        const options={question:q,transcript:a.result.transcript,transcribe,contentIndependent:true,acousticEvidence:true,includePracticeWords:true,includeScriptedContentEvidence:['ra','rs'].includes(q.type),
           bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION,strictReviewErrors:true,
           ...(contextual?{previousReview:azure}:{}),...(prosodyLocale?{locale:prosodyLocale}:{}),...budget};
         a=await stage('delivery',()=>assessDelivery(a.recording,options),(current,assessed)=>keepDelivery(current,assessed,prosodyLocale));

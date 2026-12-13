@@ -458,7 +458,53 @@
       if(recorder?.state==='recording'){recorder.onstop=null;recorder.ondataavailable=null;recorder.onerror=null;}
       serial++;clearAudio();recorder=null;phase='idle';notice='';
     }
+    let disposeReview;
+    function detachReview(){
+      disposeReview?.();
+      disposeReview=null;
+    }
+    function mountReview(audio,blob,panel){
+      const active=attempt,user=owner,session=token(),controller=new AbortController();
+      const {signal}=controller;
+      const current=()=>!signal.aborted&&panel.isConnected&&attempt===active&&identity()===user&&token()===session;
+      let dispose;
+      disposeReview=()=>{controller.abort();dispose?.();};
+      const q=active.question;
+      const comparisons=[];
+      const model=doc.getElementById('speaking-reference-player')?.getAttribute('src')||
+        (q.type==='rs'?q.audioUrl:q.type==='ra'&&/^ra-[a-zA-Z0-9_-]+$/.test(q.id)?'/assets/ra-preview/'+q.id+'-en-us.mp3':null);
+      async function compare(url,privateAudio){
+        if(!current())throw Error();
+        const res=await env.fetch(url,{signal,...(privateAudio?{cache:'no-store',headers:{'x-session-token':session}}:{})});
+        if(!res.ok||!current())throw Error();
+        const data=await env.MockSpeechFeedback.review(await res.blob());
+        if(!data?.frames.length||!current())throw Error();
+        return data;
+      }
+      if(model)comparisons.push({label:'Model delivery',load:()=>compare(model,false)});
+      panel.hidden=false;
+      panel.textContent='Preparing pitch review…';
+      const history=Promise.race([loadHistory().catch(()=>[]),
+        new Promise(resolve=>env.setTimeout(()=>resolve([]),2500))]);
+      Promise.all([env.MockSpeechFeedback.review(blob),history]).then(([analysis,rows])=>{
+        if(!current())return;
+        if(!analysis?.frames?.length)throw Error();
+        const earlier=rows.filter(a=>a.questionId===active.questionId&&a.id!==active.id&&completed(a)&&
+          new Date(a.startedAt)<new Date(active.startedAt)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
+        for(const [index,row] of earlier.slice(0,5).entries()){
+          comparisons.push({label:'Attempt '+(earlier.length-index)+' · '+modeName(modeOf(row)),
+            load:()=>compare('/api/speaking/attempts/'+encodeURIComponent(row.id)+'/recording',true)});
+        }
+        dispose=env.SpeechCoach.mount(panel,{analysis,attempt:active,comparisons,audio,stale:savedDelivery(active.result).stale,
+          important:emphasisWords(['ra','rs'].includes(q.type)?q.reference||q.text||active.transcript:active.transcript)});
+        const fallback=doc.getElementById('speaking-plain-transcript');
+        if(fallback&&panel.querySelector('.sr-words')?.childElementCount)fallback.hidden=true;
+      }).catch(()=>{
+        if(current())panel.textContent='Pitch review unavailable. Use the recording player below.';
+      });
+    }
     function releasePlayback() {
+      detachReview();
       playbackRequest?.controller.abort();playbackRequest=null;
       for(const player of host?.querySelectorAll?.('audio')||[])player.pause?.();
       if(playbackUrl)env.URL.revokeObjectURL(playbackUrl);
@@ -479,6 +525,7 @@
       for(const audio of host?.querySelectorAll?.('audio')||[])audio.pause();
     }
     function chrome(content, repeatReview=false, readyId='') {
+      detachReview();
       readyQuestionId=readyId;
       closePreview();
       stopPronunciation();
@@ -704,6 +751,12 @@
       const mime=attempt.recording?.mime||uploadBlob?.type.split(';')[0];
       node.innerHTML=playbackUrl?'<audio controls src="'+playbackUrl+'" aria-label="Your recorded response"></audio><a class="portal-button" href="'+playbackUrl+'" download="'+attempt.questionId+'-response.'+(mime==='audio/mp4'?'mp4':mime==='audio/wav'?'wav':mime==='audio/mpeg'?'mp3':'webm')+'">Download for teacher review</a>':attempt.recording?(reviewQuestionId?'<button type="button" class="portal-button" data-speaking-action="load-recording">Load saved recording</button>':'Your recording is saved. Loading playback…'):'';
       env.PortalUx?.recording(node);
+      detachReview();
+      const reviewPanel=doc.getElementById('speaking-speech-review');
+      if(reviewPanel&&playbackBlob&&env.SpeechReview&&env.SpeechCoach&&env.MockSpeechFeedback?.review){
+        const audio=node.querySelector('audio');
+        if(audio)mountReview(audio,playbackBlob,reviewPanel);
+      }
       const feedback=doc.getElementById('speaking-pitch-feedback');
       if(feedback&&playbackBlob){
         if(env.MockSpeechFeedback){
@@ -1054,11 +1107,12 @@
       const focus=new Set();
       const review=reviewing
         ? reviewQuestion(q,repeat)+summary
+          +'<div class="speaking-card" id="speaking-speech-review" hidden></div>'
           +'<section class="speaking-card speaking-result-card" aria-labelledby="speaking-feedback-heading"><h3 id="speaking-feedback-heading">Feedback</h3>'
           +(pending?'<p role="status">Feedback pending. Your response is saved.</p>'
             :r?feedback(r,delivery,focus):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
-          +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p><div id="speaking-playback"></div></section>'
+          +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><div id="speaking-plain-transcript"><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p></div><div id="speaking-playback"></div></section>'
           +kokoro+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
           +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+(q.type==='ra'?(referenceAudio?.renderModel(q)||''):'')+promptImage(q)+examPanel
@@ -1073,7 +1127,7 @@
       if(attempt.recording||uploadBlob){
         mountPlayback();
         // Measure pitch from the saved audio without playing the recording.
-        if(attempt.recording&&!playbackUrl&&(!reviewing||doc.getElementById('speaking-pitch-feedback')))void loadPlayback();
+        if(attempt.recording&&!playbackUrl&&(!reviewing||doc.getElementById('speaking-pitch-feedback')||env.SpeechReview&&doc.getElementById('speaking-speech-review')))void loadPlayback();
       }
       if(reviewing&&kokoro)mountKokoro();
       if(pending)pollAssessment();else if(reviewing)pollComparison();

@@ -241,3 +241,19 @@
 }
 .speaking-practice-words h4 { margin:0 0 8px; }
 .speaking-practice-words p { margin:8px 0 0; }
+.speech-notes,.speech-exercise:not([hidden]) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin:12px 0;
+}
+.speech-exercise:not([hidden]) {
+  padding:16px;
+  background:var(--bg-hover);
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+.speech-exercise p,.speech-notes p { width:100%;margin:0; }
+.speech-exercise audio { max-width:100%; }
+.speech-notes button { white-space:normal; text-align:left; }

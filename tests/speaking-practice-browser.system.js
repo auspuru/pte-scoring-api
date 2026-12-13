@@ -206,7 +206,7 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
      deliveryProvider:'azure-speech-pronunciation',recordingHash:hash,prosodyLocale:'en-US',deliveryEvidence:{sufficient:true},
      pronunciation:{score:4,raw:91,prosody:73.1,monotone:fixture.monotone},fluency:{score:4,raw:93,...(fixture.current?{measure:'prosody',monotone:fixture.monotone}:{})}}}}}));
  }
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/speech-review.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speech-review.js"></script><script src="/speech-coach.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await browser?.close();service.stopPracticeAssessments();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
@@ -226,6 +226,21 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
   if(label)assert.match(await page.$eval(current?'.speaking-metric.fluency':'.speaking-metric.prosody',el=>el.textContent),new RegExp(label));
   assert.equal(await page.$eval((current?'.speaking-metric.fluency':'.speaking-metric.prosody')+' .speaking-metric-value',el=>el.textContent),current?'83.7/ 90':'65.8/ 90');
   assert.equal(await page.$eval('#speaking-playback audio',node=>node.paused&&node.currentTime===0),true);
+  await page.waitForSelector('#speaking-speech-review canvas',{visible:true,timeout:6000});
+  assert.equal(await page.$eval('.speech-review',el=>el.scrollWidth<=el.clientWidth+1),true);
+  if(current){
+   await page.select('.sr-compare','0');
+   await page.waitForFunction(()=>document.querySelector('.sr-overlay').textContent.includes('Dotted teal'),{timeout:16000});
+   await page.hover('.sr-plot canvas');
+   assert.match(await page.$eval('.sr-reading',e=>e.textContent),/ s/);
+   await page.select('.sr-zoom','2');
+   await page.select('.sr-speed','.75');
+   assert.equal(await page.$eval('#speaking-playback audio',a=>a.playbackRate),.75);
+   await page.click('.sr-words button');
+   await page.click('.sr-practise');
+   await page.waitForSelector('.speech-exercise:not([hidden])');
+   assert.equal(await page.$eval('.speech-exercise',e=>e.textContent.includes('Record practice')),true);
+  }
   assert.doesNotMatch(await page.$eval('.speaking-score-summary',node=>node.textContent),/Raw Azure|\/100/);
   assert.equal(requests.filter(([,route])=>route==='/api/speaking/attempts/'+id+'/recording').length,1);
   assert(requests.some(([,route])=>route==='/api/speaking/attempts/'+id+'?review=1'));

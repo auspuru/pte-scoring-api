@@ -1,0 +1,37 @@
+.speech-review {
+  min-width:0; margin:16px 0; padding:clamp(10px,2vw,20px); border:1px solid var(--line,#d7dbea);
+  border-radius:14px; background:var(--bg-card,#fff); color:var(--ink,#23304d);
+  font:400 14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere;
+}
+.speech-review [hidden] { display:none!important; }
+.speech-review .sr-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0; }
+.speech-review h4 { margin:0; font-size:16px; color:inherit; }
+.speech-review .sr-range { margin-inline-start:auto; font-variant-numeric:tabular-nums; }
+.speech-review label { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0; color:inherit; font:inherit; }
+.speech-review input { accent-color:#7053ca; margin:0; width:auto; }
+.speech-review button,.speech-review select {
+  color:inherit; font:inherit; font-weight:550; padding:6px 10px; border-radius:7px; max-width:100%;
+  background:var(--bg-card,#fff); cursor:pointer; border:1px solid var(--line,#cbd1df); min-height:34px;
+}
+.speech-review :is(button,select,input):focus-visible { outline:2px solid #8266d9; outline-offset:2px; }
+.speech-review button:hover,.speech-review button[aria-pressed=true] { background:color-mix(in srgb,#8061dc 15%,transparent); }
+.speech-review button.sr-play { color:white; background:#5d42b1; min-width:66px; }
+.speech-review .sr-time { font-variant-numeric:tabular-nums; }
+.speech-review .sr-note { margin:8px 0; opacity:.87; font-size:13px; }
+.speech-review .sr-plot { position:relative; margin-top:12px; }
+.speech-review canvas { display:block; width:100%; height:210px; touch-action:pan-y; cursor:crosshair; }
+.speech-review .sr-region,.speech-review .sr-cursor { position:absolute; top:0; bottom:20px; pointer-events:none; background:rgb(128 97 220 / 13%); }
+.speech-review .sr-cursor { width:2px; background:#8061dc; }
+.speech-review .sr-cursor::before { content:""; display:block; width:8px; height:8px; margin-left:-3px; border-radius:50%; background:inherit; }
+.speech-review .sr-seek { display:block; width:100%; height:26px; padding:0; cursor:pointer; }
+.speech-review .sr-transcript { border-top:1px solid var(--line,#d7dbea); margin-top:14px; padding-top:14px; }
+.speech-review .sr-words { position:relative; max-height:12em; overflow:auto; padding:4px; line-height:2.25; }
+.speech-review .sr-words button { padding:2px 4px; border:0; font-weight:400; min-height:30px; }
+.speech-review .sr-words .sr-important { font-weight:750; }
+.speech-review .sr-words .sr-flagged { text-decoration:underline solid #bd692f 2px; text-underline-offset:4px; }
+.speech-review .sr-words .sr-weak { text-decoration:underline dotted #8061dc 2px; text-underline-offset:4px; }
+.speech-review .sr-words [aria-current=true] { color:white; background:#5d42b1; }
+.speech-review .sr-focus strong { max-width:100%; }
+.speech-review .sr-reading { min-height:1.6em; text-align:center; font-variant-numeric:tabular-nums; }
+.speech-review.sr-no-keys .sr-words .sr-important { font-weight:400; }
+.speech-review.sr-no-issues .sr-words .sr-flagged { text-decoration:none; }
