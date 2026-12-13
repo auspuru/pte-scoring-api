@@ -7,7 +7,7 @@ for(const width of [1365,390])test('Speaking practice '+width+'px: session fallb
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-modes-browser-')),source=path.join(root,'content/speaking-audio/rs-1.mp3'),clip=path.join(directory,'prompt.mp3'),mic=path.join(directory,'mic.wav');
  await run('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-t','2','-c:a','libmp3lame',clip]);await run('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-ar','48000','-ac','1','-c:a','pcm_s16le',mic]);
  const app=express();app.use(express.json());app.get('/speaking-audio/:id.mp3',(_,res)=>res.type('audio/mpeg').sendFile(clip));app.get('/practice-audio/:key.mp3',(_,res)=>res.type('audio/mpeg').sendFile(clip));const service=installSpeakingLab(app,{directory,verifyToken:token=>token==='fixture'?'fixture':null,getAccount:async()=>({}),transcriptionAvailable:true,transcribe:async()=> 'Could you help me submit my assignment another way?',deliveryAssessmentAvailable:false,azureComparisonAvailable:false,narratePrompt:async()=>clip});
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/question-navigation.css"><style>:root{--bg-card:white;--ink:#18242d;--ink-soft:#526371;--accent:#005c8b;--bg-hover:#f3f6f8;--line:#d9dfe4}body{margin:0;padding:12px;font-family:Arial}</style></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');localStorage.setItem('pte_session_token','expired-fixture');window.__offset=0;const nativeNow=Date.now;Date.now=()=>nativeNow()+window.__offset;window.__records=0;window.__beeps=0;const nativeToneStart=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(...args){window.__beeps++;return nativeToneStart.apply(this,args)};window.__bytes=0;window.__plays=0;const nativeStart=MediaRecorder.prototype.start;MediaRecorder.prototype.start=function(...args){window.__records++;this.addEventListener('dataavailable',e=>window.__bytes+=e.data.size);return nativeStart.apply(this,args)};const nativePlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){window.__plays++;return nativePlay.apply(this,args)};</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('rts');</script></body></html>`));app.use(express.static(path.join(root,'public'),{index:false}));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/question-navigation.css"><style>:root{--bg-card:white;--ink:#18242d;--ink-soft:#526371;--accent:#005c8b;--bg-hover:#f3f6f8;--line:#d9dfe4}body{margin:0;padding:12px;font-family:Arial}</style></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');localStorage.setItem('pte_session_token','expired-fixture');window.__offset=0;const nativeNow=Date.now;Date.now=()=>nativeNow()+window.__offset;window.__records=0;window.__beeps=0;const nativeToneStart=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(...args){window.__beeps++;return nativeToneStart.apply(this,args)};window.__bytes=0;window.__plays=0;const nativeStart=MediaRecorder.prototype.start;MediaRecorder.prototype.start=function(...args){window.__records++;this.addEventListener('dataavailable',e=>window.__bytes+=e.data.size);return nativeStart.apply(this,args)};const nativePlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){window.__plays++;return nativePlay.apply(this,args)};</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('rts');</script></body></html>`));app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));let browser;
  t.after(async()=>{await browser?.close();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
  browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+mic]});
@@ -28,6 +28,8 @@ for(const width of [1365,390])test('Speaking practice '+width+'px: session fallb
  await click('#speaking-record');await page.waitForFunction(()=>document.getElementById('speaking-phase')?.textContent==='Ready when you are');assert.equal(await page.evaluate(()=>__plays),1);assert.equal(await page.evaluate(()=>__records),0);
  await page.evaluate(()=>__offset+=120000);
  assert.equal(await page.$eval('#speaking-clock',e=>e.textContent),'Untimed');await click('#speaking-ready-start');await page.waitForFunction(()=>__bytes>100);
+ await page.waitForFunction(()=>document.querySelector("#speaking-pitch-chart:not([hidden])")?.width>0);
+ assert.equal(await page.$(".speaking-hints"),null);
  assert.match(await page.$eval('#speaking-clock',e=>e.textContent),/^0:[34]/);
  await page.evaluate(()=>__offset+=41000);
  await until(async()=>!!(await service.store.list('fixture'))[0]?.recording,'Untimed response did not save');await page.waitForFunction(()=>!document.querySelector('[data-speaking-action="list"]').disabled);await click('[data-speaking-action="list"]');
@@ -219,7 +221,7 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
  await page.goto('http://127.0.0.1:'+server.address().port);
  for(const {id,label,current,semitones} of cases){
   await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
-  const expected=semitones==='varied'?/^Pitch variation: about [1-9]\d*\.\d semitones$/:semitones===0?/^Pitch variation: about 0\.0 semitones$/:/^Pitch variation unavailable$/;
+  const expected=semitones==='varied'?/^Pitch variation: about [1-9]\d*\.\d semitones · Practice target 5–10 semitones/:semitones===0?/^Pitch variation: about 0\.0 semitones · Practice target 5–10 semitones/:/^Pitch variation unavailable$/;
   await page.waitForFunction(pattern=>new RegExp(pattern).test(document.getElementById('speaking-pitch-feedback')?.textContent||''),{},expected.source);
   if(label)assert.match(await page.$eval(current?'.speaking-metric.fluency':'.speaking-metric.prosody',el=>el.textContent),new RegExp(label));
   assert.equal(await page.$eval((current?'.speaking-metric.fluency':'.speaking-metric.prosody')+' .speaking-metric-value',el=>el.textContent),current?'83.7/ 90':'65.8/ 90');
@@ -524,6 +526,15 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  assert.deepEqual(writes,[]);
  await click('.ra-preview [data-ra-start]');
  await page.waitForSelector('#speaking-phase');
+ const hints='.speaking-hints';
+ const keyWord='#speaking-live-passage [data-key-word]';
+ assert.equal(await page.$eval(hints,b=>b.ariaPressed),'false');
+ assert.equal(await page.$eval(keyWord,b=>getComputedStyle(b).textDecorationLine),'none');
+ await click(hints);
+ assert.equal(await page.$eval(keyWord,b=>getComputedStyle(b).textDecorationLine),'underline');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ipt-ra-emphasis:fixture')),'on');
+ await click(hints);
+ assert.equal(await page.$eval(hints,b=>b.ariaPressed),'false');
  assert.equal(await page.$('.ra-preview'),null);
  assert(await page.evaluate(()=>clip.paused));
  assert.equal(writes.length,1);

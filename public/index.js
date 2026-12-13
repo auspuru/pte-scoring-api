@@ -12549,7 +12549,7 @@ function ensureSpeakingRuntimeLoaded() {
     ensureSpeakingCueLoaded(),
     loadMockSpeechFeedback(),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-fb7fa1a83e68', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-1d15571ec828', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12571,7 +12571,7 @@ function ensureRandomPracticeRuntimeLoaded(){
   }).catch(error=>{randomPracticeRuntimeLoadPromise=null;throw error;});return randomPracticeRuntimeLoadPromise;
 }
 function loadMockSpeechFeedback() {
-  return loadDeferredScript('/mock-speech-feedback.js?v=sha256-d8f618ed9ea3', 'mock speech feedback').catch(() => {});
+  return loadDeferredScript('/mock-speech-feedback.js?v=sha256-1af2f42ce607', 'mock speech feedback').catch(() => {});
 }
 function ensureSpeakingMockRuntimeLoaded() {
   if(window.SpeakingMock)return Promise.resolve(window.SpeakingMock);

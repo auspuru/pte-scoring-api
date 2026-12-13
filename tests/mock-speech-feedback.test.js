@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { pitchVariation } = require('../public/mock-speech-feedback');
+const { pitchVariation, pitchSummary, pitchFrame } = require('../public/mock-speech-feedback');
 
 function voicedClip(seconds, variation) {
   const rate = 8000;
@@ -55,6 +55,39 @@ test('Feedback reuses the decoded saved recording and leaves a detached report u
   await Promise.all([root.MockSpeechFeedback.show(blob, removed), root.MockSpeechFeedback.show(blob, shown), root.MockSpeechFeedback.show(blob, compact, {compact:true})]);
   assert.equal(decodeCount, 1);
   assert.equal(removed.textContent, undefined);
-  assert.match(shown.textContent, /Possible monotonous speech/);
-  assert.equal(compact.textContent,'Pitch variation: about 0.0 semitones');
+  assert.match(shown.textContent, /Try stressing the key words/);
+  assert.equal(compact.textContent,shown.textContent);
+  assert.match(compact.textContent,/0.0 semitones · Practice target 5–10 semitones/);
+});
+
+test('Live pitch uses voiced 50 ms frames and leaves gaps in silence', () => {
+  assert(Math.abs(pitchFrame(voicedClip(.05, 0)) - 155) < 1);
+  assert.equal(pitchFrame(new Float32Array(400)), null);
+  assert.equal(pitchFrame(new Float32Array(400).fill(NaN)), null);
+  assert.equal(pitchFrame(voicedClip(.04, 0)), null);
+});
+
+test('5th to 95th percentile span is independent of baseline, with inclusive coaching bounds', () => {
+  for (const baseline of [110, 220]) {
+    for (const shift of [4, 5, 10, 11]) {
+      let phase = 0;
+      const samples = Float32Array.from({length:40000}, (_, i) => {
+        // Eight percent raised frames distinguish P95 from P90.
+        const pitch = baseline * (i < 3200 ? 2 ** (shift / 12) : 1);
+        phase += 2 * Math.PI * pitch / 8000;
+        return (.08 + .04 * Math.sin(i / 500)) * Math.sin(phase);
+      });
+      const result = pitchVariation(samples);
+      assert.equal(result.semitones, shift);
+      assert.match(pitchSummary(result), shift < 5 ? /Try stressing/ : shift > 10 ? /can be natural/ : /Within/);
+    }
+  }
+});
+
+test('Live microphone sampling preserves pitch across common device rates',()=>{
+  const {pitchSamples}=require('../public/speaking-practice');
+  for(const rate of [44100,48000,96000]){
+    const input=Float32Array.from({length:8192},(_,i)=>.15*Math.sin(2*Math.PI*220*i/rate));
+    assert.ok(Math.abs(pitchFrame(pitchSamples(input,rate,new Float32Array(400)))-220)<1);
+  }
 });

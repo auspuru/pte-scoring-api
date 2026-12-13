@@ -5,13 +5,81 @@
 })(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample,referenceAudio){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function passageMarkup(q) {
+  // Suggested content words, not a required reading or a scoring key.
+  function emphasisWords(text) {
+    const skip=new Set(('this that these those there here their they them then than when where what which whose whom while with from into over under after before between through about have having been were being would could should will must might also some more most many such very only just often even other each both does your our because during without within however already still every well').split(' '));
+    const words=String(text||'').toLowerCase().replace(/[’‘]/g,"'").match(/[\p{L}\p{N}]+(?:['’‘‐‑-][\p{L}\p{N}]+)*/gu)||[];
+    const rank=new Map();
+    for(const [i,w] of words.entries()){
+      if(skip.has(w)||w.length<4&&!/\d/.test(w))continue;
+      const weight=Math.min(10,w.length)+(i===words.length-1&&words.length>7?3:0)+(/\d/.test(w)?6:0)+(rank.has(w)?3:0);
+      rank.set(w,Math.max(weight,rank.get(w)||0));
+    }
+    return new Set([...rank.keys()].sort((a,b)=>rank.get(b)-rank.get(a)).slice(0,Math.ceil(words.length/3)));
+  }
+
+  // Average source samples into the same 50 ms, 8 kHz frame used for saved audio.
+  function pitchSamples(input,rate,frame) {
+    const step=rate/8000;
+    let cursor=input.length-Math.round(frame.length*step);
+    const start=cursor;
+    for(let i=0;i<frame.length;i++){
+      const end=start+Math.round((i+1)*step),count=end-cursor;
+      let sum=0;
+      while(cursor<end)sum+=input[cursor++];
+      frame[i]=sum/count;
+    }
+    return frame;
+  }
+
+  function drawPitch(canvas,points,now) {
+    const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!ctx||!w||!h)return;
+    if(canvas.width!==w*2||canvas.height!==h*2){canvas.width=w*2;canvas.height=h*2;}
+    ctx.setTransform(2,0,0,2,0,0);
+    ctx.clearRect(0,0,w,h);
+    const voiced=points.map(p=>p.hz).filter(Boolean).sort((a,b)=>a-b);
+    const median=voiced[Math.floor(voiced.length/2)];
+    const st=hz=>12*Math.log2(hz/median);
+    const range=Math.max(8,...voiced.map(hz=>Math.ceil(Math.abs(st(hz)))));
+    const y=value=>h/2-value*(h/2-12)/range;
+    ctx.font='11px system-ui';
+    ctx.textBaseline='middle';
+    for(const tick of [range,0,-range]){
+      ctx.fillStyle='#68768a';
+      ctx.fillText(tick===0?'0 ST':(tick>0?'+':'')+tick,1,y(tick));
+      ctx.fillStyle=tick?'#8993aa40':'#8993aa88';
+      ctx.fillRect(34,y(tick),w-42,1);
+    }
+    ctx.beginPath();
+    ctx.lineWidth=2.4;
+    ctx.lineJoin='round';
+    ctx.strokeStyle='#7455e6';
+    let last=null;
+    for(const {t,hz} of points){
+      if(!hz){last=null;continue;}
+      const x=w-8-(now-t)*(w-42)/8000,py=y(st(hz));
+      if(last!==null&&t-last<130)ctx.lineTo(x,py);
+      else ctx.moveTo(x,py);
+      last=t;
+    }
+    ctx.stroke();
+    if(last===now){
+      ctx.beginPath();
+      ctx.arc(w-8,y(st(points.at(-1).hz)),4,0,Math.PI*2);
+      ctx.fillStyle=ctx.strokeStyle;
+      ctx.fill();
+    }
+  }
+
+  function passageMarkup(q,hints=false) {
+    const important=hints?emphasisWords(q.text):new Set();
     if(q.type!=='ra')return esc(q.text);
     let end=0;
     const words=q.text.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’‘\u2010\u2011-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*|[.,](?<=\d[.,])\d+)*/gu);
     const parts=[];
     for(const {0:word,index} of words){
-      parts.push(esc(q.text.slice(end,index)),'<button type="button" data-speaking-pronounce aria-pressed="false" aria-label="Hear '+esc(word)+' in American English">'+esc(word)+'</button>');
+      parts.push(esc(q.text.slice(end,index)),'<button type="button" data-speaking-pronounce '+(important.has(word.toLowerCase().replace(/[’‘]/g,"'"))?'data-key-word ':'')+'aria-pressed="false" aria-label="Hear '+esc(word)+' in American English">'+esc(word)+'</button>');
       end=index+word.length;
     }
     return parts.join('')+esc(q.text.slice(end));
@@ -330,18 +398,48 @@
       env.clearInterval(levelTimer);levelTimer=null;
       if(levelContext){levelContext.close().catch(()=>{});levelContext=null;}
     }
+    function hintKey(){return 'ipt-ra-emphasis:'+owner;}
+    function practicePassage(q){
+      let enabled=false;
+      try{enabled=env.localStorage.getItem(hintKey())==='on';}catch{}
+      return '<button type="button" class="speaking-hints" aria-pressed="'+enabled+'" data-emphasis-toggle>Emphasis hints</button>'+
+        '<div id="speaking-live-passage" class="speaking-read-aloud-passage">'+passageMarkup(q,true)+'</div>'+pronunciationHint;
+    }
     function monitorMicrophone() {
-      const Context=env.AudioContext||env.webkitAudioContext;if(!Context)return;
+      const Context=env.AudioContext||env.webkitAudioContext;
+      const label=doc.getElementById('speaking-mic-status');
+      const chart=doc.getElementById('speaking-pitch-chart');
+      const detector=env.MockSpeechFeedback?.pitchFrame;
+      if(chart)chart.hidden=true;
+      if(label)label.textContent='Microphone connected';
+      if(!Context||!chart||!detector)return;
+      const points=[],frame=new Float32Array(400);
+      function unavailable(){
+        stopLevel();
+        chart.hidden=true;
+        if(label)label.textContent='Microphone connected · Pitch display unavailable';
+      }
       try {
-        levelContext ||= new Context();levelContext.resume().catch(()=>{});
-        const input=levelContext.createMediaStreamSource(stream),analyser=levelContext.createAnalyser();analyser.fftSize=256;input.connect(analyser);
-        const data=new Uint8Array(analyser.fftSize);
+        levelContext=new Context();
+        levelContext.resume().catch(()=>{});
+        const analyser=levelContext.createAnalyser(),rate=levelContext.sampleRate;
+        analyser.fftSize=2**Math.ceil(Math.log2(rate*.05));
+        levelContext.createMediaStreamSource(stream).connect(analyser);
+        const data=new Float32Array(analyser.fftSize);
         levelTimer=env.setInterval(()=>{
-          analyser.getByteTimeDomainData(data);const level=Math.min(100,Math.round(Math.sqrt(data.reduce((sum,n)=>sum+Math.pow((n-128)/128,2),0)/data.length)*400));
-          const meter=doc.getElementById('speaking-level');if(meter)meter.value=level;
-          const label=doc.getElementById('speaking-mic-status');if(label)label.textContent=phase==='recording'?(level>3?'Voice detected — recording':'Recording — speak now; check your microphone if this bar stays still'):'Microphone connected — recording starts after preparation';
-        },150);
-      }catch{stopLevel();}
+          if(phase!=='recording')return;
+          try{
+            if(levelContext.state==='suspended')return;
+            analyser.getFloatTimeDomainData(data);
+            const t=now(),hz=detector(pitchSamples(data,rate,frame));
+            points.push({t,hz});
+            while(points.length>200||points[0].t<t-8000)points.shift();
+            chart.hidden=false;
+            if(label&&label.textContent!=='Live pitch · Last 8 seconds')label.textContent='Live pitch · Last 8 seconds';
+            drawPitch(chart,points,t);
+          }catch{unavailable();}
+        },50);
+      }catch{unavailable();}
     }
     function clearAudio(keepCue=false) {
       closePreview();
@@ -931,7 +1029,7 @@
       const examPanel=!reviewing
         ? '<section class="speaking-card speaking-exam-panel">'
           +'<div class="speaking-exam-status"><div><span class="speaking-kicker">'+modeName(modeOf(attempt))+'</span><span id="speaking-phase" role="status"></span></div><strong id="speaking-clock"></strong></div>'
-          +'<div id="speaking-level-panel" class="speaking-exam-mic" hidden><meter id="speaking-level" min="0" max="100" value="0"></meter><p id="speaking-mic-status" role="status">Microphone connected</p></div>'
+          +'<div id="speaking-level-panel" class="speaking-exam-mic" hidden><p id="speaking-mic-status" role="status">Microphone connected</p><canvas hidden id="speaking-pitch-chart" role="img" aria-label="Pitch in semitones relative to your recent voice, last eight seconds"></canvas></div>'
           +'<div class="speaking-exam-actions"><button class="portal-button primary" data-speaking-action="ready-record" id="speaking-ready-start" hidden>Start recording</button><button class="portal-button" data-speaking-action="replay-prompt" id="speaking-replay-prompt" hidden>Replay prompt</button><button class="portal-button" data-speaking-action="skip-audio" id="speaking-skip-audio" hidden>Skip audio</button><button class="portal-button primary" data-speaking-action="skip" id="speaking-skip" hidden>Skip preparation</button><button class="portal-button primary" data-speaking-action="respond" id="speaking-respond" hidden>Respond now</button><button class="portal-button primary" data-speaking-action="finish" id="speaking-finish" hidden>Submit response</button><button class="portal-button primary" data-speaking-action="record" id="speaking-record" hidden>Retry microphone</button><button class="portal-button primary" data-speaking-action="submit" id="speaking-assess-retry" hidden>Retry assessment</button><button class="portal-button" data-speaking-action="upload-retry" id="speaking-upload-retry" hidden>Retry saving response</button></div>'
           +'<p class="speaking-exam-note">'+(modeOf(attempt)==='untimed'?'Choose when to start. Once recording begins, your response submits automatically at the time limit.':'The microphone opens automatically when preparation ends. Recording stops at the response limit, or you can submit once you are finished.')+' Next saves your recording before opening the next question.</p>'
           +'</section>'
@@ -953,16 +1051,17 @@
           +'<div id="speaking-kokoro-player"><audio controls preload="none" aria-label="Kokoro comparison" hidden></audio></div>'
           +'<div id="speaking-kokoro-moments"></div></section>'
         : '';
+      const focus=new Set();
       const review=reviewing
         ? reviewQuestion(q,repeat)+summary
           +'<section class="speaking-card speaking-result-card" aria-labelledby="speaking-feedback-heading"><h3 id="speaking-feedback-heading">Feedback</h3>'
           +(pending?'<p role="status">Feedback pending. Your response is saved.</p>'
-            :r?feedback(r,delivery):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
+            :r?feedback(r,delivery,focus):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
-          +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+esc(attempt.transcript||'Transcript unavailable.')+'</p><div id="speaking-playback"></div></section>'
+          +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p><div id="speaking-playback"></div></section>'
           +kokoro+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
-          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?'<div class="speaking-read-aloud-passage">'+passageMarkup(q)+'</div>'+pronunciationHint:esc(q.text))+'</div>':'')+(q.type==='ra'?(referenceAudio?.renderModel(q)||''):'')+promptImage(q)+examPanel
+          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+(q.type==='ra'?(referenceAudio?.renderModel(q)||''):'')+promptImage(q)+examPanel
           +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
           +(attempt.recording||uploadBlob?'<p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p>':'')+'</section>';
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
@@ -1028,7 +1127,45 @@
         +'<article class="speaking-coaching-try"><h4>Try next</h4><p>'+esc(c.nextTry)+'</p><p class="speaking-footnote">'+esc(c.tip)+'</p></article>'
         +'<details class="speaking-inner-details"><summary>Your improved response</summary><p>'+esc(c.revisedResponse)+'</p><p class="speaking-footnote">A suggested revision of your words. Content coaching uses the transcript; pronunciation and fluency use your saved audio assessment.</p></details></section>';
     }
-    function feedback(r,{pronunciation:pronunciationCurrent,fluency:fluencyCurrent,stale:staleDelivery}) {
+    function reviewTranscript(text,focus){
+      if(!text||!focus.size)return esc(text||'Transcript unavailable.');
+      const tokens=text.split(/([\p{L}\p{N}]+(?:['’‘‐‑-][\p{L}\p{N}]+)*)/gu);
+      return tokens.map(token=>focus.has(token.toLowerCase().replace(/[’‘]/g,"'"))
+        ?'<mark class="speaking-focus-word">'+esc(token)+'</mark>':esc(token)).join('');
+    }
+    function priorityWords(trait,miscues,playerId,focus){
+      const q=attempt.question;
+      const text=q.type==='ra'?q.text:q.type==='rs'?q.reference:attempt.transcript;
+      if(!text)return '';
+      const normalized=value=>String(value||'').trim().toLowerCase().replace(/[’‘]/g,"'").replace(/[.,!?;:]+$/,'');
+      const flagged=new Map(),missing=new Set(),extras=new Set();
+      for(const cue of miscues){
+        const word=normalized(cue.word);
+        if(cue.errorType==='Omission')missing.add(word);
+        if(cue.errorType==='Insertion')extras.add(word);
+      }
+      // Use only saved Azure practice cues, never infer articulation from the text.
+      for(const item of trait.words||[])flagged.set(normalized(item.word),null);
+      for(const cue of trait.evidence||[]){
+        if(cue?.kind==='practice-cue')flagged.set(normalized(cue.phrase),cue);
+      }
+      if(!missing.size&&!flagged.size)return '';
+      const important=emphasisWords(text);
+      const candidates=[...new Set([...missing,...flagged.keys()])]
+        .filter(word=>important.has(word)&&(!extras.has(word)||missing.has(word))).slice(0,5);
+      if(!candidates.length)return '';
+      const labels=candidates.map(word=>{
+        if(!missing.has(word))focus.add(word);
+        const cue=flagged.get(word);
+        const replay=cue&&playerId&&!missing.has(word)?imageSample?.replayLink(playerId,cue.start,cue.end,'Replay '+word):'';
+        return '<span class="replacement">'+(replay||'<strong>'+esc(word)+'</strong>')+' · '+
+          (missing.has(word)?'Possible omission':'Check clarity')+'</span>';
+      }).join('');
+      return '<section class="speaking-practice-words"><h4>Key words to practise first</h4>'+
+        '<div class="speaking-word-diff">'+labels+'</div>'+
+        '<p>Start with these key words from the Azure review. Listen back, then repeat each phrase with clear sounds and natural stress.</p></section>';
+    }
+    function feedback(r,{pronunciation:pronunciationCurrent,fluency:fluencyCurrent,stale:staleDelivery},focus) {
       const contentPending=contentNeedsReview(r);
       if(contentPending) r={...r,total:null,overview:r.quickRecovery?'We could not confirm a mark for this recording.':'Your transcript is saved. A reliable content assessment is still needed.',
         strengths:[],improvements:[],coverage:(r.coverage||[]).map(c=>({...c,status:'unverified',feedback:'Content accuracy has not been verified.'}))};
@@ -1098,6 +1235,8 @@
         +contentFallback
         +(r.quickRecovery&&r.quote?'<p>You said “'+esc(r.quote)+'”.</p>':'')
         +imageCoaching
+        +(pronunciationReady&&!contentPending&&!r.contentGate&&r.deliveryProvider==='azure-speech-pronunciation'&&
+          evidence.sufficient!==false&&!coverageLimited&&!blocked?priorityWords(pronunciationCurrent,miscues,playerId,focus):'')
         +deliveryStatus
         +(r.contentGate?'':acousticObservationCoaching(fluencyCurrent?.evidence,playerId))
         +(hasImageCoaching?'':'<div class="speaking-feedback-grid">'
@@ -1418,6 +1557,12 @@
         closePreview();
         return start(d.raStart,true);
       }
+      if(d.emphasisToggle!==undefined&&attempt?.question.type==='ra'){
+        const enabled=b.getAttribute('aria-pressed')!=='true';
+        b.setAttribute('aria-pressed',String(enabled));
+        try{env.localStorage.setItem(hintKey(),enabled?'on':'off');}catch{}
+        return;
+      }
       if(d.raPreview)return previewPassage(d.raPreview);
       if(d.speakingPronounce!==undefined){if(canPronounce())pronounce(b);return;}
       if(d.speakingMode&&!attempt&&['timed','untimed'].includes(d.speakingMode)){practiceMode=d.speakingMode;try{env.localStorage.setItem('ipt-speaking-mode:'+owner,practiceMode);}catch{}const opened=library();host.querySelector('.practice-timed-switch')?.focus({preventScroll:true});return opened;}
@@ -1476,5 +1621,5 @@
     env.addEventListener?.('beforeunload',()=>{cacheDraft();clearAudio();});
     return {open,leave,reset};
   }
-  return {createController,esc,time,imageCategories,imageCategory,filterQuestions};
+  return {createController,emphasisWords,pitchSamples,esc,time,imageCategories,imageCategory,filterQuestions};
 });

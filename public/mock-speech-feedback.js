@@ -12,50 +12,69 @@
     return sorted[Math.round((sorted.length - 1) * fraction)];
   }
 
+  const cycle = new Float32Array(frameSize);
+  const correlations = new Float32Array(maximumLag + 1);
+
+  // The live analyser and the saved-audio worker both use 50 ms frames at 8 kHz.
+  function pitchFrame(samples, start = 0, levels = null) {
+    if (start + frameSize > samples.length) return null;
+    let mean = 0, energy = 0;
+    for (let i = 0; i < frameSize; i++) mean += samples[start + i] / frameSize;
+    for (let i = 0; i < frameSize; i++) {
+      cycle[i] = samples[start + i] - mean;
+      energy += cycle[i] ** 2;
+    }
+    const rms = Math.sqrt(energy / frameSize);
+    if (!Number.isFinite(rms) || rms < .006) return null;
+    let strongest = .82;
+    for (let lag = minimumLag; lag <= maximumLag; lag++) {
+      let cross = 0, left = 0, right = 0;
+      for (let i = 0; i < frameSize - maximumLag; i++) {
+        const a = cycle[i], b = cycle[i + lag];
+        cross += a * b;
+        left += a * a;
+        right += b * b;
+      }
+      correlations[lag] = cross / Math.sqrt(left * right);
+      strongest = Math.max(strongest, correlations[lag] || 0);
+    }
+    // The first credible peak avoids measuring a multiple of the period.
+    for (let lag = minimumLag + 1; lag < maximumLag; lag++) {
+      const peak = correlations[lag];
+      if (!Number.isFinite(peak) || peak < Math.max(.82, strongest * .94) || peak < correlations[lag - 1] || peak < correlations[lag + 1]) continue;
+      const curve = correlations[lag - 1] - 2 * peak + correlations[lag + 1];
+      const shift = curve ? (correlations[lag - 1] - correlations[lag + 1]) / (2 * curve) : 0;
+      const frequency = rate / (lag + shift);
+      if (!Number.isFinite(frequency)) continue;
+      if (levels) levels.push(rms);
+      return frequency;
+    }
+    return null;
+  }
+
   function pitchVariation(samples) {
     if (samples.length > rate * maximumSeconds) return null;
     const pitches = [], levels = [];
-    const cycle = new Float32Array(frameSize);
-    const correlations = new Float32Array(maximumLag + 1);
     for (let start = 0; start + frameSize <= samples.length; start += hopSize) {
-      let mean = 0, energy = 0;
-      for (let i = 0; i < frameSize; i++) mean += samples[start + i] / frameSize;
-      for (let i = 0; i < frameSize; i++) {
-        cycle[i] = samples[start + i] - mean;
-        energy += cycle[i] ** 2;
-      }
-      const rms = Math.sqrt(energy / frameSize);
-      if (rms < .006) continue;
-      let strongest = .82;
-      for (let lag = minimumLag; lag <= maximumLag; lag++) {
-        let cross = 0, left = 0, right = 0;
-        for (let i = 0; i < frameSize - maximumLag; i++) {
-          const a = cycle[i], b = cycle[i + lag];
-          cross += a * b;
-          left += a * a;
-          right += b * b;
-        }
-        correlations[lag] = cross / Math.sqrt(left * right);
-        strongest = Math.max(strongest, correlations[lag] || 0);
-      }
-      // The first credible peak avoids measuring a multiple of the period.
-      for (let lag = minimumLag + 1; lag < maximumLag; lag++) {
-        const peak = correlations[lag];
-        if (peak < Math.max(.82, strongest * .94) || peak < correlations[lag - 1] || peak < correlations[lag + 1]) continue;
-        const curve = correlations[lag - 1] - 2 * peak + correlations[lag + 1];
-        const shift = curve ? (correlations[lag - 1] - correlations[lag + 1]) / (2 * curve) : 0;
-        pitches.push(rate / (lag + shift));
-        levels.push(rms);
-        break;
-      }
+      const frequency = pitchFrame(samples, start, levels);
+      if (frequency !== null) pitches.push(frequency);
     }
     // Require two seconds of voiced frames and reject steady background tones.
     if (pitches.length * hopSize < rate * 2) return null;
     levels.sort((a, b) => a - b);
     if (percentile(levels, .9) < 1.4 * percentile(levels, .1)) return null;
     pitches.sort((a, b) => a - b);
-    const semitones = 12 * Math.log2(percentile(pitches, .9) / percentile(pitches, .1));
-    return { semitones: Math.round(semitones * 10) / 10, limitedVariation: semitones < 2.5 };
+    const semitones = Math.round(120 * Math.log2(percentile(pitches, .95) / percentile(pitches, .05))) / 10;
+    return { semitones, limitedVariation: semitones < 5 };
+  }
+
+  function pitchSummary(result, compact) {
+    if (!result) return compact ? 'Pitch variation unavailable' : 'Intonation feedback is unavailable for this recording.';
+    const range = 'Pitch variation: about ' + result.semitones.toFixed(1) + ' semitones';
+    const guidance = result.limitedVariation ? 'Try stressing the key words naturally.'
+      : result.semitones > 10 ? 'A wider range can be natural. Let the meaning guide your emphasis.'
+      : 'Within the practice range.';
+    return range + ' · Practice target 5–10 semitones. ' + guidance;
   }
 
   function azureSummary(scores) {
@@ -69,7 +88,7 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { pitchVariation, azureSummary };
+    module.exports = { pitchVariation, pitchFrame, pitchSummary, azureSummary };
   } else if (!root.document) {
     root.onmessage = ({ data }) => root.postMessage(pitchVariation(data));
   } else {
@@ -101,15 +120,9 @@
       if (!measurements.has(blob)) measurements.set(blob, measure(blob).catch(() => null));
       const result = await measurements.get(blob);
       if (!target.isConnected) return;
-      if (compact) {
-        target.textContent = result ? 'Pitch variation: about ' + result.semitones.toFixed(1) + ' semitones' : 'Pitch variation unavailable';
-        return;
-      }
-      target.textContent = !result ? 'Intonation feedback is unavailable for this recording.' : result.limitedVariation
-        ? 'Possible monotonous speech. Pitch varied by about ' + result.semitones + ' semitones. Try stressing key words and letting your pitch rise or fall naturally.'
-        : 'Pitch variation detected. Your voice varied by about ' + result.semitones + ' semitones.';
+      target.textContent = pitchSummary(result, compact);
     }
 
-    root.MockSpeechFeedback = { show, azureSummary };
+    root.MockSpeechFeedback = { show, pitchFrame, azureSummary };
   }
 }(typeof self === 'undefined' ? globalThis : self));
