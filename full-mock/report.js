@@ -183,7 +183,8 @@ function feedbackFor(q, response, job, marks, trusted, recovering, automatic, st
   if (marks.status !== 'assessed') return { overview:reasonFor(job, trusted, recovering, automatic).action, criteria:[], strengths:[], improvements:[], coverage:[], corrections:[], issues:[], changes:[] };
   const result = job.result, di = q.type === 'di';
   const savedContent = job.stages?.content?.status === 'complete' ? job.stages.content.value || {} : {};
-  const content = di ? {} : savedContent;
+  const content = di ? {} : ['ra','rs'].includes(q.type)
+    ? require('../speaking-scoring').spokenComparison(savedContent) : savedContent;
   const native = di ? {} : result.native || {};
   const gated = result.gated === true;
   const overview = di ? (gated ? 'This answer received no Content marks.' : imageFeedback.overview)

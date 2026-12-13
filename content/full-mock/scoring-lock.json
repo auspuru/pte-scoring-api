@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "9c138fc96010f1c473e844b80aedcf25cc60381b",
-  "checkedAt": "2026-12-12",
-  "scope": "Use Azure PronScore for new speaking attempts and retain the exact historical AccuracyScore policy.",
+  "baseCommit": "0291422548a042cde8d32199171533ea202635a6",
+  "checkedAt": "2026-12-13",
+  "scope": "Accept equivalent regional spellings in Read Aloud and Repeat Sentence alignment, coverage and practice replay. Preserve transcript wording and saved marks.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "d40b524e2a72deb1a5209b239587e9e12075fbab3c6d980ae79abab395f3cf8a",
+        "sha256": "cd38f5c30a579e8a348afd0eae28f00398ab0f84dfce71f7f8a510671aa3069f",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -172,7 +172,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "553e7a081f1c9c4e4f8bb6dc6ab86850cd56b972ef8154c3a98cd7b5f96596d8",
+        "sha256": "4635d5bcf289f5e49fd035af3be5eb8135c4eff4f57b9af9cd4ce198ee6ff9b9",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "a968878be59b9d4e46a45a1ce1369223db748961dc2e0e367784f9b0326055de",
+        "sha256": "dfa947c2053b4dc1f1a2102f22da92437b6e75aeedbafe4b638c3cb9c5e23469",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "092f299dc713810f1a8dfd92c403891c0118e06c271d636cac2de35f3fed0faf",
+        "sha256": "a06e3c49d689bd916a46d102e2e3ace7aeea195826f1f9254b55517e60062264",
         "version": null
       },
       "speaking-pearson-content.js": {
@@ -284,8 +284,8 @@
         "version": null
       },
       "speaking-scoring.js": {
-        "sha256": "c0e62aac292a02b65cab9c7557d11228af9dc0dabe7f23f4117118150a88d5ff",
-        "version": "speaking-content-2026-10-25.2"
+        "sha256": "4dfd81f79c7106671851b5e0528eeb5bfbad6fec7d91105ce84fbd273ffc28c5",
+        "version": "speaking-content-2026-12-13.1"
       },
       "speaking-transcript-content.js": {
         "sha256": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf",

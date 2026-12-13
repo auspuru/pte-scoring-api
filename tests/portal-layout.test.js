@@ -87,7 +87,9 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json')[0].currentFiles,
   ...require('../content/full-mock/pronunciation-composite-compatible-pins.json').currentFiles,
   ...preservation.pronunciationCompositeFeedback.files,
-  ...preservation.readAloudSamples.files
+  ...preservation.readAloudSamples.files,
+  ...require('../content/full-mock/spoken-spelling-compatible-pins.json').currentFiles,
+  ...preservation.speakingPitchAndSpelling.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -111,7 +113,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
  const source=fs.readFileSync(path.join(__dirname,'../public/speaking-practice.js'),'utf8');
  const pins={...preservation.practiceWorkspaceUpdates.preservedFunctions,...practiceFeedback.speakingFunctions,
   ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions,...preservation.portalReleaseBaseline.speakingFunctions,
-  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions};
+  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^    (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);
   const offset=match.index+match[0].length,next=/^    (?:async )?function /m.exec(source.slice(offset));

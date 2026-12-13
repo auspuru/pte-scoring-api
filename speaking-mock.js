@@ -35,7 +35,7 @@ const imageFeedback = require('./mock-image-feedback');
 const completion = require('./speaking-mock-completion');
 
 function pearsonContentForStudent(content){
-  const {total,maximum,overview,strengths,improvements,quote,changes}=content;
+  const {total,maximum,overview,strengths,improvements,quote,changes}=scoring.spokenComparison(content);
   return {total,maximum,overview,strengths,improvements,quote,...(changes?{changes}:{})};
 }
 function imageFeedbackAvailable(a,q,response,result){
