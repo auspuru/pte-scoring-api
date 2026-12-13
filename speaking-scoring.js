@@ -1,22 +1,57 @@
 'use strict';
-const VERSION = 'speaking-content-2026-10-25.2';
+const VERSION = 'speaking-content-2026-12-13.1';
 const localEngine = require('./local-scoring-engine');
 const describeFeedback = require('./describe-image-feedback');
 const spokenSummary = require('./spoken-summary-policy');
 const situationPolicy = require('./situation-content-policy-developed');
 const tokens = text => String(text || '').toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) || [];
 const repeatFunctionWords = new Set('a an the am is are was were be been being do does did have has had can could may might must shall should will would i me my you your he him his she her it its we us our they them their this that these those in on at of by to for from with as and or but if so not'.split(' '));
+// Speech recognition can choose a different English orthography. Compare only
+// reviewed pairs, keeping each original token for transcript and reference UI.
+const speechVariants = new Map();
+function pair(british, american, endings=['']) {
+  for (const ending of endings) speechVariants.set(british+ending,american+ending);
+}
+for (const stem of 'recogn organ real emphas familiar apolog critic memor optim priorit special summar standard author modern final visual normal minim maxim stabil capital categor character central civil harmon industrial util global local custom mobil synchron'.split(' ')) {
+  pair(stem+'is',stem+'iz',['e','es','ed','ing','able']);
+}
+for (const stem of 'organ real special standard modern author visual normal stabil central civil global industrial local optim priorit'.split(' ')) {
+  pair(stem+'isation',stem+'ization',['','s']);
+}
+pair('analys','analyz',['e','es','ed','ing']);
+for (const stem of 'colour favour honour labour flavour humour neighbour'.split(' ')) {
+  pair(stem,stem.slice(0,-2)+'r',['','s','ed','ing']);
+}
+for (const stem of 'travel cancel label model signal'.split(' ')) {
+  pair(stem+'l',stem,['ed','ing']);
+}
+for (const [uk,us] of [
+  ['centre','center'],['theatre','theater'],['litre','liter'],['metre','meter'],
+  ['kilometre','kilometer'],['programme','program'],['defence','defense'],
+  ['offence','offense'],['behaviour','behavior'],
+  ['traveller','traveler'],['licence','license'],['practise','practice'],
+  ['neighbourhood','neighborhood'],['catalogue','catalog'],['dialogue','dialog'],
+  ['artefact','artifact'],['judgement','judgment']
+]) pair(uk,us,['','s']);
+pair('practis','practic',['ed','ing']);
+pair('behavioural','behavioral');
+pair('favourite','favorite',['','s']);
+pair('colourful','colorful');
+pair('grey','gray',['','s']);
+const spokenKey = word => speechVariants.get(word) ?? word;
+
 function align(expected, actual, replacementCost=1) {
   const a = tokens(expected), b = tokens(actual), width = b.length + 1;
+  const left=a.map(spokenKey), right=b.map(spokenKey);
   const d = new Uint16Array((a.length + 1) * width);
   for (let i=0;i<=a.length;i++) d[i*width]=i;
   for (let j=0;j<=b.length;j++) d[j]=j;
   for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
-    d[i*width+j]=Math.min(d[(i-1)*width+j]+1,d[i*width+j-1]+1,d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:replacementCost));
+    d[i*width+j]=Math.min(d[(i-1)*width+j]+1,d[i*width+j-1]+1,d[(i-1)*width+j-1]+(left[i-1]===right[j-1]?0:replacementCost));
   const changes=[];let i=a.length,j=b.length;
   while(i||j) {
-    if(i&&j&&d[i*width+j]===d[(i-1)*width+j-1]+(a[i-1]===b[j-1]?0:replacementCost)) {
-      changes.push({kind:a[i-1]===b[j-1]?'correct':'replacement',expected:a[--i],actual:b[--j]});
+    if(i&&j&&d[i*width+j]===d[(i-1)*width+j-1]+(left[i-1]===right[j-1]?0:replacementCost)) {
+      changes.push({kind:left[i-1]===right[j-1]?'correct':'replacement',expected:a[--i],actual:b[--j]});
     } else if(i&&d[i*width+j]===d[(i-1)*width+j]+1) changes.push({kind:'omission',expected:a[--i]});
     else changes.push({kind:'insertion',actual:b[--j]});
   }
@@ -34,11 +69,12 @@ function repeatAlignment(expected, actual, {orderedMatches=false}={}) {
     return result;
   }
   // Semiglobal edit distance: Pearson ignores leading/trailing material for RS content.
+  const left=ref.map(spokenKey), right=words.map(spokenKey);
   const width=words.length+1, rows=ref.length+1, d=new Uint16Array(rows*width), starts=new Uint16Array(rows*width);
   for(let j=0;j<width;j++)starts[j]=j;
   for(let i=1;i<rows;i++)d[i*width]=i;
   for(let i=1;i<rows;i++)for(let j=1;j<width;j++){
-    const choices=[[d[(i-1)*width+j-1]+(ref[i-1]===words[j-1]?0:1),(i-1)*width+j-1], [d[(i-1)*width+j]+1,(i-1)*width+j], [d[i*width+j-1]+1,i*width+j-1]];
+    const choices=[[d[(i-1)*width+j-1]+(left[i-1]===right[j-1]?0:1),(i-1)*width+j-1], [d[(i-1)*width+j]+1,(i-1)*width+j], [d[i*width+j-1]+1,i*width+j-1]];
     choices.sort((x,y)=>x[0]-y[0]);d[i*width+j]=choices[0][0];starts[i*width+j]=starts[choices[0][1]];
   }
   let end=0;for(let j=1;j<width;j++)if(d[ref.length*width+j]<d[ref.length*width+end])end=j;
@@ -113,7 +149,18 @@ function normalize(q,text,raw) {
   }
   return result;
 }
+// Reconcile old comparison labels at display time only. Saved marks and
+// evidence stay intact, including the original transcript spelling.
+function spokenComparison(result) {
+  if (!Array.isArray(result?.changes)) return result;
+  const variants=result.changes.filter(c=>c?.kind==='replacement' && c.expected && spokenKey(c.expected)===spokenKey(c.actual));
+  if (!variants.length) return result;
+  const changes=result.changes.map(c=>variants.includes(c)?{...c,kind:'correct'}:c);
+  const overview='Equivalent regional spellings are accepted in this comparison. The saved score is unchanged.';
+  return {...result,changes,overview};
+}
 function resultForClient(result, transcript) {
+  result=spokenComparison(result);
   if (!result || result.scoringMode !== 'local') return result;
   return { ...result, total:null, score_provisional:true, contentStatus:'unavailable', needs_semantic_review:true,
     assessment:'Content review unavailable', overview:'Your transcript is saved. A reliable content assessment is still needed.',
@@ -185,4 +232,4 @@ async function grade(q,text,callModel,options={}) {
   if(lastError?.contentDiagnostic)local.contentReviewDiagnostic=lastError.contentDiagnostic;
   return local;
 }
-module.exports={VERSION,tokens,align,repeatAlignment,exact,prompt,normalize,grade,resultForClient};
+module.exports={VERSION,spokenKey,spokenComparison,tokens,align,repeatAlignment,exact,prompt,normalize,grade,resultForClient};

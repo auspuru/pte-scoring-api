@@ -510,6 +510,7 @@ test('New Full Mock scoring freezes PronScore and prosody and reports converted 
   assert.notEqual(historical.assessment.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
   const compositePins=require('../content/full-mock/pronunciation-composite-compatible-pins.json');
   const beforeComposite=structuredClone(engine.snapshot);
+  Object.assign(beforeComposite.scoringSources.files,require('../content/full-mock/spoken-spelling-compatible-pins.json').previousFiles);
   beforeComposite.configuration.delivery.version=delivery.PRACTICE_PROSODY_VERSION;
   Object.assign(beforeComposite.scoringSources.files,compositePins.previousFiles);
   assert.equal(digest(beforeComposite.scoringSources),compositePins.previousDigest);

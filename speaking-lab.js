@@ -127,7 +127,7 @@ function alignedPracticeReplay(trait,reviewEvidence,name){
     const matches=[];
     for(let i=0;i+phrase.length<=words.length;i++){
       const span=words.slice(i,i+phrase.length);
-      if(span.every((w,j)=>w.token===phrase[j]&&(!j||w.start-span[j-1].end<=1.5))){
+      if(span.every((w,j)=>scoring.spokenKey(w.token)===scoring.spokenKey(phrase[j])&&(!j||w.start-span[j-1].end<=1.5))){
         const start=span[0].start,end=span[span.length-1].end;
         matches.push({start,end,distance:Math.abs(start-row.start)+Math.abs(end-row.end)});
       }

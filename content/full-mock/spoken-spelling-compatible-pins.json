@@ -1,0 +1,32 @@
+{
+  "previousDigest": "6a5412b8c4f7fe98406a3ead04bb40b6b888ecd5107a3c8fb57a2ff86935cfbf",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "d40b524e2a72deb1a5209b239587e9e12075fbab3c6d980ae79abab395f3cf8a",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/report.js": {
+      "sha256": "553e7a081f1c9c4e4f8bb6dc6ab86850cd56b972ef8154c3a98cd7b5f96596d8",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "speaking-delivery.js": {
+      "sha256": "a968878be59b9d4e46a45a1ce1369223db748961dc2e0e367784f9b0326055de",
+      "version": "azure-delivery-2026-12-02.1"
+    },
+    "speaking-lab.js": {
+      "sha256": "092f299dc713810f1a8dfd92c403891c0118e06c271d636cac2de35f3fed0faf",
+      "version": null
+    },
+    "speaking-scoring.js": {
+      "sha256": "c0e62aac292a02b65cab9c7557d11228af9dc0dabe7f23f4117118150a88d5ff",
+      "version": "speaking-content-2026-10-25.2"
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "cd38f5c30a579e8a348afd0eae28f00398ab0f84dfce71f7f8a510671aa3069f",
+    "full-mock/report.js": "4635d5bcf289f5e49fd035af3be5eb8135c4eff4f57b9af9cd4ce198ee6ff9b9",
+    "speaking-delivery.js": "dfa947c2053b4dc1f1a2102f22da92437b6e75aeedbafe4b638c3cb9c5e23469",
+    "speaking-lab.js": "a06e3c49d689bd916a46d102e2e3ace7aeea195826f1f9254b55517e60062264",
+    "speaking-scoring.js": "4dfd81f79c7106671851b5e0528eeb5bfbad6fec7d91105ce84fbd273ffc28c5"
+  }
+}

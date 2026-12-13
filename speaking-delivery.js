@@ -139,6 +139,9 @@ function tokens(text) {
 
 function lcsLength(a,b) {
   if(!a.length||!b.length)return 0;
+  const {spokenKey}=require('./speaking-scoring');
+  a=a.map(spokenKey);
+  b=b.map(spokenKey);
   let previous=new Uint16Array(b.length+1),current=new Uint16Array(b.length+1);
   for(let i=1;i<=a.length;i++){
     for(let j=1;j<=b.length;j++)current[j]=a[i-1]===b[j-1]?previous[j-1]+1:Math.max(previous[j],current[j-1]);

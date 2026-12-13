@@ -1144,5 +1144,17 @@
       "public/speaking-practice.js": "fb7fa1a83e6823a70977359f3de92b972fbe83c9f8f39a318cf0c7112abb4912",
       "public/speaking-practice.css": "6eaae4304a39c41bade6c9720dd50d5eb6effcd85ab27797428b04ccc30c1713"
     }
+  },
+  "speakingPitchAndSpelling": {
+    "files": {
+      "public/speaking-practice.js": "1d15571ec8282608ce1554e74a87458a17b242a68731b63a1e9cbd9a4bcf7cf8",
+      "public/speaking-practice.css": "4006ce523ff36d87ef36c45ac92267de3a3d1ab6a5a41b650c4200de2edc713d",
+      "public/mock-speech-feedback.js": "1af2f42ce6074e0b5f22297234b2eb26db8f2ba5a7934fca1fcc068e1a4de82e",
+      "content/full-mock/scoring-lock.json": "b8d526d8dad6743f6b7e39c0d2837c9fdb7028ac6182a8a4c2f47476bf6b8629",
+      "speaking-mock.js": "2541eed0bd104f1920d9011ee513c1112fcf50304c92c3a49623a96b42197971"
+    },
+    "speakingFunctions": {
+      "feedback": "895fbb85a6297225b631766b92814f46d9b40eeed857aaf2cb975ef70342d5f1"
+    }
   }
 }
