@@ -1049,3 +1049,24 @@ test('Pronunciation cues play an American reference and the selected English acc
  assert.match(other.querySelector('[role="status"]').textContent,/Indian English audio is unavailable/);
  assert.doesNotMatch(deliveryFeedback('Fluency',{evidence}),/data-speaking-accent/);
 });
+
+test('Azure priority coaching distinguishes important practice cues from possible omissions and holds unreliable evidence',async()=>{
+ const h=harness();
+ const attempt=await deliveryReport(h,{pronunciation:{score:3,maximum:5,words:[{word:'the'},{word:'unrelated'}]},fluency:{score:4,maximum:5}});
+ attempt.transcript='The technology. The development. The university.';
+ attempt.result.pronunciation.evidence=[
+  {kind:'practice-cue',phrase:'technology',start:1,end:1.7},
+  {kind:'strength',phrase:'university',start:3,end:4}
+ ];
+ attempt.result.scriptedContentEvidence={miscues:[{word:'development',errorType:'Omission'}]};
+ const refresh=()=>h.click({speakingAttempt:attempt.id});
+ await refresh();
+ const section=h.host.innerHTML.match(/<section class="speaking-practice-words">[^]*?<\/section>/)?.[0]||'';
+ assert.match(h.host.innerHTML,/<mark class="speaking-focus-word">technology<\/mark>/);
+ assert.match(section,/development<\/strong> · Possible omission/);
+ assert.match(section,/data-start="1" data-end="1.7">Replay technology/);
+ assert.doesNotMatch(section,/university|unrelated|<strong>the<\/strong>/);
+ attempt.result.deliveryEvidence={sufficient:false};
+ await refresh();
+ assert.doesNotMatch(h.host.innerHTML,/Key words to practise first/);
+});
