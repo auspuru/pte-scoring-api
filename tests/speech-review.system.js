@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const puppeteer = require('puppeteer');
 
-test('Pitch review playback, transcript, looping and comparison on mobile and desktop', async t => {
+test('Intensity and pause review playback, transcript, looping and comparison on mobile and desktop', async t => {
   const browser = await puppeteer.launch({headless:true, executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH || '/usr/bin/chromium'});
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -14,7 +14,7 @@ test('Pitch review playback, transcript, looping and comparison on mobile and de
   await page.addStyleTag({path:require.resolve('../public/speech-review.css')});
   await page.addScriptTag({path:require.resolve('../public/speech-review.js')});
   await page.evaluate(() => {
-    const frames = Array.from({length:400}, (_,i) => ({t:i/40, st:i<200 ? Math.sin(i/6)*3 : null, db:i<200?-23:-80}));
+    const frames = Array.from({length:400}, (_,i) => ({t:i/40, st:i<200 ? Math.sin(i/6)*3 : null, db:i>=200&&i<240?-80:-23}));
     const audio = new EventTarget();
     Object.assign(audio, {
       paused:true, currentTime:0,
@@ -45,9 +45,14 @@ test('Pitch review playback, transcript, looping and comparison on mobile and de
   assert.deepEqual(await state(),[6,true]);
   await page.select('.sr-speed','.75');
   assert.equal(await page.evaluate(()=>options.audio.playbackRate),.75);
-  for (const layer of ['intensity','pauses','labels']) await page.click('.sr-'+layer);
+  assert.equal(await page.$('.sr-intensity,.sr-pauses'),null);
+  assert.doesNotMatch(await page.$eval('.speech-review',e=>e.textContent),/pitch|semitone|\bST\b/i);
+  const chart=await (await page.$('canvas')).boundingBox();
+  await page.mouse.move(chart.x+39+(chart.width-57)*.55,chart.y+60);
+  assert.match(await page.$eval('.sr-reading',e=>e.textContent),/dBFS.*Possible pause · 1.00 s/);
+  await page.click('.sr-labels');
   await page.select('.sr-compare','0');
-  assert.match(await page.$eval('.sr-overlay', el=>el.textContent),/Earlier \(4.0 ST\)/);
+  assert.match(await page.$eval('.sr-overlay', el=>el.textContent),/Dotted teal is Earlier/);
   await page.select('.sr-compare','1');
   assert.match(await page.$eval('.sr-overlay', el=>el.textContent),/unavailable/);
   await page.setViewport({width:1280,height:800});

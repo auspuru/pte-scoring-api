@@ -3,7 +3,6 @@
 
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const finite = Number.isFinite;
-  const span = analysis => finite(analysis.semitones) ? analysis.semitones.toFixed(1) + ' ST' : 'Range unavailable';
   const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const mounted = new WeakMap();
 
@@ -17,17 +16,15 @@
     const ui = document.createElement('section');
     ui.className = 'speech-review';
     ui.innerHTML = `
-      <div class="sr-row"><h4>Pitch review</h4><span class="sr-range"></span></div>
+      <div class="sr-row"><h4>Intensity and pauses</h4><span class="sr-range">Level (dBFS)</span></div>
       <div class="sr-row sr-layers">
-        <label><input type="checkbox" class="sr-intensity"> Intensity</label>
-        <label><input type="checkbox" class="sr-pauses"> Pauses</label>
         <label><input type="checkbox" class="sr-labels" checked> Words</label>
         <label><input type="checkbox" class="sr-keys" checked> Key words</label>
         <label><input type="checkbox" class="sr-issues" checked> Pronunciation</label>
         <label>Zoom <select class="sr-zoom"><option value="1">Full</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
       </div>
       <div class="sr-plot">
-        <canvas aria-label="Pitch in semitones relative to your median over time" role="img"></canvas>
+        <canvas aria-label="Recording intensity in dBFS with possible pauses shaded" role="img"></canvas>
         <div class="sr-region" hidden></div><div class="sr-cursor"></div>
       </div>
       <div class="sr-reading sr-note"></div>
@@ -38,8 +35,8 @@
         <button type="button" class="sr-loop" aria-pressed="false">Loop</button>
         <button type="button" class="sr-clear" hidden>Clear selection</button>
       </div>
-      <div class="sr-note">Select a point to play or drag across the graph to repeat a section. Zero is your median pitch in semitones (ST).</div>
-      <div class="sr-layer-note sr-note"></div>
+      <div class="sr-note">Select a point to play or drag across the graph to repeat a section.</div>
+      <div class="sr-layer-note sr-note">Shading marks possible pauses of 0.3 seconds or longer.</div>
       <label class="sr-model">Compare with <select class="sr-compare"><option value="">My recording only</option></select></label>
       <div class="sr-overlay sr-note" role="status"></div>
       <div class="sr-error" role="status"></div>
@@ -61,11 +58,23 @@
     const aligned = words.filter(timed);
     const ordered = [...aligned].sort((a,b) => a.start - b.start);
     const tokens = new Map();
+    // Only internal quiet intervals are candidates. Exclude lead-in and trailing silence.
+    const pauses = [];
+    let quiet, heard = false;
+    for (const frame of frames) {
+      if (!finite(frame.db)) { quiet = undefined; heard = false; continue; }
+      if (frame.db < -40) {
+        if (heard) quiet ??= frame.t;
+      } else {
+        if (quiet != null && frame.t - quiet >= .3) pauses.push({start:quiet,end:frame.t});
+        heard = true;
+        quiet = undefined;
+      }
+    }
     const left = 39;
     let width, height, right, start = 0, visible = duration, overlay, selection, drag, current, focus, raf;
     let repeat = false, request = 0;
     seek.max = duration;
-    get('range').textContent = 'Your range · ' + span(analysis);
     get('keys').parentElement.hidden=!words.some(w=>w.important);
     get('issues').parentElement.hidden=!words.some(w=>w.flagged);
     listen(get('keys'),'change',e=>ui.classList.toggle('sr-no-keys',!e.target.checked));
@@ -105,17 +114,15 @@
       ctx.scale(ratio, ratio);
       right = width - 18;
       const bottom = height - (get('labels').checked ? 48 : 24);
-      const limit = Math.ceil([analysis, overlay].filter(Boolean).reduce((peak, a) =>
-        a.frames.reduce((p, f) => finite(f.st) ? Math.max(p, Math.abs(f.st)) : p, peak), 8) / 4) * 4;
-      const y = st => 14 + (bottom - 14) * (1 - st / limit) / 2;
+      const y = db => 14 + (bottom - 14) * clamp(-db / 60, 0, 1);
       const ink = getComputedStyle(ui).color;
       ctx.font = '12px system-ui';
       ctx.fillStyle = ctx.strokeStyle = ink;
       ctx.textAlign = 'right';
-      for (const st of [limit, limit/2, 0, -limit/2, -limit]) {
-        ctx.fillText((st > 0 ? '+' : '') + st, left - 8, y(st) + 4);
-        ctx.globalAlpha = st === 0 ? .28 : .12;
-        ctx.fillRect(left, y(st), right - left, 1);
+      for (const db of [0, -15, -30, -45, -60]) {
+        ctx.fillText(String(db), left - 8, y(db) + 4);
+        ctx.globalAlpha = .14;
+        ctx.fillRect(left, y(db), right - left, 1);
         ctx.globalAlpha = 1;
       }
       const ticks = width > 440 ? 5 : 3;
@@ -128,35 +135,27 @@
       ctx.beginPath();
       ctx.rect(left, 0, right-left, bottom);
       ctx.clip();
-      if (get('pauses').checked) {
-        let quiet;
-        ctx.fillStyle = 'rgba(169,121,34,.18)';
-        for (const frame of frames) {
-          if (!finite(frame.st) && (!finite(frame.db) || frame.db < -40)) quiet ??= frame.t;
-          else if (quiet != null) {
-            if (frame.t - quiet >= .3 && quiet > .05) ctx.fillRect(x(quiet), 0, x(frame.t) - x(quiet), bottom);
-            quiet = null;
-          }
-        }
+      ctx.fillStyle = 'rgba(169,121,34,.18)';
+      for (const pause of pauses) {
+        ctx.fillRect(x(pause.start), 14, x(pause.end) - x(pause.start), bottom - 14);
       }
-      function trace(data, color, intensity = false) {
+      function trace(data, color) {
         ctx.strokeStyle = color;
-        ctx.lineWidth = intensity ? 1 : 2;
+        ctx.lineWidth = 1.6;
         ctx.setLineDash(data === overlay ? [3,4] : []);
         ctx.beginPath();
         let gap = true;
         for (const f of data.frames) {
           const t = f.t * duration / data.duration;
           if (t < start - .1 || t > start + visible + .1) continue;
-          if (!finite(intensity ? f.db : f.st)) { gap = true; continue; }
-          const h = intensity ? bottom * clamp(-f.db / 60, 0, 1) : y(f.st);
+          if (!finite(f.db)) { gap = true; continue; }
+          const h = y(f.db);
           if (gap) ctx.moveTo(x(t), h);
           else ctx.lineTo(x(t), h);
           gap = false;
         }
         ctx.stroke();
       }
-      if (get('intensity').checked) trace(analysis, '#738398', true);
       if (overlay) trace(overlay, '#088677');
       trace(analysis, '#8061dc');
       ctx.restore();
@@ -171,10 +170,6 @@
         }
       }
       selectionBox();
-      get('layer-note').textContent = [
-        get('intensity').checked && 'Grey line shows intensity from −60 to 0 dBFS.',
-        get('pauses').checked && 'Shading marks possible pauses of at least 0.3 seconds.'
-      ].filter(Boolean).join(' ');
     }
 
     function sync() {
@@ -277,8 +272,9 @@
       const t=position(e);
       const word=ordered.find(w=>t>=w.start&&t<w.end);
       const f=frames[Math.min(frames.length-1,Math.max(0,Math.round(t/.025)-1))];
-      get('reading').textContent=[t.toFixed(2)+' s',word?.word,finite(f?.st)?f.st.toFixed(1)+' ST':'No pitch detected',
-        get('intensity').checked&&finite(f?.db)&&f.db.toFixed(1)+' dBFS'].filter(Boolean).join(' · ');
+      const pause=pauses.find(p=>p.start<=t&&t<p.end);
+      get('reading').textContent=[t.toFixed(2)+' s',word?.word,finite(f?.db)&&f.db.toFixed(1)+' dBFS',
+        pause&&'Possible pause · '+(pause.end-pause.start).toFixed(2)+' s'].filter(Boolean).join(' · ');
     }
     listen(canvas, 'pointermove', e=>{move(e);inspect(e);});
     listen(canvas, 'pointerdown', inspect);
@@ -321,7 +317,7 @@
           focus = word;
           get('focus').hidden = false;
           get('focus').querySelector('strong').textContent = [word.word,available?word.start.toFixed(2)+'–'+word.end.toFixed(2)+' s':'Word timing unavailable',
-            finite(word.range)&&word.range.toFixed(1)+' ST movement',word.important&&'Key word',
+            finite(word.level)&&word.level.toFixed(1)+' dBFS',word.important&&'Key word',
             word.flagged?'Review pronunciation':word.weak&&'Try more emphasis'].filter(Boolean).join(' · ');
           get('word').hidden = get('phrase').hidden = !available;
           if (available) replay(false);
@@ -350,10 +346,10 @@
       try {
         const data = await item.load();
         if (ticket !== request || signal.aborted) return;
-        if (!(data?.duration > 0) || !data.frames?.some(f => finite(f.st))) throw Error();
+        if (!(data?.duration > 0) || !data.frames?.some(f => finite(f.db))) throw Error();
         overlay = data;
-        note.textContent = 'Solid purple is your voice. Dotted teal is ' + item.label + ' (' + span(data) +
-          '). Each line uses its own median. Durations are scaled to fit, so words may not line up.';
+        note.textContent = 'Solid purple is your voice. Dotted teal is ' + item.label +
+          '. Durations are scaled to fit. Recording volume depends on microphone settings.';
         draw();
       } catch {
         if (ticket === request && !signal.aborted) {

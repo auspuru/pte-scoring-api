@@ -483,7 +483,7 @@
       }
       if(model)comparisons.push({label:'Model delivery',load:()=>compare(model,false)});
       panel.hidden=false;
-      panel.textContent='Preparing pitch review…';
+      panel.textContent='Preparing intensity and pause review…';
       const history=Promise.race([loadHistory().catch(()=>[]),
         new Promise(resolve=>env.setTimeout(()=>resolve([]),2500))]);
       Promise.all([env.MockSpeechFeedback.review(blob),history]).then(([analysis,rows])=>{
@@ -500,7 +500,7 @@
         const fallback=doc.getElementById('speaking-plain-transcript');
         if(fallback&&panel.querySelector('.sr-words')?.childElementCount)fallback.hidden=true;
       }).catch(()=>{
-        if(current())panel.textContent='Pitch review unavailable. Use the recording player below.';
+        if(current())panel.textContent='Intensity and pause review unavailable. Use the recording player below.';
       });
     }
     function releasePlayback() {
