@@ -450,7 +450,7 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,includeScriptedContentEvidence=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
+  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,includePracticeWords=false,includeScriptedContentEvidence=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
@@ -521,7 +521,17 @@ async function assessRecording(recording,{
   if(shortSpeechReview)result.deliveryEvidence={...result.deliveryEvidence,shortSpeechReview:true};
   const observations=await acoustic;
   if(acousticEvidence&&(Number.isInteger(result.pronunciation.score)||Number.isInteger(result.fluency.score))){
-    const evidence=replayFeedback(timedAzureWords(results),contextual?[]:observations,question?.type,totalSeconds,{azureOnly:strictAzurePolicy(bandPolicy),usesPronScore:bandPolicy===PRONSCORE_PROSODY_VERSION});
+    const timeline=timedAzureWords(results);
+    // Only practice requests this timeline. Keep it with the pronunciation trait
+    // so a retry retaining a confirmed mark retains its original word evidence.
+    if(includePracticeWords&&Number.isInteger(result.pronunciation.score)){
+      const covered=results.every(hasRecognizedSpeech)&&results.reduce((sum,item)=>sum+recognizedSeconds(item),0)>=totalSeconds*.5;
+      result.pronunciation.practiceWords=covered?timeline.filter(item=>validAzureScore(item.accuracy)&&
+        ['Mispronunciation','None'].includes(item.errorType)).slice(0,650).map(item=>({
+          word:item.word,start:Number(item.start.toFixed(3)),end:Number(item.end.toFixed(3)),flagged:pronunciationWordCue(item)
+        })):[];
+    }
+    const evidence=replayFeedback(timeline,contextual?[]:observations,question?.type,totalSeconds,{azureOnly:strictAzurePolicy(bandPolicy),usesPronScore:bandPolicy===PRONSCORE_PROSODY_VERSION});
     if(contextual)evidence.fluency.push(...observations);
     for(const trait of ['pronunciation','fluency']){
       if((!usesProsody||trait==='pronunciation')&&Number.isInteger(result[trait].score)&&evidence[trait].length)result[trait].evidence=evidence[trait];
@@ -621,4 +631,4 @@ async function retryContextualFluency(recording,cached,{question,reviewNaturalPa
   return confirmContextualDelivery(fullWav,structuredClone(cached),question,review,{missingOnly:true});
 }
 
-module.exports={VERSION,STRICT_VERSION,PRACTICE_PROSODY_VERSION,PRONSCORE_PROSODY_VERSION,prosodyPolicy,strictAzurePolicy,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,pronunciationFeedback,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};
+module.exports={pronunciationWordCue,VERSION,STRICT_VERSION,PRACTICE_PROSODY_VERSION,PRONSCORE_PROSODY_VERSION,prosodyPolicy,strictAzurePolicy,NATURAL_PAUSES_VERSION,CONTEXTUAL_DELIVERY_VERSION,EVIDENCE_DELIVERY_VERSION,EVIDENCE_DELIVERY_V2,EVIDENCE_DELIVERY_V3,contextualBands,contextualPronunciation,FREE_RESPONSE_VERSION,PREVIOUS_VERSION,CHUNK_SECONDS,endpointFromEnv,isConfigured,configurationSummary,band5,reband,descriptor,coaching,usefulPracticeWords,pronunciationFeedback,tokens,lcsLength,deliveryEvidence,extractAssessment,aggregate,azureAssess,assessRecording,retryContextualFluency,splitToWav,wavSeconds,pcmData,pcmWav,balanceShortTail};

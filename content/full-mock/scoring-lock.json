@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "0291422548a042cde8d32199171533ea202635a6",
+  "baseCommit": "254419790dda8691525b99a32af28740ec4c4f33",
   "checkedAt": "2026-12-13",
-  "scope": "Accept equivalent regional spellings in Read Aloud and Repeat Sentence alignment, coverage and practice replay. Preserve transcript wording and saved marks.",
+  "scope": "Expose bounded Azure word timings for individual practice replay. Keep mock scoring, saved reports and assessment marks unchanged.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "cd38f5c30a579e8a348afd0eae28f00398ab0f84dfce71f7f8a510671aa3069f",
+        "sha256": "4f05c80d8db0b8fda648a772718156b45999c4a4089e0a7ecdee41e48b427a99",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -256,7 +256,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "dfa947c2053b4dc1f1a2102f22da92437b6e75aeedbafe4b638c3cb9c5e23469",
+        "sha256": "68954f2f87ce2b0d9d64ef55cb99613df72d23969e9c0938ec47884df6289d75",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -268,7 +268,7 @@
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "a06e3c49d689bd916a46d102e2e3ace7aeea195826f1f9254b55517e60062264",
+        "sha256": "9301bf7c536154e9e1061168871ccda33ca2400fc29bce07b1512d824921addf",
         "version": null
       },
       "speaking-pearson-content.js": {

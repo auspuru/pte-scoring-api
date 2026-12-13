@@ -84,7 +84,9 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
  const assessed=(accuracy,prosody,duration,monotone=false)=>({
   RecognitionStatus:'Success',Duration:duration*1e7,NBest:[{
    PronunciationAssessment:{AccuracyScore:accuracy,FluencyScore:99,ProsodyScore:prosody,PronScore:accuracy===null?null:85},
-   Words:[{Word:'students',PronunciationAssessment:{Feedback:{Intonation:{ErrorTypes:monotone?['Monotone']:[]}}}}],
+   Words:[{Word:'students',Offset:1e7,Duration:3e6,PronunciationAssessment:{AccuracyScore:accuracy===94?97:63,Feedback:{Intonation:{ErrorTypes:monotone?['Monotone']:[]}}}},
+    {Word:'lecture',Offset:14e6,Duration:4e6,PronunciationAssessment:{AccuracyScore:90}},
+    {Word:'missing',Offset:2e7,Duration:3e6,PronunciationAssessment:{ErrorType:'Omission',AccuracyScore:0}}],
   }],
  });
  const cases=[
@@ -141,12 +143,17 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   await lab.waitForAssessments();
   const first=await (await fetch(base+'/'+id)).json();
   assert.equal(first.assessment.status,'pending');
+  assert.equal(first.reviewWords,undefined);
   assert.deepEqual(marks(first.result),scenario.first);
   await require('node:timers/promises').setTimeout(1100);
   await lab.waitForAssessments();
   const final=await (await fetch(base+'/'+id)).json();
   assert.equal(final.assessment.status,'complete');
   assert.equal(final.result.fluencyLabel,'Fluency');
+  assert.deepEqual(final.reviewWords,[0,4].includes(index)?[
+   {word:'students',start:1,end:1.3,flagged:true},{word:'lecture',start:1.4,end:1.8,flagged:false}
+  ]:undefined);
+  assert.equal(final.result.pronunciation?.practiceWords,undefined);
   assert.equal(final.result.total,2);
   assert.equal(final.result.azurePronunciationComparison,undefined);
   assert.equal(final.result.prosodyScore90,undefined);
@@ -159,7 +166,23 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   assert.equal(saved.result.deliveryComparisons.azure.fluency.acousticFluency,undefined);
   if(index===0)assert.deepEqual(saved.result.deliveryComparisons.azure.azurePronunciationComparison,
     {pronunciationComposite:85,pronunciationAccuracy:94,prosody:80});
-  assert.deepEqual((await post('/'+id+'/submit',{})).result,final.result);
+  const repeated=await post('/'+id+'/submit',{});
+  assert.deepEqual(repeated.result,final.result);
+  assert.equal(repeated.reviewWords,undefined);
+  if(index===0){
+   const review=async()=> (await (await fetch(base+'/'+id+'?review=1')).json()).reviewWords;
+   await lab.store.update('alice',id,saved=>{
+    const trait=saved.result.deliveryComparisons.azure.pronunciation;
+    trait.practiceWords[0].accuracy=66;
+    trait.practiceWords.push({word:'bad',start:-1,end:1,flagged:true},{word:'<script>',start:1,end:2,flagged:false});
+    return saved;
+   });
+   assert.deepEqual(await review(),final.reviewWords);
+   await lab.store.update('alice',id,saved=>{delete saved.result.deliveryComparisons.azure.pronunciation.practiceWords;return saved;});
+   assert.deepEqual(await review(),final.reviewWords);
+   await lab.store.update('alice',id,saved=>{saved.result.deliveryComparisons.azure.recordingHash='stale';return saved;});
+   assert.equal(await review(),undefined);
+  }
  }
  assert.deepEqual(calls,cases.map(()=>2));
  assert.equal(contentCalls,cases.length);

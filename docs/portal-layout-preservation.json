@@ -1156,5 +1156,20 @@
     "speakingFunctions": {
       "feedback": "895fbb85a6297225b631766b92814f46d9b40eeed857aaf2cb975ef70342d5f1"
     }
+  },
+  "interactiveSpeechReview": {
+    "files": {
+      "public/speaking-practice.js": "b25a788c61ceb954996501f76a08635433c5a40a0ed405103c247d45957dac34",
+      "public/speaking-practice.css": "8770e48196c3d3d3b470b84bf27d51016d74425acc37e8390cca3bf06d01fa2b",
+      "public/mock-speech-feedback.js": "a6e169812472c20169769989b0de5ee6f4125a576d1df1959d6fe3f6c5b35115",
+      "content/full-mock/scoring-lock.json": "eb1f9be76d1a2c6d058e307a5949d07a37f582f932f9444bedaa8ea7d6eb7869",
+      "public/speech-review.js": "f083b5444c35016ea3c3016eefa9d68a8a324cf981316883a725abb8bf095cb1",
+      "public/speech-review.css": "b97327acb27a24abb7607f6b7d8e4d83fe8e90466475dfa096ebc75d1b64f9b9",
+      "public/speech-coach.js": "df1f59808dd292550cd2c1ef03eefa39f5197e9153f120dca793da18bc502276"
+    },
+    "speakingFunctions": {
+      "releasePlayback": "9c748134deecdf6ee33b54f902fa00c5a741f0df661c5ba7a7b30ffdbea9b839",
+      "mountPlayback": "9c71814e8630333b9eebbfc6e8ffc745d3e122b2c73ad666da39af4ab41d729b"
+    }
   }
 }

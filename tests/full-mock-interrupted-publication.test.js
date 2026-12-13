@@ -29,7 +29,7 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const makeEngine=()=>createEngine({store,paper,now:()=>now,adapters:{assess:async()=>{providerCalls++;throw Error('Provider should not be called');}}});
  const assessment=state.assessment,sourceSnapshot=assessment.snapshot.scoringSources;
  const compatibility=[
-  require('../content/full-mock/spoken-spelling-compatible-pins.json'),require('../content/full-mock/pronunciation-composite-compatible-pins.json'),
+  require('../content/full-mock/practice-review-words-compatible-pins.json'),require('../content/full-mock/spoken-spelling-compatible-pins.json'),require('../content/full-mock/pronunciation-composite-compatible-pins.json'),
   ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json'),
   ...require('../content/full-mock/kokoro-practice-compatible-pins.json'),
   require('../content/full-mock/rajdeep-publication-compatible-pins.json'),

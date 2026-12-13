@@ -52,12 +52,18 @@
     return null;
   }
 
-  function pitchVariation(samples) {
+  function pitchVariation(samples, frames) {
     if (samples.length > rate * maximumSeconds) return null;
     const pitches = [], levels = [];
     for (let start = 0; start + frameSize <= samples.length; start += hopSize) {
       const frequency = pitchFrame(samples, start, levels);
       if (frequency !== null) pitches.push(frequency);
+      if (frames) {
+        let energy = 0;
+        for (let i=0;i<frameSize;i++) energy += samples[start+i] ** 2;
+        frames.push({t:(start+frameSize/2)/rate, hz:frequency,
+          db:10*Math.log10(Math.max(1e-10,energy/frameSize))});
+      }
     }
     // Require two seconds of voiced frames and reject steady background tones.
     if (pitches.length * hopSize < rate * 2) return null;
@@ -68,8 +74,20 @@
     return { semitones, limitedVariation: semitones < 5 };
   }
 
+  function analyse(samples) {
+    if (!samples.length || samples.length > rate * maximumSeconds) return null;
+    const frames=[];
+    const summary=pitchVariation(samples, frames);
+    const baseline=percentile(frames.map(f=>f.hz).filter(Boolean).sort((a,b)=>a-b),.5);
+    for (const frame of frames) {
+      frame.st=frame.hz ? 12*Math.log2(frame.hz/baseline) : null;
+      delete frame.hz;
+    }
+    return {duration:samples.length/rate,frames,semitones:null,...summary};
+  }
+
   function pitchSummary(result, compact) {
-    if (!result) return compact ? 'Pitch variation unavailable' : 'Intonation feedback is unavailable for this recording.';
+    if (!Number.isFinite(result?.semitones)) return compact ? 'Pitch variation unavailable' : 'Intonation feedback is unavailable for this recording.';
     const range = 'Pitch variation: about ' + result.semitones.toFixed(1) + ' semitones';
     const guidance = result.limitedVariation ? 'Try stressing the key words naturally.'
       : result.semitones > 10 ? 'A wider range can be natural. Let the meaning guide your emphasis.'
@@ -88,9 +106,9 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { pitchVariation, pitchFrame, pitchSummary, azureSummary };
+    module.exports = { analyse, pitchVariation, pitchFrame, pitchSummary, azureSummary };
   } else if (!root.document) {
-    root.onmessage = ({ data }) => root.postMessage(pitchVariation(data));
+    root.onmessage = ({ data }) => root.postMessage(analyse(data));
   } else {
     const workerUrl = root.document.currentScript.src;
     const measurements = new WeakMap();
@@ -116,13 +134,17 @@
       });
     }
 
-    async function show(blob, target, { compact = false } = {}) {
+    function review(blob) {
       if (!measurements.has(blob)) measurements.set(blob, measure(blob).catch(() => null));
-      const result = await measurements.get(blob);
+      return measurements.get(blob);
+    }
+
+    async function show(blob, target, { compact = false } = {}) {
+      const result = await review(blob);
       if (!target.isConnected) return;
       target.textContent = pitchSummary(result, compact);
     }
 
-    root.MockSpeechFeedback = { show, pitchFrame, azureSummary };
+    root.MockSpeechFeedback = { show, review, pitchFrame, azureSummary };
   }
 }(typeof self === 'undefined' ? globalThis : self));
