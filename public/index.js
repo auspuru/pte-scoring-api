@@ -11021,7 +11021,7 @@ window.playModelAudio=function(params,status,anchor,done){
   if(status)status.textContent='Preparing audio…';
   player.onended=()=>stop();
   player.onerror=()=>stop('Audio unavailable. Please retry.');
-  fetch('/api/speaking/model-audio?'+new URLSearchParams(params),{headers:{'x-session-token':session},signal:controller.signal})
+  fetch((params.word!==undefined?'/api/pronunciation/word?':'/api/speaking/model-audio?')+new URLSearchParams(params),{headers:{'x-session-token':session},signal:controller.signal})
     .then(response=>{if(!response.ok)throw Error();return response.blob();})
     .then(blob=>{
       if(!active||session!==sessionToken||anchor?.isConnected===false)return stop();

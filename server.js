@@ -6630,7 +6630,10 @@ const speakingLab = speakingLabModule.installSpeakingLab(app, {
   essayGrader,
   callModel:mockContent.speaking
 });
-require('./speaking-model-audio')(app,speakingLab.store,speakingLabModule);
+require('./speaking-model-audio')(app,speakingLab.store,speakingLabModule,{
+  verify: token => verifySessionToken(token) || verifyImpersonationToken(token),
+  getAccount: getPracticeAccount
+});
 const speakingMock = require('./speaking-mock').installSpeakingMock(app, {
   ...speakingProviders, assessAzure: assessAzureSpeaking, assessNativeAzure, academyClient: null, prosodyScoring: true,
   requireAdmin,

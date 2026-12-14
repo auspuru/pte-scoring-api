@@ -4,7 +4,7 @@ const {createGenerator,wavDuration}=require('./speaking-kokoro-coaching');
 const sample=require('./public/speaking-sample');
 
 // Mounted after the speaking router, which authenticates and sets speakingUser.
-module.exports=function install(app,store,lab){
+module.exports=function install(app,store,lab,{verify,getAccount}){
   const generate=createGenerator() || (require('node:fs').existsSync('/app/.kokoro/kokoro.onnx') && createGenerator({
     PTE_KOKORO_PYTHON:'/app/.kokoro/venv/bin/python',
     PTE_KOKORO_MODEL:'/app/.kokoro/kokoro.onnx',
@@ -13,7 +13,20 @@ module.exports=function install(app,store,lab){
   const cache=new Map(),pending=new Map();
   let bytes=0,tail=Promise.resolve();
   const limit=require('express-rate-limit')({windowMs:60000,max:60,keyGenerator:req=>req.speakingUser});
-  app.get('/api/speaking/model-audio',(req,res,next)=>req.speakingUser?next():res.sendStatus(401),limit,async(req,res)=>{
+  // Word playback is available to signed-in vocabulary users too.
+  app.get('/api/pronunciation/word',async(req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    if(req.query.attempt!==undefined)return res.sendStatus(400);
+    try{
+      const user=verify(req.headers['x-session-token']||'');
+      const account=user&&await getAccount(user);
+      if(!account||account.blocked)return res.sendStatus(401);
+      req.speakingUser=user;
+      next();
+    }catch{res.sendStatus(503);}
+  },limit,serve);
+  app.get('/api/speaking/model-audio',(req,res,next)=>req.speakingUser?next():res.sendStatus(401),limit,serve);
+  async function serve(req,res){
     try{
       let text=req.query.word;
       if(req.query.attempt!==undefined){
@@ -47,5 +60,5 @@ module.exports=function install(app,store,lab){
       const audio=cache.get(key)||await pending.get(key);
       res.type('audio/wav').send(audio);
     }catch{res.sendStatus(503);}
-  });
+  }
 };

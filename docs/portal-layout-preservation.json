@@ -1212,7 +1212,10 @@
     "files": {
       "public/speaking-practice.js": "000c685ce0d2c399baf7331a3a5d244df866901b228836dce70669eb62d3ba34",
       "public/speech-coach.js": "53cd7cd1151f36d71f559716acaab4eb8860d758801072113a1feea5ff3756ca",
-      "public/speaking-sample.js": "60471d1cdbc1621688ae4510e37da76e2301d30d7d15b84bf4b43cd588c83ebf"
+      "public/speaking-sample.js": "60471d1cdbc1621688ae4510e37da76e2301d30d7d15b84bf4b43cd588c83ebf",
+      "server.js": "d04f33362fee38a1331927cfae15b26a0a9a228015468f2236383cec924078bb",
+      "speaking-model-audio.js": "19892ce2474e629c0c72d4147674619788105b5e4f7eab908e4562e46130393e",
+      "railway.toml": "397f79212d24ff556bfe2ea988349401fa5e7963c59b03e71c0ff9253358d13a"
     }
   }
 }
