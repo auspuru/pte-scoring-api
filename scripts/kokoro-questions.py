@@ -1,6 +1,7 @@
 """Offline authoring only. See docs/kokoro-questions.md for the review workflow."""
 import argparse
 import hashlib
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,33 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def verify_runtime(runtime, setup):
+    # Match the pinned model and embeddings from the two preparation scripts.
+    require(sha((runtime / 'kokoro.onnx').read_bytes()) ==
+            'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478', 'Unexpected model')
+    digests = {
+        'af_heart': 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b',
+        'am_michael': '1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1',
+        'bf_emma': '669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73',
+    }
+    with np.load(runtime / 'questions.npz') as bank:
+        for voice in setup:
+            require(voice in bank and sha(bank[voice].tobytes()) == digests[voice],
+                    'Unexpected Kokoro voice ' + voice)
+
+
+def approved(output, setup):
+    receipt = output / f'pilot-{len(setup)}.json'
+    require(not receipt.is_symlink(), 'Unexpected pilot link')
+    review = json.loads(receipt.read_text())
+    require(re.fullmatch(r'[A-Za-z0-9_-]+-[a-f0-9]{64}\.mp3', review['file']),
+            'Unexpected pilot filename')
+    pilot = output / review['file']
+    require(review['voices'] == setup and review['approved'] is True
+            and not pilot.is_symlink() and sha(pilot.read_bytes()) == review['sha256'],
+            'Pilot needs staging review')
+
+
 def plan(job):
     q = job['question']
     task, text = q['type'], q['text']
@@ -42,6 +70,8 @@ def plan(job):
         answer = q['choices'][i].strip().casefold()
         require(answer and answer not in text.casefold(), 'Check missing ending')
     if q.get('turns'):
+        require(isinstance(q['turns'], list) and all(isinstance(t, list) and len(t) == 2
+                and all(isinstance(x, str) for x in t) for t in q['turns']), 'Invalid turns')
         turns = [(name, line) for name, line in q['turns']]
         expected = [f'{name}: {line}' for name, line in turns]
         if q.get('narration'):
@@ -61,6 +91,8 @@ def plan(job):
         require(job.get('narrationVoiceOf') in names, 'Assign the introduction explicitly')
         turns.insert(0, (job['narrationVoiceOf'], q['narration']))
     for _, line in turns:
+        require(not re.search(r'^\s*(?:speaker|student|person)\s*(?:\d+|[a-z])\s*[-–—.)]', line, re.I | re.M),
+                'Unresolved speaker label')
         require(line.strip() and not re.search(r'[:\[\]<>]|_{2,}|\b(?:inaudible|beep)\b', line, re.I),
                 'Unresolved speaker label, cue or transcript')
     bounds = {'wfd': (95, 120), 'hiw': (95, 120), 'rs': (140, 160),
@@ -110,17 +142,29 @@ def main():
     turns, voices, bounds = plan(job)
     q = job['question']
     path = OUTPUT / (q['id'] + '-' + sha(q['text'].encode()) + '.mp3')
-    require(not any(OUTPUT.glob(q['id'] + '-*.mp3')), 'Existing recording requires review')
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Serialize the pilot check and publication, including concurrent CLI invocations.
+    fd = os.open(OUTPUT, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        publish(args, job, turns, voices, bounds, path)
+    finally:
+        os.close(fd)
+
+
+def publish(args, job, turns, voices, bounds, path):
+    q = job['question']
+    pattern = re.escape(q['id']) + r'-[0-9a-f]{64}\.mp3'
+    require(not any(re.fullmatch(pattern, item.name) for item in OUTPUT.iterdir()),
+            'Existing recording requires review')
     setup = list(voices.values())
     receipt = OUTPUT / f'pilot-{len(setup)}.json'
     if args.approved_pilot:
         require(args.approved_pilot.resolve() == receipt.resolve(), 'Wrong pilot setup')
-        review = json.loads(receipt.read_text())
-        require(review['voices'] == setup and review['approved'] is True and
-                sha((OUTPUT / review['file']).read_bytes()) == review['sha256'],
-                'Pilot needs staging review')
+        approved(OUTPUT, setup)
     else:
         require(not receipt.exists(), 'Pilot already exists')
+    verify_runtime(args.runtime, setup)
     import onnxruntime as ort
     from kokoro_onnx import Kokoro
     options = ort.SessionOptions()
@@ -130,7 +174,6 @@ def main():
                                    providers=['CPUExecutionProvider'])
     engine = Kokoro.from_session(session, str(args.runtime / 'questions.npz'))
     raw, wpm = render(engine, turns, voices, bounds, q['type'] == 'smw')
-    OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
         result = Path(tmp) / 'question.mp3'
         subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(RATE), '-ac', '1',

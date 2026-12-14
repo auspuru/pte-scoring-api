@@ -12545,6 +12545,21 @@ function staticReadingTools(tools, recordings = []) {
   }};
 }
 
+async function readingRecordings() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch('/question-audio/catalogue.json', {cache:'no-store', signal:controller.signal});
+    const rows = response.ok ? await response.json() : [];
+    return Array.isArray(rows) ? rows.filter(item => item && typeof item.id === 'string'
+      && typeof item.text === 'string' && /^\/question-audio\/[a-zA-Z0-9_-]+-[0-9a-f]{64}\.mp3$/.test(item.url)) : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function ensureReadingRuntimeLoaded() {
   if (window.ReadingPractice) return Promise.resolve(window.ReadingPractice);
   if (readingRuntimeLoadPromise) return readingRuntimeLoadPromise;
@@ -12562,9 +12577,7 @@ function ensureReadingRuntimeLoaded() {
     // downloads overlap. Initialise the practice client only after all succeed.
     await Promise.all(modules.slice(0,-1).map(([src,key])=>loadDeferredScript(src,key)));
     // Failure to load the optional offline catalogue must never enable device TTS.
-    const recordings = await fetch('/question-audio/catalogue.json', {cache:'no-store'})
-      .then(response => response.ok ? response.json() : []).catch(() => []);
-    window.ReadingMockTools = staticReadingTools(window.ReadingMockTools, Array.isArray(recordings) ? recordings : []);
+    window.ReadingMockTools = staticReadingTools(window.ReadingMockTools, await readingRecordings());
     await loadDeferredScript(...modules.at(-1));
     if (!window.ReadingPractice) throw new Error('Reading practice did not initialise.');
     return window.ReadingPractice;

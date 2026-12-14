@@ -90,3 +90,17 @@ test('Reading question playback is fixed-only for new and saved prompts', async 
     assert.deepEqual(tools.audioPlayback(saved), original.audioPlayback(saved));
   }
 });
+
+test('a stalled audio catalogue cannot block Reading startup', async () => {
+  const js = client();
+  const fn = js.slice(js.indexOf('async function readingRecordings()'),js.indexOf('function ensureReadingRuntimeLoaded()'));
+  let cancelled = false;
+  const read = require('node:vm').runInNewContext(fn+'\nreadingRecordings', {
+    AbortController, setTimeout: callback => setTimeout(callback,1), clearTimeout,
+    fetch: (_, {signal}) => new Promise((resolve,reject) => {
+      signal.addEventListener('abort',()=>{ cancelled=true; reject(Error('timeout')); });
+    })
+  });
+  assert.equal((await read()).length,0);
+  assert.equal(cancelled,true);
+});
