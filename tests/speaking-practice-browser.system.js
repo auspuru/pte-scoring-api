@@ -322,7 +322,7 @@ test('Speaking practice restores a failed recording upload after reload for its 
   assert.deepEqual(errors,[]);
 });
 
-for(const width of [320,390,1365])test('Speaking saved-answer navigation preserves response identity and never starts an attempt at '+width+'px',{timeout:45000},async t=>{
+for(const width of [320,390,1365])test('Speaking saved-answer navigation preserves response identity and starts fresh on Next at '+width+'px',{timeout:45000},async t=>{
  const app=express(),requests=[];
  app.use(express.json());
  const questions=Array.from({length:5},(_,index)=>({
@@ -349,7 +349,7 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
   res.json(attempt);
  });
  app.post('/api/speaking/attempts',(req,res)=>res.json({
-  ...draftAttempt,id:req.body.id,question:first,questionId:first.id,transcript:'',recording:null
+  ...draftAttempt,id:req.body.id,question:questions.find(q=>q.id===req.body.questionId),questionId:req.body.questionId,transcript:'',recording:null
  }));
  app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/question-navigation.css">
@@ -411,26 +411,9 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
  await loadRecording();
  await page.waitForSelector('#speaking-playback audio');
  await page.evaluate(()=>{window.outgoing=document.querySelector('#speaking-playback audio');});
- const adjacentReads=()=>requests.filter(([method,route])=>method==='GET'&&route==='/attempts/'+adjacent.id).length;
- const beforeMove=adjacentReads();
- await page.evaluate(selector=>{const button=document.querySelector(selector);button.click();button.click();},next);
- await waitForText(adjacent.transcript);
- await loadRecording();
- await page.waitForSelector('#speaking-playback audio');
- assert(await page.evaluate(()=>window.outgoing.paused&&window.pauseCalls>0));
- assert.equal(adjacentReads(),beforeMove+1);
- await page.locator(next).click();
- await waitForText('No submitted response yet.');
- await page.waitForSelector('[data-speaking-attempt="'+draftAttempt.id+'"]');
- await page.locator(next).click();
- await page.waitForSelector('[data-speaking-question="'+unattempted.id+'"]');
- assert.equal(await page.$('[data-speaking-attempt="'+draftAttempt.id+'"]'),null);
- assert.equal(await page.$('#speaking-clock'),null);
- await page.locator(previous).click();
- await page.waitForSelector('[data-speaking-attempt="'+draftAttempt.id+'"]');
- await page.locator(previous).click();
- await waitForText(adjacent.transcript);
- await page.locator(previous).click();
+ assert.deepEqual(await page.evaluate(()=>[window.micCalls,window.playCalls]),[0,0]);
+ await page.locator('[data-speaking-action="list"]').click();
+ await openFeedback(latest.id);
  await waitForText(latest.transcript);
  await openFeedback(earlier.id);
  await waitForText(earlier.transcript);
@@ -440,7 +423,8 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
  await page.$eval('#speaking-playback audio',player=>player.play());
  assert(requests.some(([method,route])=>method==='GET'&&route==='/attempts/'+earlier.id+'/recording'));
  await page.evaluate(()=>{window.holdClip=true;});
- await page.locator(next).click();
+ await page.locator('[data-speaking-action="list"]').click();
+ await openFeedback(adjacent.id);
  await waitForText(adjacent.transcript);
  await loadRecording();
  await page.waitForFunction(()=>typeof window.finishClip==='function');
@@ -466,8 +450,16 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
   await SpeakingPractice.open('rs');
  });
  await openFeedback(latest.id);
- await page.locator('[data-speaking-action="reattempt"]').click();
+ await waitForText(latest.transcript);
+ await loadRecording();
+ await page.waitForSelector('#speaking-playback audio');
+ await page.evaluate(selector=>{window.outgoing=document.querySelector('#speaking-playback audio');const button=document.querySelector(selector);button.click();button.click();},next);
  await page.waitForFunction(()=>window.micCalls===1);
+ assert.equal(await page.$eval('.practice-bank-number',node=>node.textContent),'#2');
+ assert(await page.$('#speaking-clock'));
+ assert(await page.evaluate(()=>window.outgoing.paused&&window.pauseCalls>0));
+ assert(!(await page.$eval('#speakingPane',node=>node.textContent)).includes(adjacent.transcript));
+ await page.waitForSelector('[data-speaking-feedback="adjacent"]');
  assert.equal(requests.filter(([method,route])=>method==='POST'&&route==='/attempts').length,1);
  assert.equal(requests.filter(([method,route])=>method==='POST'&&route!=='/attempts').length,0);
 });

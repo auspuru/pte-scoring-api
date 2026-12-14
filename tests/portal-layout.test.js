@@ -91,7 +91,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...require('../content/full-mock/spoken-spelling-compatible-pins.json').currentFiles,
   ...preservation.speakingPitchAndSpelling.files,
   ...require('../content/full-mock/practice-review-words-compatible-pins.json').currentFiles,
-  ...preservation.interactiveSpeechReview.files
+  ...preservation.interactiveSpeechReview.files,
+  ...preservation.freshIndividualPractice.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -102,10 +103,10 @@ test('Layout reuses existing controls, isolates native reports and routes saved 
  const {document:doc,window}=parseHTML('<body><div id="appShell"><aside id="portalSidebar"><button id="nav-dashboard">Home</button><button id="nav-practice-hub">Practice</button><button id="nav-mock-tests">Mock Tests</button><button id="nav-progress">My Progress</button><div class="sidebar-footer"><button id="userBadge">User</button></div></aside><button id="portalMenuToggle">Menu</button><div id="portalContent"><section id="practiceHubPane"><div class="practice-banners">'+['speaking','reading'].map(s=>'<details class="practice-banner '+s+'"><summary><h3>'+s+'</h3></summary><button data-practice-route="'+s+'">Existing task</button></details>').join('')+'</div></section><section id="savedResultsPane"></section><section id="speakingPane"><div class="speaking-exam-panel"></div><p class="speaking-intro">Original instructions</p></section></div></div></body>');
  const original=doc.getElementById('nav-practice-hub'),task=doc.querySelector('[data-practice-route]'),calls=[];let taps=0;original.onclick=()=>taps++;
  const env={document:doc,canUseSpeaking:()=>true,switchSection:(...args)=>calls.push(args)};const api=layout.install(env);assert.equal(doc.getElementById('nav-practice-hub'),original);original.click();assert.equal(taps,1);assert.equal(doc.querySelector('[data-practice-route]'),task);assert.equal(doc.querySelectorAll('.portal-layout-primary button').length,4);
- assert.deepEqual([...doc.querySelectorAll('[data-layout-skill]')].map(button=>button.dataset.layoutSkill),['speaking','reading']);
- assert.equal(doc.querySelector('[data-layout-skill="speaking"]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual([...doc.querySelectorAll('[data-layout-skill]')].map(button=>button.dataset.layoutSkill),['all','speaking','reading']);
+ assert.equal(doc.querySelector('[data-layout-skill="all"]').getAttribute('aria-pressed'),'true');
  assert.equal(doc.querySelector('.practice-banner.speaking').open,true);
- assert.equal(doc.querySelector('.practice-banner.reading').hidden,true);
+ assert.equal(doc.querySelector('.practice-banner.reading').hidden,false);
  doc.querySelector('[data-layout-skill="reading"]').click();assert.equal(doc.querySelector('.practice-banner.reading').hidden,false);assert.equal(doc.querySelector('.practice-banner.speaking').hidden,true);
  assert(doc.getElementById('speakingPane').classList.contains('portal-layout-question'));const marker=doc.createElement('section');marker.className='speaking-result-card';marker.innerHTML='<div class="ipr-score-report">Existing report</div>';doc.getElementById('speakingPane').appendChild(marker);api.refresh();assert(doc.getElementById('speakingPane').classList.contains('portal-layout-report'));assert(!doc.getElementById('speakingPane').classList.contains('portal-layout-question'));assert.equal(marker.textContent,'Existing report');
  api.openResults();doc.querySelector('[data-saved-route="reading"]').click();assert.deepEqual(calls.pop(),['reading',{readingRequest:{history:true}}]);assert.equal(workspace.routeFromHash('#/results'),'saved-results');assert.equal(workspace.routes['speaking-history'].nav,'nav-saved-results');
@@ -135,7 +136,7 @@ test('Writing workspace preserves audited functions through the SWT display and 
 
 test('Reading workspace pins native scoring, saved results and the reviewed SWT submission path',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/reading-practice.js'),'utf8'),lock=require('../docs/portal-layout-preservation.json');
- const pins={...lock.practiceReadingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.readingFunctions,...practiceFeedback.readingFunctions,...lock.completeMockCoverage.readingFunctions};
+ const pins={...lock.practiceReadingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.readingFunctions,...practiceFeedback.readingFunctions,...lock.completeMockCoverage.readingFunctions,...lock.freshIndividualPractice.readingFunctions};
  for(const [name,expected] of Object.entries(pins)){const match=new RegExp('^  (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^  (?:async )?function /m.exec(source.slice(offset));const body=source.slice(match.index,next?offset+next.index:source.length).trim();assert.equal(crypto.createHash('sha256').update(body).digest('hex'),expected,name);}
 });
 

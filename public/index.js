@@ -12514,7 +12514,7 @@ function ensureReadingRuntimeLoaded() {
       ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-8f78757cdc59', 'reading review'],
-      ['reading-practice.js?v=sha256-baad0e16dba7', 'reading practice']
+      ['reading-practice.js?v=sha256-621f58258bae', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12551,7 +12551,7 @@ function ensureSpeakingRuntimeLoaded() {
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
     loadDeferredScript('/speech-coach.js?v=sha256-df1f59808dd2','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-98d1baa056d9', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-22853fd80627', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12593,7 +12593,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-f79833159535', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-1e08c9f0a2d2', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -13937,7 +13937,7 @@ async function moveEssayQuestion(direction) {
   stopPracticeTimer();stopLoadingMessages();
   const context={questionQueue:practiceState.questionQueue,pickerSearch:practiceState.pickerSearch,pickerScroll:practiceState.pickerScroll};
   const saved=(LocalStore.get(getPteStorageKey('essay-question-drafts'))||{})[target.id];
-  Object.assign(practiceState,saved||{view:'write',writeStep:1,questionSource:'library',selectedQuestionId:target.id,questionTitle:target.title||'',questionText:target.question,essayText:'',revisionParentId:null,submissionId:null,submissionSignature:'',currentAttempt:null,viewingAttemptId:null,timerStartedAt:null});
+  Object.assign(practiceState,saved&&saved.view!=='results'?saved:{view:'write',writeStep:1,questionSource:'library',selectedQuestionId:target.id,questionTitle:target.title||'',questionText:target.question,essayText:'',revisionParentId:null,submissionId:null,submissionSignature:'',currentAttempt:null,viewingAttemptId:null,timerStartedAt:null});
   Object.assign(practiceState,context);
   // After refresh a saved response opens for review; it never submits itself.
   if(practiceState.view==='loading'&&!essayReviewPending(practiceState.submissionId))practiceState.view='write';

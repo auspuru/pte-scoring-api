@@ -46,6 +46,7 @@
 
   function routeFromHash(hash) {
     const path = String(hash || '').replace(/^#\/?/, '').split(/[?\/]/)[0];
+    if (!path) return 'dashboard';
     if (path === 'next-steps') return 'progress';
     if (path === 'test-centre') return 'mock-tests';
     return Object.keys(routes).find(key => routes[key].path === path) || (Object.hasOwn(routes, path) ? path : 'practice-hub');

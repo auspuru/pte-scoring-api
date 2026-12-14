@@ -95,12 +95,12 @@
     if(!username){notify('Sign in to your workspace first.');return;}
     try{writeDraft();stopAudio();await saveAnswer(false);await saving;if(saveConflict)return;}catch(e){notify('Your answer has not saved. Retry before changing questions.');return;}
     if(!attempt)rememberContext(view);
+    if(allowCreate)return start(testId,button,serial);
     const rows=await api('/attempts');if(serial!==navigationSerial||!workspaceVisible)return;
     listeningHistory=rows;
     const saved=studio?(studio.latest(rows,testId,legacyMode)||studio.latest(rows,testId)):rows.filter(a=>a.testId===testId).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt))[0];
     if(saved)return saved.status==='submitted'?openFeedback(saved.id,testId,button,serial,view):resume(saved.id,button,serial);
-    if(!allowCreate){await hub(view);notify('Select Practise to begin this question.');return;}
-    return start(testId,button,serial);
+    await hub(view);notify('Select Practise to begin this question.');
   }
   function stopAudio() {
     root.querySelectorAll?.('.review-card audio').forEach(player=>player.pause());
@@ -824,21 +824,17 @@
     try {
       if(!feedback){stopAudio();writeDraft();await saveAnswer(false);await saving;if(saveConflict)throw Error('Resolve the saved-answer conflict before changing questions.');}
       if(!current())return;
-      const submitted=feedback&&listeningHistory.find(a=>a.testId===target.id&&a.status==='submitted');
-      const history=submitted?listeningHistory:await api('/attempts');
-      if(!current())return;
-      const records=studio?studio.recordsFor(history,target.id):history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
-      listeningHistory=history;
-      if(feedback){
-        const saved=records.find(record=>record.status==='submitted');
-        if(!saved&&practiceContext?.type===type)practiceContext.selectedId=target.id;
-        return saved?await openFeedback(saved.id,target.id,button,serial,type):showEmptyFeedback(type,target.id);
+      // Next always opens a new attempt. Only Previous may restore a draft.
+      if(feedback)stopAudio();
+      let draft;
+      if(direction<0){
+        const history=await api('/attempts');
+        if(!current())return;
+        const records=studio?studio.recordsFor(history,target.id):history.filter(a=>a.testId===target.id).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
+        draft=records.find(record=>record.status!=='submitted');
       }
       if(practiceContext?.type===type)practiceContext.selectedId=target.id;
-      const saved=records[0];
-      clearInterval(timer);
-      if(saved?.status==='submitted')await openFeedback(saved.id,target.id,button,serial,type);
-      else if(saved)await resume(saved.id,button,serial);
+      if(draft)await resume(draft.id,button,serial);
       else await start(target.id,button,serial);
     }catch(e){if(current())notify(e.message);}finally{moving=false;if(button.isConnected)button.disabled=false;}
   }

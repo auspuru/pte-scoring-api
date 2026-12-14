@@ -1082,6 +1082,24 @@ test('A completed Reading answer keeps its confirmed result when a fresh attempt
  await h.click({action:'retry-question'});const draft=snapshot(h).session.id;assert.notEqual(draft,result.id);assert.equal(JSON.stringify(snapshot(h).history.find(a=>a.id===result.id).answers),original);await h.click({savedPracticeAttempt:result.id});assert.equal(snapshot(h).session.id,draft);assert.match(h.host.innerHTML,new RegExp('data-review-session="'+result.id+'"'));assert.match(h.host.innerHTML,new RegExp('Task mark '+result.earned+'/'+result.possible+' points'));
 });
 
+test('Reading keeps the submission score when sync selects the active copy of a completed attempt',async()=>{
+ const h=client(),progress=require('../public/account-progress');
+ h.ctx.AccountProgress=progress;
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const q=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions[0];
+ await h.click({practiceUid:q.uid});
+ q.answers.forEach((value,i)=>h.host.onchange({target:{dataset:{answer:String(i)},value}}));
+ await h.click({action:'submit'});
+ const submitted=progress.unpackReading(snapshot(h));
+ assert.equal(submitted.session.earned,q.answers.length);
+ const remote={session:{...submitted.session,updatedAt:submitted.session.updatedAt+1}};
+ await h.click({action:'retry-question'});
+ const merged=progress.mergeReading(snapshot(h),remote);
+ const prior=merged.history.find(a=>a.id===submitted.session.id);
+ assert.equal(prior.earned,q.answers.length);
+ assert.equal(prior.possible,q.answers.length);
+});
+
 test('Reading cards and exact feedback links leave a newer draft untouched across the selected queue',async()=>{
  const h=client(),clock=clockFor(h);
  await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
@@ -1116,17 +1134,54 @@ test('Reading cards and exact feedback links leave a newer draft untouched acros
  assert.match(h.host.innerHTML,/<h3>Original question<\/h3>.*<h3>Scores<\/h3>.*<h2>Feedback<\/h2>.*data-review-blank="0".*Other submissions/s);
  assert.doesNotMatch(h.host.innerHTML,/practice-feedback-date|Saved · Brisbane/);
  await h.click({move:'1'});
- assert.match(h.host.innerHTML,/No submitted response yet/);
- assert.match(h.host.innerHTML,/Original question/);
- assert.doesNotMatch(h.host.innerHTML,/data-answer=|data-timer/);
- assert.equal(snapshot(h).session.id,draft);
+ const nextDraft=snapshot(h).session.id;
+ assert.equal(snapshot(h).session.practiceUid,next.uid);
+ assert.match(h.host.innerHTML,/data-answer=/);
+ assert.doesNotMatch(h.host.innerHTML,/data-review-session=|No submitted response yet/);
+ assert(snapshot(h).drafts.some(a=>a.id===draft));
  await h.click({move:'-1'});
- assert.match(h.host.innerHTML,new RegExp('data-review-session="'+latest+'"'));
  assert.equal(snapshot(h).session.id,draft);
  assert.deepEqual(snapshot(h).history,records.history);
  await h.click({move:'1'});
- await h.click({action:'retry-question'});
  assert.equal(snapshot(h).session.practiceUid,next.uid);
+ assert.notEqual(snapshot(h).session.id,nextDraft);
+ assert(snapshot(h).drafts.some(a=>a.id===nextDraft));
+});
+
+test('Reading starts blank from the list and Next even after the target has a submission',async()=>{
+ const h=client();
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const [one,two]=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions;
+ await h.click({practiceUid:two.uid});
+ h.host.onchange({target:{dataset:{answer:'0'},value:two.answers[0]}});
+ await h.click({action:'submit'});
+ const original=snapshot(h).history[0];
+ await h.click({action:'home'});
+ assert(h.host.innerHTML.indexOf('data-practice-uid="'+two.uid+'"')<h.host.innerHTML.indexOf('data-reading-review="'+original.id+'"'));
+ await h.click({practiceUid:two.uid});
+ const listDraft=snapshot(h).session.id;
+ assert.notEqual(listDraft,original.id);
+ assert.deepEqual(snapshot(h).session.answers,{});
+ await h.click({action:'home'});
+ await h.click({practiceUid:one.uid});
+ await h.click({move:'1'});
+ const active=snapshot(h).session;
+ assert.equal(active.practiceUid,two.uid);
+ assert.notEqual(active.id,listDraft);
+ assert.deepEqual(active.answers,{});
+ assert.equal(active.done,false);
+ await h.click({move:'-1'});
+ await h.click({action:'submit'});
+ await h.click({move:'1'});
+ const fresh=snapshot(h).session;
+ assert.equal(fresh.practiceUid,two.uid);
+ assert.notEqual(fresh.id,active.id);
+ assert.deepEqual(fresh.answers,{});
+ assert.equal(fresh.done,false);
+ assert.deepEqual(snapshot(h).history.find(a=>a.id===original.id),original);
+ await h.click({savedPracticeAttempt:original.id});
+ assert.match(h.host.innerHTML,new RegExp('data-review-session="'+original.id+'"'));
+ assert.equal(snapshot(h).session.id,fresh.id);
 });
 
 test('Untimed Reading starts immediately and a legacy countdown draft resumes without expiring',async()=>{

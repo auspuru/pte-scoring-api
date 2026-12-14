@@ -31,16 +31,19 @@ body.portal-layout:not(.portal-exam-active) .pane:not(.portal-layout-report){wid
 body.portal-layout:not(.portal-exam-active) .portal-skip-link{left:32px}
 body.portal-layout:not(.portal-exam-active) #impersonateBanner{max-width:1116px;width:calc(100% - 64px);margin:0 auto 16px}
 body.portal-exam-active .portal-layout-header{display:none!important}
-/* Practice hub: one skill at a time, existing task links and counts. */
+/* Practice hub: all tasks with optional skill filters, existing task links and counts. */
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .catalogue-heading{margin:0 0 24px;padding:0;background:none;border:0;box-shadow:none}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .catalogue-heading h2{display:none}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .catalogue-heading p{font-size:14px;color:var(--ink-soft);margin:0}
 body.portal-layout:not(.portal-exam-active) .portal-layout-skills{display:flex;gap:30px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow:auto}
 body.portal-layout:not(.portal-exam-active) .portal-layout-skills button{position:relative;flex:0 0 auto;padding:0 1px 13px;border:0;background:none;border-radius:0;box-shadow:none;font-size:14px;color:var(--ink-soft)}
 body.portal-layout:not(.portal-exam-active) .portal-layout-skills button.active{color:var(--accent);font-weight:650;border-bottom:2px solid var(--accent)}
-body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banners{display:block;max-width:none}
+body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banners{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;max-width:none}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner{padding:0;margin:0;border:1px solid var(--line);border-radius:11px;background:var(--bg-card);box-shadow:none;overflow:hidden}
-body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner::before,body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner::after,body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner-header{display:none}
+body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner::before,body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner::after{display:none}
+body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner-header{display:flex;align-items:center;padding:14px 20px;min-height:52px;background:var(--bg-body,#f3f7f6);border-bottom:1px solid var(--line)}
+body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banner[hidden]{display:none}
+@media(min-width:960px){body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-banners:has(.practice-banner:not([hidden]) ~ .practice-banner:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-task-list{display:block;padding:0}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-task-list button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:79px;padding:19px 24px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;transform:none;text-align:left}
 body.portal-layout:not(.portal-exam-active) #practiceHubPane.portal-layout-catalogue .practice-task-list button:last-child{border-bottom:0}

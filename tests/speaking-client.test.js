@@ -603,6 +603,8 @@ test('Next during recording saves the audio and stops the old timer',async()=>{
  const submissions=h.requests.filter(r=>r.url.endsWith('/submit')).length;
  await h.click({speakingMove:'-1'});assert.match(h.host.innerHTML,/Question 1 of/);
  assert.equal(h.requests.filter(r=>r.url.endsWith('/submit')).length,submissions);
+ assert.equal(h.nodes.get('speaking-phase').textContent,'Preparation');
+ await h.click({speakingFeedback:saved.id,speakingFeedbackQuestion:saved.questionId});
  assert.match(h.nodes.get('speaking-playback').innerHTML,/Load saved recording/);
  await h.click({speakingAction:'load-recording'});
  assert.match(h.nodes.get('speaking-playback').innerHTML,/audio controls/);
@@ -822,13 +824,12 @@ test('Repeat Sentence View feedback selects the newest submitted response and ca
  await h.click({speakingFeedback:'older',speakingFeedbackQuestion:questionId});
  assert.match(h.host.innerHTML,/Earlier saved words/);assert.doesNotMatch(h.host.innerHTML,/Latest saved words/);
  assert.deepEqual(h.requests.filter(r=>r.url.endsWith('?review=1')).map(r=>r.url.split('/').at(-1)),['latest?review=1','older?review=1']);
+ assert(h.requests.every(r=>!r.body));assert.equal(microphoneRequests,0);
  await h.click({speakingMove:'1'});
- assert.match(h.host.innerHTML,/Practice feedback/);
- assert.match(h.host.innerHTML,/No submitted response yet/);
- assert.match(h.host.innerHTML,/data-speaking-question="rs-2"/);
- assert.equal(h.nodes.has('speaking-phase'),false);
- assert.equal(h.attempts.size,2);
- assert(h.requests.every(r=>!r.body));assert.equal(microphoneRequests,0);assert.equal(h.audio.length,0);
+ assert.doesNotMatch(h.host.innerHTML,/Practice feedback|No submitted response yet/);
+ assert.match(h.host.innerHTML,/Question 2 of/);
+ assert.equal(h.attempts.size,3);
+ assert.equal(microphoneRequests,1);
  assert.equal(h.attempts.get('older').transcript,'Earlier saved words');h.controller.reset();
 });
 
@@ -1077,3 +1078,26 @@ test('Indian and South African device samples prefer enhanced local voices withi
   assert.equal(preferredVoice([enhanced],'en-US'),undefined);
  }
 });
+
+for (const type of ['ra','rs','di','rl','sgd','rts']) {
+ test(type+' feedback Next starts a clean attempt on the next completed question',async()=>{
+  const h=harness();
+  const [first,second]=bank.questions.filter(q=>q.type===type&&!q.predictionSource);
+  for(const q of [first,second])h.attempts.set(q.id,{id:q.id,questionId:q.id,status:'submitted',
+   startedAt:1000,revision:1,practiceMode:'untimed',transcript:'Original saved response',
+   result:{total:3,maximum:3,overview:'Earlier feedback',strengths:[],improvements:[],scoringMode:'ai'}});
+  await h.controller.open(type,null,{mode:'untimed'});
+  await h.click({speakingFeedback:first.id,speakingFeedbackQuestion:first.id});
+  assert.match(h.host.innerHTML,/Practice feedback/);
+  await h.click({speakingMove:'1'});
+  const fresh=[...h.attempts.values()].at(-1);
+  assert.equal(h.attempts.size,3);
+  assert.equal(fresh.questionId,second.id);
+  assert.equal(fresh.practiceMode,'untimed');
+  assert.equal(fresh.status,'draft');
+  assert.doesNotMatch(h.host.innerHTML,/Practice feedback|Original saved response/);
+  assert.equal(h.attempts.get(second.id).transcript,'Original saved response');
+  assert.equal(h.recorders.length,0);
+  h.controller.reset();
+ });
+}

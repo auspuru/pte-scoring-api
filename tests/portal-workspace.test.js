@@ -120,6 +120,7 @@ test('Individual audio practice and mock runners share a persistent pane with di
 });
 
 test('The practice URL opens the hub while essay and legacy mock links retain their destinations', () => {
+  assert.equal(routeFromHash(''),'dashboard');
   assert.equal(routeFromHash('#/practice'), 'practice-hub');
   assert.equal(routeFromHash('#/essays'), 'practice');
   assert.equal(routeFromHash('#/test-centre'), 'mock-tests');

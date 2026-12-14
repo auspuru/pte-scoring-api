@@ -624,8 +624,8 @@
           id:q.id,number:all.findIndex(item=>item.id===q.id)+1,title:q.title,numberOnly,passage:numberOnly?null:previews?.get(String(q.id)),
           status,
           detail:q.predictionSource?'Weekly Prediction':'',
-          actions:(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
-            +'<button type="button" class="portal-button" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
+          actions:'<button type="button" class="portal-button primary" data-speaking-question="'+esc(q.id)+'">'+(saved.length?'Reattempt':'Practise →')+'</button>'
+            +(saved.length?'<button type="button" class="portal-button" data-speaking-feedback="'+esc(saved[0].id)+'" data-speaking-feedback-question="'+esc(q.id)+'">View feedback</button>':'')
             +(draft?'<button type="button" class="portal-button practice-library-resume" data-speaking-resume-question="'+esc(q.id)+'" data-speaking-attempt="'+esc(draft.id)+'">Resume draft</button>':'')
         };
       }));
@@ -917,18 +917,12 @@
       try {
         const reviewing=!!reviewQuestionId;
         if(!reviewing&&(!await prepareNavigation()||identity()!==user||owner!==user))return;
-        if(!reviewing&&cueType(activeType))startCue.unlock();
-        const ticket=serial;await loadHistory();if(!valid(ticket,user)||token()!==session)return;
-        const records=questionRecords(target.id);
-        if(reviewing){
-          const submitted=records.find(completed);
-          if(submitted)await resume(submitted.id,{capture:false,feedback:true,questionId:target.id});
-          else showNoFeedback(target.id);
-          return;
+        if(direction<0){
+          const ticket=serial;await loadHistory();if(!valid(ticket,user)||token()!==session)return;
+          const draft=questionRecords(target.id).find(a=>!completed(a));
+          if(draft)return await resume(draft.id,{capture:true,questionId:target.id});
         }
-        const saved=records[0];
-        if(saved)await resume(saved.id,{capture:!completed(saved),questionId:target.id});
-        else await start(target.id);
+        if(visible&&identity()===user&&owner===user&&token()===session)await start(target.id);
       }catch(e){if(owner===user&&identity()===user&&token()===session)message(e.message);}finally{navigationPending=false;refreshControls();}
     }
     function repeatSentenceComparison(q, result) {
