@@ -375,7 +375,7 @@ test('Read Aloud starts timed preparation directly and reserves the model for re
   assert.equal(h.nodes.get('speaking-skip').hidden,true);
   h.tick(40001);await flush();
   assert.equal(h.recorders[0].state,'inactive');assert.equal([...h.attempts.values()][0].status,'submitted');
-  assert.match(h.host.innerHTML,/Your result/);assert.match(h.host.innerHTML,/Sample response/);assert.match(h.host.innerHTML,/Question list/);
+  assert.match(h.host.innerHTML,/Your result/);assert.match(h.host.innerHTML,/Band 9 sample answer/);assert.match(h.host.innerHTML,/Question list/);
   assert.equal(h.nodes.get('speaking-reference-model').hidden,false);
   assert.equal((h.host.innerHTML.match(/id="speaking-pronunciation-status"/g)||[]).length,1);
 });
@@ -1004,7 +1004,7 @@ test('Speaking search and status are saved on the list route before selecting a 
  h.controller.reset();
 });
 
-test('Pronunciation cues play an American reference and the selected English accent in place', async () => {
+test('Pronunciation cues request Kokoro references in place', async () => {
  const {parseHTML}=require('linkedom');
  const {bindReplay,deliveryFeedback}=require('../public/speaking-sample');
  const evidence=[
@@ -1013,35 +1013,16 @@ test('Pronunciation cues play an American reference and the selected English acc
   {kind:'practice-cue',phrase:'two words',start:5,end:6}
  ];
  const {document,window}=parseHTML('<section id="feedback">'+deliveryFeedback('Pronunciation',{evidence})+'</section>');
- const root=document.getElementById('feedback'), played=[], spoken=[];
- window.Audio=class extends EventTarget {
-  constructor(src){super();this.src=src;}
-  async play(){played.push(this.src);}
-  pause(){}
- };
- window.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
- window.speechSynthesis={
-  getVoices:()=>[{lang:'en-GB',localService:true},{lang:'en-US',localService:true}],
-  speak:utterance=>{spoken.push(utterance);utterance.onstart();},
-  cancel(){}
- };
+ const root=document.getElementById('feedback'),played=[];
+ window.playModelAudio=({word})=>{played.push(word);return ()=>{};};
  bindReplay(root);
  const click=element=>element.dispatchEvent(new window.Event('click',{bubbles:true}));
  assert.equal(root.querySelectorAll('[data-speaking-word]').length,2);
  assert.equal(root.querySelectorAll('a[href^="http"]').length,0);
  const sample=root.querySelector('[data-speaking-word="schedule"]');
  click(sample.querySelector('[data-speaking-accent="en-US"]'));
- assert.deepEqual(played,['/pronunciation-audio/schedule-us.ogg']);
- sample.querySelector('option[value="en-AU"]').selected=true;
- click(sample.querySelector('[data-speaking-accent="selected"]'));
- assert.equal(played.at(-1),'/pronunciation-audio/schedule-au.ogg');
- const other=root.querySelector('[data-speaking-word="tomorrow"]');
- click(other.querySelector('[data-speaking-accent="en-US"]'));
- assert.equal(spoken[0].voice.lang,'en-US');
- other.querySelector('option[value="en-IN"]').selected=true;
- click(other.querySelector('[data-speaking-accent="selected"]'));
- assert.equal(spoken.length,1);
- assert.match(other.querySelector('[role="status"]').textContent,/Indian English audio is unavailable/);
+ click(root.querySelector('[data-speaking-word="tomorrow"] button'));
+ assert.deepEqual(played,['schedule','tomorrow']);
  assert.doesNotMatch(deliveryFeedback('Fluency',{evidence}),/data-speaking-accent/);
 });
 
@@ -1113,7 +1094,7 @@ for(const mode of ['timed','untimed'])test('Read Aloud feedback offers both matc
  assert.equal(player.src,'/assets/ra-preview/ra-original-20261125-001-en-us.mp3');
  assert.equal(player.hidden,false);
  assert.equal((h.host.innerHTML.match(/id="speaking-reference-player"/g)||[]).length,1);
- assert(h.host.innerHTML.indexOf('Your response')<h.host.innerHTML.indexOf('Sample response'));
+ assert(h.host.innerHTML.indexOf('Your response')<h.host.innerHTML.indexOf('Band 9 sample answer'));
  accent.value='en-gb';accent.onchange();
  assert.equal(player.src,'/assets/ra-preview/ra-original-20261125-001-en-gb.mp3');
  assert.equal(h.recorders.length,0);h.controller.reset();
@@ -1130,4 +1111,44 @@ test('Read Aloud preserves the saved text when the current audio passage differs
  assert.match(h.nodes.get('ra-sample-status').textContent,/No matching audio/);
  assert(h.host.innerHTML.includes(bank.questions.find(q=>q.id==='ra-2').text));
  h.controller.reset();
+});
+
+for(const type of ['rs','di','rl','sgd','rts'])test('Feedback plays the '+type+' example on demand in US English',async()=>{
+ const h=harness(),id=bank.questions.find(q=>q.type===type&&!q.predictionSource).id,spoken=[];
+ h.env.playModelAudio=(params,status,button,done)=>{spoken.push(params);return ()=>{spoken.push('stop');done();};};
+ h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:'untimed',status:'submitted',startedAt:10,revision:1,transcript:'Private learner words'});
+ await h.controller.open(type,null,{mode:'untimed'});
+ await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});await flush();
+ assert.deepEqual(spoken,[]);
+ const play=h.nodes.get('answer-play');
+ play.onclick();
+ assert.deepEqual(spoken,[{attempt:'saved'}]);
+ play.onclick();
+ assert.equal(spoken[1],'stop');
+});
+
+test('Read Aloud lists only approved recordings matching the exact submitted passage',async()=>{
+ const h=harness(),id='ra-1',fetch=h.env.fetch,options=[];
+ const key=require('node:crypto').createHash('sha256').update(bank.questions.find(q=>q.id===id).text.trim()).digest('hex');
+ h.doc.createElement=()=>({});
+ h.env.fetch=async(url,opts)=>{
+   if(url==='/assets/answer-voices/index.json')return {ok:true,json:async()=>({[key]:['Neerja','Unknown'],other:['Ananya']})};
+   if(url==='/assets/ra-preview/passages.json')return {ok:true,json:async()=>require('../public/assets/ra-preview/passages.json')};
+   return fetch(url,opts);
+ };
+ const get=h.doc.getElementById;
+ h.doc.getElementById=id=>{
+   const element=get(id);
+   if(element&&id==='ra-sample-accent')element.appendChild=option=>options.push(option);
+   return element;
+ };
+ h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:'timed',status:'submitted',startedAt:10,revision:1});
+ await h.controller.open('ra',null,{mode:'timed'});
+ await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});
+ for(let i=0;i<200&&!options.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ assert.deepEqual(options.map(v=>v.textContent),['Neerja · Indian English']);
+ const menu=get('ra-sample-accent'),player=get('speaking-reference-player');
+ assert.match(player.src,/en-us.mp3$/);
+ menu.value=options[0].value;menu.onchange();
+ assert.equal(player.src,'/assets/answer-voices/'+key+'-Neerja.mp3');
 });

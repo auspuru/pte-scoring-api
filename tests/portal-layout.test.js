@@ -95,7 +95,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.freshIndividualPractice.files,
   ...preservation.readAloudFeedbackAudio.files,
   ...preservation.pitchPracticeRange.files,
-  ...preservation.directPracticeEntry.files
+  ...preservation.directPracticeEntry.files,
+  ...preservation.approvedSpeakingVoices.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
