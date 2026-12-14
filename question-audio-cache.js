@@ -77,7 +77,7 @@ function createQuestionCache(directory, {
   const pending=new Map();
   let tail=Promise.resolve();
   function jobFor(q) {
-    if (!q || !/^[\w-]+$/.test(q.id) || !q.text?.trim() || q.text.length>10000 ||
+    if (!q || typeof q.id!=='string' || typeof q.text!=='string' || !/^[\w-]+$/.test(q.id) || !q.text?.trim() || q.text.length>10000 ||
         q.audioSource || q.audioKey || q.audioUrl || q.audioCues?.length ||
         !['wfd','sst','smw','hcs'].includes(q.type) || (q.audioEndCue && q.type!=='smw')) throw unavailable();
     if (q.audioAmbience?.length && (q.type!=='sst' ||

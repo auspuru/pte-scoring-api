@@ -1,4 +1,4 @@
-"""Offline authoring only. See docs/kokoro-questions.md for the review workflow."""
+"""Offline authoring and server-local question synthesis. See docs/kokoro-questions.md for the review workflow."""
 import argparse
 import hashlib
 import fcntl

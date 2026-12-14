@@ -24,3 +24,11 @@ Inspect the generated MP3 under content/question-audio. Listen against the origi
 ```
 
 WPM uses whitespace-delimited spoken words over speech duration including pauses and excluding the SMW cue. The target is 107.5 for WFD and HIW, 150 for RS and SGD and 140 otherwise. This tool produces static assets only. Speaking and mock authors must bind new assets through their own authoring workflows. Keep all frozen papers unchanged.
+
+## Server fallback
+
+A missing saved recording triggers the fallback independently of OpenAI availability. The server checks existing recordings and matching frozen paper copies first. Only GET requests for eligible WFD, SST, SMW and HCS questions can start the local worker. HEAD and catalogue requests never synthesize. Frozen mock bindings remain unchanged. Ambiguous HIW dialogue needs separate review.
+
+Before enabling a speaker setup, finish the recovery audit and staging checks above. Only then mark the corresponding content/question-audio/pilot-N.json approved. The server checks the pilot checksum and ordered voice list. Without approval a miss stays unavailable. Set PTE_QUESTION_KOKORO=0 to stop new generation while continuing to serve saved audio. PTE_QUESTION_KOKORO_DIR defaults to /app/.kokoro and must contain the prepared runtime and question voices.
+
+The first eligible request waits for a static MP3 in the kokoro subdirectory of the writing audio volume. Concurrent requests share work. Each server process queues at most four distinct jobs and runs one at a time. Retry later on overload. Inspect unexpected versions and corrupt files manually. Never delete working recordings to trigger generation.

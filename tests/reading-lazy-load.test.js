@@ -104,3 +104,27 @@ test('a stalled audio catalogue cannot block Reading startup', async () => {
   assert.equal((await read()).length,0);
   assert.equal(cancelled,true);
 });
+
+test('cold Reading playback waits for preparation and ignores cancelled requests', async () => {
+  const js = client();
+  let finish;
+  const starts = [];
+  const wrap = require('node:vm').runInNewContext(js.slice(js.indexOf('function staticReadingTools('),
+    js.indexOf('async function readingRecordings('))+'\nstaticReadingTools', {
+    fetch: () => new Promise(resolve => { finish = resolve; }), AbortController, setTimeout, clearTimeout
+  });
+  const tools = wrap({approvedQuestion:q=>q, audioPlayback:q=>q,
+    createSpeaker:()=>({cancel(){},play:key=>starts.push(key)})},
+    [{id:'a',text:'script',url:'/question-audio/example.mp3',prepare:true}]);
+  const options = tools.audioPlayback({id:'a',audioText:'script'});
+  const player = tools.createSpeaker({},()=>{});
+  const first = player.play('first','script',options);
+  player.cancel();
+  finish({ok:true});
+  await first;
+  const second = player.play('second','script',options);
+  assert.deepEqual(starts,[]);
+  finish({ok:true});
+  await second;
+  assert.deepEqual(starts,['second']);
+});
