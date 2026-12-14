@@ -97,6 +97,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.pitchPracticeRange.files,
   ...preservation.directPracticeEntry.files,
   ...preservation.approvedSpeakingVoices.files,
+  ...preservation.speakingPracticePace.files,
   'content/full-mock/scoring-lock.json':'66f3f2c7f32c39f1345750e4f4e07af683a4707589e0540d42d6e02d4e6f05ce',
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles))
  };
@@ -122,7 +123,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
  const source=fs.readFileSync(path.join(__dirname,'../public/speaking-practice.js'),'utf8');
  const pins={...preservation.practiceWorkspaceUpdates.preservedFunctions,...practiceFeedback.speakingFunctions,
   ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions,...preservation.portalReleaseBaseline.speakingFunctions,
-  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions,...preservation.interactiveSpeechReview.speakingFunctions};
+  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions,...preservation.interactiveSpeechReview.speakingFunctions,...preservation.speakingPracticePace.speakingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^    (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);
   const offset=match.index+match[0].length,next=/^    (?:async )?function /m.exec(source.slice(offset));

@@ -1217,5 +1217,14 @@
       "speaking-model-audio.js": "19892ce2474e629c0c72d4147674619788105b5e4f7eab908e4562e46130393e",
       "railway.toml": "397f79212d24ff556bfe2ea988349401fa5e7963c59b03e71c0ff9253358d13a"
     }
+  },
+  "speakingPracticePace": {
+    "scope": "Display estimated recording pace and a conversational practice guide in speaking feedback only.",
+    "files": {
+      "public/speaking-practice.js": "92a6b2274e68c7a750f45919a0620c2eefd7f2773e25fc110f1c8255cfb6cac3"
+    },
+    "speakingFunctions": {
+      "feedback": "8419b2cfa6a9500a44acab8f7accf8ebf239837994a27e125e771571e2a1fef0"
+    }
   }
 }
