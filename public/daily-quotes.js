@@ -2,27 +2,58 @@
   'use strict';
   const periods = [
     ['morning', 'Good morning', [
-      'Start with one sentence. Give yourself something to improve.',
-      'Your first draft has one job. Get the idea onto the page.',
-      'Give a difficult question another try with fresh eyes.'
+      'Imagine calling someone you love and saying, “I got the score.” That’s why you’re here.',
+      'You can start before you feel brave. Sometimes courage comes halfway through the first sentence.',
+      'Yesterday’s score has no say in what you can learn today.',
+      'Somewhere in your future is a conversation in English that feels effortless. You’re building it now.',
+      'You already know how to do hard things. You’re learning to do them in another language.',
+      'The first time you tried, you had a dream. Today you have experience, too.',
+      'You’ve had mornings when you doubted yourself before. Look how far you came anyway.'
     ]],
     ['afternoon', 'Good afternoon', [
-      'Five minutes is enough time to learn one new phrase.',
-      'Read it aloud. Your ears may catch what your eyes missed.',
-      'Pick one tricky word and make it yours in a sentence.'
+      'A difficult mock test can shake your confidence. It can’t take away what you’ve learned.',
+      'You’re allowed to be proud of how far you’ve come while you’re still aiming higher.',
+      'Your accent tells a story. You’ve found your voice in more than one language.',
+      'That moment when you hear a mistake and correct it yourself? That’s progress you can hear.',
+      'Someone else reaching their goal today leaves just as much room for you to reach yours.',
+      'A pause, a stumble, a forgotten word. You can still finish strong.',
+      'Every word you use without thinking was once a word you had to learn.'
     ]],
     ['evening', 'Good evening', [
-      'Think of a question you once found difficult. That’s where progress shows.',
-      'One thoughtful correction is a good way to end the day.',
-      'Try yesterday’s question again. Notice what feels easier.'
+      'After a long day, you still made time for your dream. Give yourself credit for that.',
+      'One day, the story of how you got there will include evenings like this.',
+      'Maybe nobody saw how hard you tried today. You did. Let that count.',
+      'Think of the first recording you were nervous to make. Now think of all the times you pressed record again.',
+      'The score you want matters. So does the courage it took to come back after the one you got.',
+      'Some wins are quiet. Tonight, yours might be believing in yourself enough to try again.',
+      'Behind that target score is a life you can picture. Tonight you made time for it.'
     ]],
     ['night', 'Time to unwind', [
-      'Leave one small goal for tomorrow, then close the book.',
-      'Rest is part of learning, too.',
-      'A good night’s sleep can help today’s lessons stick.'
+      'You can put the day down now. Your dream will still be there in the morning.',
+      'A hard day deserves a kind ending. You’re still learning, and you’re still in this.',
+      'You’ve come too far to let one tired evening tell you what you’re capable of.',
+      'Even on a day when your score stood still, you may have found the courage to speak up.',
+      'You deserve the same kindness you’d give a friend who was trying this hard.',
+      'Close your eyes and picture the smile on your face when you say, “I did it.”',
+      'You can rest tonight and still be ambitious. Both belong in the life you’re building.'
     ]]
   ];
-  const catalogue = periods.flatMap(period => period[2]);
+  // Favourites are stored as text. Keep retired lines available only to their original savers.
+  const catalogue = new Set([
+    ...periods.flatMap(period => period[2]),
+    'Start with one sentence. Give yourself something to improve.',
+    'Your first draft has one job. Get the idea onto the page.',
+    'Give a difficult question another try with fresh eyes.',
+    'Five minutes is enough time to learn one new phrase.',
+    'Read it aloud. Your ears may catch what your eyes missed.',
+    'Pick one tricky word and make it yours in a sentence.',
+    'Think of a question you once found difficult. That’s where progress shows.',
+    'One thoughtful correction is a good way to end the day.',
+    'Try yesterday’s question again. Notice what feels easier.',
+    'Leave one small goal for tomorrow, then close the book.',
+    'Rest is part of learning, too.',
+    'A good night’s sleep can help today’s lessons stick.'
+  ]);
   const login = document.querySelector('#loginScreen .daily-quote');
   const home = document.querySelector('#dashboardPane .daily-quote');
   if (!login || !home) return;
@@ -34,7 +65,7 @@
     if (memory.has(key)) return memory.get(key);
     try {
       const stored = JSON.parse(localStorage.getItem(key) || '[]');
-      if (Array.isArray(stored)) return stored.filter(q => catalogue.includes(q));
+      if (Array.isArray(stored)) return stored.filter(q => catalogue.has(q));
     } catch { /* Storage may be disabled. */ }
     return [];
   }
