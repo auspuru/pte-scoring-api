@@ -5,6 +5,34 @@
 })(typeof globalThis==='undefined'?this:globalThis,function(studio,cues,images,imageSample,referenceAudio){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function paceEligible(e){
+    return e?.sufficient===true&&!e.fluencyCoverageHold&&Number.isInteger(e.spokenWords)&&e.spokenWords>=12&&
+      Number.isFinite(e.durationSeconds)&&e.durationSeconds>=6;
+  }
+  // Conversational guide from https://virtualspeech.com/blog/average-speaking-rate-words-per-minute
+  // Require at least 12 words and six seconds of speech span. These are display safeguards only.
+  function paceFeedback(e,words,analysis){
+    if(!paceEligible(e))return '';
+    let seconds;
+    if(Array.isArray(words)&&words.length===e.spokenWords&&words.every((w,i)=>
+      Number.isFinite(w?.start)&&Number.isFinite(w.end)&&w.start>=0&&w.end>w.start&&
+      w.end<=e.durationSeconds+.05&&(!i||w.start>=words[i-1].end))){
+      seconds=words[words.length-1].end-words[0].start;
+    }else if(analysis&&Math.abs(analysis.duration-e.durationSeconds)<.5){
+      // Sparse replay cues or unavailable pronunciation. Use the existing local
+      // audio analysis, ignoring isolated voiced frames and retaining internal pauses.
+      const voiced=analysis.frames.filter(f=>Number.isFinite(f.st)&&Number.isFinite(f.t));
+      if(voiced.length<80)return '';
+      const first=voiced.findIndex((f,i)=>voiced[i+3]?.t-f.t<=.125);
+      const last=voiced.findLastIndex((f,i)=>f.t-voiced[i-3]?.t<=.125);
+      if(first<0||last<=first)return '';
+      seconds=voiced[last].t-voiced[first].t+.05;
+    }
+    if(!Number.isFinite(seconds)||seconds<6)return '';
+    return '<div class="speaking-delivery-summary"><span>Estimated pace <strong>'+Math.round(60*e.spokenWords/seconds)+' WPM</strong></span>'
+      +'<span>Practice guide <strong>120–150 WPM</strong></span></div>'
+      +'<p class="speaking-footnote">Words per minute include pauses between words. Aim for clear, natural phrasing. PTE has no fixed WPM target.</p>';
+  }
   // Suggested content words, not a required reading or a scoring key.
   function emphasisWords(text) {
     const skip=new Set(('this that these those there here their they them then than when where what which whose whom while with from into over under after before between through about have having been were being would could should will must might also some more most many such very only just often even other each both does your our because during without within however already still every well').split(' '));
@@ -398,6 +426,8 @@
       Promise.all([env.MockSpeechFeedback.review(blob),history,model]).then(([analysis,rows,path])=>{
         if(!current())return;
         if(!analysis?.frames?.length)throw Error();
+        const pace=doc.getElementById('speaking-pace');
+        if(pace&&!pace.innerHTML)pace.innerHTML=paceFeedback(active.result?.deliveryEvidence,active.reviewWords,analysis);
         if(path){
           const url=q.type==='ra'?path+'-en-us.mp3':path;
           comparisons.push({label:q.type==='ra'?'Model delivery · American English':'Model delivery',load:()=>compare(url,false)});
@@ -1251,6 +1281,8 @@
         ? '<div class="speaking-delivery-summary"><span>Matched <strong>'+esc(evidence.matchedWords)+' / '+esc(evidence.referenceWords)+' words</strong></span><span>Audio <strong>'+esc(evidence.durationSeconds)+'s</strong></span></div>'
         : (Number.isFinite(Number(evidence.spokenWords))?'<div class="speaking-delivery-summary"><span>Spoken words <strong>'+esc(evidence.spokenWords)+'</strong></span><span>Audio <strong>'+esc(evidence.durationSeconds)+'s</strong></span></div>':'');
       const serviceUnavailable=/unavailable|not configured|assessment is needed/i.test(r.deliveryStatus||'');
+      const pace=fluencyReady&&!r.contentGate&&!contentPending&&paceEligible(evidence)
+        ? '<div id="speaking-pace" aria-live="polite">'+paceFeedback(evidence,attempt.reviewWords)+'</div>' : '';
       const insufficientSpeech=evidence.sufficient===false&&!serviceUnavailable&&!r.deliveryFailureTraits?.length;
       const unavailableTitle=r.deliveryFailureTraits?.length?'Some audio feedback could not be verified':insufficientSpeech?'Not enough speech for a reliable delivery score':'Audio assessment unavailable';
       const unavailableMessage=blocked?blockedNotice:insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
@@ -1300,6 +1332,7 @@
         +imageCoaching
         +(pronunciationReady&&!contentPending&&!r.contentGate&&r.deliveryProvider==='azure-speech-pronunciation'&&
           evidence.sufficient!==false&&!coverageLimited&&!blocked?priorityWords(pronunciationCurrent,miscues,playerId,focus):'')
+        +pace
         +deliveryStatus
         +(r.contentGate?'':acousticObservationCoaching(fluencyCurrent?.evidence,playerId))
         +(hasImageCoaching?'':'<div class="speaking-feedback-grid">'
@@ -1684,5 +1717,5 @@
     env.addEventListener?.('beforeunload',()=>{cacheDraft();clearAudio();});
     return {open,leave,reset};
   }
-  return {createController,emphasisWords,pitchSamples,esc,time,imageCategories,imageCategory,filterQuestions};
+  return {createController,paceFeedback,emphasisWords,pitchSamples,esc,time,imageCategories,imageCategory,filterQuestions};
 });

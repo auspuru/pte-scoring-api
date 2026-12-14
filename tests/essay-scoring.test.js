@@ -398,6 +398,8 @@ test('Essay notifications are concise and always self-dismiss', () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/index.css'), 'utf8');
   assert.match(css, /\.toast\.long\s*\{[^}]*max-width:/);
   assert.match(css, /\.toast\.show\s*\{[^}]*transform:/);
+  const cssHash = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../public/index.css'))).digest('hex').slice(0,12);
+  assert.ok(htmlSource.includes('index.css?v=sha256-' + cssHash));
   assert.match(htmlSource, /index\.min\.js\?v=[^"\s]+/);
 });
 

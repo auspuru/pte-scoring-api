@@ -502,6 +502,7 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
   navigator.mediaDevices.getUserMedia=async()=>{micCalls++;throw Error('No microphone');};
   const NativeAudio=Audio;
   window.Audio=function(src){return window.clip=new NativeAudio(src);};
+  window.playModelAudio=({word},status,button,done)=>{window.modelWord=word;return ()=>{window.modelWord=null;done();};};
   Object.defineProperty(window,'speechSynthesis',{value:{
    getVoices:()=>[{lang:'en-IN'},{lang:'en-US'},{lang:'hi-IN'}],
    speak:u=>window.spoken=u,cancel:()=>window.spoken=null
