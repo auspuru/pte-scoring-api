@@ -1,0 +1,60 @@
+[
+  {
+    "previousDigest": "8247471f93cc1065e2bc02653f4917c6a60a62e98c9b2e7ef3a984cdec4be0f9",
+    "previousFiles": {
+      "full-mock/assessment.js": {
+        "sha256": "4f05c80d8db0b8fda648a772718156b45999c4a4089e0a7ecdee41e48b427a99",
+        "version": "full-mock-assessment-2026-10-29.1"
+      }
+    },
+    "currentFiles": {
+      "full-mock/assessment.js": "594eef809b9e19d69d79181c7cfcb887f6bf2d69a254efb95a05018a4f48ae84"
+    }
+  },
+  {
+    "previousDigest": "ffbe8b67a67bbd0721cf9e7b2ff9f10a33a25357dc7edd75e912929f50a0f5c5",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "adc6e38dfacaca975d80361e68bc118308dd5429338f115702c1f3ca55a11943",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "4a9d1216c9e72f33d08129c094e4ac897ee9c7dc17d6a53a5c75450fde9028b5"
+    }
+  },
+  {
+    "previousDigest": "546398a10baca065c2ba36ed3b456ecd0568fa8064124df2c3a195fb24a3b1a6",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "d04f33362fee38a1331927cfae15b26a0a9a228015468f2236383cec924078bb",
+        "version": null
+      },
+      "full-mock/access.js": {
+        "sha256": "e0d65c72cf660e5d1b9cf13c5a74c77cc57356f71f19b87f20ed066c3ccb53b3",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "adc6e38dfacaca975d80361e68bc118308dd5429338f115702c1f3ca55a11943",
+      "full-mock/access.js": "10f561c519417f19d41b440ae34ed5e1df8b6663ac29d505d1444113d94cd2e1"
+    }
+  },
+  {
+    "previousDigest": "01cf523e7d5c8b8466a9c4ade6687b859dcf822beae3515d8e24e7093172f6bc",
+    "previousFiles": {
+      "public/reading-practice.js": {
+        "sha256": "baad0e16dba77a5a06fe614d94ae97c49c393017008ae92c30e2d39a11dff7da",
+        "version": null
+      },
+      "server.js": {
+        "sha256": "8a46f513c35d149fd4a3e147580d658c5cd4b72c341257692a0872c1a993a04f",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "public/reading-practice.js": "73d6cc2d236a947a2b55436b3097de60ee8b880937a733991aea5010f53cec5f",
+      "server.js": "d04f33362fee38a1331927cfae15b26a0a9a228015468f2236383cec924078bb"
+    }
+  }
+]

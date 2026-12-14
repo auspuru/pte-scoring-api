@@ -1025,6 +1025,9 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
+ ...require('../content/full-mock/portal-enrolment-compatible-pins.json').map((pins,index)=>[
+  ['welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
+ ]),
  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
   ['account language release','cached vocabulary release','first vocabulary release'][index],pins
  ]),
@@ -1180,4 +1183,17 @@ test('Complete-coverage submission stays pending across repeated provider failur
  assert.equal(requests,DELAYS.length+3);
  assert.deepEqual(after.responses,before.responses);
  for(const [id,item] of Object.entries(before.assessment.items))if(item.status==='assessed')assert.deepEqual(after.assessment.items[id],item);
+});
+
+test('Full Mock 4 accepts the pre-enrolment release and rejects altered sources', () => {
+  const selected = require('../full-mock/paper').loadPaper('full-mock-4');
+  const { stateFor } = require('../full-mock/assessment');
+  const adapter = { assess: async () => assert.fail('Validation must not assess') };
+  const engine = createEngine({store:{}, paper:selected, adapters:adapter});
+  const pins = require('../content/full-mock/portal-enrolment-compatible-pins.json')[2];
+  const saved = require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(engine.snapshot,pins);
+  const validate = () => engine.validate({paperHash:digest(selected), assessment:stateFor(saved)});
+  assert.equal(validate(),adapter);
+  saved.scoringSources.files['server.js'].sha256 = '0'.repeat(64);
+  assert.throws(validate, {status:409});
 });

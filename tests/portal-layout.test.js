@@ -96,7 +96,9 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.readAloudFeedbackAudio.files,
   ...preservation.pitchPracticeRange.files,
   ...preservation.directPracticeEntry.files,
-  ...preservation.approvedSpeakingVoices.files
+  ...preservation.approvedSpeakingVoices.files,
+  'content/full-mock/scoring-lock.json':'66f3f2c7f32c39f1345750e4f4e07af683a4707589e0540d42d6e02d4e6f05ce',
+  ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles))
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
