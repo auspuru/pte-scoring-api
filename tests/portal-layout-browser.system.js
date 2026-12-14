@@ -94,7 +94,7 @@ for(const [width,height] of [[1280,720],[1366,768],[1920,1080],[1024,768]])test(
  assert.equal(await page.evaluate(()=>document.getElementById('summaryInput')===window.__desktopEditor),true);
  assert.equal(await page.$eval('#summaryInput',e=>e.value),'A preserved desktop summary with one complete sentence.');
  assert.equal(await page.$eval('#scratchInput',e=>e.value),'Preserved PC planning notes.');
- await page.locator('#navNext').click();await page.waitForFunction(()=>document.getElementById('navCurrent').textContent==='02').catch(cause=>{throw Error('Next did not open the adjacent SWT question',{cause});});
+ await page.locator('#navNext').click();await page.waitForFunction(()=>currentPassageId===2&&document.getElementById('swtQuestionNavigation').textContent.includes('Question 2 of ')).catch(cause=>{throw Error('Next did not open the adjacent SWT question',{cause});});
  await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved desktop summary with one complete sentence.').catch(cause=>{throw Error('Back did not restore the SWT draft',{cause});});
  await page.locator('#scoreBtn').click();
  await page.waitForSelector('#swtResultsScreen.active',{visible:true});

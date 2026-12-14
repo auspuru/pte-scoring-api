@@ -100,7 +100,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  page.on('pageerror',e=>{errors.push(e.message);console.error('browser error',e.message);});page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
  await page.setRequestInterception(true);
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
- await page.goto(f.base,{waitUntil:'domcontentloaded',timeout:45000});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
+ await page.goto(f.base,{waitUntil:'domcontentloaded',timeout:45000});await page.locator('#loginUsername').fill(username);await page.locator('#loginPassword').fill(password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
  const tasks=require('../public/practice-catalogue').groups.flatMap(group=>group.tasks.map(task=>({
   ...task, actionLabel:['listening','writing'].includes(group.id)?'Practise':'Practise →'
  })));
@@ -166,7 +166,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  assert.equal(await page.$eval('#summaryInput',node=>node.value),'An unfinished summary remains recoverable.');
  assert.equal(await page.$eval('#timerToggle',node=>node.getAttribute('aria-pressed')),'true');
  assert.match(await page.$eval('#timerDisplay',node=>node.textContent),/^09:/);
- // Both Reading modes time the response and a saved draft keeps its original mode.
+ // Timed Reading keeps its saved deadline. Untimed Reading opens immediately.
  await page.evaluate(()=>switchSection('reading-dropdown'));
  const readingTimed='#readingPane [data-reading-library-timed]';
  const readingOpen='#readingPane [data-practice-uid]';
@@ -193,19 +193,14 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.waitForSelector(readingTimed,{visible:true});
  assert.equal(await page.$eval(readingTimed,node=>node.checked),false);
  await page.locator(readingOpen).click();
- const readingStart='#readingPane [data-action="start-question"]';
- await page.waitForSelector(readingStart,{visible:true});
- const waitingReading=(await readingSnapshot()).session;
- assert.notEqual(waitingReading.id,timedReading.id);
- assert.equal(waitingReading.deadline,null);
- assert.equal(await page.$eval('#readingPane .reading-question fieldset',node=>node.disabled),true);
- const readingStartEarliest=await page.evaluate(()=>Date.now());
- await page.locator(readingStart).click();
  await page.waitForSelector('#readingPane .reading-question fieldset:not([disabled])',{visible:true});
  const respondingReading=(await readingSnapshot()).session;
- assert.equal(respondingReading.id,waitingReading.id);
- assert(respondingReading.deadline>=readingStartEarliest+120000);
- assert.match(await page.$eval(readingClock,node=>node.textContent),/^(01:|02:00)/);
+ assert.notEqual(respondingReading.id,timedReading.id);
+ assert.equal(respondingReading.practiceUid,readingUid);
+ assert.equal(respondingReading.practiceTiming.mode,'untimed');
+ assert.equal(respondingReading.deadline,null);
+ assert.equal(await page.$('#readingPane [data-action="start-question"]'),null);
+ assert.equal(await page.$('#readingPane .reading-question [data-timer]'),null);
 
  // Listening uses the practice clock without taking away replay or the saved mode.
  await page.evaluate(()=>switchSection('dictation'));
@@ -255,13 +250,13 @@ test('Essay and SWT question lists show the newest score and recognise a legacy 
  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width:1366,height:900});
  await page.setRequestInterception(true);
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
- await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
+ await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.locator('#loginUsername').fill(username);await page.locator('#loginPassword').fill(password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
  await page.evaluate(()=>{
   const q=essays.find(e=>e.question?.trim()),date=Date.now();
   savePracticeHistory([{id:'older-high-score',date:date-2000,questionId:q.id,questionTitle:q.title,questionText:q.question,essayText:'An older synthetic answer.',scores:{total:26}},{id:'newer-legacy-score',date:date-1000,questionId:'previous-library-id',questionTitle:q.title,questionText:q.question,essayText:'The latest synthetic answer.',scores:{total:0}}]);
   switchSection('practice');
  });
- await page.waitForSelector('#practiceQuestionPicker .practice-library-score');const row=await page.$eval('#practiceQuestionPicker .practice-library-row',node=>node.textContent);assert.match(row,/Completed · 2 saved attempts/);assert.match(row,/Latest score: 0 \/ 26/);assert(!row.includes('Not attempted'));
+ await page.waitForSelector('#practiceQuestionPicker .practice-library-score');const row=await page.$eval('#practiceQuestionPicker .practice-library-row',node=>node.textContent);assert.match(row,/Completed · 2 submitted/);assert.match(row,/Latest score: 0 \/ 26/);assert(!row.includes('Not attempted'));
  await require('node:fs/promises').mkdir(require('node:path').join(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:require('node:path').join(__dirname,'../.cache/practice-library-latest-essay-score.png')});
  await page.select('#essayQuestionStatus','done');await page.waitForFunction(()=>document.querySelectorAll('#practiceQuestionPicker .practice-library-row').length===1);await page.select('#essayQuestionStatus','new');await page.waitForFunction(()=>!document.querySelector('#practiceQuestionPicker .practice-library-score'));
  // Feed saved SWT history through normal account sync, then open its question list.

@@ -443,7 +443,7 @@
   const listContext=ready?{queue:[],timed:false,...routeContext}:routeContext||libraryContext('essay');
   if(routeContext)restoreLibraryContext('essay',routeContext);
   if(typeof listContext.timed==='boolean')essayLibraryTimed=listContext.timed;
-  const saved=currentEssayDraft(id,{includeEmpty:resume});
+  const saved=currentEssayDraft(id)||(resume?currentEssayDraft(id,{includeEmpty:true}):null);
   if(!resume&&saved&&!await archiveDraft('essay',id,saved))return;
   if(!current())return;
   const {queue,search,scroll}=listContext;
