@@ -1207,5 +1207,10 @@
       "public/portal-workspace.js": "835b1bc4d8eedb8aa651ce8dc25fa2fc008fdddd2e3d0f17ca0b7dccbfa3c6d2",
       "public/practice-studio.css": "5b36dac8cd29428360ce80ed93a70ba8a8e5af70140e9db166b4a9b34e8309af"
     }
+  },
+  "approvedSpeakingVoices": {
+    "files": {
+      "public/speaking-practice.js": "0928a4d56de7de6c4be1d1fbac92463ee7753eaaa7395b584187b36264dd59ba"
+    }
   }
 }

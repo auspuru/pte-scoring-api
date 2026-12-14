@@ -1131,3 +1131,46 @@ test('Read Aloud preserves the saved text when the current audio passage differs
  assert(h.host.innerHTML.includes(bank.questions.find(q=>q.id==='ra-2').text));
  h.controller.reset();
 });
+
+for(const type of ['rs','di','rl','sgd','rts'])test('Feedback plays the '+type+' example on demand in US English',async()=>{
+ const h=harness(),id=bank.questions.find(q=>q.type===type&&!q.predictionSource).id,spoken=[];
+ h.env.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+ h.env.speechSynthesis={getVoices:()=>[],speak:u=>spoken.push(u),cancel:()=>spoken.push('stop')};
+ h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:'untimed',status:'submitted',startedAt:10,revision:1,transcript:'Private learner words'});
+ await h.controller.open(type,null,{mode:'untimed'});
+ await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});await flush();
+ assert.deepEqual(spoken,[]);
+ const play=h.nodes.get('answer-play');
+ play.onclick();
+ assert.equal(spoken[0].lang,'en-US');
+ assert.ok(spoken[0].text.length>8);
+ assert.doesNotMatch(spoken[0].text,/Private learner words|<strong>|Pause briefly between ideas/);
+ play.onclick();
+ assert.equal(spoken[1],'stop');
+});
+
+test('Read Aloud lists only approved recordings matching the exact submitted passage',async()=>{
+ const h=harness(),id='ra-1',fetch=h.env.fetch,options=[];
+ const key=require('node:crypto').createHash('sha256').update(bank.questions.find(q=>q.id===id).text.trim()).digest('hex');
+ h.doc.createElement=()=>({});
+ h.env.fetch=async(url,opts)=>{
+   if(url==='/assets/answer-voices/index.json')return {ok:true,json:async()=>({[key]:['Neerja','Unknown'],other:['Ananya']})};
+   if(url==='/assets/ra-preview/passages.json')return {ok:true,json:async()=>require('../public/assets/ra-preview/passages.json')};
+   return fetch(url,opts);
+ };
+ const get=h.doc.getElementById;
+ h.doc.getElementById=id=>{
+   const element=get(id);
+   if(element&&id==='ra-sample-accent')element.appendChild=option=>options.push(option);
+   return element;
+ };
+ h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:'timed',status:'submitted',startedAt:10,revision:1});
+ await h.controller.open('ra',null,{mode:'timed'});
+ await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});
+ for(let i=0;i<20&&!options.length;i++)await flush();
+ assert.deepEqual(options.map(v=>v.textContent),['Neerja · Indian English']);
+ const menu=get('ra-sample-accent'),player=get('speaking-reference-player');
+ assert.match(player.src,/en-us.mp3$/);
+ menu.value=options[0].value;menu.onchange();
+ assert.equal(player.src,'/assets/answer-voices/'+key+'-Neerja.mp3');
+});

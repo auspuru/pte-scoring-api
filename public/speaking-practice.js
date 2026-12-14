@@ -249,6 +249,8 @@
       selectedPronunciation=null;
       if(wordUtterance){
         wordUtterance=null;
+        const play=doc.getElementById('answer-play');
+        if(play)play.textContent='Play sample';
         env.speechSynthesis.cancel();
       }
       if(wordAudio){
@@ -973,6 +975,76 @@
       const text=(await passageIndex)[q.id];
       return text&&text===(q.text||q.reference)?'/assets/ra-preview/'+q.id:'';
     }
+    function answerText(q){
+      if(q.type==='ra'||q.type==='rs')return (q.reference||q.text||q.sample||'').trim();
+      if(!q.sample)return '';
+      return imageSample.render(q.sample,x=>String(x??''),q.type).split(' <small>')[0].replace(/<\/?strong>/g,'').trim();
+    }
+    async function addAnswerVoices(q){
+      const select=doc.getElementById(q.type==='ra'?'ra-sample-accent':'answer-voice');
+      const text=answerText(q);
+      if(!select||!text||!env.crypto?.subtle||!doc.createElement)return;
+      try{
+        const base='/assets/answer-voices/';
+        const response=await env.fetch(base+'index.json');
+        if(!response.ok)return;
+        const index=await response.json();
+        const digest=await env.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+        const key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+        if(doc.getElementById(select.id)!==select)return;
+        for(const name of ['Ananya','Neerja','Madhulika']){
+          if(!index[key]?.includes(name))continue;
+          const option=doc.createElement('option');
+          option.value=base+key+'-'+name+'.mp3';
+          option.textContent=name+' · Indian English';
+          select.appendChild(option);
+        }
+      }catch{ /* Existing playback remains available without the optional audio library. */ }
+    }
+    function answerControls(q){
+      if(!answerText(q))return '';
+      return '<section class="speaking-card"><h3>Listen to sample answer</h3><div class="speaking-reference-model">'
+        +'<label>Voice <select id="answer-voice"><option value="us">US English · device</option></select></label>'
+        +'<button type="button" class="portal-button" id="answer-play">Play sample</button>'
+        +'<audio id="answer-audio" controls hidden preload="none" aria-label="Sample answer"></audio>'
+        +'<span id="answer-status" role="status"></span></div></section>';
+    }
+    function mountAnswer(q){
+      const play=doc.getElementById('answer-play');
+      if(!play)return;
+      const menu=doc.getElementById('answer-voice'),audio=doc.getElementById('answer-audio'),status=doc.getElementById('answer-status');
+      const speech=env.speechSynthesis;
+      menu.onchange=()=>{
+        stopPronunciation();
+        audio.pause?.();
+        const url=menu.value.startsWith('/assets/answer-voices/')?menu.value:null;
+        audio.hidden=!url;
+        play.hidden=!!url;
+        if(url)audio.src=url;
+        status.textContent='';
+      };
+      audio.onerror=()=>{status.textContent='Audio unavailable. Try US English.';};
+      play.onclick=()=>{
+        if(wordUtterance){stopPronunciation();return;}
+        if(!speech||!env.SpeechSynthesisUtterance){status.textContent='Device speech is unavailable. Try another browser.';return;}
+        for(const player of host.querySelectorAll?.('audio')||[])player.pause();
+        referencePlayer?.stop();
+        const u=new env.SpeechSynthesisUtterance(answerText(q));
+        u.lang='en-US';
+        const voice=imageSample.preferredVoice(speech.getVoices(),'en-US');
+        if(voice)u.voice=voice;
+        wordUtterance=u;
+        play.textContent='Stop sample';
+        status.textContent='';
+        u.onend=u.onerror=e=>{
+          if(wordUtterance!==u)return;
+          wordUtterance=null;
+          play.textContent='Play sample';
+          if(e?.type==='error')status.textContent='US English playback failed. Check your device voices.';
+        };
+        speech.speak(u);
+      };
+    }
     async function mountSample(active){
       const player=doc.getElementById('speaking-reference-player');
       const accent=doc.getElementById('ra-sample-accent');
@@ -983,7 +1055,7 @@
       if(!path){status.textContent='No matching audio is available for this saved passage.';return;}
       function selectAccent(){
         player.pause?.();
-        player.src=path+(accent.value==='en-gb'?'-en-gb.mp3':'-en-us.mp3');
+        player.src=(accent.value||'').startsWith('/assets/answer-voices/')?accent.value:path+(accent.value==='en-gb'?'-en-gb.mp3':'-en-us.mp3');
         status.textContent='';
       }
       player.onerror=()=>{status.textContent='Audio unavailable. Try the other accent.';};
@@ -1130,13 +1202,15 @@
             :r?feedback(r,delivery,focus):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><div id="speaking-plain-transcript"><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p></div><div id="speaking-playback"></div></section>'
-          +kokoro+reference
+          +kokoro+(q.type==='ra'?'':answerControls(q))+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
           +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+promptImage(q)+examPanel
           +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
           +(attempt.recording||uploadBlob?'<p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p>':'')+'</section>';
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
       if(reviewing&&q.type==='ra')void mountSample(attempt);
+      else if(reviewing)mountAnswer(q);
+      if(reviewing)void addAnswerVoices(q);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
       env.PortalQuestionNavigation?.update({question:attempt.questionId,attempt:attempt.id,mode:reviewing?practiceMode:modeOf(attempt),feedback:reviewing,context:filters()});
