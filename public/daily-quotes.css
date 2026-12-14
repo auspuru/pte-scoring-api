@@ -1,0 +1,51 @@
+#loginScreen {overflow:auto; align-items:safe center}
+#loginScreen .login-layout {display:flex; width:min(100%,900px); justify-content:center; gap:18px}
+.login-layout .login-card {flex:1 1 420px}
+.login-layout .daily-quote {flex:1 1 420px; order:-1; display:flex; flex-direction:column; justify-content:center; padding:40px 34px 90px}
+.daily-quote[data-period], #dashboardPane .dashboard-welcome:has(.daily-quote[data-period]) {
+  position:relative; overflow:hidden; isolation:isolate; border-radius:22px;
+  color:var(--quote-ink,#392516);
+}
+#dashboardPane .dashboard-welcome:has(.daily-quote[data-period]) {display:block; padding:22px 30px !important; min-height:0; background:none !important}
+#dashboardPane .dashboard-welcome:has(.daily-quote[data-period])::before,
+#dashboardPane .dashboard-welcome:has(.daily-quote[data-period])::after {display:none !important}
+#dashboardPane .daily-quote[data-period] {position:static; overflow:visible; border-radius:0; color:var(--quote-ink,#392516); background:none !important; padding-right:16%}
+#dashboardPane .dashboard-welcome:has(.daily-quote[data-period]) .welcome-text {position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+.daily-quote[data-period]::before {
+  content:""; position:absolute; inset:0; z-index:-2;
+  background:linear-gradient(125deg,var(--sky,#fff4df) 30%,var(--horizon,#ffbf89));
+}
+.daily-quote[data-period="afternoon"] {--sky:#e1f7ff;--horizon:#87dceb;--hill:#237b96;--quote-ink:#103952}
+.daily-quote[data-period="evening"] {--sky:#f3e4ff;--horizon:#ffb195;--hill:#81538a;--quote-ink:#382244}
+.daily-quote[data-period="night"] {--sky:#18254a;--horizon:#58669f;--hill:#111d42;--quote-ink:#fff}
+.daily-quote .landscape {position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.daily-quote .landscape::before,.daily-quote .landscape::after {
+  content:"";position:absolute;bottom:-55px;right:-12%;width:70%;height:110px;
+  border-radius:50%;background:var(--hill,#cc6954);transform:rotate(-9deg)
+}
+.daily-quote .landscape::after {right:18%;width:110%;opacity:.48;transform:rotate(6deg);bottom:-78px}
+#dashboardPane .landscape i {bottom:48%}
+.landscape i {position:absolute;right:6%;bottom:36px;width:64px;height:64px;border-radius:50%;background:#fff8ce;box-shadow:0 0 35px #fff9dc99;z-index:-1}
+[data-period="night"] .landscape i {background:#f4f6ff;box-shadow:-70px -18px 0 -30px white,34px -50px 0 -30px white,-38px -40px 0 -31px white}
+@media(prefers-reduced-motion:no-preference){
+  .landscape i {animation:quote-rise 1.2s ease-out}
+  @keyframes quote-rise {from{transform:translateY(26px);opacity:0}}
+}
+.daily-quote strong {font:700 12px/1.5 var(--sans,sans-serif);text-transform:uppercase;letter-spacing:1.5px;overflow-wrap:anywhere}
+.daily-quote blockquote {font:normal 24px/1.23 Georgia,serif;margin:10px 0 16px;color:inherit}
+.login-layout blockquote {font-size:31px;margin:20px 0 24px}
+.daily-quote button,.daily-quote summary {cursor:pointer;font:600 13px/1.4 var(--sans,sans-serif);border:0;border-radius:12px;padding:11px 14px;color:#193553;background:#ffffffe6}
+.daily-quote button:hover,.daily-quote summary:hover {background:white;text-decoration:underline}
+.daily-quote summary {width:fit-content;margin-top:8px}
+.daily-quote ul {list-style:none;padding:12px;background:#fffffff2;color:#193553;border-radius:12px;max-height:165px;overflow:auto}
+.daily-quote li {font-size:14px;line-height:1.5}
+.daily-quote li button {text-decoration:underline}
+@media(max-width:820px){
+  #loginScreen .login-layout {flex-direction:column;width:min(100%,440px)}
+  .login-layout .login-card,.login-layout .daily-quote {order:0;flex:auto;max-width:none}
+  .login-layout .daily-quote,#dashboardPane .dashboard-welcome:has(.daily-quote[data-period]) {padding:20px 18px 38px !important}
+  #dashboardPane .daily-quote[data-period] {padding:0}
+  .daily-quote blockquote {font-size:21px;margin:10px 0 14px}
+  .landscape i {width:40px;height:40px;bottom:15px}
+  .daily-quote .landscape {bottom:-30px}
+}

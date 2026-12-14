@@ -131,6 +131,8 @@
 <link rel="stylesheet" href="/practice-writing-workspace.css?v=sha256-6120644e9214">
 <link rel="stylesheet" href="/contextual-vocabulary.css?v=sha256-71bdb3bc7547">
 <script src="/contextual-vocabulary.js?v=sha256-088446a297e2" defer></script>
+<link rel="stylesheet" href="/daily-quotes.css?v=sha256-319f0d3b084b">
+<script src="/daily-quotes.js?v=sha256-b5c7fc58dd2e" defer></script>
 </head>
 <body>
 
@@ -146,6 +148,7 @@
 </dialog>
 <!-- ============ LOGIN SCREEN ============ -->
 <div class="login-screen active" id="loginScreen">
+  <div class="login-layout">
   <div class="login-card">
     <div class="login-brand">
       <img class="login-brand-logo" src="assets/ipt-brisbane-logo.webp?v=20260924-logo" alt="IELTS and PTE Tutorial Brisbane logo">
@@ -233,7 +236,20 @@
       </div>
     </div>
   </div>
+  <section class="daily-quote" aria-label="Daily motivation"></section>
+  </div>
 </div>
+
+<template id="dailyQuoteTemplate">
+  <span class="landscape" aria-hidden="true"><i></i></span>
+  <strong></strong>
+  <blockquote aria-live="polite"></blockquote>
+  <div>
+    <button type="button" data-next>↻ Another quote</button>
+    <button type="button" data-save>♡ Save</button>
+  </div>
+  <details hidden><summary>Favourites</summary><ul></ul></details>
+</template>
 
 <!-- ============ APP CORE CONTAINER ============ -->
 <div class="app-shell u-inline-005" id="appShell">
@@ -343,6 +359,7 @@
       <!-- Combined Dashboard Pane -->
       <div id="dashboardPane" class="pane active">
         <div class="dashboard-welcome">
+          <section class="daily-quote" aria-label="Daily motivation"></section>
           <div class="welcome-text">
             <h2>What will you practise today?</h2>
           </div>
