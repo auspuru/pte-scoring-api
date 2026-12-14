@@ -36,7 +36,7 @@ for(const width of [1363,390,320])test('SWT question selection opens an unobstru
  assert.equal(layout.position,'static');assert(layout.bottom<=layout.gridTop+1,'Navigation cannot cover the passage or editor');assert.equal(layout.highlight,false);assert.equal(layout.overflow,false);
  await page.evaluate(()=>setSwtPracticeMode('highlight'));assert.equal(await page.evaluate(()=>swtPracticeMode),'summary');
  await page.type('#summaryInput','A preserved summary draft for the first passage.');
- await page.locator('#navNext').click();await page.waitForFunction(()=>document.getElementById('navCurrent').textContent==='02');await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved summary draft for the first passage.');
+ await page.locator('#navNext').click();await page.waitForFunction(()=>currentPassageId===2&&document.getElementById('swtQuestionNavigation').textContent.includes('Question 2 of '));await page.locator('#navPrev').click();await page.waitForFunction(()=>document.getElementById('summaryInput').value==='A preserved summary draft for the first passage.');
  await page.$eval('#swtQuestionNavigation',e=>e.scrollIntoView({block:'start',behavior:'instant'}));
  const fs=require('node:fs/promises'),path=require('node:path');await fs.mkdir(path.resolve(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:path.resolve(__dirname,'../.cache/swt-practice-'+width+'.png')});
 });

@@ -197,7 +197,7 @@ for(const width of [1363,390,320])test('Progress opens exact saved responses and
  });
  try {
  await page.goto(f.base);await page.type('#loginUsername',username);await page.type('#loginPassword','Synthetic-pass-123');await page.locator('#loginSubmitBtn').click();
- await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&location.hash==='#/practice');
+ await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&location.hash==='#/home'&&document.body.dataset.section==='dashboard');
  async function navigate(id){
   if(await page.$eval('#'+id,e=>!!e.closest('#portalSidebar'))&&!await page.$eval('body',e=>e.classList.contains('portal-menu-open'))){
    const hit=await page.$eval('#portalMenuToggle',e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')?.id;});
@@ -818,7 +818,22 @@ for(const width of [1366,390,320])test('Reading workspace: all five task menus p
  for(const type of ['dropdown','mcma','reorder','wordbank','mcsa']){
   await page.evaluate(type=>switchSection('reading-'+type),type);await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});const uid=await page.$eval('#readingPane [data-practice-uid]',e=>e.dataset.practiceUid);await page.locator('#readingPane [data-practice-uid]').click();await page.waitForSelector('#readingPane .reading-practice-dock');const first=(await snapshot()).session.id;
   assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none',type);
-  assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);assert.equal(await page.$eval('#readingPane .reading-practice-dock',e=>{const r=e.getBoundingClientRect(),p=document.getElementById('readingPane').getBoundingClientRect();return r.top>=p.top-1&&r.bottom<=p.bottom+1;}),true,'The complete action bar stays inside the pane after native heading focus');
+  assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);
+  await page.waitForSelector('#readingPane .reading-question h2',{visible:true});
+  await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+  // Narrow layouts deliberately scroll the toolbar with the page to avoid covering inputs.
+  if(width<=760){
+   assert.equal(await page.$eval('#readingPane .reading-practice-dock',dock=>{
+    const heading=document.querySelector('#readingPane .reading-question h2').getBoundingClientRect();
+    const clear=getComputedStyle(dock).position==='static'&&dock.getBoundingClientRect().bottom<=heading.top+1;
+    dock.scrollIntoView({block:'nearest',behavior:'instant'});
+    return clear;
+   }),true,'The mobile action bar must not cover the question heading');
+  }
+  assert.equal(await page.$eval('#readingPane .reading-practice-dock',e=>{
+   const r=e.getBoundingClientRect(),p=document.getElementById('readingPane').getBoundingClientRect();
+   return r.top>=p.top-1&&r.bottom<=p.bottom+1;
+  }),true,'The complete action bar is reachable inside the pane');
   assert.equal((await snapshot()).session.deadline,null);
   await page.waitForSelector('#readingPane [data-action="submit"]',{visible:true});
   await page.locator('#readingPane .reading-practice-dock [data-action="home"]').click();await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});await page.locator('#readingPane [data-reading-resume="'+first+'"]').click();await page.waitForSelector('#readingPane .reading-practice-dock');assert.equal((await snapshot()).session.id,first);

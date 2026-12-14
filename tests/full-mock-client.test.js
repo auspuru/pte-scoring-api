@@ -277,14 +277,32 @@ test('Fullscreen interruption before recording preserves its prepared segment wi
 
 test('Typing offline survives refresh and Next seals the newest revision even with an older save in flight', async t => {
   const f = await fixture(t, 'swt'); await f.resume();
-  f.offline(true); f.input('Recovered from this device.'); await until(async () => (await f.pending.list('alice:')).some(row => row.value.kind === 'draft'));
+  const queuedDraft = async () => (await f.pending.list('alice:')).find(row => row.value.kind === 'draft')?.value.answer[0];
+  f.offline(true); f.input('Recovered from this device.');
+  await until(async () => await queuedDraft() === 'Recovered from this device.');
   f.client.reset(); f.offline(false); await f.resume();
   await until(() => f.document.getElementById('fm-text').value === 'Recovered from this device.');
-  let release, blocked = false, oldDone = false;
-  f.intercept(async (route, init, send) => { if (route.endsWith('/draft') && !blocked) { blocked = true; await new Promise(resolve => { release = resolve; }); const reply = await send(); oldDone = true; return reply; } return send(); });
-  f.input('An intermediate answer.'); await settle(); const sending = f.client.flush(); await until(async () => { f.client.flush(); return blocked; });
-  f.input('The exact final answer.'); await settle(); await f.click('[data-fm="next"]');
-  release(); await sending; await until(() => oldDone);
+  // Resume starts an asynchronous upload. Let it drain before blocking the next revision.
+  await f.client.flush();
+  await until(async () => await queuedDraft() === undefined);
+  let release, oldDone = false;
+  f.intercept(async (route, init, send) => {
+    if (route.endsWith('/draft') && JSON.parse(init.body).answer[0] === 'An intermediate answer.' && !release) {
+      await new Promise(resolve => { release = resolve; });
+      const reply = await send(); oldDone = true; return reply;
+    }
+    return send();
+  });
+  f.input('An intermediate answer.');
+  await until(async () => await queuedDraft() === 'An intermediate answer.');
+  const sending = f.client.flush();
+  await until(() => release);
+  try {
+    f.input('The exact final answer.');
+    await until(async () => await queuedDraft() === 'The exact final answer.');
+    await f.click('[data-fm="next"]');
+  } finally { release(); }
+  await sending; await until(() => oldDone);
   const state = await f.state(), response = state.responses.find(row => row.type === 'swt');
   assert.deepEqual(response.answer, ['The exact final answer.']); assert(response.sealed);
 });
