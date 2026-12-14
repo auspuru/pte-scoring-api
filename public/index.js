@@ -12532,6 +12532,77 @@ function loadDeferredScript(src, key) {
   return script._loadPromise;
 }
 
+// Install before ReadingPractice captures the shared tools. Preserve fixed
+// snapshots and refuse device speech for every other question, including replays.
+function staticReadingTools(tools, recordings = []) {
+  const files = new Map(recordings.map(item => [item.id, item]));
+  // Prepare a cold clip before starting the native player's eight-second
+  // playback timeout. Never start a late response after navigation or pause.
+  function createSpeaker(env, onState) {
+    const player=tools.createSpeaker(env,onState);
+    let waiting=null;
+    function cancel() {
+      const previous=waiting;
+      waiting=null;
+      if(previous) {
+        previous.controller.abort();
+        onState(previous.key,'error','Preparation interrupted. Retry the recording.');
+      }
+      player.cancel();
+    }
+    return {...player, cancel,
+      pause() {
+        if(!waiting) return player.pause();
+        waiting.controller.abort();
+        waiting=null;
+        return {kind:'recording',seconds:0};
+      },
+      async play(key,text,options={}) {
+        cancel();
+        if(!options.prepare) return player.play(key,text,options);
+        const controller=new AbortController();
+        const request=waiting={key,controller};
+        const timer=setTimeout(()=>controller.abort(),420000);
+        onState(key,'loading','Preparing the saved recording…');
+        try {
+          const response=await fetch(options.audioUrl,{headers:{Range:'bytes=0-0'},signal:controller.signal});
+          if(!response.ok) throw Error();
+          if(waiting!==request) return;
+          waiting=null;
+          player.play(key,text,options);
+        } catch {
+          if(waiting===request) {
+            waiting=null;
+            onState(key,'error','Recording unavailable. Please retry.');
+          }
+        } finally { clearTimeout(timer); }
+      }
+    };
+  }
+  return { ...tools, createSpeaker:recordings.some(r=>r.prepare)?createSpeaker:tools.createSpeaker, audioPlayback(q, challenge) {
+    const bound = tools.approvedQuestion(q);
+    if (bound.fixedAudio) return tools.audioPlayback(bound, challenge);
+    const entry = files.get(q.id);
+    const audioUrl = !q.audioKey && entry && entry.text === q.audioText ? entry.url : null;
+    return {...tools.audioPlayback({ ...q, fixedAudio:true, audioUrl }, challenge),prepare:!!audioUrl && entry.prepare===true};
+  }};
+}
+
+async function readingRecordings() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch('/question-audio/catalogue.json', {cache:'no-store', signal:controller.signal});
+    const rows = response.ok ? await response.json() : [];
+    return Array.isArray(rows) ? rows.filter(item => item && typeof item.id === 'string'
+      && typeof item.text === 'string' && /^\/question-audio\/[a-zA-Z0-9_-]+-[0-9a-f]{64}\.mp3$/.test(item.url)) : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function ensureReadingRuntimeLoaded() {
   if (window.ReadingPractice) return Promise.resolve(window.ReadingPractice);
   if (readingRuntimeLoadPromise) return readingRuntimeLoadPromise;
@@ -12548,6 +12619,8 @@ function ensureReadingRuntimeLoaded() {
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
     await Promise.all(modules.slice(0,-1).map(([src,key])=>loadDeferredScript(src,key)));
+    // Failure to load the optional offline catalogue must never enable device TTS.
+    window.ReadingMockTools = staticReadingTools(window.ReadingMockTools, await readingRecordings());
     await loadDeferredScript(...modules.at(-1));
     if (!window.ReadingPractice) throw new Error('Reading practice did not initialise.');
     return window.ReadingPractice;
@@ -12580,7 +12653,7 @@ function ensureSpeakingRuntimeLoaded() {
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
     loadDeferredScript('/speech-coach.js?v=sha256-53cd7cd1151f','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-92a6b2274e68', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-86f2f1067907', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;

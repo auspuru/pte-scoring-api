@@ -94,10 +94,11 @@ for(const width of [1365,390])test('Speaking practice '+width+'px: session fallb
 });
 
 
-test('Local RTS narration produces playable audio without an external speech service',{timeout:20000},async t=>{
- const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rts-local-audio-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const {createPromptNarrator}=require('../speaking-practice-prompts'),file=await createPromptNarrator(directory)({type:'rts',text:'Please ask your tutor for help with your assignment.'});
- const {stdout}=await run('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',file]);assert(Number(stdout)>1);await run('ffmpeg',['-v','error','-i',file,'-f','null','-']);
+test('Historical RTS cache misses cannot trigger synthesis',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rts-static-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const {createPromptNarrator}=require('../speaking-practice-prompts');
+ await assert.rejects(createPromptNarrator(directory)({type:'rts',text:'Please ask your tutor for help.'}),{status:503});
+ assert.deepEqual(await fs.readdir(directory),[]);
 });
 
 for(const width of [1365,390])test('Speaking practice DI content retry preserves audio and reports invalid reviews honestly at '+width+'px',{timeout:45000},async t=>{
@@ -206,7 +207,7 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
      deliveryProvider:'azure-speech-pronunciation',recordingHash:hash,prosodyLocale:'en-US',deliveryEvidence:{sufficient:true},
      pronunciation:{score:4,raw:91,prosody:73.1,monotone:fixture.monotone},fluency:{score:4,raw:93,...(fixture.current?{measure:'prosody',monotone:fixture.monotone}:{})}}}}}));
  }
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/speech-review.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speech-review.js"></script><script src="/speech-coach.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/index.css"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/speech-review.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speech-review.js"></script><script src="/speech-coach.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await browser?.close();service.stopPracticeAssessments();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
@@ -544,14 +545,9 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>clip.currentTime>0);
  assert.match(await page.evaluate(()=>clip.src),/ra-1-en-gb\.mp3$/);
- await page.select('.ra-preview [name=accent]','en-in');
- await click('.ra-preview [data-listen]');
- assert.equal(await page.evaluate(()=>spoken.lang),'en-IN');
- await click('.ra-preview [data-speaking-pronounce]');
- assert.equal(await page.evaluate(()=>modelWord),await page.$eval('.ra-preview [data-speaking-pronounce]',b=>b.dataset.word||b.textContent.trim()));
+ assert.deepEqual(await page.$$eval('.ra-preview [name=accent] option',options=>options.map(o=>o.value)),['en-us','en-gb']);
+ assert.equal(await page.evaluate(()=>window.spoken),undefined);
  await page.keyboard.press('Escape');
- assert.equal(await page.evaluate(()=>spoken),null);
- assert.equal(await page.evaluate(()=>modelWord),null);
  await click('[data-ra-preview="ra-1"]');
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>clip.currentTime>0);

@@ -3,9 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),{createHash,rando
 const VERSION='rts-practice-local-narration-2026-10-31.1';
 // Only a saved server-side question reaches this renderer. No client text or
 // shell interpolation can become a narration command or a cache pathname.
-function createPromptNarrator(directory,{render=async(text,file)=>{
- const bytes=await require('./writing-lab-audio').createLocalNarration({input:text,speed:1});await fs.writeFile(file,bytes);
-}}={}){
+function createPromptNarrator(directory,{render}={}){
  const pending=new Map();let active=0;
  return async question=>{
   if(question?.type!=='rts'||typeof question.text!=='string'||!question.text.trim()||question.text.length>6000)throw Object.assign(Error('Situation audio is unavailable.'),{status:404});
@@ -22,6 +20,7 @@ function createPromptNarrator(directory,{render=async(text,file)=>{
   }
   const hash=createHash('sha256').update(VERSION+'\n'+question.text).digest('hex'),file=path.join(directory,hash+'.mp3');
   try{if((await fs.stat(file)).size>1000)return file;}catch(error){if(error.code!=='ENOENT')throw error;}
+  if(!render)throw Object.assign(Error('Saved situation recording unavailable.'),{status:503});
   if(pending.has(hash))return pending.get(hash);
   if(active>=3)throw Object.assign(Error('Prompt audio is busy. Please retry in a moment.'),{status:503});
   const task=(async()=>{

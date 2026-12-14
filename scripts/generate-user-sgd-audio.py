@@ -4,6 +4,9 @@ Uses piper-tts==1.3.0 and ffmpeg/ffprobe. Download the VCTK medium model and
 its .onnx.json from the URL in content/speaking-audio/sgd-voice-source.json
 into .cache/sgd-piper-voices/. Model weights are authoring-only, not deployed.
 """
+# Retain historical authoring code for provenance only.
+raise SystemExit("Retired generator. Follow AGENTS.md and use scripts/kokoro-questions.py for offline question audio.")
+
 import hashlib
 import json
 import re

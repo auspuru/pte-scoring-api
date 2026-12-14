@@ -34,6 +34,8 @@ def main():
     parser.add_argument('--speed', type=float)
     parser.add_argument('--output', type=Path, default=ROOT / '.cache/rts-neural-candidates')
     args = parser.parse_args()
+    if not args.verify:
+        parser.error("Retired generator. Follow AGENTS.md and use scripts/kokoro-questions.py for offline question audio.")
     questions = {q['id']:q for q in json.loads((ROOT / 'content/rts-original-practice.json').read_text())}
     manifest = json.loads(MANIFEST.read_text())
     if args.verify:

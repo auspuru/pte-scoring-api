@@ -1092,7 +1092,7 @@
       "speaking-pearson-content.js": "10d59b497c089a1b651bd899b08d964aabcf51879b920c48bea0005ca8344d09",
       "speaking-transcript-content.js": "a70953af1322f157b09e933fb8e7bde8947c4da35face077aa722d22d088e2bf",
       "public/speaking-mock-client.js": "aa131b91a3c35a6106e2d93dfc2f9d24054972e504d7a2da2a5fce491cd886d0",
-      "public/admin.html": "67be566657f8f0829f42cbf73580e91024dfef09b6879578992ab343111f7adc",
+      "public/admin.html": "3e3ce5803b9da4085ac6e6c7496e3f28da4d961f158f3a07dc0e90be40ec0ca2",
       "public/admin-result-review.js": "ac262cc36d68bc1a545b28652481e9f48338e4c4175038992a899755cbecfbdc"
     },
     "speakingFunctions": {
@@ -1210,7 +1210,7 @@
   },
   "approvedSpeakingVoices": {
     "files": {
-      "public/speaking-practice.js": "000c685ce0d2c399baf7331a3a5d244df866901b228836dce70669eb62d3ba34",
+      "public/speaking-practice.js": "9f548872413b0c39501afb589acd643af9d83c00eed33c7c70e64d0f861d98dc",
       "public/speech-coach.js": "53cd7cd1151f36d71f559716acaab4eb8860d758801072113a1feea5ff3756ca",
       "public/speaking-sample.js": "60471d1cdbc1621688ae4510e37da76e2301d30d7d15b84bf4b43cd588c83ebf",
       "server.js": "d04f33362fee38a1331927cfae15b26a0a9a228015468f2236383cec924078bb",
@@ -1226,7 +1226,7 @@
   "speakingPracticePace": {
     "scope": "Display estimated recording pace and a conversational practice guide in speaking feedback only.",
     "files": {
-      "public/speaking-practice.js": "92a6b2274e68c7a750f45919a0620c2eefd7f2773e25fc110f1c8255cfb6cac3"
+      "public/speaking-practice.js": "86f2f10679076e871254a24e60857d22844a65b4ff923f42bf98950c8d17d0a7"
     },
     "speakingFunctions": {
       "feedback": "8419b2cfa6a9500a44acab8f7accf8ebf239837994a27e125e771571e2a1fef0"

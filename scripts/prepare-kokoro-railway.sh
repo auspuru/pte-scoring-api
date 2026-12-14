@@ -33,4 +33,5 @@ printf '%s\n' '{"text":"Could we reschedule our meeting for tomorrow?","maxSecon
   "$runtime/venv/bin/python" scripts/generate-kokoro-coaching.py "$assets/kokoro.onnx" "$assets/kokoro-voices.npz" > "$assets/smoke.wav"
 node -e 'require("./speaking-kokoro-coaching").wavDuration(require("node:fs").readFileSync(process.argv[1]))' "$assets/smoke.wav"
 mv "$assets/kokoro.onnx" "$assets/kokoro-voices.npz" "$runtime/"
+sh scripts/prepare-question-voices.sh "$runtime"
 printf "%s\\n" "Kokoro runtime ready. Verified model, voice, and synthesized WAV."

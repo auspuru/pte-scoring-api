@@ -21,3 +21,9 @@ A pending result with a multi-user provider or queue incident goes to Engineerin
 Use the historical cases in the agent files as pilot exercises. Start with redacted or synthetic fixtures, compare outcomes to current policies, and record correctness, missing evidence handling, preservation of previous results and publication scope. A passing case is evidence for that scenario. Require explicit authorization for production score publication, access changes, releases and infrastructure mutations.
 
 Historical references are PR numbers or commit IDs in [the portal repository](https://github.com/auspuru/pte-scoring-api). Agent roles were seeded from current portal history through `93cc716` and the existing PTE skills. New incidents should update the closest specialist's playbook after the intended behavior is verified.
+
+## Question audio
+
+Use only offline Kokoro (`scripts/kokoro-questions.py`) for new practice and mock question recordings. Deliver static MP3s. Do not run the historical Piper authoring tool pinned by frozen papers. Preserve working bytes, bindings, timings and IDs. Inspect stored files directly, avoid generating playback routes, and replace only confirmed missing, unrecoverable clips. Flag unclear text or speakers. Pilot one missing item per speaker setup before batch work. Listen against the transcript and check desktop and phone playback and seeking in staging with TTS disabled. Await user review before production.
+
+Keep exact dialogue, turn order and cues, omitting labels and the SMW answer. Keep the SMW end beep. Assign one consistent distinct voice per person, including three for SGD. Aim for 130–150 WPM for lectures and presentations, 95–120 for clear enunciation such as HIW and WFD, and natural conversational pacing with occasional peaks up to 150–160 for RS and SGD.

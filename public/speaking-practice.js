@@ -187,44 +187,18 @@
       const accent = dialog.querySelector('[name=accent]');
       const speed = dialog.querySelector('[name=rate]');
       const play = dialog.querySelector('[data-listen]');
-      const speech = env.speechSynthesis;
-      const voices = new Map();
-      let audio, utterance;
+      let audio;
       function stop() {
         stopPronunciation();
         audio?.pause();
         audio = null;
-        if (utterance) {
-          utterance = null;
-          speech.cancel();
-        }
         play.textContent = 'Play sample';
       }
-      function listVoices() {
-        if (!speech || !env.SpeechSynthesisUtterance) return;
-        const available = speech.getVoices();
-        for (const [locale, label] of [['en-au','Australian'],['en-in','Indian'],['en-za','South African']]) {
-          const voice = locale !== 'en-au' && imageSample?.preferredVoice ? imageSample.preferredVoice(available,locale) : available.find(v => v.lang.toLowerCase().replace('_','-') === locale);
-          if (!voice) continue;
-          const listed = voices.has(locale);
-          voices.set(locale,voice);
-          if (listed) continue;
-          const option = doc.createElement('option');
-          option.value = locale;
-          option.textContent = label+' English · device voice';
-          accent.append(option);
-        }
-      }
-      preview = {dialog,id,stop(){
-        speech?.removeEventListener?.('voiceschanged',listVoices);
-        stop();
-      }};
+      preview = {dialog,id,stop};
       dialog.querySelector('[data-close]').onclick = closePreview;
       dialog.oncancel = event => { event.preventDefault(); closePreview(); };
       host.append(dialog);
       dialog.showModal();
-      listVoices();
-      speech?.addEventListener?.('voiceschanged',listVoices);
       try {
         const response = await env.fetch('/assets/ra-preview/passages.json');
         if (!response.ok) throw Error();
@@ -237,34 +211,23 @@
         play.disabled = false;
         accent.onchange = speed.onchange = () => { stop(); status.textContent = ''; };
         play.onclick = () => {
-          const playing = audio || utterance;
+          const playing = audio;
           stop();
           status.textContent = '';
           if (playing) return;
           play.textContent = 'Stop sample';
-          const voice = voices.get(accent.value);
-          const sample = voice ? new env.SpeechSynthesisUtterance(text)
-            : new env.Audio('/assets/ra-preview/'+encodeURIComponent(id)+'-'+accent.value+'.mp3');
+          const sample = new env.Audio('/assets/ra-preview/'+encodeURIComponent(id)+'-'+accent.value+'.mp3');
           const finish = failed => {
-            if (sample !== audio && sample !== utterance) return;
-            audio = utterance = null;
+            if (sample !== audio) return;
+            audio = null;
             play.textContent = 'Play sample';
             status.textContent = failed ? 'Playback failed. Try another accent or replay the sample.' : '';
           };
           sample.onerror = () => finish(true);
-          if (voice) {
-            utterance = sample;
-            sample.lang = voice.lang;
-            sample.voice = voice;
-            sample.rate = Number(speed.value);
-            sample.onend = () => finish(false);
-            speech.speak(sample);
-          } else {
-            audio = sample;
-            sample.playbackRate = Number(speed.value);
-            sample.onended = () => finish(false);
-            sample.play().catch(() => finish(true));
-          }
+          audio = sample;
+          sample.playbackRate = Number(speed.value);
+          sample.onended = () => finish(false);
+          sample.play().catch(() => finish(true));
         };
       } catch {
         if (preview?.dialog === dialog) status.textContent = 'Sample unavailable. Close and reopen to retry.';

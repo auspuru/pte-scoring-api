@@ -1,0 +1,13 @@
+{
+  "file": "hcs-urban-cooling-fe9d1bec29ad406baf9f1be3bacac4d3761529807022647ff250dab9649b13dd.mp3",
+  "sha256": "a13fb9e12c81fc499471a4db80eb775129ae10ffa1ad87a75c2c1b31ae21473d",
+  "voices": [
+    "af_heart"
+  ],
+  "mapping": {
+    "solo": "af_heart"
+  },
+  "wpm": 140.04,
+  "approved": false,
+  "evidence": "Browser-only Web Speech from initial implementation. No saved recording, audio binding, Git audio history or matching mock/practice transcript. Single-speaker script reviewed."
+}

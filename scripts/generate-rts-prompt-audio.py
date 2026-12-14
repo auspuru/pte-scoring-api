@@ -1,4 +1,7 @@
 """Generate immutable RTS narration versions without editing legacy recordings."""
+# Retain historical authoring code for provenance only.
+raise SystemExit("Retired generator. Follow AGENTS.md and use scripts/kokoro-questions.py for offline question audio.")
+
 import asyncio
 import hashlib
 from importlib.metadata import version

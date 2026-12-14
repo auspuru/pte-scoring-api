@@ -39,6 +39,7 @@ test('The reviewed practice controllers retain token ordering and the exact capt
   ...preservation.pronunciationCompositeFeedback.files,
   ...preservation.readAloudSamples.files,
   ...preservation.directPracticeEntry.files,
+  ...preservation.approvedSpeakingVoices.files,
   ...preservation.speakingPracticePace.files};
  for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
   const source=fs.readFileSync(path.join(root,file),'utf8');
