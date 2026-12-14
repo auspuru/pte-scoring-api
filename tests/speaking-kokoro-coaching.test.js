@@ -77,6 +77,8 @@ test('SGD coaching caps generated audio at 90 seconds and only the attempt owner
   const recording=Buffer.alloc(300,1);
   assert.equal((await request(route+'/recording',recording)).status,200);
   await service.waitForAssessments();
+  // Keep background scoring retries from overwriting the synthetic result during the audio comparison.
+  service.stopPracticeAssessments();
   await service.store.update('alice',id,attempt=>({...attempt,transcript,result:{total:3}}));
   const before=(await request(route).then(r=>r.json()));
   const [first,second]=await Promise.all([request(route+'/kokoro',{}).then(completed),request(route+'/kokoro',{}).then(completed)]);

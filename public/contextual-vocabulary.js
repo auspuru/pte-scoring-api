@@ -548,7 +548,7 @@
       const hash = env.location.hash.slice(1);
       const query = hash.indexOf('?');
       const path = query < 0 ? hash : hash.slice(0, query);
-      if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-') || path === '/reading-mcsa') return null;
+      if (task === 'swt' ? path !== '/swt' : !path.startsWith('/reading-')) return null;
       const id = query < 0 ? null : new URLSearchParams(hash.slice(query + 1)).get('question');
       if (task === 'swt' && doc.querySelector('#swtPracticeScreen.active') &&
         typeof currentPassageId !== 'undefined' && typeof swtPassageAt === 'function') {
@@ -571,7 +571,14 @@
     }
 
     function extendedWords(block, id) {
-      return readingDefinitions(readingData, id, readingRevision(block, id));
+      if (!id || !readingData) return [];
+      const defined = readingDefinitions(readingData, id, readingRevision(block, id));
+      if (defined.length) return defined;
+      // A missing dictionary revision must not prevent pronunciation or show stale meanings.
+      const revision = sourceText(block, 'reading');
+      return passageWords(revision).map(([word], position) => ({
+        word, position, id, revision, pronunciationOnly: true
+      }));
     }
 
     function swtRevision(block) {
@@ -593,6 +600,7 @@
       if (entry.position == null) return wordsIn(block, task).some(candidate => candidate.id === entry.id);
       if (entry.id !== blockId(block, task)) return false;
       if (task === 'swt') return entry.revision === swtRevision(block);
+      if (entry.pronunciationOnly) return entry.revision === sourceText(block, task);
       return extendedWords(block, entry.id)[entry.position]?.meaning === entry.meaning;
     }
 
@@ -753,7 +761,9 @@
       const details = node('div');
       details.className = 'reading-vocabulary-details';
       panel.append(heading);
-      if (task === 'reading' || entry.position != null) {
+      if (entry.pronunciationOnly) {
+        panel.setAttribute('aria-label', 'Pronunciation');
+      } else if (task === 'reading' || entry.position != null) {
         const contextual = node('div');
         contextual.className = 'reading-vocabulary-context';
         contextual.append(node('strong', 'In this sentence'), definition);
@@ -791,7 +801,7 @@
       word.setAttribute('aria-controls', panel.id);
       const opened = { block, panel, task, word, entry };
       current = opened;
-      if (entry.position != null) {
+      if (entry.position != null && !entry.pronunciationOnly) {
         opened.refresh = () => {
           opened.request?.abort();
           opened.request = new env.AbortController();
@@ -814,7 +824,7 @@
       const button = node('button');
       button.type = 'button';
       button.className = 'practice-vocabulary-word';
-      button.setAttribute('aria-label', entry.word + ', meaning and pronunciation');
+      button.setAttribute('aria-label', entry.word + (entry.pronunciationOnly ? ', pronunciation' : ', meaning and pronunciation'));
       button.setAttribute('aria-expanded', 'false');
       controls.set(button, { entry, block, task });
       return button;
@@ -925,11 +935,10 @@
     function addReorderVocabulary(board, id) {
       if (!board || !readingData || board.nextElementSibling?.matches('.reading-reorder-vocabulary')) return;
       const paragraphs = [...board.querySelectorAll('button[data-paragraph]')];
-      if (!paragraphs.length || !paragraphs.every(paragraph =>
-        readingDefinitions(readingData, paragraphId(id, paragraph.dataset.paragraph), paragraph.textContent).length)) return;
+      if (!id || !paragraphs.length) return;
       const details = node('details');
       details.className = 'reading-reorder-vocabulary';
-      details.append(node('summary', 'Word meanings'));
+      details.append(node('summary', 'Word meanings and pronunciation'));
       for (const paragraph of paragraphs) {
         const copy = node('p', paragraph.textContent);
         copy.dataset.vocabularyParagraph = paragraph.dataset.paragraph;
@@ -960,10 +969,10 @@
         readingRequest = env.fetch('/reading-vocabulary-pilot.json')
           .then(response => response.ok ? response.json() : null)
           .then(data => {
-            readingData = data;
+            readingData = data || {};
             update('reading');
           })
-          .catch(() => {});
+          .catch(() => { readingData = {}; update('reading'); });
       }
       blocks.forEach(block => decorate(block, task));
       if (task === 'reading') {

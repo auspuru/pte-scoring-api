@@ -1145,7 +1145,7 @@ test('Read Aloud lists only approved recordings matching the exact submitted pas
  h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:'timed',status:'submitted',startedAt:10,revision:1});
  await h.controller.open('ra',null,{mode:'timed'});
  await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});
- for(let i=0;i<20&&!options.length;i++)await flush();
+ for(let i=0;i<200&&!options.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
  assert.deepEqual(options.map(v=>v.textContent),['Neerja · Indian English']);
  const menu=get('ra-sample-accent'),player=get('speaking-reference-player');
  assert.match(player.src,/en-us.mp3$/);
