@@ -27,12 +27,12 @@
       const drafts=records.filter(a=>a.status!=='submitted'), submitted=records.filter(a=>a.status==='submitted');
       const draft=drafts[0];
       const completed=submitted[0], id=esc(q.id);
-      const feedback=completed?'<button type="button" class="portal-button primary" data-listening-feedback="'+esc(completed.id)+'" data-listening-question="'+id+'">View feedback</button>':'';
+      const feedback=completed?'<button type="button" class="portal-button" data-listening-feedback="'+esc(completed.id)+'" data-listening-question="'+id+'">View feedback</button>':'';
       const resume=draft?'<button type="button" class="portal-button practice-library-resume" data-listening-attempt="'+esc(draft.id)+'" data-listening-question="'+id+'">Resume draft</button>':'';
       return {id:q.id,number:index+1,title:q.title,numberOnly:q.numberOnly,passage:q.numberOnly?'':passagePreviews?.get(String(q.id)),badge:q.newInCatalogue?'NEW':'',
         status:records.length?(completed?'Completed':'In progress')+' · '+submitted.length+' submitted'+(draft?' · '+drafts.length+(drafts.length===1?' draft':' drafts'):''):'Not attempted',
         detail:[q.prediction&&!q.numberOnly?'Prediction':'',bookmarks.includes(q.id)?'Bookmarked':''].filter(Boolean).join(' · '),
-        actions:feedback+resume+'<button type="button" class="portal-button" data-listening-open="'+id+'">'+(completed||draft?'Reattempt':'Practise')+'</button>'};
+        actions:'<button type="button" class="portal-button primary" data-listening-open="'+id+'">'+(completed||draft?'Reattempt':'Practise')+'</button>'+resume+feedback};
     }));
   }
   function wrap(content,{type,mock=false,library=false}){

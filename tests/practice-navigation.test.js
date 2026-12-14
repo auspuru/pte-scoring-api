@@ -7,7 +7,9 @@ test('Essay navigation restores separate drafts and blocks a move when saving fa
  practiceState:{view:'write',questionSource:'library',selectedQuestionId:'a',essayText:'First draft',timerStartedAt:123},
  document:{getElementById:()=>null},stopLoadingMessages(){},startLoadingMessages(){},getPteStorageKey:k=>'alice:'+k,LocalStore:{get:k=>data[k]?JSON.parse(data[k]):null},safeLSSet:(k,v)=>{data[k]=v;return true;},stopPracticeTimer(){},renderPracticeMain(){},toast(){}};
  vm.createContext(ctx);vm.runInContext(navigation,ctx);
+ data['alice:essay-question-drafts']=JSON.stringify({b:{view:'results',selectedQuestionId:'b',essayText:'Already marked',currentAttempt:{id:'saved'}}});
  await ctx.moveEssayQuestion(1);assert.equal(ctx.practiceState.selectedQuestionId,'b');assert.equal(ctx.practiceState.essayText,'');
+ assert.equal(ctx.practiceState.view,'write');assert.equal(ctx.practiceState.currentAttempt,null);
  ctx.practiceState.essayText='Second draft';await ctx.moveEssayQuestion(-1);assert.equal(ctx.practiceState.essayText,'First draft');assert.equal(ctx.practiceState.timerStartedAt,123);
  ctx.safeLSSet=()=>false;await ctx.moveEssayQuestion(1);assert.equal(ctx.practiceState.selectedQuestionId,'a');assert.equal(ctx.practiceState.essayText,'First draft');
  ctx.safeLSSet=()=>true;ctx.practiceState.questionQueue=['a','retired','b'];

@@ -1171,5 +1171,23 @@
       "releasePlayback": "9c748134deecdf6ee33b54f902fa00c5a741f0df661c5ba7a7b30ffdbea9b839",
       "mountPlayback": "9c71814e8630333b9eebbfc6e8ffc745d3e122b2c73ad666da39af4ab41d729b"
     }
+  },
+  "freshIndividualPractice": {
+    "readingFunctions": {
+      "syncHistory": "d4f5672a09d755ba08cca98a314330ea3967f51145d3a257835fee467ce0cb25"
+    },
+    "scope": "Home and task discovery, individual practice entry, fresh Next, explicit history, Read Aloud sample controls and device voice selection.",
+    "files": {
+      "public/speaking-practice.js": "22853fd8062727e1e04eeb96dd37ee26868ab72f39ce01ffd022fbdc0918d32a",
+      "public/reading-practice.js": "621f58258bae629eef0cc6e5f072da491e9645e03175ba400c45cacdf42291c4",
+      "public/writing-lab-client.js": "1e08c9f0a2d2bc6a26d378f140281312cdc70ce4d242bdda06524ca3aab27c00",
+      "public/speaking-sample.js": "0c3dcf8c66354bb3a292748e6eab02a3a5fa0923f876975e5f6c0dfff328f64c",
+      "public/practice-writing-workspace.js": "8ae47dcdc7fe9574771ac334c3248463066b7fb413fd3974e3aa0b0d187604da",
+      "public/portal-workspace.js": "4218119f182658ad6a7f281633c817936e170770a62bb4f013ac21e94f2e62b4",
+      "public/listening-studio.js": "022ede73cc64a0799b21d8c4443e0044fffb35d54df87c605e0927d4063e62ff",
+      "public/practice-catalogue.js": "27fec811e19e53e58580714824d4d647c12f811fbd2f98b909001c75054c3bdb",
+      "public/portal-layout.js": "49143c69aba6ba0a1ca28d9b76dac48bb29b14ce3a11bd15687d18ee60441390",
+      "public/portal-layout.css": "83c83de26f0d4cf061edeb36f0143b224acb75a5d94ff5cf2f2e06c94c276108"
+    }
   }
 }

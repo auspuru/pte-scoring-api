@@ -115,7 +115,16 @@
       studio.focusQuestion?.(host);
     }
   }
-  const practiceLibraries = () => catalogue ? catalogue.readingLibraries(bank) : bank.practiceLibraries;
+  // Preparing every blank in the immutable bank on every toolbar render stalls navigation.
+  // Keep only the catalogue here. Each attempt still receives its own shuffled question.
+  let libraryBank, libraries;
+  function practiceLibraries() {
+    if (libraryBank !== bank) {
+      libraries = catalogue ? catalogue.readingLibraries(bank) : bank.practiceLibraries;
+      libraryBank = bank;
+    }
+    return libraries;
+  }
   const isReadingPracticeMockId = id => /^reading-practice-mock-(?:[1-9]|1[0-5])$/.test(String(id || ''));
   let reviewView = { id: null, filter: 'all', type: 'all' };
   const pendingGrades = new Map();
@@ -243,6 +252,7 @@
       }
       if (saved.done && saved.practiceUid) return openPracticeReview(saved.practiceUid,saved,request.context);
       practiceReview=null;
+      if (saved.practiceUid) state.drafts=state.drafts.filter(a=>a.id!==saved.id);
       if (state.session?.id===saved.id) { if(request.context&&state.session.practiceUid)state.session.practiceContext={...request.context};if(resumeParkedSession(state.session))persist(); return render(); }
       if (state.session && !state.session.done) { parkSession(state.session); state.drafts=[state.session,...state.drafts.filter(a=>a.id!==state.session.id)]; }
       cancelAudio();
@@ -265,7 +275,7 @@
       if(state.session?.practiceUid===target.uid&&!state.session.done){if(resumeParkedSession(state.session))persist();return render();}
       if(state.session&&!state.session.done){parkSession(state.session);state.drafts=[state.session,...state.drafts.filter(a=>a.id!==state.session.id)];persist();}
       if(request.navigation){
-        const saved=[state.session,...state.drafts,...state.history].filter(a=>a?.practiceUid===target.uid).sort((a,b)=>b.startedAt-a.startedAt)[0];
+        const saved=[state.session,...state.drafts].filter(a=>a?.practiceUid===target.uid&&!a.done).sort((a,b)=>b.startedAt-a.startedAt)[0];
         if(saved)return showRequested({attemptId:saved.id,context:request.context});
         return browseLibrary(target.type,undefined,undefined,target.uid);
       }
@@ -510,10 +520,10 @@
     const {query,rank}=studio.createTextMatcher(libraryView?.query);
     return studio.libraryRows(questions.map(q=>{
       const drafts=questionRecords(q.uid).filter(a=>!a.done),draft=drafts[0],completed=completedRecords(q.uid),latest=completed[0];
-      const feedback=latest?'<button type="button" class="portal-button primary" data-reading-review="'+escape(latest.id)+'" data-reading-review-uid="'+escape(q.uid)+'">View feedback</button>':'';
-      const practice='<button type="button" class="portal-button" data-practice-uid="'+escape(q.uid)+'">'+(latest||draft?'Reattempt':'Practise →')+'</button>';
+      const feedback=latest?'<button type="button" class="portal-button" data-reading-review="'+escape(latest.id)+'" data-reading-review-uid="'+escape(q.uid)+'">View feedback</button>':'';
+      const practice='<button type="button" class="portal-button primary" data-practice-uid="'+escape(q.uid)+'">'+(latest||draft?'Reattempt':'Practise →')+'</button>';
       const resume=draft?'<button type="button" class="portal-button practice-library-resume" data-reading-resume="'+escape(draft.id)+'">Resume draft</button>':'';
-      return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:latest||draft?(latest?'Completed':'In progress')+' · '+completed.length+' submitted'+(draft?' · '+drafts.length+(drafts.length===1?' draft':' drafts'):''):'Not attempted',actions:feedback+resume+practice};
+      return {id:q.id,key:q.uid,number:numbers.get(q.uid),title:q.title||q.label,passage:readingPassagePreview(q,query,rank),status:latest||draft?(latest?'Completed':'In progress')+' · '+completed.length+' submitted'+(draft?' · '+drafts.length+(drafts.length===1?' draft':' drafts'):''):'Not attempted',actions:practice+resume+feedback};
     }));
   }
   function browseLibrary(id, query, page, selectedUid) {
@@ -603,6 +613,23 @@
       studio.focusQuestion(host);
     }
   }
+  function movePractice(target, direction, context) {
+    if(!target||starting)return;
+    if(!persist()){
+      if(practiceReview)renderPracticeReview({focus:false});
+      return;
+    }
+    // Previous may return to unfinished work. Only explicit feedback actions open a submission.
+    const draft=direction==='-1'&&questionRecords(target.uid).find(a=>!a.done);
+    const nextContext=context?{...context,selectedUid:target.uid,selectedAction:'practice'}:null;
+    if(viewingQuestion){recordTime();parkSession();}
+    cancelAudio();
+    speaker?.unlock();
+    practiceReview=null;
+    libraryView=nextContext;
+    if(draft){selectedWord='';selectedParagraph={};return showRequested({attemptId:draft.id,context:nextContext});}
+    return start('practice',target.uid);
+  }
   function clickPracticeReview(button) {
     const d=button.dataset,{uid,type,context,saved}=practiceReview;
     if(d.action==='home'||d.browseLibrary){
@@ -618,9 +645,7 @@
       const items=practiceLibraries().find(l=>l.id===type)?.questions||[];
       const queue=studio.selectedQueue(items,context?.queue,uid,'uid');
       const index=queue.findIndex(q=>q.uid===uid),target=index<0?null:queue[index+Number(d.move)];
-      if(!target||starting)return;
-      if(pendingPracticeSave&&!persist())return renderPracticeReview({focus:false});
-      return openPracticeReview(target.uid,completedRecords(target.uid)[0],context);
+      return movePractice(target,d.move,context);
     }
     if(d.readingResume){
       const draft=questionRecords(uid).find(record=>record.id===d.readingResume&&!record.done);
@@ -878,6 +903,8 @@
   function syncHistory(s) {
     if(!s.done)return;
     const { earned, possible, percent, pending, excluded }=totals(s);
+    // Account sync deduplicates by attempt ID and may keep the selected session over its history copy.
+    if(s.practiceUid)Object.assign(s,{earned,possible,percent,pending,excluded});
     const entry={...JSON.parse(JSON.stringify(s)),earned,possible,percent,pending,excluded};
     state.history=[entry,...state.history.filter(r=>r.id!==s.id)].sort((a,b)=>b.finishedAt-a.finishedAt);
     state.drafts=(state.drafts||[]).filter(r=>r.id!==s.id);
@@ -1182,11 +1209,8 @@
     if(d.action==='retry-swt'&&q.type==='swt')return gradeSwt(q);
     if(d.move!==undefined&&s.practiceUid){
       const items=practiceQueue(s),index=items.findIndex(item=>item.uid===s.practiceUid),target=items[index+Number(d.move)];
-      if(index<0||!target||starting)return;if(!persist())return;cancelAudio();libraryView=s.practiceContext?{...s.practiceContext,selectedUid:target.uid}:null;
-      const saved=[...(state.drafts||[]),...state.history].filter(item=>item.practiceUid===target.uid).sort((a,b)=>b.startedAt-a.startedAt)[0];
-      if(saved?.done)return openPracticeReview(saved.practiceUid,saved,libraryView);
-      if(saved){if(!s.done)state.drafts=[s,...(state.drafts||[]).filter(item=>item.id!==s.id)];state.drafts=state.drafts.filter(item=>item.id!==saved.id);state.session=JSON.parse(JSON.stringify(saved));if(libraryView)state.session.practiceContext={...libraryView};libraryView=null;repairSession(state.session);resumeParkedSession(state.session);selectedWord='';activeSince=Date.now();persist();renderSession();resumeSwtAssessments();return;}
-      return start('practice',target.uid);
+      if(index>=0)return movePractice(target,d.move,s.practiceContext);
+      return;
     }
     if(d.question!==undefined||d.move!==undefined){cancelAudio();s.index=Math.max(0,Math.min(s.questions.length-1,d.question!==undefined?Number(d.question):s.index+Number(d.move)));selectedWord='';persist();return renderSession();}
     if(d.action==='flag'){s.flags=s.flags.includes(q.uid)?s.flags.filter(x=>x!==q.uid):[...s.flags,q.uid];persist();return renderSession();}

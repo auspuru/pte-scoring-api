@@ -569,21 +569,22 @@ test('Results render pending and completed task estimates out of 90 with safe di
   assert.doesNotMatch(html,/<script>bad/);
 });
 
-test('SST Back and Next preserve drafts and resume existing neighbouring attempts',async()=>{
+test('SST Next saves the outgoing draft and starts fresh without overwriting a neighbouring draft',async()=>{
   const h=harness();h.hooks.setCatalog({mocks:[],spoken:bank.spoken,dictation:[]});
   const first=attempt(0);Object.assign(first,{id:'first',kind:'sst',testId:bank.spoken[0].id,questions:[bank.spoken[0]],answers:[''],revisions:[0],completed:[null],results:[null],playback:[null]});
   const second=structuredClone(first);Object.assign(second,{id:'second',testId:bank.spoken[1].id,questions:[bank.spoken[1]],answers:['Saved second response']});
   h.context.fetch=async(url,opts={})=>{h.requests.push({url,opts});let value;
     if(url.endsWith('/answer')){const body=JSON.parse(opts.body),current=url.includes('/first/')?first:second;current.answers[0]=body.text;current.revisions[0]=body.revision;value=current;}
+    else if(url.endsWith('/attempts')&&opts.method==='POST')value={...second,id:JSON.parse(opts.body).id,answers:['']};
     else if(url.endsWith('/attempts'))value=[{id:'second',testId:second.testId,startedAt:1}];
     else value=second;
     return {ok:true,json:async()=>structuredClone(value)};
   };
   open(h,first);h.hooks.setContext({type:'sst',queue:bank.spoken.map(q=>q.id)});h.nodes.get('answer').value='Keep my first response';
   await h.hooks.movePractice(1,{disabled:false,isConnected:false});
-  assert.equal(first.answers[0],'Keep my first response');assert.equal(h.hooks.current().id,'second');
-  assert.equal(h.nodes.get('answer').value,'Saved second response');
-  assert(!h.requests.some(r=>r.url.endsWith('/attempts')&&r.opts.method==='POST'));
+  assert.equal(first.answers[0],'Keep my first response');assert.notEqual(h.hooks.current().id,'second');
+  assert.equal(h.nodes.get('answer').value,'');assert.equal(second.answers[0],'Saved second response');
+  assert.equal(h.requests.filter(r=>r.url.endsWith('/attempts')&&r.opts.method==='POST').length,1);
 });
 test('Dictation catalogue puts 33 labelled predictions before the previous 56 questions',async()=>{
  const h=harness();
@@ -743,13 +744,48 @@ test('NAV-05/08: Listening Next uses queue 8/18/28 and shares history across adj
  const h=harness({studioMode:true}),base=attempt(0),questions=['8','18','28'].map(id=>({...bank.spoken[0],id,type:'sst',minutes:10}));
  h.hooks.setCatalog({mocks:[],spoken:questions,dictation:[]});
  const make=id=>({...base,id:'attempt-'+id,testId:id,kind:'sst',mode:'practice',status:'ready',questions:[questions.find(q=>q.id===id)],index:0,answers:[''],revisions:[0],completed:[null],results:[null],playback:[null],deadline:null,serverNow:100000});
- const all=questions.map(q=>make(q.id));h.context.fetch=async(url,options={})=>{h.requests.push({url,options});return {ok:true,json:async()=>structuredClone(url.endsWith('/attempts')?all:all.find(a=>url.endsWith('/'+a.id)))};};
+ const all=questions.map(q=>({...make(q.id),status:'submitted',startedAt:1}));
+ h.context.fetch=async(url,options={})=>{
+   h.requests.push({url,options});
+   if(options.method==='POST'){
+     const {id,testId}=JSON.parse(options.body),fresh={...make(testId),id,startedAt:2};
+     all.push(fresh);return {ok:true,json:async()=>structuredClone(fresh)};
+   }
+   return {ok:true,json:async()=>structuredClone(url.endsWith('/attempts')?all:all.find(a=>url.endsWith('/'+a.id)))};
+ };
  open(h,make('8'));h.hooks.setContext({type:'sst',queue:['8','18','28'],search:'8',page:2});
  await h.hooks.movePractice(1,{disabled:false});assert.equal(h.hooks.current().testId,'18');
  await h.hooks.movePractice(1,{disabled:false});assert.equal(h.hooks.current().testId,'28');
  await h.hooks.movePractice(1,{disabled:false});assert.equal(h.hooks.current().testId,'28');
  await h.hooks.movePractice(-1,{disabled:false});assert.equal(h.hooks.current().testId,'18');
- assert.equal(h.requests.filter(r=>r.url.endsWith('/attempts')).length,1);assert(!h.requests.some(r=>r.options?.method==='POST'));assert.equal(h.hooks.getContext().page,2);
+ assert.equal(h.requests.filter(r=>r.url.endsWith('/attempts')&&r.options.method==='GET').length,1);
+ assert.deepEqual(h.requests.filter(r=>r.options?.method==='POST').map(r=>JSON.parse(r.options.body).testId),['18','28']);
+ assert.equal(h.hooks.current().id,all[3].id);assert.equal(h.hooks.getContext().page,2);
+});
+
+test('All listening tasks advance from feedback to a fresh attempt while retaining the next submission',async()=>{
+ for(const kind of ['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw']){
+  const h=harness({studioMode:true});
+  const source=kind==='sst'?bank.spoken[0]:kind==='wfd'?bank.dictation[0]:require('../content/listening-mocks').mocks[0].questions.find(q=>q.type===kind);
+  const questions=['first','next'].map(id=>({...source,id,type:kind}));
+  h.hooks.setCatalog({mocks:[],spoken:kind==='sst'?questions:[],dictation:kind==='wfd'?questions:[],listeningPractice:questions});
+  const submitted={...attempt(0),kind,id:'old',testId:'next',mode:'practice',status:'submitted',questions:[questions[1]],answers:['Earlier response'],results:[{total:1,maximum:1}]};
+  h.hooks.set(submitted);
+  h.hooks.set({...submitted,id:'current',testId:'first',questions:[questions[0]]});
+  h.hooks.setContext({type:kind,queue:['first','next']});
+  h.context.fetch=async(url,opts)=>{
+   h.requests.push({url,opts});
+   const {id,testId}=JSON.parse(opts.body);
+   return {ok:true,json:async()=>({...submitted,id,testId,status:'ready',answers:[''],results:[null],deadline:null,playback:[null],completed:[null],revisions:[0]})};
+  };
+  await h.hooks.movePractice(1,{disabled:false});
+  assert.equal(h.requests.length,1,kind);
+  assert.equal(h.requests[0].opts.method,'POST',kind);
+  assert.equal(h.hooks.current().testId,'next',kind);
+  assert.equal(h.hooks.current().status,'ready',kind);
+  assert.notEqual(h.hooks.current().id,'old',kind);
+  assert.match(h.nodes.get('lab').innerHTML,/data-listening-feedback="old"/,kind);
+ }
 });
 
 test('MOCK-06: Double-clicking the final Writing Next sends one saved submission without a routine dialog',async()=>{
