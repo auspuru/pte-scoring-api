@@ -50,7 +50,7 @@ test('deferred Reading modules keep dependency order and failed loads are retrya
   assert.match(js, /Progress history could not load/);
 });
 
-test('Reading question playback is fixed-only for new and saved prompts', () => {
+test('Reading question playback is fixed-only for new and saved prompts', async t => {
   const { createHash } = require('node:crypto');
   const vm = require('node:vm');
   const bank = require('../public/reading-bank.json');
@@ -60,7 +60,18 @@ test('Reading question playback is fixed-only for new and saved prompts', () => 
   assert(install > 0 && install < js.indexOf('await loadDeferredScript(...modules.at(-1))'));
   const wrap = vm.runInNewContext(js.slice(js.indexOf('function staticReadingTools('),
     js.indexOf('function ensureReadingRuntimeLoaded(')) + '\nstaticReadingTools');
-  const tools = wrap(original);
+  const app = require('express')();
+  require('../writing-lab-audio').installNarration(app, 'unused');
+  const server = app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>server.close());
+  const response = await fetch('http://127.0.0.1:'+server.address().port+'/question-audio/catalogue.json');
+  const tools = wrap(original,await response.json());
+  const future = {id:'future',type:'hcs',audioText:'A new recording.'};
+  assert.equal(wrap(original).audioPlayback(future).audioUrl,null);
+  const later = wrap(original,[{id:future.id,text:future.audioText,url:'/question-audio/future.mp3'}]);
+  assert.equal(later.audioPlayback(future).audioUrl,'/question-audio/future.mp3');
+  assert.equal(later.audioPlayback({...future,audioText:'Different.'}).audioUrl,null);
   assert.equal(tools.createSpeaker, original.createSpeaker);
   for (const q of bank.audioQuestionBank) {
     const profile = tools.audioPlayback(q);

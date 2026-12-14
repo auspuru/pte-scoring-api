@@ -12534,13 +12534,8 @@ function loadDeferredScript(src, key) {
 
 // Install before ReadingPractice captures the shared tools. Preserve fixed
 // snapshots and refuse device speech for every other question, including replays.
-function staticReadingTools(tools) {
-  const files = new Map([
-    ['hcs-urban-cooling', {
-      text: "Planting trees is frequently presented as a straightforward way to cool a city. Shade certainly reduces the heat people experience, and evaporation from leaves can cool the surrounding air. But counting newly planted trees tells us little about whether those benefits will endure. Species must suit the local climate, roots need adequate space, and young trees require water and maintenance. Equally important is where planting occurs. A programme can increase a city's overall tree cover while leaving its hottest, least sheltered neighbourhoods almost untouched. Effective planning therefore combines long term care with a deliberate focus on places where residents have the fewest alternatives to outdoor exposure. The aim is not merely a greener map, but a reliable and fairly distributed reduction in heat.",
-      url: '/question-audio/hcs-urban-cooling-fe9d1bec29ad406baf9f1be3bacac4d3761529807022647ff250dab9649b13dd.mp3'
-    }]
-  ]);
+function staticReadingTools(tools, recordings = []) {
+  const files = new Map(recordings.map(item => [item.id, item]));
   return { ...tools, audioPlayback(q, challenge) {
     const bound = tools.approvedQuestion(q);
     if (bound.fixedAudio) return tools.audioPlayback(bound, challenge);
@@ -12566,7 +12561,10 @@ function ensureReadingRuntimeLoaded() {
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
     await Promise.all(modules.slice(0,-1).map(([src,key])=>loadDeferredScript(src,key)));
-    window.ReadingMockTools = staticReadingTools(window.ReadingMockTools);
+    // Failure to load the optional offline catalogue must never enable device TTS.
+    const recordings = await fetch('/question-audio/catalogue.json', {cache:'no-store'})
+      .then(response => response.ok ? response.json() : []).catch(() => []);
+    window.ReadingMockTools = staticReadingTools(window.ReadingMockTools, Array.isArray(recordings) ? recordings : []);
     await loadDeferredScript(...modules.at(-1));
     if (!window.ReadingPractice) throw new Error('Reading practice did not initialise.');
     return window.ReadingPractice;

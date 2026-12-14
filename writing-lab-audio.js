@@ -360,9 +360,18 @@ function installNarration(app, directory) {
   });
   // Only bank-authored question recordings are public. Never expose receipts
   // or directory listings, and never resolve paths from student submissions.
-  const readingFiles = new Set(require('./public/reading-bank.json').audioQuestionBank
+  const readingFiles = new Map(require('./public/reading-bank.json').audioQuestionBank
     .filter(q=>q.audioText && ['hcs','hiw'].includes(q.type))
-    .map(q=>q.id+'-'+createHash('sha256').update(q.audioText).digest('hex')+'.mp3'));
+    .map(q=>[q.id+'-'+createHash('sha256').update(q.audioText).digest('hex')+'.mp3',q]));
+  app.get('/question-audio/catalogue.json',async(req,res)=>{
+    const recordings=[];
+    for(const [file,q] of readingFiles){
+      const stat=await fs.stat(path.join(__dirname,'content','question-audio',file)).catch(()=>null);
+      if(stat?.isFile() && stat.size>1000)
+        recordings.push({id:q.id,text:q.audioText,url:'/question-audio/'+file});
+    }
+    res.set('Cache-Control','no-store').json(recordings);
+  });
   app.get('/question-audio/:file',(req,res)=>{
     if(!readingFiles.has(req.params.file))return res.sendStatus(404);
     res.type('audio/mpeg').sendFile(path.join(__dirname,'content','question-audio',req.params.file));
