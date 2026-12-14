@@ -782,7 +782,9 @@ function setRenewal(renew){
   const email=document.getElementById('regEmail');
   email.disabled=renew;
   email.parentElement.hidden=renew;
-  document.getElementById('regPassword').autocomplete=renew?'current-password':'new-password';
+  document.getElementById('renewPasswordField').hidden=!renew;
+  document.getElementById('regPassword').disabled=!renew;
+  document.getElementById('welcomeNotice').hidden=renew;
 }
 async function handleRegisterSubmit(ev){
   ev.preventDefault();
@@ -793,7 +795,7 @@ async function handleRegisterSubmit(ev){
   const value=id=>document.getElementById(id).value;
   try{
     const response=await fetch(API_URL+'/api/portal/checkout',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username:value('regUsername'),password:value('regPassword'),email:value('regEmail'),
+      body:JSON.stringify({username:value('regUsername'),password:document.getElementById('renewPlan').checked?value('regPassword'):undefined,email:value('regEmail'),
         renew:document.getElementById('renewPlan').checked,plan:ev.target.elements.plan.value})});
     const data=await response.json();
     if(data.url)location.assign(data.url);
@@ -833,7 +835,7 @@ window.addEventListener('load',async()=>{
     try{
       const r=await fetch(API_URL+'/api/portal/order/'+encodeURIComponent(order));
       const {expiresOn}=await r.json();
-      if(expiresOn){showLoginError('Payment confirmed. Sign in to practise through '+expiresOn+'.');return;}
+      if(expiresOn){showLoginError('Payment confirmed. New students, check your email for login details. If needed, use Forgot password. Access runs through '+expiresOn+'.');return;}
     }catch{}
     await new Promise(resolve=>setTimeout(resolve,1500));
   }

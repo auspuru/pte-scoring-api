@@ -43,6 +43,8 @@ if (GMAIL_USER && GMAIL_APP_PASSWORD) {
   });
 }
 
+const sendWelcome=require('./student-welcome').sender(mailTransport,GMAIL_USER);
+
 // Puppeteer browser singleton
 let browserInstance = null;
 let browserStarting = null;
@@ -3667,13 +3669,16 @@ app.post('/api/sync/:userId', requireSyncAuth, async (req, res) => {
 // ═══ AUTH ROUTES ═══
 app.post('/api/auth/register', (req,res)=>res.status(403).json({error:'Choose a portal plan or contact IPT Brisbane.'}));
 app.post('/api/admin/create-account',requireAdmin,async(req,res)=>{
-  const {username,password,email,startsOn,expiresOn}=req.body||{};
+  const {username,password,email,startsOn,expiresOn,firstName=''}=req.body||{};
+  if(typeof firstName!=='string'||firstName.length>80||/[\r\n]/.test(firstName))return res.status(400).json({error:'Enter a valid first name.'});
   const error=AccountSecurity.credentialsError(username,password,{register:true,email});
   if(error||!expiresOn)return res.status(400).json({error:error||'Expiry date required.'});
   let dates;
   try{dates=PortalAccess.validate(startsOn||null,expiresOn);}catch(e){return res.status(400).json({error:e.message});}
   try{
     const result=await AuthAPI.register(username,password,null,null,email,dates);
+    if(result.success)result.welcomeSent=await sendWelcome({firstName:firstName.trim(),username:result.user.username,
+      email:AccountEmail.key(email),password,expiresOn,classes:true});
     res.status(result.success?201:409).json(result);
   }catch{res.status(503).json({error:'Account creation failed.'});}
 });
@@ -3807,7 +3812,7 @@ app.get('/api/admin/session',requireAdmin,(req,res)=>res.set('Cache-Control','no
 const speakingAccess = require('./speaking-access').install(app, { pool:pgPool, directory:path.join(DATA_DIR,'speaking-access'),
   verify:token=>verifySessionToken(token)||verifyImpersonationToken(token), getAccount:getPracticeAccount, requireAdmin });
 
-require('./portal-billing').install(app,{pool:pgPool,hashPw,verifyPw,invalidate:invalidatePracticeAccount,initSpeaking:speakingAccess.initialise});
+require('./portal-billing').install(app,{pool:pgPool,sendWelcome,hashPw,verifyPw,invalidate:invalidatePracticeAccount,initSpeaking:speakingAccess.initialise});
 app.get('/api/admin/users', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   try { res.json(await speakingAccess.decorate(await AuthAPI.listUsers())); }
