@@ -12536,12 +12536,55 @@ function loadDeferredScript(src, key) {
 // snapshots and refuse device speech for every other question, including replays.
 function staticReadingTools(tools, recordings = []) {
   const files = new Map(recordings.map(item => [item.id, item]));
-  return { ...tools, audioPlayback(q, challenge) {
+  // Prepare a cold clip before starting the native player's eight-second
+  // playback timeout. Never start a late response after navigation or pause.
+  function createSpeaker(env, onState) {
+    const player=tools.createSpeaker(env,onState);
+    let waiting=null;
+    function cancel() {
+      const previous=waiting;
+      waiting=null;
+      if(previous) {
+        previous.controller.abort();
+        onState(previous.key,'error','Preparation interrupted. Retry the recording.');
+      }
+      player.cancel();
+    }
+    return {...player, cancel,
+      pause() {
+        if(!waiting) return player.pause();
+        waiting.controller.abort();
+        waiting=null;
+        return {kind:'recording',seconds:0};
+      },
+      async play(key,text,options={}) {
+        cancel();
+        if(!options.prepare) return player.play(key,text,options);
+        const controller=new AbortController();
+        const request=waiting={key,controller};
+        const timer=setTimeout(()=>controller.abort(),420000);
+        onState(key,'loading','Preparing the saved recording…');
+        try {
+          const response=await fetch(options.audioUrl,{headers:{Range:'bytes=0-0'},signal:controller.signal});
+          if(!response.ok) throw Error();
+          if(waiting!==request) return;
+          waiting=null;
+          player.play(key,text,options);
+        } catch {
+          if(waiting===request) {
+            waiting=null;
+            onState(key,'error','Recording unavailable. Please retry.');
+          }
+        } finally { clearTimeout(timer); }
+      }
+    };
+  }
+  return { ...tools, createSpeaker:recordings.some(r=>r.prepare)?createSpeaker:tools.createSpeaker, audioPlayback(q, challenge) {
     const bound = tools.approvedQuestion(q);
     if (bound.fixedAudio) return tools.audioPlayback(bound, challenge);
     const entry = files.get(q.id);
     const audioUrl = !q.audioKey && entry && entry.text === q.audioText ? entry.url : null;
-    return tools.audioPlayback({ ...q, fixedAudio:true, audioUrl }, challenge);
+    return {...tools.audioPlayback({ ...q, fixedAudio:true, audioUrl }, challenge),prepare:!!audioUrl && entry.prepare===true};
   }};
 }
 

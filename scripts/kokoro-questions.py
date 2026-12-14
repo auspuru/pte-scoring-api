@@ -55,10 +55,14 @@ def approved(output, setup):
 
 
 def plan(job):
-    q = job['question']
-    task, text = q['type'], q['text']
     require(job['reviewed'] is True and job['status'] in ('new', 'missing-unrecoverable')
             and job['evidence'].strip(), 'Missing transcript or recovery review')
+    return transcript_plan(job)
+
+
+def transcript_plan(job):
+    q = job['question']
+    task, text = q['type'], q['text']
     require(re.fullmatch(r'[A-Za-z0-9_-]+', q['id']), 'Unsafe question ID')
     require(not q.get('audioUrl') and not q.get('audioKey') and not q.get('audioSource'),
             'Resolve existing bindings first')
@@ -90,10 +94,16 @@ def plan(job):
     if q.get('narration'):
         require(job.get('narrationVoiceOf') in names, 'Assign the introduction explicitly')
         turns.insert(0, (job['narrationVoiceOf'], q['narration']))
+    # Only exact reviewed SST scripts may use colons as punctuation.
+    checked_colons = False
+    if ':' in text and task == 'sst' and not q.get('turns'):
+        catalogue = Path(__file__).resolve().parents[1] / 'content/kokoro-reviewed-colons.json'
+        checked_colons = json.loads(catalogue.read_text()).get(q['id']) == sha(text.encode())
     for _, line in turns:
+        require(checked_colons or ':' not in line, 'Unresolved speaker label')
         require(not re.search(r'^\s*(?:speaker|student|person)\s*(?:\d+|[a-z])\s*[-–—.)]', line, re.I | re.M),
                 'Unresolved speaker label')
-        require(line.strip() and not re.search(r'[:\[\]<>]|_{2,}|\b(?:inaudible|beep)\b', line, re.I),
+        require(line.strip() and not re.search(r'[\[\]<>]|_{2,}|\b(?:inaudible|beep)\b', line, re.I),
                 'Unresolved speaker label, cue or transcript')
     bounds = {'wfd': (95, 120), 'hiw': (95, 120), 'rs': (140, 160),
               'sgd': (140, 160)}.get(task, (130, 150))
@@ -164,28 +174,34 @@ def publish(args, job, turns, voices, bounds, path):
         approved(OUTPUT, setup)
     else:
         require(not receipt.exists(), 'Pilot already exists')
-    verify_runtime(args.runtime, setup)
-    import onnxruntime as ort
-    from kokoro_onnx import Kokoro
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    options.inter_op_num_threads = 1
-    session = ort.InferenceSession(str(args.runtime / 'kokoro.onnx'), sess_options=options,
-                                   providers=['CPUExecutionProvider'])
-    engine = Kokoro.from_session(session, str(args.runtime / 'questions.npz'))
-    raw, wpm = render(engine, turns, voices, bounds, q['type'] == 'smw')
-    with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
-        result = Path(tmp) / 'question.mp3'
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(RATE), '-ac', '1',
-                        '-i', '-', '-ar', '48000', '-b:a', '192k', str(result)], input=raw, check=True)
-        subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(result), '-f', 'null', '-'], check=True)
-        os.link(result, path)
+    wpm = encode_question(args.runtime, path, q, turns, voices, bounds)
     report = dict(file=path.name, sha256=sha(path.read_bytes()), voices=setup, mapping=voices,
                   wpm=round(wpm, 2), approved=False, evidence=job['evidence'])
     if args.pilot:
         with receipt.open('x') as f:
             json.dump(report, f, indent=2)
     print(json.dumps(report))
+
+
+def encode_question(runtime, path, q, turns, voices, bounds):
+    setup = list(voices.values())
+    verify_runtime(runtime, setup)
+    import onnxruntime as ort
+    from kokoro_onnx import Kokoro
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(runtime / 'kokoro.onnx'), sess_options=options,
+                                   providers=['CPUExecutionProvider'])
+    engine = Kokoro.from_session(session, str(runtime / 'questions.npz'))
+    raw, wpm = render(engine, turns, voices, bounds, q['type'] == 'smw')
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        result = Path(tmp) / 'question.mp3'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(RATE), '-ac', '1',
+                        '-i', '-', '-ar', '48000', '-b:a', '192k', str(result)], input=raw, check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(result), '-f', 'null', '-'], check=True)
+        os.link(result, path)
+    return wpm
 
 
 if __name__ == '__main__':

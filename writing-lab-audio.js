@@ -9,6 +9,7 @@ const run = promisify(execFile);
 const bank = require('./content/writing-lab.json');
 const predictions = require('./content/writing-predictions-sep-2026');
 const additionalPractice = require('./content/additional-practice-questions.json');
+const {createQuestionCache, recover, exists} = require('./question-audio-cache');
 const RUNTIME_CACHE_VERSION = 'openai-tts1-hd-realism-v7';
 const PREVIOUS_RUNTIME_CACHE_VERSIONS = [];
 const SST_PACING_VERSION = 'natural-pace-v2';
@@ -201,7 +202,7 @@ async function createEdgeNarration(input) {
     await fs.unlink(mp3).catch(()=>{});
   }
 }
-function createNarration(directory, generate, { staticDirectory, bundledDirectory, cacheVersion, previousCacheVersions=[], postProcess, minimumSstSeconds=0 } = {}) {
+function createNarration(directory, generate, { questionCache, staticDirectory, bundledDirectory, cacheVersion, previousCacheVersions=[], postProcess, minimumSstSeconds=0 } = {}) {
   const pending = new Map();
   let manifest;
   const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,16);
@@ -209,7 +210,7 @@ function createNarration(directory, generate, { staticDirectory, bundledDirector
     try { return (await fs.stat(file)).size > 1000; }
     catch(error) { if(error.code === 'ENOENT') return false; throw error; }
   };
-  async function get(id) {
+  async function get(id, {allowGenerate=false}={}) {
     const q = [...bank.spoken, ...(bank.dictation || []), ...bank.mocks.flatMap(mock => mock.questions), ...(predictions.sst || []), ...(predictions.wfd || []), ...additionalPractice, ...require('./content/listening-mocks').missing].find(item => item.id === id && ['sst', 'wfd', 'smw'].includes(item.type));
     if (!q) throw Object.assign(Error('Recording not found.'), { status: 404 });
     const minimumSeconds = q.type === 'sst' ? minimumSstSeconds : 0;
@@ -240,7 +241,7 @@ function createNarration(directory, generate, { staticDirectory, bundledDirector
     } : cacheInput);
     const file = path.resolve(directory, id + '-' + hash + '.mp3');
     if(await usable(file)) return file;
-    // The portal only reads existing audio. Legacy settings above identify saved
+    // Legacy settings above identify saved
     // files on the volume and are never forwarded to a synthesis provider.
     if (staticDirectory) {
       if (bundledSource) return bundledSource;
@@ -254,7 +255,14 @@ function createNarration(directory, generate, { staticDirectory, bundledDirector
       }
       const textHash = createHash('sha256').update(q.text).digest('hex');
       const asset = path.join(staticDirectory, id + '-' + textHash + '.mp3');
-      if (await usable(asset)) return asset;
+      if (await exists(asset)) return asset;
+      if (questionCache) {
+        const recovered=await recover(q);
+        if (recovered) return recovered;
+        if (manifest[id] || !neural || q.audioUrl || require('./approved-audio').entryFor(q))
+          throw Object.assign(Error('Question recording needs review.'),{status:503});
+        return questionCache.get(q,{allowGenerate});
+      }
       throw Object.assign(Error('Question recording unavailable.'), {status:503});
     }
     if(!pending.has(file)) {
@@ -340,7 +348,7 @@ async function prewarmNarration(narration, ids, { attempts=3, baseDelayMs=1000, 
   logger.log('[writing-audio] Prewarm complete: '+succeeded+'/'+ids.length+' cached'+(failed.length ? '; failed: '+failed.join(', ') : ''));
   return { total:ids.length, succeeded, failed };
 }
-function installNarration(app, directory) {
+function installNarration(app, directory, {questionCache=createQuestionCache(directory)}={}) {
   const approvedAudio=require('./approved-audio');approvedAudio.install(app);
   const {rateLimit}=require('express-rate-limit');
   const readAloud=new Map(require('./content/speaking-bank').questions
@@ -363,21 +371,39 @@ function installNarration(app, directory) {
   const readingFiles = new Map(require('./public/reading-bank.json').audioQuestionBank
     .filter(q=>q.audioText && ['hcs','hiw'].includes(q.type))
     .map(q=>[q.id+'-'+createHash('sha256').update(q.audioText).digest('hex')+'.mp3',q]));
+  const staticDirectory=path.join(__dirname,'content','question-audio');
   app.get('/question-audio/catalogue.json',async(req,res)=>{
     const recordings=[];
     for(const [file,q] of readingFiles){
-      const stat=await fs.stat(path.join(__dirname,'content','question-audio',file)).catch(()=>null);
-      if(stat?.isFile() && stat.size>1000)
-        recordings.push({id:q.id,text:q.audioText,url:'/question-audio/'+file});
+      try {
+        const source={...q,text:q.audioText};
+        const saved=await exists(path.join(staticDirectory,file));
+        // The legacy HIW variants have no authoritative speaker boundaries.
+        const cached=!saved && q.type==='hcs' && await questionCache.has(source);
+        const prepare=!saved && !cached && q.type==='hcs' && await questionCache.canGenerate(source);
+        if(saved || cached || prepare)
+          recordings.push({id:q.id,text:q.audioText,url:'/question-audio/'+file,prepare});
+      } catch { /* A broken file should not hide other recordings. */ }
     }
     res.set('Cache-Control','no-store').json(recordings);
   });
-  app.get('/question-audio/:file',(req,res)=>{
-    if(!readingFiles.has(req.params.file))return res.sendStatus(404);
-    res.type('audio/mpeg').sendFile(path.join(__dirname,'content','question-audio',req.params.file));
+  app.get('/question-audio/:file',async(req,res)=>{
+    const q=readingFiles.get(req.params.file);
+    if(!q)return res.sendStatus(404);
+    try {
+      let file=path.join(staticDirectory,req.params.file);
+      if(!await exists(file)){
+        if(q.type!=='hcs')return res.sendStatus(404);
+        file=await questionCache.get({...q,text:q.audioText},{allowGenerate:req.method==='GET'});
+      }
+      res.type('audio/mpeg').sendFile(file);
+    } catch {
+      res.set('Cache-Control','no-store').sendStatus(503);
+    }
   });
   const narration=createNarration(directory,null,{
-    staticDirectory:path.join(__dirname, 'content', 'question-audio'),
+    questionCache,
+    staticDirectory,
     bundledDirectory:path.join(__dirname, 'content', 'writing-audio'),
     cacheVersion:RUNTIME_CACHE_VERSION,
     previousCacheVersions:PREVIOUS_RUNTIME_CACHE_VERSIONS,
@@ -388,7 +414,7 @@ function installNarration(app, directory) {
   // classroom IP must not consume the old narration-generation request quota.
   app.get('/writing-audio/:id.mp3',async(req,res)=>{
     try {
-      const file=await narration.get(req.params.id);
+      const file=await narration.get(req.params.id,{allowGenerate:req.method==='GET'});
       res.type('audio/mpeg');res.set('Cache-Control','public, max-age=3600');res.sendFile(file);
     } catch(e) {
       console.warn('[writing-audio]',e.message);
