@@ -11001,15 +11001,42 @@ function setVocabViewState(state) {
   renderVocabMain();
 }
 
-function speakWord(word) {
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(word);
-    utterance.lang = 'en-US';
-    window.speechSynthesis.speak(utterance);
-  } else {
-    toast('Text-to-speech not supported in this browser.');
+let currentModelAudio;
+window.playModelAudio=function(params,status,anchor,done){
+  currentModelAudio?.();
+  const controller=new AbortController(),player=new Audio(),session=sessionToken;
+  let url,active=true;
+  function stop(message=''){
+    if(!active)return;
+    active=false;
+    controller.abort();
+    player.pause();
+    if(url)URL.revokeObjectURL(url);
+    if(status)status.textContent=message;
+    else if(message)toast(message);
+    currentModelAudio=null;
+    done?.();
   }
+  currentModelAudio=stop;
+  if(status)status.textContent='Preparing audio…';
+  player.onended=()=>stop();
+  player.onerror=()=>stop('Audio unavailable. Please retry.');
+  fetch('/api/speaking/model-audio?'+new URLSearchParams(params),{headers:{'x-session-token':session},signal:controller.signal})
+    .then(response=>{if(!response.ok)throw Error();return response.blob();})
+    .then(blob=>{
+      if(!active||session!==sessionToken||anchor?.isConnected===false)return stop();
+      if(status)status.textContent='Playing…';
+      player.src=url=URL.createObjectURL(blob);
+      return player.play();
+    }).catch(()=>stop('Audio unavailable. Please retry.'));
+  return stop;
+};
+window.addEventListener('pagehide',()=>currentModelAudio?.());
+document.addEventListener('play',event=>{
+  if(event.target?.tagName==='AUDIO')currentModelAudio?.();
+},true);
+function speakWord(word) {
+  window.playModelAudio({word});
 }
 
 function renderVocabWordCard(w, idx) {
@@ -12549,9 +12576,9 @@ function ensureSpeakingRuntimeLoaded() {
     ensureSpeakingCueLoaded(),
     loadMockSpeechFeedback(),
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
-    loadDeferredScript('/speech-coach.js?v=sha256-df1f59808dd2','speech coaching').catch(()=>{}),
+    loadDeferredScript('/speech-coach.js?v=sha256-53cd7cd1151f','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-0928a4d56de7', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-000c685ce0d2', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;

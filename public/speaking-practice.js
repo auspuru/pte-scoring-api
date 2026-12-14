@@ -242,61 +242,23 @@
         if (preview?.dialog === dialog) status.textContent = 'Sample unavailable. Close and reopen to retry.';
       }
     }
-    let wordUtterance=null,wordAudio=null,selectedPronunciation=null;
+    let stopModel=null;
     const canPronounce=()=>!!preview||attempt?.question.type==='ra'&&phase!=='recording';
     function stopPronunciation(){
-      selectedPronunciation?.setAttribute('aria-pressed','false');
-      selectedPronunciation=null;
-      if(wordUtterance){
-        wordUtterance=null;
-        const play=doc.getElementById('answer-play');
-        if(play)play.textContent='Play sample';
-        env.speechSynthesis.cancel();
-      }
-      if(wordAudio){
-        wordAudio.pause();
-        wordAudio.removeAttribute('src');
-        wordAudio.load();
-        wordAudio=null;
-      }
+      stopModel?.();
+      stopModel=null;
     }
     function pronounce(button){
       preview?.stop();
-      const questionId=preview?.id||attempt.questionId;
-      const word=button.textContent;
-      const speech=env.speechSynthesis;
       stopPronunciation();
       referencePlayer?.stop();
       for(const player of host.querySelectorAll('audio'))player.pause();
-      selectedPronunciation=button;
+      const status=preview?.dialog.querySelector('[role=status]')||doc.getElementById('speaking-pronunciation-status');
       button.setAttribute('aria-pressed','true');
-      const fallback=()=>{
-        const url='/speaking-pronunciation/'+encodeURIComponent(questionId)+'?word='+encodeURIComponent(word);
-        const audio=new env.Audio(url);
-        wordAudio=audio;
-        audio.play().catch(()=>{
-          if(wordAudio!==audio)return;
-          const error='Pronunciation could not play. Select the word to try again.';
-          if(preview)preview.dialog.querySelector('[role=status]').textContent=error;
-          else message(error);
-        });
-      };
-      try{
-        const voice=speech?.getVoices().find(voice=>voice.lang.toLowerCase()==='en-us');
-        if(voice&&env.SpeechSynthesisUtterance){
-          const utterance=new env.SpeechSynthesisUtterance(word);
-          utterance.lang='en-US';
-          utterance.voice=voice;
-          wordUtterance=utterance;
-          utterance.onend=()=>{if(wordUtterance===utterance)wordUtterance=null;};
-          utterance.onerror=()=>{if(wordUtterance===utterance){wordUtterance=null;fallback();}};
-          speech.speak(utterance);
-          return;
-        }
-      }catch{
-        wordUtterance=null;
-      }
-      fallback();
+      stopModel=env.playModelAudio({word:button.dataset.word||button.textContent.trim()},status,button,()=>{
+        button.setAttribute('aria-pressed','false');
+        stopModel=null;
+      });
     }
     const modeOf=a=>a?.practiceMode==='untimed'?'untimed':'timed';
     const timedListeningTask=()=>modeOf(attempt)==='timed'&&['rl','sgd'].includes(attempt?.question.type);
@@ -792,7 +754,7 @@
       }
       async function generate() {
         if(state.busy||!state.text.trim())return;
-        state.busy=true;state.status='Preparing Kokoro audio… You can still replay your recording.';
+        state.busy=true;state.status='Preparing comparison audio… You can still replay your recording.';
         apply();
         try{
           let saved=await api(url,{text:state.text});
@@ -806,7 +768,7 @@
           if(!current())return;
           state.savedText=saved.text;
           state.segments=saved.segments;
-          state.status='Kokoro comparison ready.';
+          state.status='Comparison ready.';
         }catch(error){state.status=error.message;}
         finally{state.busy=false;apply();}
       }
@@ -821,7 +783,7 @@
             if(!current())return;
             state.savedText=saved.text;
             state.segments=saved.segments;
-            state.status='Kokoro comparison ready.';
+            state.status='Comparison ready.';
           }else{
             if(!state.edited&&!state.text)state.text=attempt.transcript||'';
             state.status=state.text?'Prepare a comparison using this transcript.':'Enter the words you said to prepare a comparison.';
@@ -850,7 +812,7 @@
           if(matches.length!==1||words(matches[0].text).split(phrase).length!==2)return [];
           const [match]=matches;
           const original=imageSample.replayLink('speaking-playback',item.start,item.end,'Replay your recording');
-          const model=imageSample.replayLink('speaking-kokoro-player',match.start,match.end,'Replay Kokoro phrase');
+          const model=imageSample.replayLink('speaking-kokoro-player',match.start,match.end,'Replay sample phrase');
           if(!original||!model)return [];
           return ['<p>'+esc(item.observation||item.impact)+' '+original+' · '+model+'</p>'];
         }).slice(0,2).join('');
@@ -1003,8 +965,10 @@
     }
     function answerControls(q){
       if(!answerText(q))return '';
-      return '<section class="speaking-card"><h3>Listen to sample answer</h3><div class="speaking-reference-model">'
-        +'<label>Voice <select id="answer-voice"><option value="us">US English · device</option></select></label>'
+      return '<section class="speaking-card speaking-sample"><h3>Band 9 sample answer</h3><p>'
+        +(imageSample.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(answerText(q)))
+        +'</p><div class="speaking-reference-model">'
+        +'<label>Voice <select id="answer-voice"><option value="us">US English</option></select></label>'
         +'<button type="button" class="portal-button" id="answer-play">Play sample</button>'
         +'<audio id="answer-audio" controls hidden preload="none" aria-label="Sample answer"></audio>'
         +'<span id="answer-status" role="status"></span></div></section>';
@@ -1013,7 +977,6 @@
       const play=doc.getElementById('answer-play');
       if(!play)return;
       const menu=doc.getElementById('answer-voice'),audio=doc.getElementById('answer-audio'),status=doc.getElementById('answer-status');
-      const speech=env.speechSynthesis;
       menu.onchange=()=>{
         stopPronunciation();
         audio.pause?.();
@@ -1025,24 +988,15 @@
       };
       audio.onerror=()=>{status.textContent='Audio unavailable. Try US English.';};
       play.onclick=()=>{
-        if(wordUtterance){stopPronunciation();return;}
-        if(!speech||!env.SpeechSynthesisUtterance){status.textContent='Device speech is unavailable. Try another browser.';return;}
+        if(play.textContent==='Stop sample'){stopPronunciation();return;}
+        stopPronunciation();
         for(const player of host.querySelectorAll?.('audio')||[])player.pause();
         referencePlayer?.stop();
-        const u=new env.SpeechSynthesisUtterance(answerText(q));
-        u.lang='en-US';
-        const voice=imageSample.preferredVoice(speech.getVoices(),'en-US');
-        if(voice)u.voice=voice;
-        wordUtterance=u;
         play.textContent='Stop sample';
-        status.textContent='';
-        u.onend=u.onerror=e=>{
-          if(wordUtterance!==u)return;
-          wordUtterance=null;
+        stopModel=env.playModelAudio({attempt:attempt.id},status,play,()=>{
           play.textContent='Play sample';
-          if(e?.type==='error')status.textContent='US English playback failed. Check your device voices.';
-        };
-        speech.speak(u);
+          stopModel=null;
+        });
       };
     }
     async function mountSample(active){
@@ -1179,18 +1133,18 @@
         ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Scores</h3>'
           +'<div class="speaking-metrics'+(r?.deliveryScale===90&&r.fluencyLabel!=='Fluency'?' has-prosody':'')+'" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
       const reference=q.type==='ra'
-        ? '<section class="speaking-card" id="speaking-reference-model"><h3>Sample response</h3>'
+        ? '<section class="speaking-card" id="speaking-reference-model"><h3>Band 9 sample answer</h3>'
           +'<p class="speaking-review-prompt">'+esc(q.text||q.reference||q.sample||'')+'</p>'
           +'<div class="speaking-reference-model"><label>Accent <select id="ra-sample-accent" disabled><option value="en-us">American English</option><option value="en-gb">British English</option></select></label>'
           +'<audio id="speaking-reference-player" aria-label="Read Aloud sample response" controls hidden preload="none"></audio>'
           +'<span role="status" id="ra-sample-status">Loading sample…</span><span id="speaking-pronunciation-status" role="status"></span></div></section>'
-        :q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
+        :answerControls(q);
       const kokoro=catalog.kokoroCoachingAvailable&&attempt.recording&&['di','rl','sgd','rts'].includes(q.type)
-        ? '<section class="speaking-card" id="speaking-kokoro"><h3>Hear your words in Kokoro</h3>'
+        ? '<section class="speaking-card" id="speaking-kokoro"><h3>Listen to your recording with a sample answer</h3>'
           +'<label for="speaking-kokoro-transcript">Coaching transcript</label><textarea id="speaking-kokoro-transcript" rows="4" maxlength="6000"></textarea>'
-          +'<p class="speaking-footnote">Edits apply to the coaching audio.'+(q.type==='sgd'?' The Kokoro comparison is limited to 90 seconds.':'')+'</p>'
-          +'<button class="portal-button" type="button">Generate Kokoro audio</button><p role="status"></p>'
-          +'<div id="speaking-kokoro-player"><audio controls preload="none" aria-label="Kokoro comparison" hidden></audio></div>'
+          +'<p class="speaking-footnote">Edits apply to the coaching audio.'+(q.type==='sgd'?' The comparison is limited to 90 seconds.':'')+'</p>'
+          +'<button class="portal-button" type="button">Generate comparison audio</button><p role="status"></p>'
+          +'<div id="speaking-kokoro-player"><audio controls preload="none" aria-label="Audio comparison" hidden></audio></div>'
           +'<div id="speaking-kokoro-moments"></div></section>'
         : '';
       const focus=new Set();
@@ -1202,7 +1156,7 @@
             :r?feedback(r,delivery,focus):'<p role="status">'+(retryBlocked(attempt)?blockedNotice:'Feedback unavailable. Your recording is saved.')+'</p>'+(attempt.recording&&!retryBlocked(attempt)?'<button class="portal-button primary" data-speaking-action="submit"'+(attempt.status==='draft'?' id="speaking-assess-retry"':'')+'>Retry assessment</button>':''))
           +(repeat?.details||'')+'</section>'
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><div id="speaking-plain-transcript"><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p></div><div id="speaking-playback"></div></section>'
-          +kokoro+(q.type==='ra'?'':answerControls(q))+reference
+          +kokoro+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
           +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+promptImage(q)+examPanel
           +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
@@ -1725,7 +1679,7 @@
         return resume(d.speakingFeedback||d.speakingAttempt,{capture:false,feedback,questionId});
       }
       const action=d.speakingAction;
-      if(action==='pronounce-word'&&canHearReference())return referencePlayer?.play(b,host);
+      if(action==='pronounce-word'&&canHearReference())return pronounce(b);
       if(action==='reattempt')return openSelectedQuestion(attempt.questionId,{fresh:true});
       if(action==='load-review-prompt')return loadReviewPrompt(b);
       if(action==='load-recording'){

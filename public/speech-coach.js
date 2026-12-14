@@ -104,17 +104,14 @@
       if(recorder?.state==='recording')recorder.stop();
       stream?.getTracks().forEach(track=>track.stop());
       sample.pause();
-      if(voice)root.speechSynthesis.cancel();
+      voice?.();
       voice=null;
     }
     const hear=button('Hear example',()=>{
       stop();audio.pause();
-      voice=new root.SpeechSynthesisUtterance(word.word);
-      voice.lang='en-US';
-      voice.onerror=()=>{status.textContent='Example voice unavailable on this device.';};
-      root.speechSynthesis.speak(voice);
+      voice=root.playModelAudio({word:word.word},status,hear);
     });
-    hear.disabled=!root.speechSynthesis||!root.SpeechSynthesisUtterance;
+    hear.disabled=!root.playModelAudio;
     const record=button('Record practice',async()=>{
       stop();audio.pause();
       record.disabled=true;hear.disabled=true;sample.hidden=true;
@@ -131,14 +128,14 @@
           if(url)URL.revokeObjectURL(url);
           url=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
           sample.src=url;sample.hidden=false;
-          record.disabled=false;hear.disabled=!root.speechSynthesis||!root.SpeechSynthesisUtterance;
+          record.disabled=false;hear.disabled=!root.playModelAudio;
           status.textContent='Listen back and compare the stressed syllable.';
         };
         recorder.start();
         status.textContent='Recording for five seconds…';
         timer=setTimeout(stop,5000);
       }catch{
-        stop();record.disabled=false;hear.disabled=!root.speechSynthesis||!root.SpeechSynthesisUtterance;
+        stop();record.disabled=false;hear.disabled=!root.playModelAudio;
         status.textContent='Microphone unavailable. You can still practise aloud.';
       }
     });

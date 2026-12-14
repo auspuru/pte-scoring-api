@@ -79,6 +79,9 @@
   function render(sample, escape, type = 'di') {
     const original = String(sample ?? '').trim();
     if (!supports(type) || !original) return escape(sample);
+    if(type==='di'&&original==='Four people are sitting together at a cafe table. They are smiling and facing one another.'){
+      return 'The photograph shows <strong>four people</strong> sitting around a table in a café. They are facing one another, so the focus of the picture is the group and the way they interact. Their <strong>smiles</strong> suggest that they are enjoying the conversation. Overall, the scene conveys a relaxed, friendly atmosphere.'+guidance(true,type);
+    }
     const spokenExample = spokenExamples.get(original);
     if (spokenExample) return spokenExample.map((part,index) => index % 2 ? '<strong>' + escape(part) + '</strong>' : escape(part)).join('') + guidance(true, type);
     const example = type === 'di' && examples.get(original.replace(boilerplate, ''));
@@ -167,30 +170,15 @@
       || pool[0];
   }
 
-  const accentNames = {
-    'en-US':'American English', 'en-AU':'Australian English', 'en-GB':'British English',
-    'en-CA':'Canadian English', 'en-IN':'Indian English', 'en-ZA':'South African English',
-    'en-NZ':'New Zealand English', 'en-IE':'Irish English', 'en-NG':'Nigerian English',
-    'en-KE':'Kenyan English', 'en-HK':'Hong Kong English', 'en-SG':'Singapore English'
-  };
-  const scheduleClips = {'en-US':'us', 'en-AU':'au', 'en-GB':'uk'};
   const wordPattern = /^[a-z]+(?:['’–-][a-z]+)*$/i;
   const referencePlayers = new WeakMap();
 
   function wordReference(word) {
     if (typeof word !== 'string' || word.length > 60 || !wordPattern.test(word)) return '';
     const text = escapeHtml(word);
-    const recorded = word.toLowerCase() === 'schedule';
     return '<div class="speaking-word-reference" data-speaking-word="'+text+'">'
       + '<button type="button" class="portal-button speaking-word-play" data-speaking-accent="en-US" aria-label="Play '+text+' in American English">▶ '+text+'</button>'
-      + '<span class="speaking-word-status" role="status"></span>'
-      + '<details class="speaking-accent-options"><summary>Compare English accents</summary>'
-      + '<label>English accent <select aria-label="English accent for '+text+'">'
-      + Object.entries(accentNames).map(([locale,label]) => '<option value="'+locale+'">'+label+'</option>').join('')
-      + '</select></label> <button type="button" class="portal-button" data-speaking-accent="selected">Listen</button>'
-      + '<p>For words without a recording, playback uses an English voice available on your device.</p>'
-      + (recorded?'<details><summary>Recording credits</summary><p>Wikimedia Commons recordings. American English by Dvortygirl (CC BY-SA 3.0), Australian English by Commander Keane (CC BY-SA 4.0), and British English by Soundguys (CC BY-SA 4.0).</p></details>':'')
-      + '</details></div>';
+      + '<span class="speaking-word-status" role="status"></span></div>';
   }
 
   function stopWordReference(root) {
@@ -201,40 +189,13 @@
   function playWordReference(root, button) {
     const panel = button.closest('[data-speaking-word]');
     const word = panel?.dataset.speakingWord;
-    const locale = button.dataset.speakingAccent === 'selected'
-      ? panel?.querySelector('select')?.value : button.dataset.speakingAccent;
-    const status = panel?.querySelector('[role="status"]');
-    if (!status || !word || word.length > 60 || !wordPattern.test(word) || !Object.hasOwn(accentNames,locale)) return;
-    const view = root.ownerDocument.defaultView;
-    const synthesizer = view?.speechSynthesis;
-    const name = accentNames[locale];
-    const file = word.toLowerCase() === 'schedule' && scheduleClips[locale];
+    const status=panel?.querySelector('[role="status"]');
+    if(!status||!word||!wordPattern.test(word))return;
     stopWordReference(root);
-    replayRequests.delete(root);
-    for (const audio of root.querySelectorAll('audio')) if (audio.paused === false) audio.pause();
-    let active = true;
-    const ready = () => { if (active && status.isConnected) status.textContent = 'Playing '+name+(file?'.':' device voice.'); };
-    const ended = () => { if (active) status.textContent = ''; };
-    const failed = () => { if (active) status.textContent = name+' audio is unavailable for this word on this device.'; };
-    if (file && view?.Audio) {
-      const audio = new view.Audio('/pronunciation-audio/schedule-'+file+'.ogg');
-      referencePlayers.set(root,{stop(){ active = false; audio.pause(); status.textContent=''; }});
-      audio.addEventListener('ended',ended,{once:true});
-      audio.play().then(ready,failed);
-      return;
-    }
-    const voices = synthesizer?.getVoices().filter(voice => voice.lang.replace('_','-').toLowerCase() === locale.toLowerCase()) || [];
-    const voice = ['en-IN','en-ZA'].includes(locale) ? preferredVoice(voices,locale) : voices.find(item => item.localService) || voices[0];
-    if (!voice || !view.SpeechSynthesisUtterance) { failed(); return; }
-    const utterance = new view.SpeechSynthesisUtterance(word);
-    utterance.lang = locale;
-    utterance.voice = voice;
-    utterance.onstart = ready;
-    utterance.onend = ended;
-    utterance.onerror = failed;
-    referencePlayers.set(root,{stop(){ active = false; synthesizer.cancel(); status.textContent=''; }});
-    status.textContent = 'Loading '+name+' device voice…';
-    synthesizer.speak(utterance);
+    for(const player of root.querySelectorAll('audio'))player.pause();
+    const view=button.ownerDocument.defaultView;
+    const stop=view.playModelAudio({word},status,button);
+    referencePlayers.set(root,{stop});
   }
 
   function bindReplay(root,{resolveAudio}={}) {
