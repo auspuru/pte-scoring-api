@@ -1293,3 +1293,49 @@ test('A Reading feedback link cannot open a question from a different task libra
  assert.doesNotMatch(h.host.innerHTML,/No submitted response yet/);
  assert.equal(notice,'This question is unavailable in this task.');
 });
+
+test('Reading can start fresh, reattempt and move after IndexedDB saves when both storage areas are full',async()=>{
+ const h=client(), key=storageKey('first');
+ const full={getItem:()=>null,setItem(){throw Error('Quota exceeded');}};
+ const storage=require('../public/practice-storage').create({local:full,session:full,database:new (require('fake-indexeddb').IDBFactory)()});
+ await storage.ready;
+ h.ctx.practiceStorage=storage;
+ h.ctx.LocalStore={get:k=>JSON.parse(storage.getItem(k)),set(k,v){try{storage.setItem(k,JSON.stringify(v));return true;}catch{return false;}}};
+ const read=()=>h.ctx.LocalStore.get(key);
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const [one,two]=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions;
+ await h.click({practiceUid:one.uid});
+ const first=read().session.id;
+ h.host.onchange({target:{dataset:{answer:'0'},value:one.answers[0]}});
+ await h.click({action:'home'});
+ await h.click({practiceUid:one.uid});
+ assert.notEqual(read().session.id,first);
+ assert.equal(read().drafts.find(d=>d.id===first).answers[one.uid][0],one.answers[0]);
+ const next=read().session.id;
+ await h.click({action:'retry-question'});
+ assert.notEqual(read().session.id,next);
+ await h.click({action:'submit'});
+ await h.click({move:'1'});
+ assert.equal(read().session.practiceUid,two.uid);
+ assert.equal(read().history.length,1);
+ assert.deepEqual(read().session.answers,{});
+ assert(await storage.flush([key]));
+});
+
+test('Reading reports a failed save and ignores a delayed backup after the account changes',async()=>{
+ const h=client(),alerts=[];
+ h.ctx.toast=message=>alerts.push(message);
+ await h.ctx.ReadingPractice.open({libraryId:'dropdown'});
+ const q=h.ctx.PracticeCatalogue.readingLibraries(bank).find(l=>l.id==='dropdown').questions[0];
+ await h.click({practiceUid:q.uid});
+ h.ctx.LocalStore={set:()=>false};
+ h.ctx.practiceStorage={flush:async()=>false};
+ await h.click({move:'1'});
+ assert.match(alerts[0],/could not be saved/);
+ const before=h.host.innerHTML;
+ let done;
+ h.ctx.practiceStorage.flush=()=>new Promise(resolve=>{done=resolve;});
+ const pending=h.click({move:'1'});
+ h.ctx.currentUserId='second';done(true);await pending;
+ assert.equal(h.host.innerHTML,before);
+});

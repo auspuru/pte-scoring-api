@@ -490,3 +490,10 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
 .practice-feedback-question audio { display: block; width: min(100%, 32rem); }
 .practice-feedback-outcome { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .practice-feedback-outcome:empty { display: none; }
+
+/* Leave Reading inputs uncovered when the toolbar wraps or the keyboard opens. */
+@media (max-width: 760px), (max-height: 600px) {
+  body.portal-layout:not(.portal-exam-active) #readingPane.portal-layout-question .practice-question-toolbar.practice-question-dock {
+    position: static !important;
+  }
+}

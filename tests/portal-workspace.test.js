@@ -344,3 +344,19 @@ test('Back during a protected practice set keeps the active attempt in the URL',
  assert.equal(h.controller.current(),'listening-practice-set');
  assert.equal(h.win.location.hash,attemptHash);
 });
+
+test('Legacy writing start links give way to the same editor without a Back loop',()=>{
+ const {questionHash,requestFromHash}=require('../public/portal-workspace');
+ for(const [section,question] of [['practice','essay/one'],['swt',123]]){
+  const legacy=questionHash(section,{question,ready:true,mode:'untimed'});
+  const h=harness(legacy);h.visited.push(legacy);h.controller.start();
+  const route=requestFromHash(legacy);
+  assert.equal((route.swtRequest||route.essayRequest).ready,true);
+  const count=h.visited.length;
+  h.win.PortalQuestionNavigation.update({question,mode:'untimed'});
+  assert.equal(h.visited.length,count);
+  assert.equal(h.win.location.hash,questionHash(section,{question,mode:'untimed'}));
+  h.win.PortalQuestionNavigation.update({question:'another',mode:'untimed'});
+  assert.equal(h.visited.length,count+1);
+ }
+});

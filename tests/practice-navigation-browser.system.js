@@ -44,8 +44,6 @@ test('Practice storage: blocked browser caches preserve Essay and SWT across nav
  await page.waitForSelector('[data-essay-open]',{visible:true});
  const essayId=await page.$eval('[data-essay-open]',button=>button.dataset.essayOpen);
  await page.locator('[data-essay-open="'+essayId+'"]').click();
- await page.locator('[data-writing-start="essay"]').click();
- if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();
  await page.waitForSelector('#practiceEssayInput',{visible:true});
  await page.type('#practiceEssayInput',essayDraft);
  const nextEssayId=await page.evaluate(()=>practiceState.questionQueue[1]);
@@ -567,7 +565,6 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),search);
  assert.equal(await page.$eval(row(first)+' .practice-library-label',e=>e.textContent),'NEW');
  await page.locator(row(first)+' [data-swt-open]').click();
- await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#swtPracticeScreen.active #swtQuestionNewBadge',{visible:true});
  step='first draft, resume and submit';
  const draft=staged[0].sampleResponse;
@@ -601,7 +598,6 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  await expectReport(fresh,first,1,true);
  assert.equal(await fresh.$(row(first)+' .practice-library-label'),null);
  await fresh.locator(row(first)+' [data-swt-open]').click();
- await fresh.locator('[data-writing-start="swt"]').click();
  await fresh.waitForSelector('#swtPracticeScreen.active #summaryInput',{visible:true});
  assert.equal(await fresh.$eval('#swtQuestionNewBadge',e=>getComputedStyle(e).display),'none');
 
@@ -620,7 +616,6 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  await pendingReport;
  step='open and draft while the report request is held';
  await page.locator(row(second)+' [data-swt-open]').click();
- await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#swtPracticeScreen.active #swtQuestionNewBadge',{visible:true});
  const otherDraft=staged[1].sampleResponse;
  await fillDraft(page,otherDraft);
@@ -778,7 +773,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.equal(await page.evaluate(()=>timerInterval),null);
  await page.locator('#swtResultsScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
  assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));
- await page.locator('[data-swt-open="'+position+'"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});
+ await page.locator('[data-swt-open="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});
  const draft='This summary is a new draft and must survive the question menu.';await page.$eval('#summaryInput',(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},draft);await page.evaluate(()=>{timerSeconds=453;renderTimer();document.querySelector('#swtPracticeScreen [data-writing-return="swt"]').click();});await page.waitForSelector('#swtQuestionLibrary.active');assert.equal(await page.$eval('#swtQuestionSearch',e=>e.value),String(passage.id));await page.locator('[data-swt-resume="'+position+'"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);assert.match(await page.$eval('#timerDisplay',e=>e.textContent),/07:3[23]/);
  const priorClock=await page.evaluate(id=>JSON.parse(sessionStorage.getItem(getPteStorageKey('swt-response-clock:'+id))),passage.id);
  assert.equal(priorClock.mode,'untimed');
@@ -789,7 +784,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.equal(restoredClock.endsAt,priorClock.endsAt);
  assert.equal(restoredClock.mode,'untimed');
  await page.locator('[data-writing-result="swt"]').click();await page.waitForSelector('#swtResultsScreen.active');assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);assert.equal(await page.evaluate(()=>localAccountProgress().summaries[swtPassageStorageId()].text),draft);await page.evaluate(()=>backToPractice());await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),draft);
- await page.locator('#swtPracticeScreen [data-writing-reattempt="swt"]').click();await page.locator('[data-writing-start="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'');assert.equal(await page.evaluate(()=>localAccountProgress().history[swtPassageStorageId()][0].overall_score),79);
+ await page.locator('#swtPracticeScreen [data-writing-reattempt="swt"]').click();await page.waitForSelector('#summaryInput',{visible:true});assert.equal(await page.$eval('#summaryInput',e=>e.value),'');assert.equal(await page.evaluate(()=>localAccountProgress().history[swtPassageStorageId()][0].overall_score),79);
  await page.locator('#swtPracticeScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
  await page.$eval(search,node=>{node.value='';node.dispatchEvent(new Event('input',{bubbles:true}));});
  const nextSwt=await page.evaluate(position=>passages[position].id,position);
@@ -797,7 +792,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  await page.locator('#swtResultsScreen [data-writing-move="1"]').click();await page.waitForSelector('#swtPracticeScreen.active #summaryInput',{visible:true});
  assert.equal(await page.evaluate(()=>swtPassageStorageId()),nextSwt);
  assert.equal(await page.$eval('#summaryInput',e=>e.value),'');
- await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
+ await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
  const essay='A current essay response should survive returning to its own question list.';await page.type('#practiceEssayInput',essay);await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('#practiceQuestionPicker',{visible:true});await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
  await page.evaluate(()=>{const id=practiceState.selectedQuestionId;savePracticeHistory([{id:'saved-example-essay',date:100,questionId:id,questionTitle:practiceState.questionTitle,questionText:practiceState.questionText,essayText:'A separate older essay answer.',scores:{total:18}}]);PracticeWritingWorkspace.refreshEssay();});await page.waitForSelector('[data-writing-result="essay"]');await page.locator('[data-writing-result="essay"]').click();await page.waitForFunction(()=>practiceState.view==='results'&&practiceState.currentAttempt.id==='saved-example-essay');assert.equal(await page.evaluate(()=>practiceState.currentAttempt.essayText),'A separate older essay answer.');
@@ -810,7 +805,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');
  assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-next-essay').scores.total),17);
  await page.locator('[data-writing-return="essay"]').click();await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
- await page.locator('[data-writing-reattempt="essay"]').click();await page.locator('[data-writing-start="essay"]').click();if(await page.$('.essay-guide-dialog[open]'))await page.locator('[data-guide-continue]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-example-essay').scores.total),18);
+ await page.locator('[data-writing-reattempt="essay"]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');assert.equal(await page.evaluate(()=>getPracticeHistory().find(a=>a.id==='saved-example-essay').scores.total),18);
  const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-'+width+'.png')});assert.deepEqual(grades,[]);assert.deepEqual(errors,[]);
  }catch(error){const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-writing-error-'+width+'.png')});console.error(await page.evaluate(()=>({section:document.body.dataset.section,screens:[...document.querySelectorAll('.swt-sub-screen.active')].map(n=>n.id),essayView:practiceState.view,essayStep:practiceState.writeStep})));throw error;}
 });
@@ -1070,7 +1065,7 @@ for(const width of [1366,390])test('HIW practice uses the viewport and preserves
  assert.equal(await page.$eval('#answer',node=>node.value),'[1,4]');assert.equal(saved.status,'active');assert(saved.deadline>Date.now());
 });
 
-test('Desktop Writing ready history and draft recovery retain the selected queue and clock',{timeout:70000},async t=>{
+test('Desktop Writing direct entry, history and draft recovery retain the selected queue and clock',{timeout:70000},async t=>{
  const fixture=await authFixture(t),username='writing-route-fixture',password='Synthetic-pass-123';
  const registration=await fixture.request('/api/auth/register',{username,password,email:'writing-route@example.test'});
  assert.equal(registration.body.success,true);
@@ -1103,18 +1098,15 @@ test('Desktop Writing ready history and draft recovery retain the selected queue
  await page.evaluate(()=>switchSection('swt'));
  await page.locator('#swtQuestionSearch').fill('Queue fixture');
  await click('#swtQuestionRows [data-swt-open="1"]');
- await page.waitForSelector('#swtStartScreen.active [data-writing-start="swt"]');
- assert.match(page.url(),/view=ready/);
+ await swtEditor();
+ assert.doesNotMatch(page.url(),/view=ready/);
  assert.deepEqual(await queue(),filtered);
- assert.equal(await page.evaluate(()=>timerInterval),null);
+ assert.equal(await page.evaluate(()=>timerInterval!==null),true);
  await page.evaluate(()=>history.back());
  await page.waitForSelector('#swtQuestionLibrary.active');
  assert.equal(await page.$eval('#swtQuestionSearch',node=>node.value),'Queue fixture');
  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.swtOpen),'1');
  await page.evaluate(()=>history.forward());
- await page.waitForSelector('#swtStartScreen.active [data-writing-start="swt"]');
- assert.equal(await page.evaluate(()=>timerInterval),null);
- await click('#swtStartScreen.active [data-writing-start="swt"]');
  await swtEditor();
  await page.locator('#summaryInput').fill('This synthetic draft will be retained across reload and a delayed save.');
  await page.reload({waitUntil:'domcontentloaded'});
@@ -1147,20 +1139,17 @@ test('Desktop Writing ready history and draft recovery retain the selected queue
  await page.locator('#practiceQuestionSearch').fill('#1');
  const essay=await page.$eval('#practiceQuestionPicker [data-essay-open]',node=>node.dataset.essayOpen);
  await click('#practiceQuestionPicker [data-essay-open="'+essay+'"]');
- await page.waitForSelector('#practiceContent [data-writing-start="essay"]');
- assert.match(page.url(),/view=ready/);
+ await page.waitForSelector('#practiceEssayInput',{visible:true});
+ assert.doesNotMatch(page.url(),/view=ready/);
  assert.deepEqual(await queue(),[essay]);
- assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
+ assert.equal(await page.evaluate(()=>!!practiceState.timerStartedAt),true);
  await page.evaluate(()=>history.back());
  await page.waitForSelector('#practiceQuestionSearch');
  assert.equal(await page.$eval('#practiceQuestionSearch',node=>node.value),'#1');
  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.essayOpen),essay);
  await page.evaluate(()=>history.forward());
- await page.waitForSelector('#practiceContent [data-writing-start="essay"]');
- assert.equal(await page.evaluate(()=>practiceState.timerStartedAt),null);
- await click('#practiceContent [data-writing-start="essay"]');
- await page.waitForFunction(()=>document.querySelector('#practiceEssayInput, .essay-guide-dialog[open]'));
- if(await page.$('.essay-guide-dialog[open]'))await click('[data-guide-continue]');
+ await page.waitForSelector('#practiceEssayInput',{visible:true});
+ assert.equal(await page.$('#essay-guide[open]'),null);
  await page.locator('#practiceEssayInput').fill('A short synthetic essay draft for the restored queue.');
  await click('#practiceContent [data-writing-return="essay"]');
  await click('#practiceQuestionPicker [data-essay-resume="'+essay+'"]');
