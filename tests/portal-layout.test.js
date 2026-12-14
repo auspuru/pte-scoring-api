@@ -93,7 +93,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...require('../content/full-mock/practice-review-words-compatible-pins.json').currentFiles,
   ...preservation.interactiveSpeechReview.files,
   ...preservation.freshIndividualPractice.files,
-  ...preservation.readAloudFeedbackAudio.files
+  ...preservation.readAloudFeedbackAudio.files,
+  ...preservation.pitchPracticeRange.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

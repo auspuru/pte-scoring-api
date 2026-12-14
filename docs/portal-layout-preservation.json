@@ -1190,6 +1190,11 @@
       "public/portal-layout.css": "83c83de26f0d4cf061edeb36f0143b224acb75a5d94ff5cf2f2e06c94c276108"
     }
   },
+  "pitchPracticeRange": {
+    "files": {
+      "public/mock-speech-feedback.js": "f765feb3adee5dc4be1de974662e4a779c079519c4eca77c2156dfb1798e3988"
+    }
+  },
   "readAloudFeedbackAudio": {
     "files": {
       "public/speaking-practice.js": "281d0aa78f48eefc63f52e177e411a280077592fc27b2e97f1dc195d4217c04e"
