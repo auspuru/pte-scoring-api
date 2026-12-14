@@ -78,7 +78,12 @@ test('reading dependencies download together and the client waits for every depe
     if(key==='reading practice')ctx.window.ReadingPractice={open(){}};
     resolve();
   }}))};
-  vm.runInNewContext(fn('ensureReadingRuntimeLoaded'),ctx);
+  Object.assign(ctx,{AbortController,setTimeout,clearTimeout,fetch:async url=>{
+    assert.equal(url,'/question-audio/catalogue.json');
+    return {ok:true,json:async()=>[]};
+  }});
+  ctx.window.ReadingMockTools=require('../public/reading-mock-tools');
+  vm.runInNewContext(['staticReadingTools','readingRecordings','ensureReadingRuntimeLoaded'].map(fn).join('\n'),ctx);
   const result=ctx.ensureReadingRuntimeLoaded();
   assert.equal(requests.length,5);
   requests.slice(0,4).forEach(r=>r.resolve());
@@ -87,6 +92,7 @@ test('reading dependencies download together and the client waits for every depe
   requests[4].resolve();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(requests.length,6);assert.equal(requests[5].key,'reading practice');
+  assert.equal(ctx.window.ReadingMockTools.audioPlayback({type:'hcs',id:'fixture'}).fixedAudio,true);
   requests[5].resolve();assert.equal(await result,ctx.window.ReadingPractice);
   assert.match(fn('loadDeferredScript'),/script\.async = false/);
 });

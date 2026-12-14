@@ -394,7 +394,10 @@ test('Essay notifications are concise and always self-dismiss', () => {
   assert.doesNotMatch(uiSource, /Your Band 9 sample is ready\./);
   assert.match(uiSource, /practiceSampleBandLabel\(sample\.sampleBand\)/);
   assert.match(uiSource, /Add the missing personal\/task detail shown in your results/);
-  assert.match(htmlSource, /index\.css\?v=20260928-toastfix/);
+  assert.match(htmlSource, /<link rel="stylesheet" href="index\.css\?v=[^"\s]+"/);
+  const css = fs.readFileSync(path.join(__dirname, '../public/index.css'), 'utf8');
+  assert.match(css, /\.toast\.long\s*\{[^}]*max-width:/);
+  assert.match(css, /\.toast\.show\s*\{[^}]*transform:/);
   assert.match(htmlSource, /index\.min\.js\?v=[^"\s]+/);
 });
 
