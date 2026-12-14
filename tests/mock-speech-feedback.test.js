@@ -67,18 +67,18 @@ test('Live pitch uses voiced 50 ms frames and leaves gaps in silence', () => {
   assert.equal(pitchFrame(voicedClip(.04, 0)), null);
 });
 
-test('5th to 95th percentile span is independent of baseline, with inclusive coaching bounds', () => {
+test('10th to 90th percentile span is independent of baseline, with inclusive coaching bounds', () => {
   for (const baseline of [110, 220]) {
     for (const shift of [4, 5, 10, 11]) {
       let phase = 0;
       const samples = Float32Array.from({length:40000}, (_, i) => {
-        // Eight percent raised frames distinguish P95 from P90.
-        const pitch = baseline * (i < 3200 ? 2 ** (shift / 12) : 1);
+        const pitch = baseline * (i < 8000 ? 2 ** (shift / 12) : 1);
         phase += 2 * Math.PI * pitch / 8000;
         return (.08 + .04 * Math.sin(i / 500)) * Math.sin(phase);
       });
       const result = pitchVariation(samples);
       assert.equal(result.semitones, shift);
+      assert.match(pitchSummary(result),/Practice target 5–10 semitones/);
       assert.match(pitchSummary(result), shift < 5 ? /Try stressing/ : shift > 10 ? /can be natural/ : /Within/);
     }
   }
@@ -90,4 +90,14 @@ test('Live microphone sampling preserves pitch across common device rates',()=>{
     const input=Float32Array.from({length:8192},(_,i)=>.15*Math.sin(2*Math.PI*220*i/rate));
     assert.ok(Math.abs(pitchFrame(pitchSamples(input,rate,new Float32Array(400)))-220)<1);
   }
+});
+
+test('Short low and high excursions outside the middle 80% do not inflate pitch variation',()=>{
+  let phase=0;
+  const samples=Float32Array.from({length:40000},(_,i)=>{
+    const hz=i<3200?120:i>=36800?240:165;
+    phase+=2*Math.PI*hz/8000;
+    return (.08+.04*Math.sin(i/500))*Math.sin(phase);
+  });
+  assert.deepEqual(pitchVariation(samples),{semitones:0,limitedVariation:true});
 });

@@ -1101,3 +1101,33 @@ for (const type of ['ra','rs','di','rl','sgd','rts']) {
   h.controller.reset();
  });
 }
+
+for(const mode of ['timed','untimed'])test('Read Aloud feedback offers both matching samples in '+mode,async()=>{
+ const h=harness(),id='ra-original-20261125-001',fetch=h.env.fetch;
+ h.env.fetch=async(url,options)=>url==='/assets/ra-preview/passages.json'
+   ?{ok:true,json:async()=>require('../public/assets/ra-preview/passages.json')}:fetch(url,options);
+ h.attempts.set('saved',{id:'saved',questionId:id,practiceMode:mode,status:'submitted',startedAt:10,revision:1,transcript:'Saved words'});
+ await h.controller.open('ra',null,{mode});
+ await h.click({speakingFeedback:'saved',speakingFeedbackQuestion:id});await flush();
+ const player=h.nodes.get('speaking-reference-player'),accent=h.nodes.get('ra-sample-accent');
+ assert.equal(player.src,'/assets/ra-preview/ra-original-20261125-001-en-us.mp3');
+ assert.equal(player.hidden,false);
+ assert.equal((h.host.innerHTML.match(/id="speaking-reference-player"/g)||[]).length,1);
+ assert(h.host.innerHTML.indexOf('Your response')<h.host.innerHTML.indexOf('Sample response'));
+ accent.value='en-gb';accent.onchange();
+ assert.equal(player.src,'/assets/ra-preview/ra-original-20261125-001-en-gb.mp3');
+ assert.equal(h.recorders.length,0);h.controller.reset();
+});
+
+test('Read Aloud preserves the saved text when the current audio passage differs',async()=>{
+ const h=harness(),fetch=h.env.fetch;
+ h.env.fetch=async(url,options)=>url==='/assets/ra-preview/passages.json'
+  ?{ok:true,json:async()=>({'ra-2':'Different text'})}:fetch(url,options);
+ h.attempts.set('past',{id:'past',questionId:'ra-2',practiceMode:'timed',status:'submitted',startedAt:10,revision:1,transcript:'Saved words'});
+ await h.controller.open('ra');
+ await h.click({speakingFeedback:'past',speakingFeedbackQuestion:'ra-2'});await flush();
+ assert.equal(h.nodes.get('speaking-reference-player').src,undefined);
+ assert.match(h.nodes.get('ra-sample-status').textContent,/No matching audio/);
+ assert(h.host.innerHTML.includes(bank.questions.find(q=>q.id==='ra-2').text));
+ h.controller.reset();
+});

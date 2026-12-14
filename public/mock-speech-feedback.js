@@ -70,7 +70,7 @@
     levels.sort((a, b) => a - b);
     if (percentile(levels, .9) < 1.4 * percentile(levels, .1)) return null;
     pitches.sort((a, b) => a - b);
-    const semitones = Math.round(120 * Math.log2(percentile(pitches, .95) / percentile(pitches, .05))) / 10;
+    const semitones = Math.round(120 * Math.log2(percentile(pitches, .9) / percentile(pitches, .1))) / 10;
     return { semitones, limitedVariation: semitones < 5 };
   }
 
