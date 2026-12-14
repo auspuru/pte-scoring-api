@@ -658,7 +658,10 @@ function fmtDate(d){if(!d)return '—';const dt=new Date(d);return dt.toLocaleDa
 async function createStudentAccount(event){
   event.preventDefault();
   const form=event.target,message=form.querySelector('[role=alert]');
-  message.textContent='';
+  const submit=form.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  submit.disabled=true;
+  message.textContent='Creating account and sending the welcome email…';
   try{
     const r=await fetch(API+'/api/admin/create-account',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':adminKey},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
     const result=await r.json();
@@ -666,7 +669,8 @@ async function createStudentAccount(event){
     form.reset();form.closest('dialog').close();loadUsers();
     if(result.welcomeSent)toast('Account created and welcome email sent');
     else alert('Account created. The welcome email could not be sent. Check the student’s email address and contact them directly.');
-  }catch{message.textContent='Unable to create account. Please retry.';}
+  }catch{message.textContent='Could not confirm account creation. Refresh the student list before retrying.';}
+  finally{submit.disabled=false;}
 }
 async function loadUsers(){
   const r=await fetch(API+'/api/admin/users',{headers:{'x-admin-key':adminKey},cache:'no-store'});
@@ -1482,7 +1486,7 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 <script src="/admin-azure-reassessment.js?v=sha256-22fb628bc8d5"></script>
 <script src="/admin-full-mock-recovery.js?v=sha256-a614146af662"></script>
 <script src="/admin-mock-recovery.js?v=sha256-4c5da7715d41"></script>
-<dialog id="createStudent" style="margin:auto;border:0;border-radius:16px;padding:24px;width:min(90vw,380px)">
+<dialog id="createStudent" onclose="this.querySelector('form').reset();this.querySelector('[role=alert]').textContent=''" style="margin:auto;border:0;border-radius:16px;padding:24px;width:min(90vw,380px)">
 <form onsubmit="createStudentAccount(event)" style="display:grid;gap:14px">
 <h2>Create student account</h2>
 <p>We’ll email the login, Zoom links and class information to this student. Check the address and use a unique initial password.</p>

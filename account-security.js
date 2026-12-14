@@ -4,7 +4,7 @@ const passwordError=value=>typeof value!=='string'||value.length<8||value.length
 function credentialsError(username,password,{register=false,email}={}){
  if(typeof username!=='string'||!username.trim()||username.length>100||/[\u0000-\u001f|]/u.test(username))return 'Enter a valid username of up to 100 characters.';
  if(typeof password!=='string'||!password||password.length>1024)return 'Enter a valid password of up to 1024 characters.';
- if(register){if(/\s/u.test(username.trim()))return 'Choose a username without spaces.';const error=passwordError(password);if(error)return error;if(typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||email.trim().toLowerCase().endsWith('@ptewriting.com'))return 'Enter a valid email address.';}
+ if(register){if(/\s/u.test(username.trim()))return 'Choose a username without spaces.';const error=passwordError(password);if(error)return error;if(typeof email!=='string'||email.length>254||/[<>,;:\x00-\x1f]/.test(email)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||email.trim().toLowerCase().endsWith('@ptewriting.com'))return 'Enter a valid email address.';}
  return null;
 }
 function signedParts(token){if(typeof token!=='string'||token.length>4096)return null;const parts=token.split('.');return parts.length===2&&parts[0]&&/^[a-f0-9]{64}$/.test(parts[1])?parts:null;}

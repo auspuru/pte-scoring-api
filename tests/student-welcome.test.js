@@ -6,6 +6,8 @@ const student={username:'teststudent',email:'student@example.test',firstName:'Si
 test('Admin creation sends the class welcome only after success',async t=>{
  const f=await fixture(t);
  const create=()=>f.request('/api/admin/create-account',student,null,true);
+ const invalid=await f.request('/api/admin/create-account',{...student,email:'name,student@example.test'},null,true);
+ assert.equal(invalid.status,400);
  const r=await create();
  assert.equal(r.status,201);
  assert.equal(r.body.welcomeSent,true);
