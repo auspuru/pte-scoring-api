@@ -1164,7 +1164,7 @@
       "public/mock-speech-feedback.js": "a6e169812472c20169769989b0de5ee6f4125a576d1df1959d6fe3f6c5b35115",
       "content/full-mock/scoring-lock.json": "eb1f9be76d1a2c6d058e307a5949d07a37f582f932f9444bedaa8ea7d6eb7869",
       "public/speech-review.js": "57961051c46e823e7216d522ab36d2b75b0a0e5fc9d0357931b220157994696c",
-      "public/speech-review.css": "b97327acb27a24abb7607f6b7d8e4d83fe8e90466475dfa096ebc75d1b64f9b9",
+      "public/speech-review.css": "6c144b95bd906f3f4689c459f71deb1d09e7a96e54204e4fd53dcbece6256681",
       "public/speech-coach.js": "df1f59808dd292550cd2c1ef03eefa39f5197e9153f120dca793da18bc502276"
     },
     "speakingFunctions": {
@@ -1203,9 +1203,9 @@
   "directPracticeEntry": {
     "files": {
       "public/reading-practice.js": "73d6cc2d236a947a2b55436b3097de60ee8b880937a733991aea5010f53cec5f",
-      "public/practice-writing-workspace.js": "003b40b305434dd7ae652eb79fd95df0eb37a8237c0a55cda899c422395372e9",
+      "public/practice-writing-workspace.js": "a7b654949afb19d5e442c7eb891226e522594993e0033c5f31d7bf4377fd4933",
       "public/portal-workspace.js": "835b1bc4d8eedb8aa651ce8dc25fa2fc008fdddd2e3d0f17ca0b7dccbfa3c6d2",
-      "public/practice-studio.css": "5b36dac8cd29428360ce80ed93a70ba8a8e5af70140e9db166b4a9b34e8309af"
+      "public/practice-studio.css": "59544fd665148203a8b2eb413414d77d5a236a749f2e2d47f0d9192e8f0fbd91"
     }
   },
   "approvedSpeakingVoices": {
@@ -1216,6 +1216,20 @@
       "server.js": "d04f33362fee38a1331927cfae15b26a0a9a228015468f2236383cec924078bb",
       "speaking-model-audio.js": "19892ce2474e629c0c72d4147674619788105b5e4f7eab908e4562e46130393e",
       "railway.toml": "397f79212d24ff556bfe2ea988349401fa5e7963c59b03e71c0ff9253358d13a"
+    }
+  },
+  "studentWelcomeAdmin": {
+    "files": {
+      "public/admin.html": "3e3ce5803b9da4085ac6e6c7496e3f28da4d961f158f3a07dc0e90be40ec0ca2"
+    }
+  },
+  "speakingPracticePace": {
+    "scope": "Display estimated recording pace and a conversational practice guide in speaking feedback only.",
+    "files": {
+      "public/speaking-practice.js": "92a6b2274e68c7a750f45919a0620c2eefd7f2773e25fc110f1c8255cfb6cac3"
+    },
+    "speakingFunctions": {
+      "feedback": "8419b2cfa6a9500a44acab8f7accf8ebf239837994a27e125e771571e2a1fef0"
     }
   }
 }

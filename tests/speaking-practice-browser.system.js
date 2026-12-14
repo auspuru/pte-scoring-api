@@ -113,7 +113,7 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  await service.store.update('fixture',id,()=>({id,questionId:q.id,questionSnapshot:structuredClone(q),practiceMode:'timed',status:'submitted',revision:1,startedAt:Date.now(),transcript:text,transcription:text,recording,
   result:{total:null,maximum:6,contentPolicyVersion:academy.VERSION,contentStatus:'unavailable',scoringMode:'unavailable',score_provisional:true,
    pronunciation:{score:4,maximum:5,raw:88},fluency:{score:4,maximum:5,raw:90},deliveryVersion:delivery.VERSION}}));
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('di');</script></body></html>`));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('di');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));let browser;
  t.after(async()=>{await browser?.close();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
  browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
@@ -145,7 +145,7 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
   top:card.getBoundingClientRect().top,
  })));
  assert.deepEqual(scores.map(({label,mark})=>({label,mark})),[
-  {label:'Content',mark:'Unavailable'},{label:'Pronunciation',mark:'4/ 5'},{label:'Oral fluency',mark:'4/ 5'}
+  {label:'Content',mark:'Unavailable'},{label:'Pronunciation',mark:'79.2/ 90'},{label:'Oral fluency',mark:'81/ 90'}
  ]);
  assert(scores.every(score=>score.top===scores[0].top));
  assert.equal(await page.$('#speaking-clock'),null);
@@ -380,7 +380,7 @@ for(const width of [320,390,1365])test('Speaking saved-answer navigation preserv
     });
    }) : network(url,options);
   </script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script>
-  <script src="/speaking-images.js"></script><script src="/speaking-practice.js"></script>
+  <script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/speaking-practice.js"></script>
   <script>SpeakingPractice.open('rs');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');
@@ -501,6 +501,7 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
   navigator.mediaDevices.getUserMedia=async()=>{micCalls++;throw Error('No microphone');};
   const NativeAudio=Audio;
   window.Audio=function(src){return window.clip=new NativeAudio(src);};
+  window.playModelAudio=({word},status,button,done)=>{window.modelWord=word;return ()=>{window.modelWord=null;done();};};
   Object.defineProperty(window,'speechSynthesis',{value:{
    getVoices:()=>[{lang:'en-IN'},{lang:'en-US'},{lang:'hi-IN'}],
    speak:u=>window.spoken=u,cancel:()=>window.spoken=null
@@ -547,9 +548,10 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  await click('.ra-preview [data-listen]');
  assert.equal(await page.evaluate(()=>spoken.lang),'en-IN');
  await click('.ra-preview [data-speaking-pronounce]');
- assert.equal(await page.evaluate(()=>spoken.lang),'en-US');
+ assert.equal(await page.evaluate(()=>modelWord),await page.$eval('.ra-preview [data-speaking-pronounce]',b=>b.dataset.word||b.textContent.trim()));
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>spoken),null);
+ assert.equal(await page.evaluate(()=>modelWord),null);
  await click('[data-ra-preview="ra-1"]');
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>clip.currentTime>0);

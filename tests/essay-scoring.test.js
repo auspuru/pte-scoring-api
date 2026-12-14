@@ -394,7 +394,8 @@ test('Essay notifications are concise and always self-dismiss', () => {
   assert.doesNotMatch(uiSource, /Your Band 9 sample is ready\./);
   assert.match(uiSource, /practiceSampleBandLabel\(sample\.sampleBand\)/);
   assert.match(uiSource, /Add the missing personal\/task detail shown in your results/);
-  assert.match(htmlSource, /index\.css\?v=20260928-toastfix/);
+  const cssHash = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../public/index.css'))).digest('hex').slice(0,12);
+  assert.ok(htmlSource.includes('index.css?v=sha256-' + cssHash));
   assert.match(htmlSource, /index\.min\.js\?v=[^"\s]+/);
 });
 

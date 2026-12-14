@@ -42,7 +42,7 @@ function harness({includePredictions=false,audioCue=false}={}) {
       const question=bank.questions.find(q=>q.id===a.questionId);
       if(question.type==='rs')a.result.changes=repeatAlignment(question.text,a.transcript).changes;
     }
-    return reply(present(a));
+    return reply(a.reviewWords?{...present(a),reviewWords:a.reviewWords}:present(a));
   };
   const cueAudio=audioCue?require('./fixtures/speaking-audio-context')(env):null;
   const controller=createController(env,{getUserId:()=>uid});
@@ -1151,4 +1151,33 @@ test('Read Aloud lists only approved recordings matching the exact submitted pas
  assert.match(player.src,/en-us.mp3$/);
  menu.value=options[0].value;menu.onchange();
  assert.equal(player.src,'/assets/answer-voices/'+key+'-Neerja.mp3');
+});
+
+test('Practice pace trims recording edges, keeps internal pauses and leaves marks alone',async()=>{
+ const h=harness();
+ const a=await deliveryReport(h,{quickRecovery:true,fluency:{score:4,maximum:5},pronunciation:null,
+   deliveryStatus:'Pronunciation assessment unavailable for this recording.',
+   deliveryEvidence:{sufficient:true,spokenWords:12,matchedWords:9,durationSeconds:12}},'ra');
+ a.reviewWords=Array.from({length:12},(_,i)=>({start:2+i*.5+(i>=6?1:0),end:2.5+i*.5+(i>=6?1:0)}));
+ await h.click({speakingAttempt:a.id});
+ assert.match(h.host.innerHTML,/Estimated pace <strong>103 WPM/);
+ assert.match(h.host.innerHTML,/Practice guide <strong>120–150 WPM/);
+ assert.equal(a.result.total,6);
+ for(const change of [{durationSeconds:0},{spokenWords:null},{sufficient:false},{fluencyCoverageHold:true},{spokenWords:4}]){
+   a.result.deliveryEvidence={sufficient:true,spokenWords:12,durationSeconds:12,...change};
+   await h.click({speakingAttempt:a.id});
+   assert.doesNotMatch(h.host.innerHTML,/speaking-pace/);
+ }
+ h.controller.reset();
+});
+
+test('Pace uses local voiced boundaries without pronunciation timings and skips unreliable samples',()=>{
+ const {paceFeedback}=require('../public/speaking-practice');
+ const e={sufficient:true,spokenWords:16,durationSeconds:12};
+ const frames=Array.from({length:480},(_,i)=>({t:i/40,st:i===1||i===479||i>=80&&i<=398&&(i<160||i>200)?0:null}));
+ assert.match(paceFeedback(e,undefined,{frames,duration:12}),/120 WPM/);
+ assert.equal(paceFeedback(e,[],{frames:frames.slice(0,180),duration:12}),'');
+ assert.equal(paceFeedback(e,[],{frames:[],duration:12}),'');
+ assert.equal(paceFeedback(e,[{start:0,end:12}]),'');
+ assert.equal(paceFeedback(e,Array.from({length:16},(_,i)=>({start:i*.25,end:(i+1)*.25}))), '');
 });
