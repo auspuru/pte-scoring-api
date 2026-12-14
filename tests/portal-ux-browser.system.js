@@ -42,21 +42,28 @@ test('UX audio review uses the saved native player and releases it when leaving;
  const audio=await fs.readFile(path.join(root,'content/speaking-audio/rs-1.mp3'));
  const saved=await fetch(f.base+'/api/speaking/attempts/'+id+'/recording',{method:'POST',headers:{'x-session-token':token,'content-type':'audio/mpeg'},body:audio});assert.equal(saved.status,200);
  await page.evaluate(id=>switchSection('speaking-ra',{speakingRequest:{attemptId:id,questionId:'ra-1'}}),id);
+ // Use keyboard activation so layout shifts during waveform loading cannot
+ // move the pointer target. Wait for enabled controls in the current view.
+ const activate=async selector=>{
+  const control=await page.waitForSelector(selector+':not(:disabled)',{visible:true});
+  await control.focus();
+  await control.press('Enter');
+ };
  // Pitch analysis loads the saved clip automatically without playing it.
  await page.waitForSelector('#speaking-playback audio');
  // Finish loading the saved media before testing whether the waveform preserves the player.
  await page.waitForFunction(()=>document.querySelector('#speaking-playback audio')?.readyState>=HTMLMediaElement.HAVE_METADATA);
  assert.equal(await page.$eval('#speaking-playback audio',audio=>audio.paused&&audio.currentTime===0),true);
- await page.$eval('#speaking-playback audio',audio=>{window.__nativeReviewAudio=audio;});await page.locator('.portal-ux-wave summary').click();await page.waitForFunction(()=>document.querySelector('.portal-ux-waveform')?.querySelector('div')?.shadowRoot?.querySelector('canvas'));
+ await page.$eval('#speaking-playback audio',audio=>{window.__nativeReviewAudio=audio;});await activate('#speaking-playback .portal-ux-wave summary');await page.waitForFunction(()=>document.querySelector('.portal-ux-waveform')?.querySelector('div')?.shadowRoot?.querySelector('canvas'));
  assert.equal(await page.evaluate(()=>document.querySelector('#speaking-playback audio')===window.__nativeReviewAudio),true);
  await page.$eval('#speaking-playback audio',audio=>audio.play());await page.waitForFunction(()=>window.__nativeReviewAudio.currentTime>0);await page.$eval('.portal-ux-wave input',slider=>{slider.value='2';slider.dispatchEvent(new Event('input',{bubbles:true}));});await page.waitForFunction(()=>window.__nativeReviewAudio.currentTime>=2);
  await page.screenshot({path:path.join(root,'.cache/portal-layout-ux-waveform.png')});
- await page.locator('[data-speaking-action="list"]').click();
- await page.waitForFunction(()=>window.__nativeReviewAudio.paused);
- await page.locator('#nav-progress').click();
+ await activate('[data-speaking-action="list"]');
+ await page.waitForFunction(()=>window.__nativeReviewAudio.paused&&!window.__nativeReviewAudio.isConnected);
+ await activate('#nav-progress');
  await page.waitForSelector('.portal-ux-history:not([hidden])');
- await page.locator('#nav-practice-hub').click();await page.evaluate(()=>{window.Chart=undefined;window.Tabulator=undefined;});blockOptionalAssets();
- await page.reload();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));await page.locator('#nav-progress').click();await page.waitForSelector('.progress-attempts:not([hidden]) [data-progress-attempt]');
+ await activate('#nav-practice-hub');await page.waitForSelector('.portal-layout-skills',{visible:true});await page.evaluate(()=>{window.Chart=undefined;window.Tabulator=undefined;});blockOptionalAssets();
+ await page.reload();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));await activate('#nav-progress');await page.waitForSelector('.progress-attempts:not([hidden]) [data-progress-attempt]');
  // The native list renders before the deferred enhancements finish loading.
  // Wait for their rejected assets to settle before checking fallback content.
  await page.waitForFunction(()=>document.querySelector('.portal-ux-chart')?.hidden===true&&!document.querySelector('.portal-ux-history'));
