@@ -8,17 +8,6 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const clips = {
-    irrigation: { file: 'irrigation-kokoro.mp3' },
-    benefits: { file: 'benefits.mp3' },
-    species: { file: 'species.mp3' },
-    yield: {
-      file: 'yield-human.mp3',
-      author: 'Dvortygirl',
-      source: 'https://commons.wikimedia.org/wiki/File:En-us-yield.ogg',
-      license: 'https://creativecommons.org/licenses/by-sa/3.0/'
-    }
-  };
   const passages = {
     reading: [
       {
@@ -511,11 +500,10 @@
 
     function close(restoreFocus = false) {
       if (!current) return;
-      const { audio, panel, word, request, speech } = current;
+      const { panel, word, request, stopPronunciation } = current;
       current = null;
       request?.abort();
-      audio?.pause();
-      if (speech) env.speechSynthesis.cancel();
+      stopPronunciation?.();
       panel.remove();
       word.setAttribute('aria-expanded', 'false');
       word.removeAttribute('aria-controls');
@@ -597,7 +585,7 @@
       return passageWords(revision).map(({ 0: word, index }, position) => {
         const entry = { id, word, position, revision };
         return index === curated?.start
-          ? { ...entry, part: curated.part, meaning: curated.meaning, audio: curated.word } : entry;
+          ? { ...entry, part: curated.part, meaning: curated.meaning } : entry;
       });
     }
 
@@ -618,39 +606,21 @@
         text.replace(/\[\[\d+\]\]/g, ' $& ') === source) : source;
     }
 
-    function readingPronunciation(panel, entry) {
-      const synth = env.speechSynthesis;
-      if (!synth?.getVoices || !env.SpeechSynthesisUtterance) return;
+    function addPronunciation(panel, entry) {
       const play = node('button', 'Hear pronunciation');
       play.className = 'portal-button';
       play.type = 'button';
       const status = node('p');
       status.setAttribute('role', 'status');
-      play.addEventListener('click', () => {
+      function pronounce() {
         if (current?.panel !== panel) return;
-        const voices = synth.getVoices().filter(voice => voice.localService && /^en\b/i.test(voice.lang));
-        const voice = voices.find(voice => voice.lang.toLowerCase() === 'en-au')
-          || voices.find(voice => voice.lang.toLowerCase() === 'en-gb') || voices[0];
-        if (!voice) {
-          status.textContent = 'No English pronunciation voice is available in this browser.';
-          positionReadingPopup();
-          return;
-        }
-        const speech = new env.SpeechSynthesisUtterance(entry.phrase || entry.word);
-        speech.voice = voice;
-        speech.lang = voice.lang;
-        speech.onerror = event => {
-          if (current?.speech !== speech || event.error === 'canceled' || event.error === 'interrupted') return;
-          status.textContent = 'Pronunciation could not play.';
-          positionReadingPopup();
-        };
-        if (current.speech) synth.cancel();
-        current.speech = speech;
-        status.textContent = '';
-        synth.speak(speech);
+        current.stopPronunciation?.();
+        current.stopPronunciation = env.playModelAudio({ word: entry.word }, status, play);
         positionReadingPopup();
-      });
+      }
+      play.addEventListener('click', pronounce);
       panel.append(play, status);
+      return pronounce;
     }
 
     function generalMeanings(data, language) {
@@ -782,7 +752,6 @@
       const definition = node('p', entry.meaning);
       const details = node('div');
       details.className = 'reading-vocabulary-details';
-      let audio, showAudioError;
       panel.append(heading);
       if (task === 'reading' || entry.position != null) {
         const contextual = node('div');
@@ -793,35 +762,7 @@
       } else {
         panel.append(definition);
       }
-      if (entry.audio) {
-        const clip = clips[entry.audio];
-        audio = node('audio');
-        audio.controls = true;
-        audio.preload = 'none';
-        audio.src = '/assets/contextual-vocabulary/' + clip.file;
-        audio.setAttribute('aria-label', 'Pronunciation of ' + entry.audio);
-        const credit = node('p');
-        credit.className = 'practice-vocabulary-credit';
-        if (clip.author) {
-          const source = node('a', 'Human recording by ' + clip.author);
-          source.href = clip.source;
-          const license = node('a', 'CC BY-SA 3.0');
-          license.href = clip.license;
-          license.rel = 'license';
-          credit.append(source, ' · ', license, ' · Converted to MP3');
-        } else {
-          credit.textContent = 'Kokoro · American English';
-        }
-        const status = node('p');
-        status.setAttribute('role', 'status');
-        showAudioError = () => {
-          if (current?.panel === panel) status.textContent = 'Pronunciation audio could not play.';
-        };
-        audio.addEventListener('error', showAudioError);
-        panel.append(audio, credit, status);
-      } else if (task === 'reading' || entry.position != null) {
-        readingPronunciation(panel, entry);
-      }
+      const pronounce = addPronunciation(panel, entry);
       const dismiss = node('button', 'Close');
       dismiss.type = 'button';
       dismiss.className = 'portal-button';
@@ -848,7 +789,7 @@
       }
       word.setAttribute('aria-expanded', 'true');
       word.setAttribute('aria-controls', panel.id);
-      const opened = { audio, block, panel, task, word, entry };
+      const opened = { block, panel, task, word, entry };
       current = opened;
       if (entry.position != null) {
         opened.refresh = () => {
@@ -865,7 +806,7 @@
       } else {
         panel.focus();
       }
-      if (autoplay) audio?.play().catch(showAudioError);
+      if (autoplay) pronounce();
       opened.refresh?.();
     }
 
@@ -873,7 +814,7 @@
       const button = node('button');
       button.type = 'button';
       button.className = 'practice-vocabulary-word';
-      button.setAttribute('aria-label', entry.word + (entry.audio ? ', meaning and pronunciation' : ', meaning'));
+      button.setAttribute('aria-label', entry.word + ', meaning and pronunciation');
       button.setAttribute('aria-expanded', 'false');
       controls.set(button, { entry, block, task });
       return button;
@@ -936,13 +877,11 @@
         if (task === 'swt' && block.id === 'annotatedPassage') decorateSwtReview(block, words);
         return;
       }
-      const previous = task === 'reading' ? wordsIn(block, task)[0] : null;
       for (let i = words.length - 1; i >= 0; i--) {
         const { text, start, control } = occurrences[i];
         if (control) continue;
         const entry = words[i];
-        const audio = previous?.word === entry.word ? previous.word : entry.audio;
-        wrap(text, start, { ...entry, audio }, block, task);
+        wrap(text, start, entry, block, task);
       }
     }
 
@@ -973,7 +912,7 @@
         const end = entry.start + entry.word.length;
         const match = nodes.find(item => item.start <= entry.start && item.end >= end);
         if (!match || match.text.parentElement.closest(controlSelector)) continue;
-        wrap(match.text, entry.start - match.start, { ...entry, audio: entry.word }, block, task);
+        wrap(match.text, entry.start - match.start, entry, block, task);
       }
     }
 
