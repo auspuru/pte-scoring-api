@@ -819,10 +819,12 @@ for(const width of [1366,390,320])test('Reading workspace: all five task menus p
   await page.evaluate(type=>switchSection('reading-'+type),type);await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});const uid=await page.$eval('#readingPane [data-practice-uid]',e=>e.dataset.practiceUid);await page.locator('#readingPane [data-practice-uid]').click();await page.waitForSelector('#readingPane .reading-practice-dock');const first=(await snapshot()).session.id;
   assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none',type);
   assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);
+  await page.waitForSelector('#readingPane .reading-question h2',{visible:true});
+  await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
   // Narrow layouts deliberately scroll the toolbar with the page to avoid covering inputs.
   if(width<=760){
    assert.equal(await page.$eval('#readingPane .reading-practice-dock',dock=>{
-    const heading=document.querySelector('#readingPane h2').getBoundingClientRect();
+    const heading=document.querySelector('#readingPane .reading-question h2').getBoundingClientRect();
     const clear=getComputedStyle(dock).position==='static'&&dock.getBoundingClientRect().bottom<=heading.top+1;
     dock.scrollIntoView({block:'nearest',behavior:'instant'});
     return clear;

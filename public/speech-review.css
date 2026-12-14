@@ -4,6 +4,12 @@
   font:400 14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere;
 }
 .speech-review [hidden] { display:none!important; }
+/* Keep flex controls within the card even with wide native select metrics. */
+.speech-review :is(.sr-row > *, label, select, input, canvas) {
+  box-sizing:border-box; min-width:0; max-width:100%;
+}
+.speech-review .sr-model { display:flex; width:100%; }
+.speech-review .sr-model select { flex:1 1 10rem; width:0; }
 .speech-review .sr-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0; }
 .speech-review h4 { margin:0; font-size:16px; color:inherit; }
 .speech-review .sr-range { margin-inline-start:auto; font-variant-numeric:tabular-nums; }
