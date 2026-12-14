@@ -786,12 +786,13 @@ test('local fallback keeps deterministic WFD scoring unchanged',async()=>{
 });
 
 
-test('Writing narration has a local MP3 fallback when remote TTS is unavailable', async () => {
+test('Question playback has no remote speech provider or startup generation', async () => {
   const source=await fs.readFile(require.resolve('../writing-lab-audio'),'utf8');
   assert.match(source,/createLocalNarration/);
   assert.match(source,/run\('espeak'/);
   assert.match(source,/run\('ffmpeg'/);
-  assert.match(source,/using local narrator/);
+  assert.doesNotMatch(source,/api\.openai\.com|setImmediate\(.*prewarmNarration/);
+  assert.match(source,/staticDirectory:path.join/);
 });
 
 test('Provider-free SWT and SST keyword matches stay provisional, including reversed claims', async () => {

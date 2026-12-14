@@ -13,6 +13,7 @@ def run(args):return subprocess.check_output(args,stderr=subprocess.STDOUT)
 def save(path,data):
     temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp');temporary.write_text(json.dumps(data,indent=2)+'\n');temporary.replace(path)
 def render(text,settings,cache):
+    raise RuntimeError("Retired authoring function. Use scripts/kokoro-questions.py.")
     payload={**settings,'input':text,'response_format':'pcm'}
     binding=sha(json.dumps(payload,sort_keys=True).encode());wav=cache/(binding+'.wav');receipt=cache/(binding+'.json');pending=cache/(binding+'.request-started.json')
     if receipt.exists():
@@ -35,6 +36,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);action=parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--verify',action='store_true');action.add_argument('--generate',metavar='KIND/QUESTION_ID');parser.add_argument('--output',type=Path)
     args=parser.parse_args()
+    if not args.verify:
+        parser.error("Retired generator. Follow AGENTS.md and use scripts/kokoro-questions.py for offline question audio.")
     if args.verify:
         sys.dont_write_bytecode=True
         from verify import verify

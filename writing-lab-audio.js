@@ -201,7 +201,7 @@ async function createEdgeNarration(input) {
     await fs.unlink(mp3).catch(()=>{});
   }
 }
-function createNarration(directory, generate, { bundledDirectory, cacheVersion, previousCacheVersions=[], postProcess, minimumSstSeconds=0 } = {}) {
+function createNarration(directory, generate, { staticDirectory, bundledDirectory, cacheVersion, previousCacheVersions=[], postProcess, minimumSstSeconds=0 } = {}) {
   const pending = new Map();
   let manifest;
   const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,16);
@@ -240,6 +240,23 @@ function createNarration(directory, generate, { bundledDirectory, cacheVersion, 
     } : cacheInput);
     const file = path.resolve(directory, id + '-' + hash + '.mp3');
     if(await usable(file)) return file;
+    // The portal only reads existing audio. Legacy settings above identify saved
+    // files on the volume and are never forwarded to a synthesis provider.
+    if (staticDirectory) {
+      if (bundledSource) return bundledSource;
+      const hashes = [unpacedHash];
+      if (minimumSeconds) hashes.push(digest({ ...cacheInput, minimumSeconds }));
+      // Unprocessed legacy SMW masters may lack the required end cue.
+      if (!q.audioEndCue) hashes.push(legacyHash);
+      for (const key of new Set(hashes)) {
+        const saved = path.resolve(directory, id + '-' + key + '.mp3');
+        if (await usable(saved)) return saved;
+      }
+      const textHash = createHash('sha256').update(q.text).digest('hex');
+      const asset = path.join(staticDirectory, id + '-' + textHash + '.mp3');
+      if (await usable(asset)) return asset;
+      throw Object.assign(Error('Question recording unavailable.'), {status:503});
+    }
     if(!pending.has(file)) {
       const task=(async()=>{
         // A processing-only cache upgrade reuses an already-generated recording.
@@ -323,7 +340,7 @@ async function prewarmNarration(narration, ids, { attempts=3, baseDelayMs=1000, 
   logger.log('[writing-audio] Prewarm complete: '+succeeded+'/'+ids.length+' cached'+(failed.length ? '; failed: '+failed.join(', ') : ''));
   return { total:ids.length, succeeded, failed };
 }
-function installNarration(app, directory, { prewarm=true } = {}) {
+function installNarration(app, directory) {
   const approvedAudio=require('./approved-audio');approvedAudio.install(app);
   const {rateLimit}=require('express-rate-limit');
   const readAloud=new Map(require('./content/speaking-bank').questions
@@ -341,55 +358,17 @@ function installNarration(app, directory, { prewarm=true } = {}) {
       res.set('Cache-Control','no-store').sendStatus(503);
     }
   });
-  let openAiNeuralRetryAt = 0;
-  const narration=createNarration(directory,async input=>{
-    if(input.preferLocal) return createLocalNarration(input);
-    if(input.requireNeural) {
-      if(process.env.OPENAI_API_KEY && Date.now() >= openAiNeuralRetryAt) {
-        try {
-          const response=await fetch('https://api.openai.com/v1/audio/speech',{method:'POST',
-            headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({
-              model:input.model,
-              voice:input.voice,
-              input:input.input,
-              response_format:input.response_format,
-              speed:input.speed,
-              ...(input.instructions && !/^tts-1(?:-hd)?$/.test(input.model) ? {instructions:input.instructions} : {})
-            }),signal:AbortSignal.timeout(60000)});
-          if(response.ok) {
-            openAiNeuralRetryAt=0;
-            console.log('[writing-audio] OpenAI quality-optimized HD master generated audio.');
-            return Buffer.from(await response.arrayBuffer());
-          }
-          let detail='HTTP '+response.status, code='';
-          try {
-            const payload=await response.json();
-            code=String(payload?.error?.code || payload?.error?.type || '');
-            detail+=' '+code.slice(0,80)+' '+String(payload?.error?.message || '').slice(0,180);
-          } catch (_) {}
-          if([401,403].includes(response.status) || (response.status===429 && /credit_balance_exhausted|insufficient_quota/.test(code)))
-            openAiNeuralRetryAt=Date.now()+OPENAI_RETRY_COOLDOWN_MS;
-          console.warn('[writing-audio] OpenAI HD master unavailable:',detail.trim());
-        } catch(error) {
-          console.warn('[writing-audio] OpenAI HD master failed:',String(error.message || error).slice(0,240));
-        }
-      }
-      throw Error('Natural HD narration is temporarily unavailable. Please retry shortly.');
-    }
-    if(process.env.OPENAI_API_KEY) {
-      try {
-        const response=await fetch('https://api.openai.com/v1/audio/speech',{method:'POST',
-          headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-          body:JSON.stringify({model:input.model,voice:input.voice,input:input.input,response_format:input.response_format,speed:input.speed,...(input.instructions?{instructions:input.instructions}:{})}),signal:AbortSignal.timeout(60000)});
-        if(response.ok) return Buffer.from(await response.arrayBuffer());
-        console.warn('[writing-audio] Remote narration returned HTTP '+response.status+'; using local narrator.');
-      } catch (error) {
-        console.warn('[writing-audio] Remote narration failed; using local narrator:', error.message);
-      }
-    }
-    return createLocalNarration(input);
-  }, {
+  // Only bank-authored question recordings are public. Never expose receipts
+  // or directory listings, and never resolve paths from student submissions.
+  const readingFiles = new Set(require('./public/reading-bank.json').audioQuestionBank
+    .filter(q=>q.audioText && ['hcs','hiw'].includes(q.type))
+    .map(q=>q.id+'-'+createHash('sha256').update(q.audioText).digest('hex')+'.mp3'));
+  app.get('/question-audio/:file',(req,res)=>{
+    if(!readingFiles.has(req.params.file))return res.sendStatus(404);
+    res.type('audio/mpeg').sendFile(path.join(__dirname,'content','question-audio',req.params.file));
+  });
+  const narration=createNarration(directory,null,{
+    staticDirectory:path.join(__dirname, 'content', 'question-audio'),
     bundledDirectory:path.join(__dirname, 'content', 'writing-audio'),
     cacheVersion:RUNTIME_CACHE_VERSION,
     previousCacheVersions:PREVIOUS_RUNTIME_CACHE_VERSIONS,
@@ -408,11 +387,6 @@ function installNarration(app, directory, { prewarm=true } = {}) {
       res.status(e.status||503).json({error:e.status?e.message:'The recording could not be loaded. Please retry shortly.'});
     }
   });
-  const sstIds=[...predictions.sst,...additionalPractice].filter(q=>q.type==='sst' && !q.audioUrl && !approvedAudio.entryFor(q)).map(q=>q.id);
-  if(prewarm) setImmediate(()=>prewarmNarration(narration,require('./content/listening-mocks').missing.map(q=>q.id),{attempts:1}).catch(error=>
-    console.warn('[writing-audio] Listening prewarm task failed:',error.message)));
-  if(prewarm) setImmediate(()=>prewarmNarration(narration,sstIds).catch(error=>
-    console.warn('[writing-audio] Prewarm task failed:',error.message)));
   return narration;
 }
 module.exports={createNarration,createLocalNarration,createEdgeNarration,normalizeMp3,stretchMp3,createAmbiencePcm,wavFromPcm16,prewarmNarration,installNarration};

@@ -1,4 +1,7 @@
 """Generate original speaking prompts using the existing edge-tts/ffmpeg workflow."""
+# Retain historical authoring code for provenance only.
+raise SystemExit("Retired generator. Follow AGENTS.md and use scripts/kokoro-questions.py for offline question audio.")
+
 import asyncio
 import hashlib
 import json

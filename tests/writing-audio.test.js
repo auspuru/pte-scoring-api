@@ -52,18 +52,8 @@ test('The student audio endpoint serves real MP3 data and byte ranges for loadin
     const original = path.join(directory, q.id + '.mp3');
     const file = await narration.get(q.id);
     const bytes = await fs.readFile(file);
-    if (q.type === 'sst' && manifest[q.id].seconds < 60) {
-      assert.notEqual(file, original);
-      if (manifest[q.id].seconds / 60 < 0.92) {
-        assert.deepEqual(bytes, await fs.readFile(original), q.id + ' must preserve natural speech');
-        assert(Math.abs(await duration(file) - manifest[q.id].seconds) < 0.05);
-      } else {
-        assert(Math.abs(await duration(file) - 60) < 0.25);
-      }
-      assert.equal(inspectMp3(bytes).valid, true);
-    } else {
-      assert.equal(file, original, 'Longer lectures and dictations must keep their original recording');
-    }
+    assert.equal(file, original);
+    assert.deepEqual(bytes, await fs.readFile(original));
     const url = base + '/writing-audio/' + q.id + '.mp3?v=' + bank.version;
     const full = await fetch(url);
     assert.equal(full.status, 200);
@@ -258,20 +248,22 @@ test('Prewarming retries a failed item and continues through the remaining recor
 });
 
 
-test('User SST masters use OpenAI quality-optimized HD TTS and never robotic local speech', async () => {
-  const source=await fs.readFile(require.resolve('../writing-lab-audio'),'utf8');
-  assert.match(source,/OpenAI quality-optimized HD master generated audio/);
-  assert.match(source,/Natural HD narration is temporarily unavailable/);
-  assert.match(source,/\^tts-1\(\?:-hd\)\?\$/);
-  const neuralStart=source.indexOf('if(input.requireNeural)');
-  const openAiCall=source.indexOf('if(process.env.OPENAI_API_KEY',neuralStart);
-  assert(openAiCall>neuralStart,'OpenAI HD must be the runtime-neural provider');
-  const neuralEnd=source.indexOf('\n    }\n    if(process.env.OPENAI_API_KEY)',openAiCall);
-  const neuralBlock=source.slice(neuralStart,neuralEnd);
-  assert.doesNotMatch(neuralBlock,/createLocalNarration/);
-  assert.doesNotMatch(neuralBlock,/createEdgeNarration/);
+test('Static question delivery fails closed and never writes or calls a provider', async t => {
+  const cache = await fs.mkdtemp(path.join(os.tmpdir(),'static-only-'));
+  t.after(()=>fs.rm(cache,{recursive:true,force:true}));
+  const q=runtimeWfdQuestions[0];
+  const narration=installNarration(express(),cache);
+  t.mock.method(global,'fetch',async()=>{throw Error('No network')});
+  await assert.rejects(narration.get(q.id),{status:503});
+  assert.deepEqual(await fs.readdir(cache),[]);
+  assert.equal(global.fetch.mock.callCount(),0);
+  const reader=createNarration(cache,null,{staticDirectory:cache});
+  const name=path.join(cache,q.id+'-'+createHash('sha256').update(q.text).digest('hex')+'.mp3');
+  const data=await fs.readFile(path.join(directory,bundledQuestions[0].id+'.mp3'));
+  await fs.writeFile(name,data);
+  assert.equal(await reader.get(q.id),name);
+  assert.deepEqual(await fs.readFile(name),data);
 });
-
 
 test('Near-minute SST speech permits only a small pitch-preserving pace adjustment', async t => {
   const cache = await fs.mkdtemp(path.join(os.tmpdir(), 'sst-near-minute-'));

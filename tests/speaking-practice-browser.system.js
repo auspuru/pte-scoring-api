@@ -94,10 +94,11 @@ for(const width of [1365,390])test('Speaking practice '+width+'px: session fallb
 });
 
 
-test('Local RTS narration produces playable audio without an external speech service',{timeout:20000},async t=>{
- const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rts-local-audio-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const {createPromptNarrator}=require('../speaking-practice-prompts'),file=await createPromptNarrator(directory)({type:'rts',text:'Please ask your tutor for help with your assignment.'});
- const {stdout}=await run('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',file]);assert(Number(stdout)>1);await run('ffmpeg',['-v','error','-i',file,'-f','null','-']);
+test('Historical RTS cache misses cannot trigger synthesis',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rts-static-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const {createPromptNarrator}=require('../speaking-practice-prompts');
+ await assert.rejects(createPromptNarrator(directory)({type:'rts',text:'Please ask your tutor for help.'}),{status:503});
+ assert.deepEqual(await fs.readdir(directory),[]);
 });
 
 for(const width of [1365,390])test('Speaking practice DI content retry preserves audio and reports invalid reviews honestly at '+width+'px',{timeout:45000},async t=>{
@@ -543,13 +544,9 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>clip.currentTime>0);
  assert.match(await page.evaluate(()=>clip.src),/ra-1-en-gb\.mp3$/);
- await page.select('.ra-preview [name=accent]','en-in');
- await click('.ra-preview [data-listen]');
- assert.equal(await page.evaluate(()=>spoken.lang),'en-IN');
- await click('.ra-preview [data-speaking-pronounce]');
- assert.equal(await page.evaluate(()=>spoken.lang),'en-US');
+ assert.deepEqual(await page.$$eval('.ra-preview [name=accent] option',options=>options.map(o=>o.value)),['en-us','en-gb']);
+ assert.equal(await page.evaluate(()=>window.spoken),undefined);
  await page.keyboard.press('Escape');
- assert.equal(await page.evaluate(()=>spoken),null);
  await click('[data-ra-preview="ra-1"]');
  await click('.ra-preview [data-listen]');
  await page.waitForFunction(()=>clip.currentTime>0);
