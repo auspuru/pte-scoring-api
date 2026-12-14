@@ -223,6 +223,16 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
   await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
   const expected=semitones==='varied'?/^Pitch variation: about [1-9]\d*\.\d semitones · Practice target 5–10 semitones/:semitones===0?/^Pitch variation: about 0\.0 semitones · Practice target 5–10 semitones/:/^Pitch variation unavailable$/;
   await page.waitForFunction(pattern=>new RegExp(pattern).test(document.getElementById('speaking-pitch-feedback')?.textContent||''),{},expected.source);
+  const sample="#speaking-reference-player";
+  await page.waitForSelector(sample,{visible:true});
+  assert.equal(await page.$$eval(sample,els=>els.length),1);
+  for(const locale of ["en-us","en-gb"]){
+   await page.select("#ra-sample-accent",locale);
+   assert(await page.$eval(sample,(a,lang)=>a.paused&&a.src.endsWith("-"+lang+".mp3"),locale));
+   await page.$eval(sample,a=>a.play());
+   await page.waitForFunction(()=>document.querySelector("#speaking-reference-player").currentTime>0);
+   await page.$eval(sample,a=>a.pause());
+  }
   if(label)assert.match(await page.$eval(current?'.speaking-metric.fluency':'.speaking-metric.prosody',el=>el.textContent),new RegExp(label));
   assert.equal(await page.$eval((current?'.speaking-metric.fluency':'.speaking-metric.prosody')+' .speaking-metric-value',el=>el.textContent),current?'83.7/ 90':'65.8/ 90');
   assert.equal(await page.$eval('#speaking-playback audio',node=>node.paused&&node.currentTime===0),true);

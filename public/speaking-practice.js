@@ -455,8 +455,7 @@
       disposeReview=()=>{controller.abort();dispose?.();};
       const q=active.question;
       const comparisons=[];
-      const model=doc.getElementById('speaking-reference-player')?.getAttribute('src')||
-        (q.type==='rs'?q.audioUrl:q.type==='ra'&&/^ra-[a-zA-Z0-9_-]+$/.test(q.id)?'/assets/ra-preview/'+q.id+'-en-us.mp3':null);
+      const model=q.type==='ra'?samplePath(q):Promise.resolve(doc.getElementById('speaking-reference-player')?.getAttribute('src')||(q.type==='rs'?q.audioUrl:null));
       async function compare(url,privateAudio){
         if(!current())throw Error();
         const res=await env.fetch(url,{signal,...(privateAudio?{cache:'no-store',headers:{'x-session-token':session}}:{})});
@@ -465,14 +464,17 @@
         if(!data?.frames.length||!current())throw Error();
         return data;
       }
-      if(model)comparisons.push({label:'Model delivery',load:()=>compare(model,false)});
       panel.hidden=false;
       panel.textContent='Preparing intensity and pause review…';
       const history=Promise.race([loadHistory().catch(()=>[]),
         new Promise(resolve=>env.setTimeout(()=>resolve([]),2500))]);
-      Promise.all([env.MockSpeechFeedback.review(blob),history]).then(([analysis,rows])=>{
+      Promise.all([env.MockSpeechFeedback.review(blob),history,model]).then(([analysis,rows,path])=>{
         if(!current())return;
         if(!analysis?.frames?.length)throw Error();
+        if(path){
+          const url=q.type==='ra'?path+'-en-us.mp3':path;
+          comparisons.push({label:q.type==='ra'?'Model delivery · American English':'Model delivery',load:()=>compare(url,false)});
+        }
         const earlier=rows.filter(a=>a.questionId===active.questionId&&a.id!==active.id&&completed(a)&&
           new Date(a.startedAt)<new Date(active.startedAt)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
         for(const [index,row] of earlier.slice(0,5).entries()){
@@ -961,6 +963,35 @@
     function reviewAudio(source,label='Original question audio') {
       return '<audio controls preload="none" aria-label="'+label+'" src="'+esc(source)+'"></audio>';
     }
+    let passageIndex;
+    async function samplePath(q) {
+      if(!/^ra-[a-zA-Z0-9_-]+$/.test(q.id))return '';
+      passageIndex ||= env.fetch('/assets/ra-preview/passages.json',{signal:AbortSignal.timeout(6000)}).then(response=>{
+        if(!response.ok)throw Error('Sample index unavailable');
+        return response.json();
+      }).catch(()=>{passageIndex=null;return {};});
+      const text=(await passageIndex)[q.id];
+      return text&&text===(q.text||q.reference)?'/assets/ra-preview/'+q.id:'';
+    }
+    async function mountSample(active){
+      const player=doc.getElementById('speaking-reference-player');
+      const accent=doc.getElementById('ra-sample-accent');
+      const status=doc.getElementById('ra-sample-status');
+      if(!player||!accent||!status)return;
+      const path=await samplePath(active.question);
+      if(attempt!==active||!visible||player!==doc.getElementById('speaking-reference-player'))return;
+      if(!path){status.textContent='No matching audio is available for this saved passage.';return;}
+      function selectAccent(){
+        player.pause?.();
+        player.src=path+(accent.value==='en-gb'?'-en-gb.mp3':'-en-us.mp3');
+        status.textContent='';
+      }
+      player.onerror=()=>{status.textContent='Audio unavailable. Try the other accent.';};
+      accent.onchange=selectAccent;
+      selectAccent();
+      accent.disabled=false;
+      player.hidden=false;
+    }
     function reviewQuestion(q, repeat) {
       const text=repeat?.original?'<p class="speaking-review-prompt">'+repeat.original+'</p>'
         :q.text?'<p class="speaking-review-prompt">'+passageMarkup(q)+'</p>'+(q.type==='ra'?pronunciationHint:'')
@@ -971,7 +1002,7 @@
         ?'<div id="speaking-review-prompt">'+(promptSource&&promptAttemptId===attempt.id?reviewAudio(promptSource)
           :'<button type="button" class="portal-button" data-speaking-action="load-review-prompt">Load question audio</button>')+'</div>'
         :reviewAudio(q.audioUrl,q.type==='rs'?'Hear original sentence':undefined);
-      return studio.feedbackQuestion(text+image+audio+(referenceAudio?.renderModel(q)||''));
+      return studio.feedbackQuestion(text+image+audio+(q.type==='ra'?'':referenceAudio?.renderModel(q)||''));
     }
     async function loadReviewPrompt(button) {
       const url=attempt?.question.audioUrl;
@@ -1075,7 +1106,13 @@
       const summary=reviewing
         ?'<section class="speaking-card speaking-score-summary" aria-labelledby="speaking-score-heading"><h3 id="speaking-score-heading">Scores</h3>'
           +'<div class="speaking-metrics'+(r?.deliveryScale===90&&r.fluencyLabel!=='Fluency'?' has-prosody':'')+'" id="speaking-score-cards">'+scoreCards(r,pending,delivery)+'</div></section>':'';
-      const reference=q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
+      const reference=q.type==='ra'
+        ? '<section class="speaking-card" id="speaking-reference-model"><h3>Sample response</h3>'
+          +'<p class="speaking-review-prompt">'+esc(q.text||q.reference||q.sample||'')+'</p>'
+          +'<div class="speaking-reference-model"><label>Accent <select id="ra-sample-accent" disabled><option value="en-us">American English</option><option value="en-gb">British English</option></select></label>'
+          +'<audio id="speaking-reference-player" aria-label="Read Aloud sample response" controls hidden preload="none"></audio>'
+          +'<span role="status" id="ra-sample-status">Loading sample…</span><span id="speaking-pronunciation-status" role="status"></span></div></section>'
+        :q.type==='rs'?'':'<details class="speaking-card speaking-collapsible speaking-sample"><summary><span><span class="speaking-kicker">Reference</span><strong>Sample response</strong></span><span aria-hidden="true">⌄</span></summary><p>'+(imageSample?.supports(q.type)?imageSample.render(q.sample,esc,q.type):esc(q.sample))+'</p></details>';
       const kokoro=catalog.kokoroCoachingAvailable&&attempt.recording&&['di','rl','sgd','rts'].includes(q.type)
         ? '<section class="speaking-card" id="speaking-kokoro"><h3>Hear your words in Kokoro</h3>'
           +'<label for="speaking-kokoro-transcript">Coaching transcript</label><textarea id="speaking-kokoro-transcript" rows="4" maxlength="6000"></textarea>'
@@ -1099,6 +1136,7 @@
           +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
           +(attempt.recording||uploadBlob?'<p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p>':'')+'</section>';
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);
+      if(reviewing&&q.type==='ra')void mountSample(attempt);
       renderQuestionHistory();
       studio.pinNavigation?.(host,'nav[aria-label="Practice questions"]');
       env.PortalQuestionNavigation?.update({question:attempt.questionId,attempt:attempt.id,mode:reviewing?practiceMode:modeOf(attempt),feedback:reviewing,context:filters()});

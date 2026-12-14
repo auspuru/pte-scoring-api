@@ -1189,5 +1189,10 @@
       "public/portal-layout.js": "49143c69aba6ba0a1ca28d9b76dac48bb29b14ce3a11bd15687d18ee60441390",
       "public/portal-layout.css": "83c83de26f0d4cf061edeb36f0143b224acb75a5d94ff5cf2f2e06c94c276108"
     }
+  },
+  "readAloudFeedbackAudio": {
+    "files": {
+      "public/speaking-practice.js": "281d0aa78f48eefc63f52e177e411a280077592fc27b2e97f1dc195d4217c04e"
+    }
   }
 }
