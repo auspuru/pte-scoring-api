@@ -8,7 +8,7 @@ async function main() {
  if(!base || !process.env.ESSAY_REVIEW_OUTPUT)throw Error('Provide ESSAY_REVIEW_URL and ESSAY_REVIEW_OUTPUT for the isolated review service.');
  const username='feedbackqa_'+Date.now();
  async function post(path,body,token) {const r=await fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...(token?{'x-session-token':token}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(240000)});const value=await r.json();if(!r.ok)throw Error(r.status+' '+(value.error||'Request failed'));return value;}
- const auth=await post('/api/auth/register',{username,password:randomBytes(24).toString('base64url')});
+ const auth=await post('/api/test/seed-account',{username,email:username+'@example.test',password:randomBytes(24).toString('base64url')});
  if(!auth.token)throw Error('Review service did not issue a test session.');
  const selected=cases.filter(c=>!process.env.ESSAY_REVIEW_CASES || process.env.ESSAY_REVIEW_CASES.split(',').includes(c.id));
  const results=[];

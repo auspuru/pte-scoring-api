@@ -10,7 +10,7 @@ test('Staff login rejects a password changed while authentication was in flight'
 });
 test('Staff login binds HttpOnly access to approved accounts and current credentials',{timeout:45000},async t=>{
   const f=await fixture(t,{staffUsers:'staff'}),password='Isolated-staff-pass-123';
-  for(const username of ['staff','student'])assert.equal((await f.request('/api/auth/register',{username,password,email:username+'@example.test',role:'admin'})).body.success,true);
+  for(const username of ['staff','student'])assert.equal((await f.request('/api/test/seed-account',{username,password,email:username+'@example.test',role:'admin'})).body.success,true);
   async function req(route,body,{cookie='',origin=f.base}={}){
     return fetch(f.base+route,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
   }

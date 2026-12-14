@@ -10,7 +10,7 @@ async function essayGuideScreenshot(page,width,state){
 }
 test('Practice storage: blocked browser caches preserve Essay and SWT across navigation, reload and a fresh device',{timeout:90000},async t=>{
  const f=await authFixture(t),username='storage-browser',password='Synthetic-pass-123';
- const registration=await f.request('/api/auth/register',{username,password,email:'storage@example.test'});
+ const registration=await f.request('/api/test/seed-account',{username,password,email:'storage@example.test'});
  assert.equal(registration.body.success,true);
  const original={text:'Original saved summary remains available.',timestamp:100,overall_score:79,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}};
  const list=(await f.request('/api/passages')).body,passage=(Array.isArray(list)?list:list.passages)[0];
@@ -66,7 +66,7 @@ test('Practice storage: blocked browser caches preserve Essay and SWT across nav
 });
 for(const width of [1363,390,320])test('Essay guide: combined page, inline approaches, clock, ownership and mock isolation at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),username='essay-guide-browser',password='Synthetic-pass-123';
- for(const name of [username,'essay-guide-other'])assert.equal((await f.request('/api/auth/register',{username:name,password,email:name+'@example.test'})).body.success,true);
+ for(const name of [username,'essay-guide-other'])assert.equal((await f.request('/api/test/seed-account',{username:name,password,email:name+'@example.test'})).body.success,true);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[],assessmentCalls=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))assessmentCalls.push(r.url());});
@@ -173,7 +173,7 @@ for(const width of [1363,390,320])test('Essay guide: combined page, inline appro
 });
 for(const width of [1363,390,320])test('Progress opens exact saved responses and Next Steps is retired at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),username='progress-browser';
- const registration=await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'progress@example.test'});
+ const registration=await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'progress@example.test'});
  assert.equal(registration.body.success,true);
  const passages=(await f.request('/api/passages')).body;
  const passage=(Array.isArray(passages)?passages:passages.passages)[0];
@@ -333,7 +333,7 @@ for(const width of [1363,390])test('A submitted Listening mock publishes backgro
 
 for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, saved history and ownership at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),name='swt-review-browser',password='Synthetic-pass-123';
- for(const username of [name,'swt-review-other'])assert.equal((await f.request('/api/auth/register',{username,password,email:username+'@example.test'})).body.success,true);
+ for(const username of [name,'swt-review-other'])assert.equal((await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'})).body.success,true);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:900});let calls=0;const errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))calls++;});
@@ -419,7 +419,7 @@ test('SWT review: NEW and one-click reporting keep student history, focus and qu
  const students=['swt-report-first','swt-report-second'],password='Synthetic-pass-123';
  const sessions=[];
  for(const username of students){
-  const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+  const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
   assert.equal(registration.body.success,true);
   sessions.push(registration.body.token);
  }
@@ -676,7 +676,7 @@ for(const width of [1363,390,320])test('SWT mock feedback: submitted Writing and
 
 for(const adminView of [false,true])for(const width of [1363,390,320])test('Reading mock history: '+(adminView?'admin view with blocked cache':'student view')+' restores newest results and exact review links at '+width+'px',{timeout:90000},async t=>{
  const f=await authFixture(t),username='reading-history-browser',password='Synthetic-pass-123';
- const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});assert.equal(registration.body.success,true);
+ const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});assert.equal(registration.body.success,true);
  const tools=require('../public/reading-mock-tools'),bank=require('../public/reading-bank.json');
  const questions=tools.prepareQuestions(bank.sets[0].questions.map(q=>({...q,uid:bank.sets[0].id+':'+q.id})),'history-fixture');
  const base={mode:'practice-reading-5',formatVersion:bank.version,questions,index:0,answers:Object.fromEntries(questions.map((q,i)=>[q.uid,i===0?[...q.answers]:[]])),assessments:{},audioStates:{},times:{},flags:[],checked:[],done:true,startedAt:Date.parse('2026-09-30T01:00:00Z'),finishedAt:Date.parse('2026-09-30T01:23:00Z'),deadline:null};
@@ -739,7 +739,7 @@ for(const adminView of [false,true])for(const width of [1363,390,320])test('Read
 });
 
 for(const width of [1366,390,320])test('Writing workspace: question menus preserve drafts, clocks and exact saved feedback at '+width+'px',{timeout:180000},async t=>{
- const f=await authFixture(t),username='writing-workspace-'+width,password='Synthetic-pass-123';const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const f=await authFixture(t),username='writing-workspace-'+width,password='Synthetic-pass-123';const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const data=(await f.request('/api/passages')).body,passage=(Array.isArray(data)?data:data.passages)[0];
  const original={text:'An original saved summary stays distinct from the current response.',timestamp:'2026-10-31T01:00:00Z',overall_score:79,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}};
  await f.request('/api/sync/'+username,{history:{[passage.id]:[original]},scores:{[passage.id]:{...original,__text:original.text,__timestamp:original.timestamp}}},registration.body.token);
@@ -811,7 +811,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
 });
 
 for(const width of [1366,390,320])test('Reading workspace: all five task menus preserve attempts, reattempts and exact saved results at '+width+'px',{timeout:90000},async t=>{
- const f=await authFixture(t),username='reading-workspace-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const f=await authFixture(t),username='reading-workspace-'+width,password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width,height:900});page.setDefaultTimeout(15000);const errors=[],grades=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
  await page.goto(f.base,{waitUntil:'domcontentloaded'});await page.locator('#loginUsername').fill(username);await page.locator('#loginPassword').fill(password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&passages.length>1&&essays.length>1);
  const snapshot=()=>page.evaluate(()=>AccountProgress.unpackReading(JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId)))));
@@ -896,7 +896,7 @@ test('Listening workspace: timed '+type+' supports drafts, history and fresh Nex
 
 test('SWT Origin of Species Next stays inside the Completed queue', {timeout:60000}, async t=>{
  const f=await authFixture(t),username='swt-completed-queue',password='Synthetic-pass-123';
- const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  assert.equal(registration.body.success,true);
  const origin=require('../content/user-swt-predictions-part1').find(question=>question.id===910498);
  const passages=[origin,
@@ -1067,7 +1067,7 @@ for(const width of [1366,390])test('HIW practice uses the viewport and preserves
 
 test('Desktop Writing direct entry, history and draft recovery retain the selected queue and clock',{timeout:70000},async t=>{
  const fixture=await authFixture(t),username='writing-route-fixture',password='Synthetic-pass-123';
- const registration=await fixture.request('/api/auth/register',{username,password,email:'writing-route@example.test'});
+ const registration=await fixture.request('/api/test/seed-account',{username,password,email:'writing-route@example.test'});
  assert.equal(registration.body.success,true);
  const passages=[991101,991102,991103].map((id,index)=>({
   id,title:index<2?'Queue fixture '+index:'Outside fixture',category:'Practice',text:'This synthetic passage is for a navigation test.'

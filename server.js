@@ -214,6 +214,7 @@ app.use((req,res,next)=>{
   }
   next();
 });
+app.use('/api/portal/webhook',express.raw({type:'application/json'}));
 app.use(express.json({ limit: '25mb' }));
 let mockTestAlerts;
 app.use(require('./mock-test-alert-http').capture({monitor:()=>mockTestAlerts,verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token)}));
@@ -246,7 +247,7 @@ if (rateLimit) {
   app.use('/api/interventions/screen-help', gradeLimiter);
   app.use('/api/auth/login', authLimiter);
   app.use('/api/admin/login', authLimiter);
-  app.use('/api/auth/register', authLimiter);
+  app.use('/api/portal/checkout', authLimiter);
   app.use('/api/auth/email-reset', authLimiter);
 }
 
@@ -517,6 +518,7 @@ async function pgInitSchema() {
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_starts_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_expires_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
+    ${require("./portal-billing").schema}
     CREATE TABLE IF NOT EXISTS user_data (
       username       TEXT PRIMARY KEY,
       data           JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -813,7 +815,7 @@ const PgStorage = {
         secretQ: r.secret_q, secretAHash: r.secret_a_hash,
         createdAt: r.created_at ? r.created_at.toISOString() : null,
         lastLogin: r.last_login ? r.last_login.toISOString() : null,
-        blocked: r.blocked, role: r.role || 'user', accessStartsOn:r.accessStartsOn, accessExpiresOn:r.accessExpiresOn,sessionVersion:r.session_version
+        expiryRequired:r.expiry_required, blocked: r.blocked, role: r.role || 'user', accessStartsOn:r.accessStartsOn, accessExpiresOn:r.accessExpiresOn,sessionVersion:r.session_version
       };
     }
     return out;
@@ -833,7 +835,7 @@ const PgStorage = {
       secretQ: r.secret_q, secretAHash: r.secret_a_hash,
       createdAt: r.created_at ? r.created_at.toISOString() : null,
       lastLogin: r.last_login ? r.last_login.toISOString() : null,
-      blocked: r.blocked, role: r.role || 'user', accessStartsOn:r.accessStartsOn, accessExpiresOn:r.accessExpiresOn,sessionVersion:r.session_version
+      expiryRequired:r.expiry_required, blocked: r.blocked, role: r.role || 'user', accessStartsOn:r.accessStartsOn, accessExpiresOn:r.accessExpiresOn,sessionVersion:r.session_version
     };
   },
   async _saveAccount(acct) {
@@ -1908,7 +1910,7 @@ const AuthAPI = {
     if (!data.users) data.users = {};
     return data;
   },
-  async register(username, password, secretQ, secretA, email) {
+  async register(username, password, secretQ, secretA, email, dates={}) {
     const uid = username.toLowerCase().trim();
     email=AccountEmail.key(email);
     if (password.length < 8) return { success: false, error: 'Password min 8 chars' };
@@ -1918,7 +1920,10 @@ const AuthAPI = {
         await client.query('BEGIN');
         await AccountEmail.lock(client,email);
         await AccountEmail.availablePostgres(client,email,uid);
-        const created=await client.query("INSERT INTO accounts (username,password_hash,secret_q,secret_a_hash,created_at,blocked,role) VALUES ($1,$2,$3,$4,NOW(),false,'user') ON CONFLICT (username) DO NOTHING RETURNING username",[uid,hashPw(password),secretQ||'',secretA?hashPw(secretA):'']);
+        if((await client.query('SELECT 1 FROM portal_orders WHERE fulfilled IS NULL AND (username=$1 OR email=$2)',[uid,email])).rowCount){
+          await client.query('ROLLBACK');return{success:false,error:'A checkout is pending for this student.'};
+        }
+        const created=await client.query("INSERT INTO accounts (username,password_hash,secret_q,secret_a_hash,created_at,blocked,role,access_starts_on,access_expires_on,expiry_required) VALUES ($1,$2,$3,$4,NOW(),false,'user',$5,$6,$6::date IS NOT NULL) ON CONFLICT (username) DO NOTHING RETURNING username",[uid,hashPw(password),secretQ||'',secretA?hashPw(secretA):'',dates.accessStartsOn,dates.accessExpiresOn]);
         if(!created.rowCount){await client.query('ROLLBACK');return{success:false,error:'Username taken'};}
         await client.query("INSERT INTO user_data (username,data) VALUES ($1,$2::jsonb) ON CONFLICT (username) DO NOTHING",[uid,JSON.stringify({attempted:[],summaries:{},scores:{},history:{},stats:{totalAttempts:0,averageScore:0},email})]);
         await client.query('COMMIT');invalidatePracticeAccount(uid);return{success:true,user:{username:uid,role:'user'}};
@@ -1929,7 +1934,7 @@ const AuthAPI = {
     if (data.accounts[uid]) return { success: false, error: 'Username taken' };
     try{AccountEmail.availableJson(data,email,uid);}catch(error){if(error.code==='EMAIL_IN_USE')return{success:false,code:error.code,error:error.message};throw error;}
     data.accounts[uid] = {
-      username: uid, passwordHash: hashPw(password),
+      ...dates, expiryRequired:!!dates.accessExpiresOn, username: uid, passwordHash: hashPw(password),
       secretQ: secretQ || '', secretAHash: secretA ? hashPw(secretA) : '',
       createdAt: new Date().toISOString(), lastLogin: null,
       blocked: false, role: 'user'
@@ -2029,7 +2034,7 @@ const AuthAPI = {
         createdAt: a?.createdAt || null,
         lastLogin: a?.lastLogin || null,
         blocked: !!a?.blocked,
-        portalAccess: PortalAccess.state(a),
+        portalAccess: PortalAccess.state(a),expiryRequired:!!a?.expiryRequired,
         role: a?.role || (a ? 'user' : 'progress_only'),
         stats: {
           ...base,
@@ -2101,14 +2106,18 @@ const AuthAPI = {
   async setAccessDates(username,dates){
     const uid=canonicalUserId(username);
     if(USE_POSTGRES){
-      const result=await pgPool.query('UPDATE accounts SET access_starts_on=$1::date, access_expires_on=$2::date WHERE username=$3 RETURNING username',[dates.accessStartsOn,dates.accessExpiresOn,uid]);
-      if(!result.rowCount)return{success:false,error:'Login account not found.'};
+      const result=await pgPool.query('UPDATE accounts SET access_starts_on=$1::date, access_expires_on=$2::date WHERE username=$3 AND (NOT expiry_required OR $2::date IS NOT NULL) RETURNING username',[dates.accessStartsOn,dates.accessExpiresOn,uid]);
+      if(!result.rowCount){
+        if(!dates.accessExpiresOn&&(await pgPool.query('SELECT 1 FROM accounts WHERE username=$1 AND expiry_required',[uid])).rowCount)return{success:false,error:'Expiry date required.'};
+        return{success:false,error:'Login account not found.'};
+      }
       invalidatePracticeAccount(uid);
       return{success:true,username:uid,portalAccess:PortalAccess.state(dates)};
     }
     return serialAccountMutation(async()=>{
       const data=await this.readAccounts(),account=data.accounts[uid];
       if(!account)return{success:false,error:'Login account not found.'};
+      if(account.expiryRequired&&!dates.accessExpiresOn)return{success:false,error:'Expiry date required.'};
       Object.assign(account,dates);
       await StorageAPI.writeData(data);invalidatePracticeAccount(uid);
       return{success:true,username:uid,portalAccess:PortalAccess.state(account)};
@@ -3656,7 +3665,25 @@ app.post('/api/sync/:userId', requireSyncAuth, async (req, res) => {
 });
 
 // ═══ AUTH ROUTES ═══
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', (req,res)=>res.status(403).json({error:'Choose a portal plan or contact IPT Brisbane.'}));
+app.post('/api/admin/create-account',requireAdmin,async(req,res)=>{
+  const {username,password,email,startsOn,expiresOn}=req.body||{};
+  const error=AccountSecurity.credentialsError(username,password,{register:true,email});
+  if(error||!expiresOn)return res.status(400).json({error:error||'Expiry date required.'});
+  let dates;
+  try{dates=PortalAccess.validate(startsOn||null,expiresOn);}catch(e){return res.status(400).json({error:e.message});}
+  try{
+    const result=await AuthAPI.register(username,password,null,null,email,dates);
+    res.status(result.success?201:409).json(result);
+  }catch{res.status(503).json({error:'Account creation failed.'});}
+});
+app.get('/api/portal/access',async(req,res)=>{
+  const uid=verifySessionToken(req.headers['x-session-token']||'');
+  if(!uid)return res.sendStatus(401);
+  try{res.set('Cache-Control','no-store').json(PortalAccess.state(await getPracticeAccount(uid)));}
+  catch{res.sendStatus(503);}
+});
+if(process.env.NODE_ENV==='test')app.post('/api/test/seed-account', async (req, res) => {
   try {
     const { username, password, secretQ, secretA, email } = req.body||{};
     const validation=AccountSecurity.credentialsError(username,password,{register:true,email});if(validation)return res.status(400).json({success:false,error:validation});
@@ -3780,6 +3807,7 @@ app.get('/api/admin/session',requireAdmin,(req,res)=>res.set('Cache-Control','no
 const speakingAccess = require('./speaking-access').install(app, { pool:pgPool, directory:path.join(DATA_DIR,'speaking-access'),
   verify:token=>verifySessionToken(token)||verifyImpersonationToken(token), getAccount:getPracticeAccount, requireAdmin });
 
+require('./portal-billing').install(app,{pool:pgPool,hashPw,verifyPw,invalidate:invalidatePracticeAccount,initSpeaking:speakingAccess.initialise});
 app.get('/api/admin/users', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   try { res.json(await speakingAccess.decorate(await AuthAPI.listUsers())); }
@@ -6570,10 +6598,10 @@ async function getPracticeAccount(uid,{fresh=false}={}) {
   const started = Date.now();
   let account;
   if (USE_POSTGRES) {
-    const { rows } = await pgPool.query('SELECT username, blocked, role, created_at, session_version, access_starts_on::text AS "accessStartsOn", access_expires_on::text AS "accessExpiresOn" FROM accounts WHERE username = $1', [uid]);
+    const { rows } = await pgPool.query('SELECT username, blocked, role, created_at, paid_portal, session_version, access_starts_on::text AS "accessStartsOn", access_expires_on::text AS "accessExpiresOn" FROM accounts WHERE username = $1', [uid]);
     account = rows.length ? {
       username: rows[0].username,
-      blocked: !!rows[0].blocked,
+      paidPortal:rows[0].paid_portal, blocked: !!rows[0].blocked,
       role: rows[0].role || 'user',createdAt:rows[0].created_at?.toISOString()||null,sessionVersion:rows[0].session_version,
       accessStartsOn:rows[0].accessStartsOn,accessExpiresOn:rows[0].accessExpiresOn
     } : null;

@@ -24,7 +24,7 @@ const server = spawn(process.execPath, ['server.js'], {
   env: {
     ...process.env,
     PORT: String(port),
-    NODE_ENV: 'development',
+    NODE_ENV: 'test',
     RAILWAY_VOLUME_MOUNT_PATH: tempData,
     DISABLE_EXTERNAL_SPELLCHECK: '1',
     SKIP_PUPPETEER_WARMUP: '1',
@@ -76,7 +76,7 @@ async function main() {
   checkStudentAdminEntryRemoved();
   console.log('PASS  Student-facing admin entry removed');
   await waitForServer();
-  const registration=await fetch(base+'/api/auth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'offline-calibration',password:'Isolated-calibration-123',email:'calibration@example.test'})});
+  const registration=await fetch(base+'/api/test/seed-account',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'offline-calibration',password:'Isolated-calibration-123',email:'calibration@example.test'})});
   const account=await registration.json();assert(registration.ok&&account.success&&account.token,'Disposable calibration account could not sign in');calibrationToken=account.token;
   let failed = false;
   const calibrationPassages = passages.filter(p => p.officialCalibration);

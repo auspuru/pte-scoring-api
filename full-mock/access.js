@@ -11,7 +11,7 @@ function createPreviewAccess({ users = '', all = process.env.FULL_MOCK_PREVIEW_A
   return ({ account, uid, token }) => {
     const user = canonical(uid);
     if (!account || account.blocked || !user) return false;
-    return account.role === 'admin' || everyoneEnabled(all) || allowed.has(user) || canonical(verifyImpersonation(token)) === user;
+    return account.paidPortal === true || account.role === 'admin' || everyoneEnabled(all) || allowed.has(user) || canonical(verifyImpersonation(token)) === user;
   };
 }
 async function checkPreviewAccounts(users, query, { all = false } = {}) {

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),puppeteer=require('puppeteer');
 const {fixture}=require('./helpers/auth-server');const root=path.resolve(__dirname,'..');
 async function setup(t,extra={},holdRequest){
- const f=await fixture(t),username='ux-browser',password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:'ux@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
+ const f=await fixture(t),username='ux-browser',password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:'ux@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
  const login=(await f.request('/api/auth/login',{username,password})).body;
  const passages=(await f.request('/api/passages')).body.passages;const history=Array.from({length:43},(_,i)=>({text:'Saved synthetic summary number '+i+'.',timestamp:Date.now()-i*3600000,overall_score:80,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}}));
  const grouped={};history.forEach((row,i)=>(grouped[passages[Math.floor(i/10)].id]??=[]).push(row));

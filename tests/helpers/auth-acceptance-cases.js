@@ -2,9 +2,9 @@
 const assert=require('node:assert/strict');
 const account=(username,password='Original-pass-123')=>({username,password,email:username+'@example.test'});
 async function acceptance(t,f){
- const alice=(await f.request('/api/auth/register',account('auth-alice'))).body,bob=(await f.request('/api/auth/register',account('auth-bob'))).body;
+ const alice=(await f.request('/api/test/seed-account',account('auth-alice'))).body,bob=(await f.request('/api/test/seed-account',account('auth-bob'))).body;
  await t.test('Portal access dates persist, protect all old sessions and preserve saved work',async()=>{
-   const username='auth-dates',student=(await f.request('/api/auth/register',account(username))).body;
+   const username='auth-dates',student=(await f.request('/api/test/seed-account',account(username))).body;
    const route='/api/admin/access-dates',today=new Date(Date.now()+10*3600000).toISOString().slice(0,10);
    const day=offset=>new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
    const setting={username:' AUTH-DATES ',startsOn:day(1),expiresOn:day(2)};
@@ -40,8 +40,8 @@ async function acceptance(t,f){
  });
  await t.test('AUTH-03: an outgoing profile write cannot collide with the next account sign-in',async()=>{for(let i=0;i<8;i++){const results=await Promise.all([f.request('/api/sync/auth-bob',{summaries:{'1':{text:'Outgoing draft '+i,timestamp:new Date().toISOString()}}},bob.token),f.request('/api/auth/login',{username:'auth-alice',password:'Original-pass-123'})]);for(const result of results){assert.equal(result.status,200);assert.equal(result.body.success,true);}}assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).body.data.summaries['1'].text,'Outgoing draft 7');});
  await t.test('AUTH-08: profile reads reject anonymous and another account',async()=>{assert.equal((await f.request('/api/sync/auth-alice')).status,401);assert.equal((await f.request('/api/sync/auth-alice',undefined,bob.token)).status,403);});
- await t.test('AUTH-02: reject malformed fields and a duplicate account',async()=>{for(const body of [{}, {username:[],password:'Password123',email:'a@example.test'}, {...account('badpass'),password:[]}, account('u'.repeat(101)),account('oversized','a'.repeat(1025)),{...account('invalidmail'),email:'not-an-email'}])assert.equal((await f.request('/api/auth/register',body)).status,400);assert.equal((await f.request('/api/auth/register',account('auth-alice','Other-pass-123'))).body.success,false);});
- await t.test('AUTH-02: racing duplicate registrations create exactly one account',async()=>{const results=await Promise.all(['First-pass-123','Other-pass-123'].map(password=>f.request('/api/auth/register',account('auth-racing',password))));assert.equal(results.filter(r=>r.body.success).length,1);});
+ await t.test('AUTH-02: reject malformed fields and a duplicate account',async()=>{for(const body of [{}, {username:[],password:'Password123',email:'a@example.test'}, {...account('badpass'),password:[]}, account('u'.repeat(101)),account('oversized','a'.repeat(1025)),{...account('invalidmail'),email:'not-an-email'}])assert.equal((await f.request('/api/test/seed-account',body)).status,400);assert.equal((await f.request('/api/test/seed-account',account('auth-alice','Other-pass-123'))).body.success,false);});
+ await t.test('AUTH-02: racing duplicate registrations create exactly one account',async()=>{const results=await Promise.all(['First-pass-123','Other-pass-123'].map(password=>f.request('/api/test/seed-account',account('auth-racing',password))));assert.equal(results.filter(r=>r.body.success).length,1);});
  await t.test('AUTH-05: password changes revoke old sessions and renew the current session',async()=>{
    assert.equal((await f.request('/api/auth/change-password',{oldPassword:'wrong',newPassword:'Replacement-123'},alice.token)).body.success,false);
    assert.equal((await f.request('/api/sync/auth-alice',undefined,alice.token)).status,200,'A rejected change cannot revoke sessions');
@@ -54,7 +54,7 @@ async function acceptance(t,f){
  });
  await t.test('AUTH-06: a delivered reset token is single use, even concurrently',async()=>{await f.request('/api/auth/email-reset/request',{identifier:'auth-alice'});const token=new URL((await f.mail()).text.match(/https?:\/\/\S+/)[0]).searchParams.get('reset');const results=await Promise.all([1,2].map(i=>f.request('/api/auth/email-reset/complete',{token,newPassword:'Reset-password-'+i})));assert.equal(results.filter(r=>r.body.success).length,1);assert.equal((await f.request('/api/auth/email-reset/complete',{token,newPassword:'Repeated-pass-123'})).status,400);assert.equal((await f.request('/api/auth/reset-password',{})).status,410);assert.equal((await f.request('/api/sync/auth-alice',undefined,alice.token)).status,401);alice.token=(await f.request('/api/auth/login',{username:'auth-alice',password:'Reset-password-'+(results[0].body.success?1:2)})).body.token;assert(alice.token);});
  await t.test('Administrative resets revoke existing sessions',async()=>{
-   const username='auth-admin-reset',student=(await f.request('/api/auth/register',account(username))).body;
+   const username='auth-admin-reset',student=(await f.request('/api/test/seed-account',account(username))).body;
    await f.request('/api/sync/'+username,{essayDraft:{essayText:'Preserved response',updatedAt:Date.now()}},student.token);
    assert.equal((await f.request('/api/admin/reset-password',{username,newPassword:'Admin-reset-123'},null,true)).body.success,true);
    assert.equal((await f.request('/api/sync/'+username,undefined,student.token)).status,401);
@@ -62,7 +62,7 @@ async function acceptance(t,f){
    assert.equal((await f.request('/api/sync/'+username,undefined,renewed.token)).body.data.essayDraft.essayText,'Preserved response');
  });
  await t.test('Legacy session tokens remain valid until their account credentials change',async()=>{
-   const crypto=require('node:crypto'),username='auth-legacy-session';await f.request('/api/auth/register',account(username));
+   const crypto=require('node:crypto'),username='auth-legacy-session';await f.request('/api/test/seed-account',account(username));
    const payload=username+'|'+(Date.now()+30*86400000),secret=crypto.createHash('sha256').update('session:isolated-auth-test-session').digest();
    const token=Buffer.from(payload).toString('base64')+'.'+crypto.createHmac('sha256',secret).update(payload).digest('hex');
    assert.equal((await f.request('/api/sync/'+username,undefined,token)).status,200);
@@ -78,7 +78,7 @@ async function acceptance(t,f){
    assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':bob.token}})).status,200);assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording')).status,401);assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':alice.token}})).status,403);
    await f.request('/api/admin/block-user',{username:'auth-bob',blocked:true},null,true);
    assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording',{headers:{'x-session-token':bob.token}})).status,403);
-   assert.equal((await f.request('/api/essay/grade',{question:'A question',essay:'A response'},bob.token)).status,403);await f.request('/api/admin/delete-user',{username:'auth-bob'},null,true);assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording?token='+encodeURIComponent(bob.token))).status,403);await f.request('/api/auth/register',account('auth-bob'));assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).status,403,'A recreated username cannot reactivate the original token');
+   assert.equal((await f.request('/api/essay/grade',{question:'A question',essay:'A response'},bob.token)).status,403);await f.request('/api/admin/delete-user',{username:'auth-bob'},null,true);assert.equal((await fetch(f.base+'/api/speaking/attempts/'+id+'/recording?token='+encodeURIComponent(bob.token))).status,403);await f.request('/api/test/seed-account',account('auth-bob'));assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).status,403,'A recreated username cannot reactivate the original token');
  });
  await t.test('AUTH-07: blocking denies old profile tokens and deleting cannot recreate data',async()=>{await f.request('/api/admin/block-user',{username:'auth-bob',blocked:true},null,true);assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).status,403);assert.equal((await f.request('/api/sync/auth-bob',{essayDraft:{essayText:'must not save',updatedAt:Date.now()}},bob.token)).status,403);await f.request('/api/admin/delete-user',{username:'auth-bob'},null,true);assert.equal((await f.request('/api/sync/auth-bob',undefined,bob.token)).status,403);});
 }

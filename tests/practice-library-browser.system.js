@@ -68,7 +68,7 @@ async function checkQuestionSearch(page, route){
 
 test('All five Reading tasks find pasted passages at 390px', {timeout:90000}, async t=>{
  const f=await fixture(t),username='reading-passage-mobile',password='Synthetic-pass-123';
- assert.equal((await f.request('/api/auth/register',{username,password,email:username+'@example.test'})).body.success,true);
+ assert.equal((await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'})).body.success,true);
  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});
  t.after(()=>browser.close());
  const page=await browser.newPage();
@@ -93,7 +93,7 @@ test('All five Reading tasks find pasted passages at 390px', {timeout:90000}, as
 
 for(const width of [1366,1920])test('Unified practice library '+width+'px: all 21 tasks fill the desktop and fresh responses preserve saved work',{timeout:150000},async t=>{
  const f=await fixture(t),username='library-review',password='Synthetic-pass-123';
- const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});assert.equal(registration.body.success,true);
+ const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});assert.equal(registration.body.success,true);
  assert.equal((await f.request('/api/admin/speaking-access',{username,enabled:true},null,true)).status,200);
  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:900});page.setDefaultTimeout(30000);const errors=[],grades=[];
@@ -251,7 +251,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
 
 
 test('Essay and SWT question lists show the newest score and recognise a legacy prompt identity',{timeout:90000},async t=>{
- const f=await fixture(t),username='question-list-scores',password='Synthetic-pass-123';const registration=await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const f=await fixture(t),username='question-list-scores',password='Synthetic-pass-123';const registration=await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width:1366,height:900});
  await page.setRequestInterception(true);
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());

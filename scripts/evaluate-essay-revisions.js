@@ -22,7 +22,7 @@ async function main(){
   return {status:r.status,body:await r.json()};
  }
  async function register(suffix){const username='revisionqa_'+Date.now()+'_'+suffix;
-  const r=await request('/api/auth/register',{username,password:randomBytes(24).toString('base64url')});assert.equal(r.status,200);assert(r.body.token);return {username,token:r.body.token};}
+  const r=await request('/api/test/seed-account',{username,email:username+'@example.test',password:randomBytes(24).toString('base64url')});assert.equal(r.status,200);assert(r.body.token);return {username,token:r.body.token};}
  const owner=await register('a'),other=await register('b');
  const original={...F.scope(preview.examples.find(c=>c.id===fixture.id).assessment,{attemptId:'qa_original'}),id:'qa_original',type:'essay',date:Date.now(),questionText:fixture.question,essayText:fixture.essay};
  const path='/api/sync/'+owner.username;

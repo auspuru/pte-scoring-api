@@ -24,7 +24,7 @@ test('Practice flags share only report totals and preserve SWT numbering across 
   });
   const password = 'Synthetic-pass-123';
   async function account(username) {
-    const registration = await f.request('/api/auth/register', { username, password, email: username + '@example.test' });
+    const registration = await f.request('/api/test/seed-account', { username, password, email: username + '@example.test' });
     assert.equal(registration.body.success, true);
     return registration.body.token;
   }

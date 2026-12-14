@@ -450,6 +450,7 @@ tr:hover td { background: var(--surface-dim); }
     </div>
     <div class="admin-top-actions">
       <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">☀️</button>
+      <button class="btn-sm" onclick="document.getElementById('createStudent').showModal()">Create account</button>
       <button class="btn-sm" onclick="loadUsers()">Refresh</button>
       <button class="btn-sm" onclick="adminLogout()">Sign Out</button>
     </div>
@@ -511,7 +512,7 @@ tr:hover td { background: var(--surface-dim); }
   <form id="accessDatesForm">
     <h3 id="accessDatesTitle">Portal access dates</h3>
     <p>Account: <strong id="accessDatesUser"></strong></p>
-    <p id="accessDatesHelp">Dates use Brisbane time. Access stays available through the expiry date and ends at midnight. Leave the start date blank for immediate access, or the expiry date blank for no expiry.</p>
+    <p id="accessDatesHelp">Dates use Brisbane time. Access stays available through the expiry date and ends at midnight. Leave the start date blank for immediate access, or keep the expiry blank for eligible existing accounts.</p>
     <label for="accessStartsOn">Start date (optional)</label>
     <input type="date" id="accessStartsOn" min="1900-01-01" max="9999-12-31">
     <label for="accessExpiresOn">Expiry date (optional)</label>
@@ -654,6 +655,17 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
 function escH(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
 function fmtDate(d){if(!d)return '—';const dt=new Date(d);return dt.toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'2-digit'});}
 
+async function createStudentAccount(event){
+  event.preventDefault();
+  const form=event.target,message=form.querySelector('[role=alert]');
+  message.textContent='';
+  try{
+    const r=await fetch(API+'/api/admin/create-account',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':adminKey},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+    const result=await r.json();
+    if(!result.success){message.textContent=result.error;return;}
+    form.reset();form.closest('dialog').close();toast('Account created');loadUsers();
+  }catch{message.textContent='Unable to create account. Please retry.';}
+}
 async function loadUsers(){
   const r=await fetch(API+'/api/admin/users',{headers:{'x-admin-key':adminKey},cache:'no-store'});
   if(!r.ok){const e=new Error('Failed to load users (HTTP '+r.status+')');e.is403=r.status===403;throw e;}
@@ -759,6 +771,8 @@ function showAccessDates(username){
   dialog.dataset.username=username;
   document.getElementById('accessDatesUser').textContent=username;
   document.getElementById('accessStartsOn').value=user.portalAccess?.startsOn||'';
+  document.getElementById('accessExpiresOn').required=!!user.expiryRequired;
+  document.querySelector('label[for="accessExpiresOn"]').textContent=user.expiryRequired?'Expiry date (required)':'Expiry date (optional)';
   document.getElementById('accessExpiresOn').value=user.portalAccess?.expiresOn||'';
   document.getElementById('accessDatesMsg').hidden=true;
   dialog.showModal();document.getElementById('accessStartsOn').focus();
@@ -1466,5 +1480,16 @@ document.addEventListener('DOMContentLoaded', updateThemeToggles);
 <script src="/admin-azure-reassessment.js?v=sha256-22fb628bc8d5"></script>
 <script src="/admin-full-mock-recovery.js?v=sha256-a614146af662"></script>
 <script src="/admin-mock-recovery.js?v=sha256-4c5da7715d41"></script>
+<dialog id="createStudent" style="margin:auto;border:0;border-radius:16px;padding:24px;width:min(90vw,380px)">
+<form onsubmit="createStudentAccount(event)" style="display:grid;gap:14px">
+<h2>Create student account</h2>
+<label>Username <input name="username" required autocomplete="off"></label>
+<label>Email <input name="email" type="email" required></label>
+<label>Password <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+<label>Expiry date (Brisbane) <input type="date" name="expiresOn" required></label>
+<div role="alert"></div>
+<button class="btn-sm" type="submit">Create account</button>
+<button class="btn-sm" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+</form></dialog>
 </body>
 </html>

@@ -46,7 +46,7 @@ test('Listening reports use the existing Listening profile and hold every missin
  state.paperHash='0'.repeat(64);assert.throws(()=>aggregation.aggregate(paper,state),{status:503});
 });
 test('New Listening starts expose all three papers and retain separate readable earlier attempts',{timeout:30000},async t=>{
- const f=await fixture(t),created=(await f.request('/api/auth/register',{username:'listening-student',password:'Listening-pass-123',email:'listening-student@example.test'})).body;
+ const f=await fixture(t),created=(await f.request('/api/test/seed-account',{username:'listening-student',password:'Listening-pass-123',email:'listening-student@example.test'})).body;
  const token=created.token,catalog=await f.request('/api/listening-mocks/catalog',undefined,token);
  assert.equal(catalog.status,200);assert.equal(catalog.body.papers.length,3);assert(catalog.body.papers.every(p=>p.questionCount===34&&p.taskTypeCount===12));
  assert.equal((await f.request('/api/listening-mocks/attempts')).status,401);

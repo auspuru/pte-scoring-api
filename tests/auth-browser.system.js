@@ -12,7 +12,7 @@ async function isolateBrowserRequests(page,base){
 test('Staff username and password sign-in survives reload and signs out on desktop and mobile',{timeout:60000},async t=>{
  require('node:fs').mkdirSync(require('node:path').join(__dirname,'../.cache'),{recursive:true});
  const f=await fixture(t,{staffUsers:'staff-browser'}),password='Staff-browser-pass-123';
- await f.request('/api/auth/register',{username:'staff-browser',password,email:'staff-browser@example.test'});
+ await f.request('/api/test/seed-account',{username:'staff-browser',password,email:'staff-browser@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const [name,width] of [['desktop',1363],['mobile',390]]){
   const page=await browser.newPage();await page.setViewport({width,height:900});await page.goto(f.base+'/admin');
@@ -27,13 +27,14 @@ test('Staff username and password sign-in survives reload and signs out on deskt
   assert.equal((await page.goto(f.base+'/api/admin/users')).status(),403);await page.close();
  }
 });
-test('Duplicate-email sign-up remains recoverable through the real Forgot password screens',{timeout:60000},async t=>{
+test('Existing accounts remain recoverable through the real Forgot password screens',{timeout:60000},async t=>{
  const f=await fixture(t),username='email-browser',password='Original-pass-123';
- const original=(await f.request('/api/auth/register',{username,password,email:'email-browser@example.test'})).body;
+ const original=(await f.request('/api/test/seed-account',{username,password,email:'email-browser@example.test'})).body;
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width:390,height:900});await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});
- await page.evaluate(()=>toggleSignupMode(true));await page.type('#regUsername','duplicate-email-browser');await page.type('#regEmail','EMAIL-BROWSER@example.test');await page.type('#regPassword',password);await page.click('#regSubmitBtn');
- await page.waitForSelector('#registerError.show');assert.match(await page.$eval('#registerError',e=>e.textContent),/already uses this email.*Forgot password/);assert.equal(await page.$eval('#regSubmitBtn',e=>e.disabled),false);
+ await page.evaluate(()=>toggleSignupMode(true));await page.waitForSelector('#regSubmitBtn',{visible:true});
+ assert.match(await page.$eval('#regSubmitBtn',e=>e.textContent),/Stripe/);
+ await page.evaluate(()=>toggleSignupMode(false));
  await page.evaluate(()=>toggleForgotPasswordMode(true));await page.type('#forgotUsername',username);await page.click('#forgotStep1Btn');
  await page.waitForFunction(()=>document.getElementById('forgotPasswordNotice')?.textContent.includes('check your email'));
  const link=(await f.mail()).text.match(/https?:\/\/\S+/)[0];await page.goto(link);await page.waitForSelector('#emailResetPassword',{visible:true});
@@ -45,7 +46,7 @@ test('Duplicate-email sign-up remains recoverable through the real Forgot passwo
 });
 test('Password changes renew browser authentication, revoke older sessions and retain saved drafts',{timeout:60000},async t=>{
  const f=await fixture(t),username='password-browser',password='Original-pass-123';
- const registered=(await f.request('/api/auth/register',{username,password,email:'password-browser@example.test'})).body;
+ const registered=(await f.request('/api/test/seed-account',{username,password,email:'password-browser@example.test'})).body;
  await f.request('/api/sync/'+username,{essayDraft:{essayText:'A retained synthetic draft',updatedAt:Date.now()}},registered.token);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width:390,height:900});
@@ -72,7 +73,7 @@ test('Password changes renew browser authentication, revoke older sessions and r
  await page.reload();await ready();assert.equal(await page.evaluate(()=>currentUserId),username);
 });
 test('My Progress opens without a failure warning when Speaking access is intentionally disabled',{timeout:30000},async t=>{
- const f=await fixture(t),username='progress-restricted';await f.request('/api/auth/register',{username,password:'Original-pass-123',email:'progress-restricted@example.test'});
+ const f=await fixture(t),username='progress-restricted';await f.request('/api/test/seed-account',{username,password:'Original-pass-123',email:'progress-restricted@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});await page.type('#loginUsername',username);await page.type('#loginPassword','Original-pass-123');await page.click('#loginSubmitBtn');
  await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
@@ -84,7 +85,7 @@ test('Admins can set and extend portal access dates when granting access on desk
  const errors=[];
  for(const width of [390,1440]){
   const page=await browser.newPage();page.on('pageerror',error=>errors.push(error.message));
-  const username='access-browser-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+  const username='access-browser-'+width,password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
   await page.setViewport({width,height:900});await page.goto(f.base+'/admin');
   if(await page.$eval('#dashboard',e=>getComputedStyle(e).display==='none')){await page.type('#adminKeyInput','isolated-auth-test-admin');await page.click('#authCard > button');}
   await page.waitForSelector('#dashboard',{visible:true});await page.type('[aria-label="Search users"]',username);
@@ -149,7 +150,7 @@ test('Admin sign-in controls remain separate and usable in both themes at mobile
  assert.deepEqual(errors,[]);
 });
 test('AUTH-01/03/04: real login, keyboard double-submit and expired-session draft recovery',{timeout:60000},async t=>{
- const f=await fixture(t);await f.request('/api/auth/register',{username:'browser-alice',password:'Password123',email:'alice@example.test'});await f.request('/api/auth/register',{username:'browser-bob',password:'Password123',email:'bob@example.test'});
+ const f=await fixture(t);await f.request('/api/test/seed-account',{username:'browser-alice',password:'Password123',email:'alice@example.test'});await f.request('/api/test/seed-account',{username:'browser-bob',password:'Password123',email:'bob@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();const diagnostics=[];page.on('pageerror',error=>diagnostics.push(error.message));page.on('response',async response=>{if(response.url().includes('/api/auth/')){try{const body=await response.json();diagnostics.push({status:response.status(),route:new URL(response.url()).pathname,success:body.success,error:body.error});}catch{}}});t.after(()=>{if(t.failed)console.error('Isolated auth browser diagnostics',JSON.stringify(diagnostics));});let logins=0;page.on('request',r=>{if(r.url().endsWith('/api/auth/login')&&r.method()==='POST')logins++;});
  async function workspace(stage){try{await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'),{timeout:15000});}catch(error){const state=await page.evaluate(()=>({login:document.getElementById('loginScreen')?.style.display,shell:document.getElementById('appShell')?.style.display,error:document.getElementById('loginError')?.textContent,disabled:document.getElementById('loginSubmitBtn')?.disabled,loading:!document.getElementById('loadingVeil')?.classList.contains('hidden'),passwordLength:document.getElementById('loginPassword')?.value.length,user:document.getElementById('loginUsername')?.value}));throw Error(stage+': '+JSON.stringify({state,diagnostics}),{cause:error});}}
  await isolateBrowserRequests(page,f.base);
@@ -168,7 +169,7 @@ test('SWT practice submits with the signed-in session after login and reload',{t
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const [width,reload] of [[1365,false],[390,true]]){
   const username='swt-browser-'+width,password='Synthetic-pass-123';
-  await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+  await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
   const context=await browser.createBrowserContext();
   const page=await context.newPage();await page.setViewport({width,height:900});
   await isolateBrowserRequests(page,f.base);
@@ -207,7 +208,7 @@ test('SWT practice submits with the signed-in session after login and reload',{t
 });
 
 test('Staff recovery inspects one owned attempt and retries only its missing content',{timeout:60000},async t=>{
- const f=await fixture(t),username='recovery-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'recovery@example.test'});
+ const f=await fixture(t),username='recovery-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'recovery@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width:390,height:900});
  const id='006d4971-2ad3-4f14-8e2a-0ea3ed450bdd',path='/api/admin/speaking-mocks/'+username+'/'+id+'/scoring',repairs=[];let queued=false;
@@ -228,7 +229,7 @@ test('Staff recovery inspects one owned attempt and retries only its missing con
  assert.equal(await page.$$eval('[data-mock-stage]',els=>els.length),0);
 });
 test('Staff releases the final failed Repeat Sentence or ASQ with one explicit exclusion on mobile and desktop',{timeout:90000},async t=>{
- const f=await fixture(t),username='rs-release-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'rs-release@example.test'});
+ const f=await fixture(t),username='rs-release-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'rs-release@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const mode of ['delivery','transcription'])for(const width of [390,1440]){
   const transcription=mode==='transcription',number=transcription?28:16,qid=transcription?'saved-asq-28':'saved-rs-16',action=transcription?'[data-full-exclude-transcription]':'[data-full-exclude-delivery]',confirmation=transcription?'[data-full-transcription-confirm]':'[data-full-instructor-confirm]';
@@ -254,7 +255,7 @@ test('Staff releases the final failed Repeat Sentence or ASQ with one explicit e
  }
 });
 test('Staff releases the final unreached Speaking question with zero credit on mobile and desktop',{timeout:60000},async t=>{
- const f=await fixture(t),username='deadline-release-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'deadline-release@example.test'});
+ const f=await fixture(t),username='deadline-release-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'deadline-release@example.test'});
  const store=require('../writing-lab-store').createStore(null,require('node:path').join(f.directory,'speaking-mock'),{table:'speaking_mock_attempts'});
  const {attempt}=require('./helpers/speaking-deadline-zero-fixture'),report=require('../speaking-mock-report');
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
@@ -290,7 +291,7 @@ test('Staff releases the final unreached Speaking question with zero credit on m
  }
 });
 test('Staff analyses missing mock results twice and keeps unresolved Speaking scores pending on mobile and desktop',{timeout:60000},async t=>{
- const f=await fixture(t),username='review-publish-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'review-publish@example.test'});
+ const f=await fixture(t),username='review-publish-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'review-publish@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440])for(const engine of ['speaking','full']){
   const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -325,7 +326,7 @@ test('Staff analyses missing mock results twice and keeps unresolved Speaking sc
 });
 
 test('User detail opens on one click and stale requests cannot replace scoring controls on mobile and desktop',{timeout:60000},async t=>{
- const f=await fixture(t),username='detail-request-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'detail-request@example.test'});
+ const f=await fixture(t),username='detail-request-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'detail-request@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440]){
   const page=await browser.newPage();await page.setViewport({width,height:900});const pending=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -357,7 +358,7 @@ test('User detail opens on one click and stale requests cannot replace scoring c
 });
 
 test('Staff publishes confirmed timed-out Speaking answers as zero on desktop and mobile through protected routes',{timeout:60000},async t=>{
- const f=await fixture(t),username='deadline-zero-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:username+'@example.test'});
+ const f=await fixture(t),username='deadline-zero-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:username+'@example.test'});
  const store=require('../writing-lab-store').createStore(null,require('node:path').join(f.directory,'speaking-mock'),{table:'speaking_mock_attempts'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440]){
@@ -383,7 +384,7 @@ test('Staff publishes confirmed timed-out Speaking answers as zero on desktop an
  }
 });
 test('Staff reviews Azure replacement scores and publishes separately on mobile and desktop',{timeout:60000},async t=>{
- const f=await fixture(t),username='azure-review-browser';await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:'azure-review@example.test'});
+ const f=await fixture(t),username='azure-review-browser';await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:'azure-review@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  for(const width of [390,1440]){
   const page=await browser.newPage();await page.setViewport({width,height:900});const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -404,7 +405,7 @@ test('Staff reviews Azure replacement scores and publishes separately on mobile 
 
 test('Staff chooses current Full Mock Speaking scoring and reviews it before publishing on mobile and desktop',{timeout:60000},async t=>{
  const f=await fixture(t),username='current-full-mock-browser';
- await f.request('/api/auth/register',{username,password:'Synthetic-pass-123',email:username+'@example.test'});
+ await f.request('/api/test/seed-account',{username,password:'Synthetic-pass-123',email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});
  t.after(()=>browser.close());
  for(const width of [390,1440]){

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),puppeteer=require('puppeteer'),{fixture}=require('./helpers/auth-server');
 for(const width of [1363,390,320])test('Practice choices are usable before slow metadata arrives at '+width+'px',{timeout:45000},async t=>{
  const f=await fixture(t),username='practice-loading-'+width,password='Synthetic-pass-123';
- await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:900});await page.setCacheEnabled(false);
  await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.click('#loginSubmitBtn');
@@ -27,7 +27,7 @@ for(const width of [1363,390,320])test('Practice choices are usable before slow 
  console.log('Practice choices '+width+'px: '+Math.round(initial.elapsed)+'ms before metadata');
 });
 for(const width of [1363,390,320])test('SWT question selection opens an unobstructed passage and summary at '+width+'px',{timeout:45000},async t=>{
- const f=await fixture(t),username='swt-layout-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const f=await fixture(t),username='swt-layout-'+width,password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:900});await page.goto(f.base);await page.waitForSelector('#loginUsername',{visible:true});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.click('#loginSubmitBtn');
  await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
@@ -41,7 +41,7 @@ for(const width of [1363,390,320])test('SWT question selection opens an unobstru
  const fs=require('node:fs/promises'),path=require('node:path');await fs.mkdir(path.resolve(__dirname,'../.cache'),{recursive:true});await page.screenshot({path:path.resolve(__dirname,'../.cache/swt-practice-'+width+'.png')});
 });
 for(const width of [1363,390,320])test('My Progress shows cached saved work before slow cloud requests at '+width+'px',{timeout:45000},async t=>{
- const f=await fixture(t),username='progress-fast-'+width,password='Synthetic-pass-123';const login=(await f.request('/api/auth/register',{username,password,email:username+'@example.test'})).body;
+ const f=await fixture(t),username='progress-fast-'+width,password='Synthetic-pass-123';const login=(await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'})).body;
  const passage=(await f.request('/api/passages')).body.passages[0],timestamp=1700000000000;
  await f.request('/api/sync/'+username,{history:{[passage.id]:[{text:'A cached summary.',timestamp,overall_score:80,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}}]}},login.token);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());

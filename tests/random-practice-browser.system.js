@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {fixture}=require('./helpers/auth-server'),pool=require('../random-practice').pools().wfd;
 for(const [width,curated] of [[1366,false],[390,false],[1366,true]])test((curated?'Curated':'Random')+' single-task sets select on the server, score dictation and restore saved results at '+width+'px',{timeout:90000},async t=>{
   const f=await fixture(t),username='practice-set-'+width,password='Synthetic-test-123';
-  assert.equal((await f.request('/api/auth/register',{username,password,email:username+'@example.test'})).status,200);
+  assert.equal((await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'})).status,200);
   if(curated){
     const login=await f.request('/api/auth/login',{username,password});
     assert.equal(login.status,200);

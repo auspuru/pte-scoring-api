@@ -57,6 +57,6 @@ function install(app, { pool, directory, verify, getAccount, requireAdmin }) {
       res.json({success:true,username:uid,speakingAccess:enabled});
     } catch {res.status(503).json({error:'Speaking access could not be saved. Please retry.'});}
   });
-  return {allowed:check,decorate:async users=>{const values=await overrides();return users.map(u=>({...u,speakingAccess:u.hasAccount!==false && (values.has(u.username)?values.get(u.username):allowed(u.username))}));}};
+  return {initialise,allowed:check,decorate:async users=>{const values=await overrides();return users.map(u=>({...u,speakingAccess:u.hasAccount!==false && (values.has(u.username)?values.get(u.username):allowed(u.username))}));}};
 }
 module.exports={allowed,gate,install};

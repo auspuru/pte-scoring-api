@@ -16,7 +16,12 @@ async function login(ev){
   clear('loginError');if(btn){btn.disabled=true;btn.textContent='Signing in…';}
   try{
     const r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},signal:job.controller.signal,body:JSON.stringify({username:u,password})});
-    const d=await r.json().catch(()=>({}));if(!current(job))return;if(!r.ok||!d.success||!d.token)throw new Error(d.error||'Unable to sign in. Please try again.');
+    const d=await r.json().catch(()=>({}));if(!current(job))return;if(d.code==='PORTAL_ACCESS_EXPIRED'&&typeof window.setRenewal==='function'){
+      window.toggleSignupMode(true);window.setRenewal(true);
+      document.getElementById('regUsername').value=u;
+      error('registerError',d.error+' Renew below to keep your history.');
+    }
+    if(!r.ok||!d.success||!d.token)throw new Error(d.error||'Unable to sign in. Please try again.');
     const uid=String(d.user?.username||u).trim().toLowerCase();store('pte_user_id',uid);store('pte_session_token',d.token);
     const pw=document.getElementById('loginPassword');if(pw)pw.value='';if(btn)btn.textContent='Signed in · Loading workspace…';
     if(typeof window.enterApp==='function')location.reload();

@@ -646,6 +646,7 @@ function mergePracticeDeletedClient(serverDeleted, localDeleted) {
 //  AUTH FLOW
 // ============================================================
 function showLogin() {
+  document.getElementById('expiryReminder')?.close();
   if (portalWorkspace) portalWorkspace.reset();
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('appShell').style.display = 'none';
@@ -654,6 +655,7 @@ function showLogin() {
 function hideLogin() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appShell').style.display = 'grid';
+  checkPortalExpiry();
   document.body.style.overflow = '';
 }
 
@@ -734,6 +736,12 @@ async function handleLoginSubmit(ev) {
     d = await r.json().catch(() => null);
     if (revision !== authFlowRevision) return;
     if (!r.ok || !d || !d.success) {
+      if(d?.code==='PORTAL_ACCESS_EXPIRED'){
+        toggleSignupMode(true);
+        setRenewal(true);
+        document.getElementById('regUsername').value=u;
+        showRegisterError(d.error+' Renew below to keep your history.');
+      }
       showLoginError(d?.error || (r.ok ? 'Login failed.' : 'Unable to sign in. Please try again.'));
       btn.disabled = false;
       btn.textContent = 'Sign in';
@@ -769,76 +777,68 @@ async function handleLoginSubmit(ev) {
   }
 }
 
-async function handleRegisterSubmit(ev) {
-  ev.preventDefault();if(document.getElementById('regSubmitBtn')?.disabled)return;
-  const revision = ++authFlowRevision;
-  const u = document.getElementById('regUsername').value.trim();
-  const email = document.getElementById('regEmail').value.trim();
-  const pw = document.getElementById('regPassword').value;
-  const sq = document.getElementById('regSecretQ')?.value || '';
-  const sa = document.getElementById('regSecretA')?.value.trim() || '';
-  const btn = document.getElementById('regSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Creating account...';
-  hideRegisterError();
-
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    showRegisterError('Please enter a valid email address.');
-    btn.disabled = false;
-    btn.textContent = 'Create account';
-    return;
-  }
-  if (email.toLowerCase().endsWith('@ptewriting.com')) {
-    showRegisterError('Cannot use a @ptewriting.com email address.');
-    btn.disabled = false;
-    btn.textContent = 'Create account';
-    return;
-  }
-
-  let d = null;
-  try {
-    const r = await fetch(API_URL+'/api/auth/register',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      signal:AbortSignal.timeout(20000),body:JSON.stringify({username:u,password:pw,secretQ:sq,secretA:sa,email:email})
-    });
-    d = await r.json().catch(() => null);
-    if (revision !== authFlowRevision) return;
-    if (!r.ok || !d || !d.success) {
-      showRegisterError(d?.error || (r.ok ? 'Registration failed.' : 'Unable to create account. Please try again.'));
-      btn.disabled = false;
-      btn.textContent = 'Create account';
-      return;
-    }
-    if (!d.token) {
-      showRegisterError('Your account was created, but a sign-in session could not be created. Please sign in.');
-      btn.disabled = false;
-      btn.textContent = 'Create account';
-      return;
-    }
-  } catch(e) {
-    if (revision !== authFlowRevision) return;
-    console.error('[auth] Registration request failed:', e);
-    showRegisterError('Connection error. Try again.');
-    btn.disabled = false;
-    btn.textContent = 'Create account';
-    return;
-  }
-
-  sessionToken = d.token;
-  setAuthStorageValue('pte_session_token', d.token);
-  try {
-    await enterApp(d.user?.username || canonicalClientUserId(u));
-  } catch (e) {
-    if (revision !== authFlowRevision) return;
-    console.error('[auth] Workspace failed after successful registration:', e);
-    showLoading(false);
-    showLogin();
-    showRegisterError('Account created successfully, but the workspace could not finish loading. Refresh this page to continue.');
-    btn.disabled = false;
-    btn.textContent = 'Create account';
-  }
+function setRenewal(renew){
+  document.getElementById('renewPlan').checked=renew;
+  const email=document.getElementById('regEmail');
+  email.disabled=renew;
+  email.parentElement.hidden=renew;
+  document.getElementById('regPassword').autocomplete=renew?'current-password':'new-password';
 }
+async function handleRegisterSubmit(ev){
+  ev.preventDefault();
+  const btn=document.getElementById('regSubmitBtn');
+  if(btn.disabled)return;
+  btn.disabled=true;
+  hideRegisterError();
+  const value=id=>document.getElementById(id).value;
+  try{
+    const response=await fetch(API_URL+'/api/portal/checkout',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:value('regUsername'),password:value('regPassword'),email:value('regEmail'),
+        renew:document.getElementById('renewPlan').checked,plan:ev.target.elements.plan.value})});
+    const data=await response.json();
+    if(data.url)location.assign(data.url);
+    else showRegisterError(data.error||'Unable to start checkout.');
+  }catch{showRegisterError('Unable to start checkout. Please try again.');}
+  finally{btn.disabled=false;}
+}
+let reminderShown='';
+async function checkPortalExpiry(){
+  const token=sessionToken,uid=currentUserId;
+  if(!uid||!token||document.hidden||document.getElementById('appShell').style.display==='none')return;
+  const today=new Date(Date.now()+36000000).toISOString().slice(0,10);
+  const key='ipt-expiry:'+uid;
+  if(reminderShown===key+today)return;
+  try{if(localStorage.getItem(key)===today)return;}catch{}
+  try{
+    const r=await fetch(API_URL+'/api/portal/access',{headers:{'x-session-token':token}});
+    if(!r.ok)return;
+    const {expiresOn}=await r.json();
+    const days=(Date.parse(expiresOn)-Date.parse(today))/86400000;
+    if(!expiresOn||days<0||days>=7||token!==sessionToken||uid!==currentUserId)return;
+    document.getElementById('expiryDate').textContent='Your access ends on '+new Date(expiresOn).toLocaleDateString('en-AU',{dateStyle:'long',timeZone:'UTC'})+' (Brisbane time).';
+    document.getElementById('expiryReminder').showModal();
+    reminderShown=key+today;
+    localStorage.setItem(key,today);
+  }catch{}
+}
+setInterval(checkPortalExpiry,15*60*1000);
+document.addEventListener('visibilitychange',checkPortalExpiry);
+window.addEventListener('load',async()=>{
+  const params=new URLSearchParams(location.search);
+  if(params.get('portal')==='cancelled')showLoginError('Checkout cancelled. No payment was made.');
+  const order=params.get('order');
+  if(params.get('portal')!=='paid'||!order)return;
+  showLoginError('Checking payment with Stripe…');
+  for(let i=0;i<12;i++){
+    try{
+      const r=await fetch(API_URL+'/api/portal/order/'+encodeURIComponent(order));
+      const {expiresOn}=await r.json();
+      if(expiresOn){showLoginError('Payment confirmed. Sign in to practise through '+expiresOn+'.');return;}
+    }catch{}
+    await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+  showLoginError('Payment confirmation pending. Please contact IPT Brisbane before paying again.');
+});
 
 function signOutUser() { signOut(); }
 

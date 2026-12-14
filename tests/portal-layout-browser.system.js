@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),puppeteer=require('puppeteer');
 const {fixture}=require('./helpers/auth-server');const root=path.resolve(__dirname,'..');
 for(const width of [1363,1920,390,320])test('Approved layout '+width+'px: native navigation, question controls and unchanged IPT-branded report',{timeout:90000},async t=>{
- const f=await fixture(t),username='portal-layout-browser',password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:'layout@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
+ const f=await fixture(t),username='portal-layout-browser',password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:'layout@example.test'});await f.request('/api/admin/speaking-access',{username,enabled:true},undefined,true);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});t.after(()=>browser.close());
  const page=await browser.newPage();await page.setViewport({width,height:950});await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);const errors=[],grades=[],submissions=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{
@@ -71,7 +71,7 @@ await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot(
 });
 
 for(const [width,height] of [[1280,720],[1366,768],[1920,1080],[1024,768]])test('PC SWT keeps passage, editor and controls in view '+width+'x'+height,{timeout:60000},async t=>{
- const f=await fixture(t),username='desktop-swt-'+width,password='Synthetic-pass-123';await f.request('/api/auth/register',{username,password,email:username+'@example.test'});
+ const f=await fixture(t),username='desktop-swt-'+width,password='Synthetic-pass-123';await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width,height});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setRequestInterception(true);
  page.on('request',request=>{

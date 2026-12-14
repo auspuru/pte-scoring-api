@@ -125,7 +125,7 @@ test('the portal lookup route requires a session and serves a shared saved entry
   });
   await service(lookup);
   for (const username of ['reading-first', 'reading-second']) {
-    const registration = await f.request('/api/auth/register', {
+    const registration = await f.request('/api/test/seed-account', {
       username, email: username + '@example.test', password: 'Test-pass-123'
     });
     assert.equal(registration.body.success, true);
@@ -146,7 +146,7 @@ test('Reading language preference is private to the signed-in account and persis
   assert.equal((await f.request(endpoint)).status, 401);
   assert.equal((await f.request(endpoint, { language: 'hi' })).status, 401);
   async function register(username) {
-    const response = await f.request('/api/auth/register', {
+    const response = await f.request('/api/test/seed-account', {
       username, email: username + '@example.test', password: 'Test-pass-123'
     });
     assert.equal(response.body.success, true);
@@ -201,7 +201,7 @@ test('SWT lookup uses the published passage, exact word occurrence and shared tr
   assert.equal(calls.length, 3);
   assert.notEqual(calls[0], calls[2]);
   assert.match(calls[0], /⟦benefits⟧/);
-  const account = await f.request('/api/auth/register', {
+  const account = await f.request('/api/test/seed-account', {
     username: 'swt-vocabulary', email: 'swt-vocabulary@example.test', password: 'Test-pass-123'
   });
   const route = '/api/swt/vocabulary';

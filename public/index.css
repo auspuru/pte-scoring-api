@@ -6652,3 +6652,15 @@ button,[role="button"],input:not([type="checkbox"]):not([type="radio"]):not([typ
 .portal-confirm-cancel{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 .portal-confirm-primary{background:var(--accent);color:#fff;border:1px solid var(--accent)}
 .portal-confirm-danger{background:var(--danger,#b42318);color:#fff;border:1px solid var(--danger,#b42318)}
+
+#loginScreen { overflow-y:auto; align-items:flex-start; }
+#loginScreen .login-card { margin:auto; flex-shrink:0; }
+.plan-copy { display:block; font-size:14px; line-height:1.5; margin:12px 0; }
+.portal-plans { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.portal-plans label { display:grid; justify-items:center; gap:5px; padding:10px 2px; font-size:13px; border:1px solid var(--line-soft); border-radius:10px; cursor:pointer; }
+.portal-plans b { font-size:20px; }
+.portal-plans label:has(:checked) { border-color:#2878db; background:#2878db14; }
+#expiryReminder { margin:auto; padding:26px; width:min(90vw,400px); border:0; border-radius:18px; color:inherit; background:var(--bg-card); }
+#expiryReminder::backdrop { background:#0f203b88; }
+#expiryReminder p { margin:14px 0; }
+#expiryReminder form { margin-top:18px; }

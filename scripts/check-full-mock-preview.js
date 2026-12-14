@@ -99,7 +99,7 @@ async function main() {
   let session;
   await check('student-gate-and-persistence-write', async () => {
     session = {origin:ORIGIN,username:'fullmock-review-' + randomUUID().slice(0,8),password:randomBytes(32).toString('base64url'),marker:randomUUID()};
-    const registered = await http('/api/auth/register', {username:session.username,password:session.password});
+    const registered = await http('/api/test/seed-account', {username:session.username,email:session.username+'@example.test',password:session.password});
     assert.equal(registered.success, true); assert(registered.token); session.token = registered.token;
     await fs.writeFile(SESSION, JSON.stringify(session), {mode:0o600});
     const catalog = await http('/api/full-mocks/catalog', null, {token:session.token});
@@ -143,7 +143,7 @@ async function main() {
     // pppp is the existing native-speaking test identity, created only in this
     // new empty preview DB. Never reset or impersonate a pre-existing account.
     const password = randomBytes(32).toString('base64url');
-    const registration = await http('/api/auth/register',{username:'pppp',password});
+    const registration = await http('/api/test/seed-account',{username:'pppp',email:'pppp@example.test',password});
     assert.equal(registration.success,true); const token = registration.token;
     const catalog = await http('/api/full-mocks/catalog',null,{token}); assert.equal(catalog.available,false);
     const bank = require('../content/speaking-bank'), q = bank.questions.find(q => q.id === 'rs-1');

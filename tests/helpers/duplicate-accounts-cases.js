@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 async function duplicateAccounts(t,f){
- const password='Synthetic-pass-123',create=(username,email)=>f.request('/api/auth/register',{username,password,email});
+ const password='Synthetic-pass-123',create=(username,email)=>f.request('/api/test/seed-account',{username,password,email});
  const original=await create('email-original','  Shared@Example.test  ');assert.equal(original.body.success,true);
  await f.request('/api/sync/email-original',{essayDraft:{essayText:'Keep the original saved work',updatedAt:Date.now()}},original.body.token);
  for(const email of ['shared@example.test','SHARED@EXAMPLE.TEST',' shared@example.test ']){

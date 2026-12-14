@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="index.css?v=20260928-toastfix">
+<link rel="stylesheet" href="index.css?v=20261214-portal">
 <link rel="stylesheet" href="utility.css?v=1">
 <link rel="stylesheet" href="swt-trait-review.css?v=sha256-cb8139b890df">
 <link rel="stylesheet" href="swt-ui.css?v=sha256-93936bd5ddbe">
@@ -64,7 +64,7 @@
 <link rel="stylesheet" href="/portal-ux.css?v=sha256-9c5eb526fc2a">
 <script src="/essay-feedback.js?v=sha256-c4ccbf8b132b" defer></script>
 <script src="/essay-next-steps.js?v=sha256-f99c9220aec6" defer></script>
-<script src="/auth-boot.js?v=source-sha256-740d0d28ebc6" defer></script>
+<script src="/auth-boot.js?v=source-sha256-dd1f42b1337c" defer></script>
 <script src="/portal-accessibility.js?v=20260930-typing-latency" defer></script>
 <script src="swt-feedback.js?v=sha256-ddf39fbcae1d" defer></script>
 <script src="swt-highlight-guide.js?v=sha256-781927aaa708" defer></script>
@@ -106,7 +106,7 @@
 <script src="/essay-guidance-data.js?v=sha256-95750f33bfcc" defer></script>
 <script src="/essay-guidance.js?v=sha256-d5e99fac567d" defer></script>
 <script src="/speaking-sample.js?v=sha256-60471d1cdbc1" defer></script>
-<script src="index.min.js?v=source-sha256-b96426247c4b" defer></script>
+<script src="index.min.js?v=source-sha256-e855d1498c3b" defer></script>
 <script src="/swt-new-question.js?v=sha256-b620ba5e8cbc" defer></script>
 <script src="/practice-writing-workspace.js?v=sha256-003b40b30543" defer></script>
 
@@ -137,6 +137,13 @@
 <div class="ambient-glow-blob u-inline-001"></div>
 <div class="ambient-glow-blob u-inline-002"></div>
 
+<dialog id="expiryReminder" aria-labelledby="expiryTitle">
+  <h2 id="expiryTitle">Your plan is expiring</h2>
+  <p id="expiryDate"></p>
+  <p>Contact IPT Brisbane if you want to continue.</p>
+  <a class="login-text-link" href="https://wa.me/61481332072?text=Hi%20IPT%20Brisbane%2C%20I%20want%20to%20continue%20my%20portal%20access." target="_blank" rel="noopener">Contact IPT Brisbane on WhatsApp ↗</a>
+  <form method="dialog"><button class="login-submit">Continue practising</button></form>
+</dialog>
 <!-- ============ LOGIN SCREEN ============ -->
 <div class="login-screen active" id="loginScreen">
   <div class="login-card">
@@ -168,19 +175,27 @@
         <button type="submit" class="login-submit" id="loginSubmitBtn">Sign in</button>
       </form>
       <div class="login-toggle">
-        New here? <button type="button" class="login-text-link" onclick="toggleSignupMode(true)">Create an account</button>
+        <button type="button" class="login-text-link" onclick="toggleSignupMode(true)">Buy or renew portal access</button>
       </div>
     </div>
 
-    <!-- Register form -->
+    <!-- Portal plans -->
     <div class="u-inline-005" id="registerForm">
-      <h2 class="login-title">Create account</h2>
-      <p class="login-sub">Create an account to practise PTE Speaking, Writing, Reading and Listening, take mock tests and review feedback.</p>
+      <h2 class="login-title">Choose your portal plan</h2>
+      <p class="plan-copy">Unlimited Speaking, Writing, Reading and Listening practice. Take section and full mock tests, get AI scoring and feedback, and track your progress with saved results.</p>
+      <p class="plan-copy"><strong>Classes and coaching are not included.</strong> <a class="login-text-link" href="https://wa.me/61481332072?text=Hi%20IPT%20Brisbane%2C%20I%20am%20interested%20in%20PTE%20classes." target="_blank" rel="noopener">Ask IPT Brisbane about classes on WhatsApp ↗</a></p>
       <div class="login-error" id="registerError" role="alert"></div>
       <form onsubmit="handleRegisterSubmit(event)">
+        <div class="portal-plans">
+          <label><input type="radio" name="plan" value="week" checked>1 week <b>$50</b></label>
+          <label><input type="radio" name="plan" value="fortnight">2 weeks <b>$70</b></label>
+          <label><input type="radio" name="plan" value="month">1 month <b>$110</b></label>
+        </div>
+        <p class="plan-copy">One payment in AUD. No automatic renewal. Access includes the activation day and ends at midnight Brisbane time.</p>
+        <label class="plan-copy"><input id="renewPlan" type="checkbox" onchange="setRenewal(this.checked)"> Renew my existing account</label>
         <div class="login-field">
           <label for="regUsername">Username</label>
-          <input type="text" id="regUsername" autocomplete="username" required placeholder="choose username">
+          <input type="text" id="regUsername" autocomplete="username" required placeholder="username">
         </div>
         <div class="login-field">
           <label for="regEmail">Email Address</label>
@@ -190,7 +205,7 @@
           <label for="regPassword">Password</label>
           <input type="password" id="regPassword" autocomplete="new-password" required minlength="8" placeholder="minimum 8 characters">
         </div>
-        <button type="submit" class="login-submit" id="regSubmitBtn">Create account</button>
+        <button type="submit" class="login-submit" id="regSubmitBtn">Continue to Stripe</button>
       </form>
       <div class="login-toggle">
         Already have an account? <button type="button" class="login-text-link" onclick="toggleSignupMode(false)">Sign in</button>
