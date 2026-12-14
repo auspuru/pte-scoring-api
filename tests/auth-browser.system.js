@@ -3,7 +3,6 @@ const test=require('node:test'),assert=require('node:assert/strict'),puppeteer=r
 async function startFirstSwtQuestion(page){
  await page.evaluate(()=>switchSection('swt'));
  await page.locator('[data-swt-open="1"]').click();
- await page.locator('[data-writing-start="swt"]').click();
  await page.waitForSelector('#summaryInput',{visible:true});
 }
 async function isolateBrowserRequests(page,base){

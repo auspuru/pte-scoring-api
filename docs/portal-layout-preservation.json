@@ -1199,5 +1199,13 @@
     "files": {
       "public/speaking-practice.js": "281d0aa78f48eefc63f52e177e411a280077592fc27b2e97f1dc195d4217c04e"
     }
+  },
+  "directPracticeEntry": {
+    "files": {
+      "public/reading-practice.js": "73d6cc2d236a947a2b55436b3097de60ee8b880937a733991aea5010f53cec5f",
+      "public/practice-writing-workspace.js": "003b40b305434dd7ae652eb79fd95df0eb37a8237c0a55cda899c422395372e9",
+      "public/portal-workspace.js": "835b1bc4d8eedb8aa651ce8dc25fa2fc008fdddd2e3d0f17ca0b7dccbfa3c6d2",
+      "public/practice-studio.css": "5b36dac8cd29428360ce80ed93a70ba8a8e5af70140e9db166b4a9b34e8309af"
+    }
   }
 }

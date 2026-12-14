@@ -103,7 +103,12 @@
           &&routeFromHash(previousHash)===current&&/(?:[?&])view=list(?:&|$)/.test(previousHash)){
           win.history.replaceState(questionState(previousHash,{...previous.context,...context,selectedId:context.selectedId??detail.question}),'',previousHash);
         }
-        win.history[hash===previousHash?'replaceState':'pushState'](questionState(hash,context),'',hash);
+        // Replace retired writing start screens so Back returns to the previous page.
+        const previousReady=/(?:[?&])view=ready(?:&|$)/.test(previousHash)
+          &&routeFromHash(previousHash)===current?requestFromHash(previousHash):null;
+        const legacyWriting=detail.question!=null&&!detail.feedback&&!detail.library
+          &&(previousReady?.swtRequest?.passageId??previousReady?.essayRequest?.questionId)===String(detail.question);
+        win.history[hash===previousHash||legacyWriting?'replaceState':'pushState'](questionState(hash,context),'',hash);
         lastRoutedHash=hash;
       },
       rememberPracticeSet(attemptId){

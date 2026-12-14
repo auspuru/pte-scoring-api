@@ -102,7 +102,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
  await page.goto(f.base,{waitUntil:'domcontentloaded',timeout:45000});await page.type('#loginUsername',username);await page.type('#loginPassword',password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden'));
  const tasks=require('../public/practice-catalogue').groups.flatMap(group=>group.tasks.map(task=>({
-  ...task, actionLabel:group.id==='listening'?'Practise':'Practise →'
+  ...task, actionLabel:['listening','writing'].includes(group.id)?'Practise':'Practise →'
  })));
  for(const task of tasks){
   await page.evaluate(route=>switchSection(route),task.route);
@@ -134,7 +134,7 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  }
  // Default Essay entry is the list. Practise is fresh and Resume draft is explicit.
  await page.evaluate(()=>switchSection('practice'));await page.waitForSelector('[data-essay-open]',{visible:true});assert.equal(await page.$('#practiceStartBtn'),null);const essayId=await page.$eval('[data-essay-open]',e=>e.dataset.essayOpen);
- async function startEssay(){await page.locator('[data-essay-open="'+essayId+'"]').click();await page.waitForSelector('[data-writing-start="essay"]',{visible:true});assert.equal(await page.$('#practiceEssayInput'),null);await page.locator('[data-writing-start="essay"]').click();if(await page.$('#essay-guide[open]'))await page.locator('.essay-guide-skip').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.match(await page.$eval('#practiceTimerElapsed',e=>e.textContent),/^(20:00|19:5\d)$/);}
+ async function startEssay(){await page.locator('[data-essay-open="'+essayId+'"]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.match(await page.$eval('#practiceTimerElapsed',e=>e.textContent),/^(20:00|19:5\d)$/);}
  await startEssay();await page.type('#practiceEssayInput','An unfinished essay response stays recoverable.');await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('[data-essay-resume="'+essayId+'"]',{visible:true});await startEssay();assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'');await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('[data-essay-resume="'+essayId+'"]',{visible:true});await page.locator('[data-essay-resume="'+essayId+'"]' ).click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),'An unfinished essay response stays recoverable.');
  // A fresh SWT response follows the library switch. A resumed draft keeps its earlier clock.
  await page.evaluate(()=>switchSection('swt'));
@@ -154,11 +154,6 @@ for(const width of [1366,1920])test('Unified practice library '+width+'px: all 2
  await page.waitForSelector(swtOpen,{visible:true});
  await page.locator(timedSwitch).click();
  await page.locator(swtOpen).click();
- const swtStart='#swtStartScreen.active [data-writing-start="swt"]';
- await page.waitForSelector(swtStart,{visible:true});
- assert.equal(await page.$eval(swtStart,node=>node.textContent),'Start question');
- assert.equal(await page.$eval('#swtPracticeScreen',node=>node.classList.contains('active')),false);
- await page.locator(swtStart).click();
  await page.waitForSelector('#summaryInput',{visible:true});
  assert.equal(await page.$eval('#summaryInput',node=>node.value),'');
  assert.equal(await page.$eval('#timerToggle',node=>node.disabled),true);
