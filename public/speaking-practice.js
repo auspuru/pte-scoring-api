@@ -194,9 +194,11 @@
         if (!speech || !env.SpeechSynthesisUtterance) return;
         const available = speech.getVoices();
         for (const [locale, label] of [['en-au','Australian'],['en-in','Indian'],['en-za','South African']]) {
-          const voice = available.find(v => v.lang.toLowerCase().replace('_','-') === locale);
-          if (!voice || voices.has(locale)) continue;
+          const voice = locale !== 'en-au' && imageSample?.preferredVoice ? imageSample.preferredVoice(available,locale) : available.find(v => v.lang.toLowerCase().replace('_','-') === locale);
+          if (!voice) continue;
+          const listed = voices.has(locale);
           voices.set(locale,voice);
+          if (listed) continue;
           const option = doc.createElement('option');
           option.value = locale;
           option.textContent = label+' English · device voice';

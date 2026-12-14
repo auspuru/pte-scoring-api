@@ -156,6 +156,17 @@
       timer=setTimeout(()=>done(Error('Recording seek timed out')),8000);
     });
   }
+  function preferredVoice(voices,locale) {
+    const key = locale.toLowerCase().replace('_','-');
+    const matches = voices.filter(v => v.lang.toLowerCase().replace('_','-') === key);
+    // Keep offline speech local. Voice quality metadata varies by platform.
+    const local = matches.filter(v => v.localService);
+    const pool = local.length ? local : matches;
+    return pool.find(v => /\b(premium|enhanced|natural|neural)\b/i.test(v.name))
+      || pool.find(v => !/\b(compact|espeak|basic)\b/i.test(v.name))
+      || pool[0];
+  }
+
   const accentNames = {
     'en-US':'American English', 'en-AU':'Australian English', 'en-GB':'British English',
     'en-CA':'Canadian English', 'en-IN':'Indian English', 'en-ZA':'South African English',
@@ -213,7 +224,7 @@
       return;
     }
     const voices = synthesizer?.getVoices().filter(voice => voice.lang.replace('_','-').toLowerCase() === locale.toLowerCase()) || [];
-    const voice = voices.find(item => item.localService) || voices[0];
+    const voice = ['en-IN','en-ZA'].includes(locale) ? preferredVoice(voices,locale) : voices.find(item => item.localService) || voices[0];
     if (!voice || !view.SpeechSynthesisUtterance) { failed(); return; }
     const utterance = new view.SpeechSynthesisUtterance(word);
     utterance.lang = locale;
@@ -307,6 +318,6 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'');
   }
 
-  return {render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

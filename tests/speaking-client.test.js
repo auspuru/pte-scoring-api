@@ -1070,3 +1070,16 @@ test('Azure priority coaching distinguishes important practice cues from possibl
  await refresh();
  assert.doesNotMatch(h.host.innerHTML,/Key words to practise first/);
 });
+
+test('Indian and South African device samples prefer enhanced local voices within the requested accent',()=>{
+ const {preferredVoice}=require('../public/speaking-sample');
+ for(const locale of ['en-IN','en-ZA']){
+  const basic={name:'Compact',lang:locale,localService:true};
+  const enhanced={name:'Voice (Enhanced)',lang:locale.replace('-','_'),localService:true};
+  const remote={...basic,name:'Neural',localService:false};
+  assert.equal(preferredVoice([remote,basic,enhanced],locale.toLowerCase()),enhanced);
+  assert.equal(preferredVoice([remote,basic],locale),basic);
+  assert.equal(preferredVoice([remote],locale),remote);
+  assert.equal(preferredVoice([enhanced],'en-US'),undefined);
+ }
+});
