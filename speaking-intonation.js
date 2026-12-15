@@ -421,6 +421,34 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       trait.intonation={version:policy,...review[key]};
     }
     confirmRestarts(result,independent);
+    // Teaching annotations only. Never use them to calculate a mark.
+    const clips=result.voiceReview?.clips;
+    if(!clips?.length||clips.length!==words.length)return;
+    if(['di','rl','sgd','rts'].includes(question.type)){
+      const pivots=clips.map((c,i)=>normalize(c.word)==='i'&&normalize(clips[i+1]?.word||'')==='mean'?i:-1).filter(i=>i>=0);
+      if(pivots.length>=2)for(const i of pivots)clips[i].repair=clips[i+1].repair=true;
+    }
+    if(review.holistic?.long){
+      for(const event of repeats(clips.map(c=>normalize(c.word)))){
+        for(let j=event.i;j<event.end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;
+      }
+    }
+    if(!Number.isFinite(review.span)||profile?.rows?.length!==clips.length)return;
+    // Use consecutive voiced words only. A low overall span alone cannot
+    // locate a flat phrase, and one isolated high note is not a pattern.
+    for(let i=0;i<clips.length;i++){
+      const flat=review.span<5;
+      const size=flat?5:3;
+      if(i+size>clips.length)break;
+      const peaks=profile.rows.slice(i,i+size).map(row=>row?.[0]);
+      if(!peaks.every(Number.isFinite)||clips.slice(i,i+size-1).some((c,j)=>clips[i+j+1].start-c.end>.45))continue;
+      if(flat&&Math.max(...peaks)-Math.min(...peaks)<=2){
+        for(let j=i;j<i+size;j++)clips[j].tone='flat';
+      }else if((review.span>11||review.repetitive)&&Math.abs(peaks[1]-peaks[0])>7&&
+        Math.abs(peaks[2]-peaks[1])>4&&(peaks[1]-peaks[0])*(peaks[2]-peaks[1])<0){
+        for(let j=i;j<i+size;j++)clips[j].tone='swing';
+      }
+    }
   });
   queue=task.catch(()=>{});
   return task;

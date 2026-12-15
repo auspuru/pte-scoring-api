@@ -266,6 +266,8 @@
       const pause=clips.find(c=>c.pause==='pause');
       const check=clips.find(c=>c.pause==='check');
       if(restart)add('Reduce restarts',review.fluency);
+      else if(clips.some(c=>c.repeat||c.repair))add('Reduce restarts','Check the highlighted words. Say the final idea once.');
+      if(clips.some(c=>c.tone==='flat'))add('Vary your tone','Choose one key word and give it a gentle lift.');
       if(type!=='rs'&&pause)add('Separate your ideas','Replay the phrase ending in “'+pause.word+'”. If the idea ends there, pause briefly before continuing.');
       else if(type!=='rs'&&/^You spoke through|^Pause briefly between/.test(review.fluency))add('Separate your ideas',review.fluency);
       if(check)add('Link related words','Listen to the break after “'+check.word+'”. Say the whole phrase in one breath if the words belong together.');
@@ -329,6 +331,65 @@
       '<p><strong>Record twice</strong> · '+exercise+' On the second take, change just one thing and keep a comfortable pace.</p>'+
       '<p><strong>Listen without the transcript</strong> · '+check+'</p></section>';
   }
+  // Word-level flags do not identify a particular mispronounced sound.
+  function articulation(word){
+    const patterns=[
+      [/^sh/i,'She sells shiny shells.'],[/^th/i,'Three thin thieves think.'],
+      [/^s/i,'Six small snakes slide.'],[/^r/i,'Red lorry, yellow lorry.'],
+      [/^l/i,'Little lambs leap lightly.'],[/^w/i,'We wear warm wool.'],
+      [/^v/i,'Vera visits five villages.'],[/^p/i,'Peter Piper picked peppers.'],
+      [/^b/i,'Big blue boats bob.'],[/^f/i,'Five fine fish swim fast.'],
+      [/^t/i,'Ten tiny turtles turn.'],[/^d/i,'Dan digs deep ditches.']
+    ];
+    const twist=patterns.find(([pattern])=>pattern.test(word))?.[1]||'Red leather, yellow leather.';
+    return 'Try this tongue twister twice, slowly. “'+twist+'” Now say the highlighted word and its whole phrase. Keep your jaw relaxed.';
+  }
+  const fixes={
+    restart:['Repeated phrase','Say the highlighted part once and keep going.','Take a breath. Say the whole thought twice without starting over.'],
+    repeat:['Check this repetition','Listen back. If you repeated this by mistake, say it once.','Plan the next few words silently. Record the sentence again in one go.'],
+    repair:['Possible self-correction','If you changed your words here, practise the final version.','Think first, then say the corrected idea once. Keep going after small slips.'],
+    flat:['Little pitch change','Let one important word stand out.','Say “I need the BLUE one.” Then say “I NEED the blue one.” Try the same change in your phrase.'],
+    swing:['Large pitch changes','Your voice goes up and down sharply here. Try a smaller change.','Say it as if talking to a friend. Stress just one word. Record again and compare.'],
+    sound:['Check this word','Listen to the word. Say each part slowly and finish the last sound.',''],
+    pause:['Try a short pause','If the idea ends at /, pause there.','Say one thought, take a small breath, then start the next. Try twice.'],
+    check:['Check this break','If the words belong together, say them without a break.','Say the two words together three times. Now say the whole sentence.'],
+    suggest:['Bring out a key word','If this word carries your main idea, make it slightly longer or louder.','Say the phrase twice. On the second try, keep the other words softer.']
+  };
+  function phraseDrills(review,type){
+    const clips=Array.isArray(review?.clips)?review.clips:[];
+    const groups=[];
+    for(const [key,[title,fix,exercise]] of Object.entries(fixes)){
+      const ranges=[];
+      const matches=c=>c.cue===key||c.pause===key||c.tone===key||
+        (key==='repeat'&&c.repeat===true)||(key==='repair'&&c.repair===true);
+      for(let i=0;i<clips.length;i++){
+        if(!matches(clips[i]))continue;
+        let last=i;
+        if(['flat','swing','repeat','restart','repair'].includes(key))
+          while(last+1<clips.length&&matches(clips[last+1])&&last-i<11&&clips[last+1].start-clips[last].end<.5)last++;
+        const left=Math.max(0,i-2),right=Math.min(clips.length,last+4);
+        const chunk=clips.slice(left,right);
+        const parts=chunk.map((c,j)=>({word:c.word,hit:j+left>=i&&j+left<=last}));
+        ranges.push({start:chunk[0].start,end:chunk.at(-1).end,parts,word:clips[i].word});
+        i=last;
+      }
+      if(ranges.length)groups.push({key,title,fix,exercise:exercise||articulation(ranges[0].word),ranges});
+    }
+    return groups;
+  }
+
+  function drillCards(review,playerId,type){
+    const cards=phraseDrills(review,type).map(({key,title,fix,exercise,ranges})=>{
+      const examples=ranges.map(({start,end,parts})=>{
+        const words=parts.map(({word,hit})=>hit?'<mark><strong>'+escapeHtml(word)+'</strong></mark>'+(key==='pause'?' /':''):escapeHtml(word));
+        return '<p>'+replayLink(playerId,start,end)+' “'+words.join(' ')+'”</p>';
+      });
+      return '<section style="overflow-wrap:anywhere"><h5>'+title+'</h5>'+examples[0]+
+        '<p><strong>Fix</strong> · '+fix+'</p><p><strong>Quick drill</strong> · '+exercise+'</p>'+
+        (examples.length>1?'<details><summary>More places to check ('+(examples.length-1)+')</summary>'+examples.slice(1).join('')+'</details>':'')+'</section>';
+    });
+    return cards.length?'<h5>Practise these phrases</h5>'+cards.join(''):'';
+  }
   function voiceReview(review,playerId,type) {
     if(!review)return '';
     const advice='<section class="speaking-voice-review"><h4>Pitch and intonation</h4><p>'+escapeHtml(review.pitch)+'</p>'+
@@ -338,32 +399,18 @@
     const styles={stress:['#d7f6e4','Emphasised'],suggest:['#ffe8ba','Try emphasis'],
       sound:['#ffdcdc','Check pronunciation'],pause:['#dcecff','Suggested pause'],check:['#ffebd2','Check break']};
     if(review.clips.some(c=>c.cue==='restart'||c.pause==='restart'))styles.restart=['#e9ddff','Check restart'];
+    for(const key of ['flat','swing','repeat','repair']){
+      if(review.clips.some(c=>c.tone===key||c[key]===true))styles[key]=[key==='flat'?'#e1e6ff':'#ffdfca',fixes[key][0]];
+    }
     const tag=(key,text)=>{
       const [color,title]=styles[key]||[];
       return color?'<span style="background:'+color+';color:#182635;border-radius:4px;padding:2px 4px" title="'+title+'">'+text+'</span>':text;
     };
-    const transcript=review.clips.map(({word,start,end,cue,pause})=>{
+    const transcript=review.clips.map(({word,start,end,cue,pause,tone,repeat,repair})=>{
       const link=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end,word):escapeHtml(word);
-      return tag(cue,link)+(pause==='pause'?tag('pause',' / '):pause==='check'?tag('check',' ⚠ '):pause==='restart'?tag('restart',' ↺ '):'');
+      return tag(tone,tag(repair?'repair':repeat?'repeat':cue,link))+(pause==='pause'?tag('pause',' / '):pause==='check'?tag('check',' ⚠ '):pause==='restart'?tag('restart',' ↺ '):'');
     }).join(' ');
-    const targets=[
-      ['restart','Say this phrase once, then continue to the next idea.'],
-      ['sound','Slow down on the highlighted word, then repeat the phrase at your normal pace.'],
-      ['pause','Finish the idea, pause briefly, then begin the next phrase.'],
-      ['check','Listen to the break. Link the words if they belong to the same idea.'],
-      ['suggest','Give the highlighted word a little more time if it carries your main idea.']
-    ];
-    const practice=targets.flatMap(([cue,tip])=>{
-      const index=review.clips.findIndex(c=>c.cue===cue||c.pause===cue);
-      if(index<0)return [];
-      const phrase=review.clips.slice(Math.max(0,index-2),index+4);
-      const start=phrase[0].start,end=phrase[phrase.length-1].end;
-      const words=phrase.map(c=>escapeHtml(c.word));
-      words[Math.min(index,2)]=tag(cue,words[Math.min(index,2)]);
-      const replay=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end)+' · ':'';
-      return ['<li>'+replay+'“'+words.join(' ')+'”<br>'+tip+'</li>'];
-    }).slice(0,3);
-    return advice+practicePlan(review,type,review.clips)+(practice.length?'<h5>Practise these phrases</h5><ul>'+practice.join('')+'</ul>':'')+
+    return advice+drillCards(review,playerId,type)+practicePlan(review,type,review.clips)+
       '<details><summary>Review your words and pauses</summary><p>'+
       Object.keys(styles).map(k=>tag(k,(k==='pause'?'/ ':k==='check'?'⚠ ':'')+styles[k][1])).join(' ')+
       '</p>'+(safePlayerId(playerId)?'<p>Select a word to replay it in your recording.</p>':'')+
@@ -393,6 +440,6 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

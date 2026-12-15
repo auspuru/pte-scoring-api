@@ -13,7 +13,13 @@
     const phrase=focus<0?[]:clips.slice(Math.max(0,focus-5),focus+7).map(c=>({
       text:clean(c.word,70)+(c===clips[pause]?' / ':' '),bold:['stress','suggest'].includes(c.cue)
     }));
-    return {cues,phrase,notes:[review.pitch,review.pronunciation,review.fluency].map(s=>clean(s)).filter(Boolean)};
+    const drills=speech().phraseDrills(review,type).map(({title,fix,exercise,ranges})=>({
+      title,fix,exercise,examples:ranges.map(({start,parts})=>[
+        {text:Number.isFinite(start)?start.toFixed(1)+'s   ':'',color:'#486276'},
+        ...parts.map(({word,hit})=>({text:clean(word,70)+' ',...(hit?{bold:true,background:'#FFEDBC'}:{})}))
+      ])
+    }));
+    return {drills,cues,phrase,notes:[review.pitch,review.pronunciation,review.fluency].map(s=>clean(s)).filter(Boolean)};
   }
   function project(data){
     const {full,speaking,reading,lab,labels}=data;
@@ -95,6 +101,7 @@
     if(speaking){
       content.push({...heading('How to practise your delivery',20),pageBreak:'before'});
       const coaching={
+        'Vary your tone':'Pick one key word. Say the sentence twice and listen for a small change on that word.',
         'Separate your ideas':'Listen for the end of a thought. Let your voice settle there and breathe before moving on. Keep names and numbers with their units.',
         'Reduce restarts':'Plan one short phrase before you start. If you slip, keep going unless the mistake changes your meaning. Compare both takes for repeated words.',
         'Link related words':'Say the phrase slowly in one breath. Repeat at a comfortable pace, keeping the words that belong together connected.',
@@ -132,7 +139,19 @@
           for(const tip of r.voice.notes)body.push(line(tip));
         }
         if(body.length===1&&!r.note)body.push(line('Open this answer in the portal to review your response.'));
-        content.push(panel(body));
+        const answer=panel(body);
+        const drills=r.voice?.drills||[];
+        // Keep short answers with the first exercise. Long answers can span pages.
+        const together=drills.length&&body.length<=8&&JSON.stringify(body).length<1800;
+        if(!together)content.push(answer);
+        for(const drill of drills){
+          const stack=[tag('Q'+r.number+'   /   '+drill.title),line(drill.examples[0]),
+            line('Fix — '+drill.fix),line('Quick drill — '+drill.exercise,teal)];
+          if(together&&drill===drills[0]&&JSON.stringify(stack).length<1600)stack.unshift(answer);
+          else if(together&&drill===drills[0])content.push(answer);
+          content.push({stack,unbreakable:true});
+          for(const example of drill.examples.slice(1))content.push(line(example));
+        }
       }
     }
     const available=groups.filter(g=>g.rows.some(r=>r.eligible));

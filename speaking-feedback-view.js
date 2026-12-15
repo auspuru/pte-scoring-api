@@ -28,6 +28,9 @@ function studentVoiceReview(review) {
     const {word,start,end,cue,pause}=item||{};
     if(typeof word!=='string'||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>130)return [];
     return [{word:word.slice(0,100),start,end,cue:['stress','suggest','sound','restart'].includes(cue)?cue:'plain',
+      ...(item.repair===true?{repair:true}:{}),
+      ...(item.repeat===true?{repeat:true}:{}),
+      ...(['flat','swing'].includes(item.tone)?{tone:item.tone}:{}),
       ...(['pause','check','restart'].includes(pause)?{pause}:{})}];
   });
   return {pitch:review.pitch.replace(/^\d+(?:\.\d+)? semitones\.\s*/i,''),pronunciation:review.pronunciation,fluency:review.fluency,clips};

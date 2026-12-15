@@ -73,3 +73,32 @@ test('no invented voice findings when playback or assessment is missing',()=>{
   assert.match(html,/Describe Image practice plan/);
   assert.doesNotMatch(html,/Keep doing this|Start here|blockquote|data-speaking-replay/);
 });
+
+test('word highlights and exercises follow measured phrases in both the review and booklet',async()=>{
+  const engine=require('../speaking-intonation');
+  const {project,definition}=require('../public/mock-booklet');
+  const text='I mean the highest rainfall was in Sydney I mean the lowest was in Perth';
+  const words=text.split(' ').map((word,i)=>({word,start:i*.4,end:i*.4+.35,errorType:i===7?'Mispronunciation':'None'}));
+  const run=async (span,peaks)=>{
+    const r={deliveryEvidence:{sufficient:true,azureRecognizedFraction:1,spokenWords:words.length},
+      pronunciation:{score:4,raw:88},fluency:{score:4,raw:88}};
+    await engine.assess(r,{type:'di'},text,words,null,engine.VERSION,()=>true,
+      async()=>({span,replaySpan:span,rows:words.map((_,i)=>[peaks[i%peaks.length],1])}));
+    return studentVoiceReview(r.voiceReview);
+  };
+  const review=await run(4,[0,1]);
+  const html=deliveryFeedback('Fluency',{voiceReview:review},{type:'di',playerId:'speaking-playback'});
+  const record=project({speaking:[{question:{type:'di'},content:{total:5},providers:{azure:{fluency:{voiceReview:review}}}}]});
+  const pdf=JSON.stringify(definition({...record,skills:[]}));
+  for(const output of [html,pdf]){
+    assert.match(output,/Little pitch change/i);
+    assert.match(output,/Possible self-correction/i);
+    assert.match(output,/Six small snakes slide/);
+    assert.doesNotMatch(output,/intonationShadow|proposed|bonus/);
+  }
+  assert.match(html,/<mark><strong>Sydney/);
+  assert.equal(review.clips.filter(c=>c.repair).length,4);
+  assert.ok((await run(12,[0,9,0])).clips.some(c=>c.tone==='swing'));
+  assert.ok((await run(4,[-2,2])).clips.every(c=>!c.tone));
+  assert.ok((await run(null,[0,1])).clips.every(c=>!c.tone));
+});
