@@ -1160,7 +1160,7 @@
   "interactiveSpeechReview": {
     "files": {
       "public/speaking-practice.js": "98d1baa056d92e4eab2bcfbedf3c3ef0be4dfcae25bfb0060901961ff5b65790",
-      "public/speaking-practice.css": "8770e48196c3d3d3b470b84bf27d51016d74425acc37e8390cca3bf06d01fa2b",
+      "public/speaking-practice.css": "6742975da2bd8b19769300a7d98b2b2998ed08bcd659173db522f62b5278deb9",
       "public/mock-speech-feedback.js": "a6e169812472c20169769989b0de5ee6f4125a576d1df1959d6fe3f6c5b35115",
       "content/full-mock/scoring-lock.json": "eb1f9be76d1a2c6d058e307a5949d07a37f582f932f9444bedaa8ea7d6eb7869",
       "public/speech-review.js": "57961051c46e823e7216d522ab36d2b75b0a0e5fc9d0357931b220157994696c",
