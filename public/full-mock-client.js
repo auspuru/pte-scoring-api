@@ -73,7 +73,7 @@
     pending ||= createPendingStore(env,kind);
     const doc = env.document, OWNER = kind==='listening'?'listening-mock':'full-mock',apiBase=kind==='listening'?'/api/listening-mocks':'/api/full-mocks',mockLabel=kind==='listening'?'Listening Mock':'Full Mock';
     let host, owner = '', generation = 0, attempt = null, claim = null, stream = null, context = null, analyser = null,
-      timer = null, poller = null, flushing = false, flushRequested = false, loadingState = false, advancing = false, capture = null,
+      timer = null, poller = null, historyTimer = null, flushing = false, flushRequested = false, loadingState = false, advancing = false, capture = null,
       output = null, outputUrl = null, imageUrl = null, played = '', rendering = '', draft = [], sequence = -1,
       sample = null, sampleUrl = null, sampleRecorder = null, samplePlayback = null, sampleTimer = null, samplePlayed = false, sampleBusy = false, equipmentStarting = false, micDetected = false, equipmentReady = false, setupPaper = '',
       anchor = 0, anchorAt = 0, lastClock = 0, saveTimer = null, readingLevel = 0, preparingSegment = false, cued = '',
@@ -149,7 +149,35 @@
         const earlier=legacy.length?'<h2>Earlier Listening attempts</h2><p>These saved attempts retain their original questions and results.</p>'+legacy.map(row=>'<article class="fm-card"><h3>'+esc(row.title)+'</h3><p>'+esc(row.questionCount)+' questions · '+esc(row.status==='active'?'In progress':row.score90==null?'Assessing':row.score90+' /90')+'</p><button type="button" class="portal-button" data-fm="legacy" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':'Open saved result')+'</button></article>').join(''):'';
         shell('<header class="fm-hub-header"><span class="fm-eyebrow">IPT BRISBANE · '+(listening?'LISTENING':'FULL MOCK')+'</span><h1>'+(listening?(options.historyOnly?'Listening mock attempts':'Listening Mock Tests'):'Full Mock Tests')+'</h1><p>'+(listening?'Speaking tasks that contribute to Listening, followed by the Listening section.':'A continuous test covering Speaking, Writing, Reading and Listening.')+'</p></header>'
           + (options.historyOnly?'':catalog.available ? catalog.papers.map(paper => '<article class="fm-card"><span class="fm-badge">'+(listening?'Listening':'Full Mock')+'</span><h2>' + esc(paper.title) + '</h2><p>'+esc(paper.questionCount)+' scored questions · '+esc(paper.taskTypeCount)+' task types'+(listening?' · about '+esc(paper.minutes)+' minutes':' · unscored introduction')+'</p><p>Use headphones and a working microphone. Audio plays once, answers save as you work, and you cannot return to earlier questions.</p><button type="button" class="portal-button primary" data-fm="setup" data-paper="' + esc(paper.id) + '">Check equipment</button></article>').join('') : '<p>Mocks are being prepared. Your saved attempts remain available.</p>')
-          + '<h2>Saved attempts</h2>' + reports.history(history,{module:kind}) + earlier+'<p id="fm-notice" role="status"></p>');
+          + '<h2>Saved attempts</h2><div id="fm-history">' + reports.history(history,{module:kind}) + '</div>' + earlier+'<p id="fm-notice" role="status"></p>');
+        if (listening) {
+          const list = host.querySelector('#fm-history');
+          const current = () => valid(ticket) && list && host.contains(list);
+          const queue = history.filter(row => row.status === 'submitted' && !row.ready);
+          let previous = reports.history(history,{module:kind});
+          async function refresh() {
+            if (!current()) return;
+            const row = queue.shift();
+            try {
+              const update = await api('/attempts/' + encodeURIComponent(row.id) + '/summary');
+              if (!current() || update.id !== row.id || update.status !== 'submitted') return;
+              Object.assign(row, update);
+              const html = reports.history(history,{module:kind});
+              if (html !== previous) { list.innerHTML = html; previous = html; }
+            } catch (error) {
+              if (!current() || [401,403].includes(error.status)) return;
+              if (error.status === 404) return schedule();
+            }
+            if (!row.ready) queue.push(row);
+            schedule();
+          }
+          function schedule() {
+            if (!queue.length) return;
+            const held = queue.every(row => ['needs-attention','awaiting-instructor','version-mismatch'].includes(row.assessmentStatus));
+            historyTimer = env.setTimeout(refresh, held ? 60000 : Math.max(5000, 30000 / queue.length));
+          }
+          if (queue.length) historyTimer = env.setTimeout(refresh, 5000);
+        }
       } catch (error) { if (valid(ticket)) { shell('<h1>'+mockLabel+'</h1><p id="fm-notice" role="alert"></p><button class="portal-button" data-fm="reload">Retry</button>'); notice(error.message, true); } }
     }
     async function microphone() {
@@ -719,7 +747,7 @@
     }
     function logEvent(reason) { if (attempt && owner === uid()) api('/attempts/' + attempt.id + '/events', { reason }).catch(() => {}); }
     function reset() {
-      generation++; clearReviewMedia(); stopCapture(); stopPrompt(); env.clearInterval(timer); env.clearInterval(poller); env.clearTimeout(saveTimer);
+      generation++; env.clearTimeout(historyTimer); clearReviewMedia(); stopCapture(); stopPrompt(); env.clearInterval(timer); env.clearInterval(poller); env.clearTimeout(saveTimer);
       clearSample(); equipmentStarting = false; paperTitles.clear(); setupPaper = '';
       stream?.getTracks().forEach(track => { track.onended = null; track.stop(); }); stream = null;
       context?.close?.().catch?.(() => {}); context = null; analyser = null;

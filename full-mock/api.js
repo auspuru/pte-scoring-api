@@ -18,35 +18,38 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
   const reviewImageFeedback = createReviewer(imageFeedbackModel);
   let sweep, deliveryReview;
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(error => res.status(error.status || 503).json({ error: error.status ? error.message : 'This action could not finish. Your saved responses are retained; retry when connected.' }));
-  if (requireAdmin && assessor && !listening) {
+  if (requireAdmin && assessor) {
     const support = require('./exclusions').createSupport({ store, now, validate:assessor.validate });
     const admin = express.Router();
     admin.use(requireAdmin, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     admin.get('/:username/attempts', wrap(async(req,res)=>{if(!await getAccount(req.params.username))throw fail('Account not found.',404);res.json({owner:req.params.username,attempts:(await store.list(req.params.username)).filter(s=>s.status==='submitted').map(s=>({id:s.id,submittedAt:s.submittedAt,paperId:s.paperId,paperVersion:s.paperVersion}))});}));
     admin.get('/:username/:id/scoring', wrap(async (req, res) => res.json(await support.inspect(req.params.username, req.params.id))));
-    admin.get('/:username/:id/scoring/recordings/:questionId/:segment', wrap(async(req,res)=>{
-      const {username,id,questionId,segment}=req.params;
-      const record=await store.get(username,id);
-      if(!record||record.state.status!=='submitted')throw fail('Submitted attempt not found.',404);
-      const candidate=record.paper.questions.find(row=>row.id===questionId);
-      if(!candidate)throw fail('Review item not found.',404);
-      const {response}=reports.reviewItem(record.paper,record.state,candidate.question.id);
-      const audio=await reports.recordingBytes(username,id,response,segment,store.getChunk);
-      res.set('X-Content-Type-Options','nosniff').type(audio.mime).send(audio.bytes);
-    }));
-    admin.post('/:username/:id/scoring/retry-unavailable', wrap(async(req,res)=>{
-      await assessor.retryUnavailable(req.params.username,req.params.id,req.body||{});
-      res.json(await support.inspect(req.params.username,req.params.id));
-    }));
-    admin.post('/:username/:id/scoring/exclude-audio', wrap(async (req, res) => res.json(await support.exclude(req.params.username, req.params.id, req.body))));
-    admin.post('/:username/:id/scoring/exclude-delivery', wrap(async (req, res) => res.json(await support.excludeDelivery(req.params.username, req.params.id, req.body))));
     admin.post('/:username/:id/scoring/review', wrap(async(req,res)=>{await assessor.review(req.params.username,req.params.id,req.body||{});res.json(await support.inspect(req.params.username,req.params.id));}));
-    deliveryReview = require('./delivery-reassessment').create({assessContent:assessor.prepareContent,recoverDelivery:assessor.recoverDelivery,
-      reassessCurrent:assessor.reassessCurrent,currentSnapshotFor:assessor.snapshotFor,...deliveryReassessment, store, now, validate:assessor.validate});
-    admin.get('/:username/:id/scoring/delivery', wrap(async(req,res)=>res.json(await deliveryReview.inspect(req.params.username,req.params.id))));
-    admin.post('/:username/:id/scoring/delivery/send', wrap(async(req,res)=>res.json(await deliveryReview.send(req.params.username,req.params.id,req.body||{}))));
-    admin.post('/:username/:id/scoring/delivery/publish', wrap(async(req,res)=>res.json(await deliveryReview.publish(req.params.username,req.params.id,req.body||{}))));
-    admin.post('/:username/:id/scoring/delivery/discard', wrap(async(req,res)=>res.json(await deliveryReview.discard(req.params.username,req.params.id,req.body||{}))));
+    // Listening shares the instructor ledger, not the Full Mock repair tools.
+    if (!listening) {
+      admin.get('/:username/:id/scoring/recordings/:questionId/:segment', wrap(async(req,res)=>{
+        const {username,id,questionId,segment}=req.params;
+        const record=await store.get(username,id);
+        if(!record||record.state.status!=='submitted')throw fail('Submitted attempt not found.',404);
+        const candidate=record.paper.questions.find(row=>row.id===questionId);
+        if(!candidate)throw fail('Review item not found.',404);
+        const {response}=reports.reviewItem(record.paper,record.state,candidate.question.id);
+        const audio=await reports.recordingBytes(username,id,response,segment,store.getChunk);
+        res.set('X-Content-Type-Options','nosniff').type(audio.mime).send(audio.bytes);
+      }));
+      admin.post('/:username/:id/scoring/retry-unavailable', wrap(async(req,res)=>{
+        await assessor.retryUnavailable(req.params.username,req.params.id,req.body||{});
+        res.json(await support.inspect(req.params.username,req.params.id));
+      }));
+      admin.post('/:username/:id/scoring/exclude-audio', wrap(async (req, res) => res.json(await support.exclude(req.params.username, req.params.id, req.body))));
+      admin.post('/:username/:id/scoring/exclude-delivery', wrap(async (req, res) => res.json(await support.excludeDelivery(req.params.username, req.params.id, req.body))));
+      deliveryReview = require('./delivery-reassessment').create({assessContent:assessor.prepareContent,recoverDelivery:assessor.recoverDelivery,
+        reassessCurrent:assessor.reassessCurrent,currentSnapshotFor:assessor.snapshotFor,...deliveryReassessment, store, now, validate:assessor.validate});
+      admin.get('/:username/:id/scoring/delivery', wrap(async(req,res)=>res.json(await deliveryReview.inspect(req.params.username,req.params.id))));
+      admin.post('/:username/:id/scoring/delivery/send', wrap(async(req,res)=>res.json(await deliveryReview.send(req.params.username,req.params.id,req.body||{}))));
+      admin.post('/:username/:id/scoring/delivery/publish', wrap(async(req,res)=>res.json(await deliveryReview.publish(req.params.username,req.params.id,req.body||{}))));
+      admin.post('/:username/:id/scoring/delivery/discard', wrap(async(req,res)=>res.json(await deliveryReview.discard(req.params.username,req.params.id,req.body||{}))));
+    }
     app.use(listening?'/api/admin/listening-mocks':'/api/admin/full-mocks', admin);
   }
   router.use(wrap(async (req, res, next) => {
@@ -90,6 +93,14 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     const visible = [...selectedPapers.values()].filter(value => available(req.fullMock, value));
     res.json({ available: visible.length > 0, preview: visible.some(value => value.status !== 'released'),
       papers: visible.map(value => ({ id: value.id, version: value.version, title: value.title, questionCount: value.questions.length, taskTypeCount: new Set(value.questions.map(c=>c.question.type)).size, ...(value.estimatedMinutes?{minutes:value.estimatedMinutes}:{}),preview: value.status !== 'released' })) });
+  }));
+  // Poll only the saved submission. Never reconcile clocks or wake assessment here.
+  if (listening) router.get('/attempts/:id/summary', wrap(async (req, res) => {
+    const record = await store.get(req.fullMock.uid, req.params.id);
+    if (!record || record.state.status !== 'submitted' || (record.state.preview && !req.fullMock.preview))
+      throw fail('Submitted attempt not found.', 404);
+    if (digest(record.paper) !== record.state.paperHash) throw fail('Saved paper could not be verified.', 503);
+    res.json(reports.summary(record.paper, record.state, now()));
   }));
   router.get('/attempts', wrap(async (req, res) => {
     const saved = (await store.list(req.fullMock.uid)).filter(state => !state.preview || req.fullMock.preview).sort((a, b) => b.createdAt - a.createdAt);

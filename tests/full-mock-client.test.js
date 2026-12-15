@@ -477,6 +477,7 @@ test('The portal route and lazy loader include the player with fresh immutable c
   const hash = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
   const client = await read('public/full-mock-client.js'), report = await read('public/full-mock-report.js'), css = await read('public/full-mock.css');
   assert(source.includes('full-mock-client.js?v=sha256-' + hash(client)));
+  assert((await read('public/index.min.js')).includes('full-mock-client.js?v=sha256-' + hash(client)));
   assert(source.includes('full-mock-report.js?v=sha256-' + hash(report)));
   assert(source.indexOf("loadDeferredScript('/full-mock-report.js") < source.indexOf("loadDeferredScript('/full-mock-client.js"));
   assert(html.includes('full-mock.css?v=sha256-' + hash(css)));
@@ -558,4 +559,43 @@ test('Integrated Listening player isolates requests and IndexedDB, starts the se
  await h.click('[data-fm="legacy"]');assert.equal(routed.route,'listening-legacy-history');assert.equal(routed.options.labRequest.attemptId,'legacy-id');
  await h.resume();const state=await h.state();assert.equal(state.paperId,paper.id);assert.equal(state.index,1);assert(h.document.querySelector('.fm-transition').textContent.includes('OF 2'));
  await h.click('[data-fm="begin-section"]');assert(h.document.querySelector('.fm-exam-meta').textContent.includes('Question 1 of 34'));
+});
+
+test('Listening history refreshes submitted scores read-only and stops once published', async () => {
+  const { document } = parseHTML('<main id="fullMockPane"></main>');
+  let next, delay, reads = [];
+  const saved = {id:'saved',module:'listening',title:'Listening Sectional Mock 2',status:'submitted',durationSeconds:2958,ready:false};
+  const env = { document, currentUserId:'student', clearInterval(){}, clearTimeout(){ next = null; },
+    setTimeout(fn,ms){ next = fn; delay = ms; return 1; },
+    async fetch(url, options) {
+      const route = url.slice('/api/listening-mocks'.length);
+      reads.push([options.method,route]);
+      const data = route === '/catalog' ? {papers:[]} : route === '/legacy-attempts' ? [] :
+        route === '/attempts' ? [{...saved},{...saved,id:'finished',ready:true,profiles:{listening:{status:'complete',practiceIndex:60}}},
+          {...saved,id:'active',status:'active'}] :
+        reads.length === 4 ? {...saved,assessmentStatus:'needs-attention'} :
+        {...saved,ready:true,excludedCount:2,profiles:{listening:{status:'complete',practiceIndex:76}}};
+      return {ok:true,json:async()=>data};
+    }};
+  const controller = createController(env,{kind:'listening',pending:{}});
+  await controller.open({historyOnly:true});
+  const list = document.querySelector('#fm-history');
+  assert.match(list.textContent,/Pending/);
+  assert.equal(delay,5000);
+  await next();
+  assert.equal(delay,60000);
+  const tick = next; next = null;
+  await tick();
+  assert.match(list.textContent,/76/);
+  assert.match(list.textContent,/Partial assessment/);
+  assert.match(list.textContent,/60/);
+  assert.match(list.textContent,/In progress/);
+  assert.equal(next,null);
+  assert.deepEqual(reads.slice(3),Array(2).fill(['GET','/attempts/saved/summary']));
+  reads = [];
+  await controller.open({historyOnly:true});
+  const stale = next;
+  controller.reset();
+  await stale();
+  assert.equal(reads.length,3);
 });

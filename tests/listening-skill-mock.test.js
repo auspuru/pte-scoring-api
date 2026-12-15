@@ -70,3 +70,133 @@ test('Listening honours the existing verified missing-recording exclusions and n
  const result=aggregation.aggregate(paper,state);assert.equal(result.ready,true);assert.equal(result.accountedCount,34);assert.equal(result.assessedCount,33);assert.equal(result.excludedCount,1);assert.equal(result.items[0].status,'excluded');assert.equal(result.profiles.listening.practiceIndex,90);
  state.assessment.exclusions[c.id].snapshotHash='invalid';assert.equal(aggregation.aggregate(paper,state).ready,false);
 });
+
+function interruptedSubmission(){
+ const paper=papers.registeredPapers()[1];
+ let state=completed(paper);
+ state.assessment.status='needs-attention';
+ state.assessment.completionPolicy={version:aggregation.ALL_QUESTIONS_POLICY,snapshotHash:state.assessment.snapshotHash};
+ for(const number of [1,13]){
+  const response=state.responses[number],id=paper.questions[number-1].id;
+  response.segments=Array.from({length:number===1?2:1},()=>({id:crypto.randomUUID(),finished:true,chunkCount:1,chunks:{0:{stored:true}}}));
+  state.assessment.items[id]={inputHash:aggregation.inputHash(response),snapshotHash:state.assessment.snapshotHash,
+   status:number===1?'pending':'failed',reason:number===1?'interrupted-recording':'transcription-unavailable',
+   stages:number===1?{}:{transcription:{status:'failed',uncertain:false,failureCode:'unintelligible_audio'}}};
+ }
+ Object.assign(state.assessment.items[paper.questions[0].id],{recordingInterruption:{
+  version:require('../full-mock/exclusions').INTERRUPTED_VERSION,assemblyVersion:require('../full-mock/recording').VERSION,
+  recordingHash:hash('synthetic'),seconds:2}});
+ state.assessment.recovery={status:'held'};
+ return {paper,state};
+}
+test('Listening instructor publication retains 32 marks and both recordings after explicit confirmation',async()=>{
+ const review=require('../mock-result-review');
+ let {paper,state}=interruptedSubmission();
+ const before=digest([state.responses,state.assessment.items]);
+ const store={get:async()=>({paper,state}),update:async(uid,id,fn)=>state=fn(structuredClone(state))};
+ const plan=()=>review.fullPlan(state,paper,3000,'synthetic');
+ const act=(action,confirmPublish)=>review.fullAction({store,uid:'synthetic',id:state.id,at:3000,validate(){},queue:assert.fail,
+  body:{action,confirmPublish,evidenceHash:plan().evidenceHash,operation:'synthetic-'+action,note:'Two recordings could not be assessed.'}});
+ assert.deepEqual(plan().questions.map(q=>q.code),['interrupted-recording','unintelligible_audio']);
+ await act('analyse');
+ assert.equal(aggregation.aggregate(paper,state).ready,false);
+ await assert.rejects(act('publish',false),/Confirm publication/);
+ await act('publish',true);
+ const result=aggregation.aggregate(paper,state);
+ assert.equal(result.ready,true);
+ assert.equal(result.assessedCount,32);
+ assert.equal(result.excludedCount,2);
+ assert.equal(digest([state.responses,state.assessment.items]),before);
+ assert.equal(reports.buildReport(paper,state,4000).items.filter(row=>row.status==='excluded').length,2);
+});
+
+test('Scoped Listening recovery accepts the previous release once and blocks changed evidence',async()=>{
+ const {recover}=require('../listening-mock/review');
+ const {paper,state}=interruptedSubmission();
+ const now=Date.parse('2026-12-15T03:25:25Z');
+ Object.assign(state,{id:'763d4881-7f24-432a-a745-ad43e2aa1cff',submittedAt:now,createdAt:now-2958000});
+ const a=state.assessment;
+ const pin=require('../content/full-mock/portal-enrolment-compatible-pins.json').find(p=>p.previousFiles['full-mock/api.js']);
+ Object.assign(a.snapshot.scoringSources.files,pin.previousFiles);
+ assert.equal(digest(a.snapshot.scoringSources),pin.previousDigest);
+ a.snapshotHash=a.completionPolicy.snapshotHash=digest(a.snapshot);
+ for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
+ let saved=structuredClone(state);
+ const store={get:async(uid,id)=>{
+  assert.equal(uid,'parmeet');assert.equal(id,state.id);return {paper,state:structuredClone(saved)};
+ },update:async(uid,id,fn)=>saved=await fn(structuredClone(saved))};
+ const assessor=assessment.createEngine({store,paper,papers:[paper],providerConfiguration:assessment.claudeConfiguration(),adapters:{assess:assert.fail}});
+ const run=()=>recover({store,assessor},now+600000);
+ for(const change of [
+  s=>s.createdAt-=2000,
+  s=>s.assessment.items[paper.questions[12].id].stages.transcription.uncertain=true,
+  s=>delete s.assessment.items[paper.questions[0].id].recordingInterruption,
+  s=>s.assessment.lease={expiresAt:now+900000},
+  s=>s.responses[2].answer=['changed']
+ ]){
+  saved=structuredClone(state);change(saved);
+  const before=digest(saved);
+  assert.equal(await run(),'blocked');assert.equal(digest(saved),before);
+ }
+ saved=structuredClone(state);
+ assert.equal(await run(),'published');
+ assert.equal(reports.summary(paper,saved).ready,true);
+ assert.equal(digest(saved.responses),digest(state.responses));
+ assert.equal(digest(saved.assessment.items),digest(state.assessment.items));
+ const published=digest(saved);
+ assert.equal(await run(),'already-published');assert.equal(digest(saved),published);
+});
+
+test('Listening admin API verifies staff, publishes separately and returns owner-only summaries',async t=>{
+ const express=require('express'),app=express();app.use(express.json());
+ const directory=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'listening-review-'));
+ const {paper,state}=interruptedSubmission();
+ const service=require('../full-mock/api').installFullMock(app,{directory,variant:'listening',paper,papers:[paper],
+  verifyToken:token=>token,getAccount:async()=>({role:'student'}),
+  requireAdmin:(req,res,next)=>req.headers['x-session-token']==='staff'?next():res.sendStatus(403),
+  assessment:{providerConfiguration:assessment.claudeConfiguration(),adapters:{assess:assert.fail}}});
+ const server=app.listen(0,'127.0.0.1');
+ await require('node:events').once(server,'listening');
+ t.after(async()=>{server.close();await service.stop();fs.rmSync(directory,{recursive:true,force:true});});
+ await service.store.create('student',state.id,paper,()=>state,()=>1000);
+ const admin='/api/admin/listening-mocks/student/'+state.id+'/scoring';
+ const summary='/api/listening-mocks/attempts/'+state.id+'/summary';
+ const call=(url,token,body)=>fetch('http://127.0.0.1:'+server.address().port+url,{
+  headers:{'x-session-token':token,'content-type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body)});
+ assert.equal((await call(admin,'student')).status,403);
+ assert.equal((await call(admin+'/review','student',{})).status,403);
+ assert.equal((await call(summary,'other')).status,404);
+ assert.equal((await (await call(summary,'student')).json()).ready,false);
+ const details=await (await call(admin,'staff')).json();
+ assert.equal(details.assessedCount,32);
+ const analyse=await call(admin+'/review','staff',{action:'analyse',operation:'analyse-test',evidenceHash:details.review.evidenceHash});
+ assert.equal(analyse.status,200);
+ const plan=(await analyse.json()).review;
+ assert.equal(plan.canPublish,true);
+ const body={action:'publish',operation:'publish-test',note:'Two recordings excluded after review.',evidenceHash:plan.evidenceHash};
+ assert.equal((await call(admin+'/review','staff',body)).status,400);
+ assert.equal((await call(admin+'/review','staff',{...body,confirmPublish:true})).status,200);
+ const result=await (await call(summary,'student')).json();
+ assert.equal(result.ready,true);assert.equal(result.assessedCount,32);assert.equal(result.excludedCount,2);
+ assert(Number.isFinite(result.profiles.listening.practiceIndex));
+ const report=await (await call(summary.replace('/summary','/report'),'student')).json();
+ assert.equal(report.items.filter(item=>item.status==='excluded'&&item.exclusion?.note).length,2);
+});
+
+if(process.env.FULL_MOCK_TEST_DATABASE_URL)test('Two Listening workers publish one exact submission once in PostgreSQL',async t=>{
+ const db=await require('./helpers/full-mock-systems').database(t);
+ const {paper,state}=interruptedSubmission(),uid='parmeet',id='763d4881-7f24-432a-a745-ad43e2aa1cff';
+ const now=Date.parse('2026-12-15T03:25:25Z');
+ Object.assign(state,{id,submittedAt:now,createdAt:now-2958000});
+ await db.first.query('INSERT INTO accounts(username) VALUES ($1)',[uid]);
+ const stores=[db.first,db.pool()].map(pool=>require('../full-mock/store').createStore({pool,namespace:'listening_mock'}));
+ await stores[0].create(uid,id,paper,()=>state,()=>now);
+ const run=store=>require('../listening-mock/review').recover({store,assessor:assessment.createEngine({
+  store,paper,papers:[paper],providerConfiguration:assessment.claudeConfiguration(),adapters:{assess:assert.fail}
+ })},now+600000);
+ assert.deepEqual((await Promise.all(stores.map(run))).sort(),['already-published','published']);
+ const saved=await stores[1].get(uid,id);
+ assert.equal(reports.summary(saved.paper,saved.state).ready,true);
+ assert.equal(digest(saved.state.assessment.items),digest(state.assessment.items));
+ assert.equal(digest(saved.state.responses),digest(state.responses));
+});

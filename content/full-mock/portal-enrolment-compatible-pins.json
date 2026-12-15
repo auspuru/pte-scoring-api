@@ -1,5 +1,22 @@
 [
   {
+    "previousDigest": "ef539cafe21f5a0d8f53ba462fd2c75f4444d73560fe0c0d944112754a1c93e8",
+    "previousFiles": {
+      "full-mock/api.js": {
+        "sha256": "121f4ff23dc1c048caf0b5d0e29caa303d942b9be2d0c3dc20b178c4e4f642e2",
+        "version": null
+      },
+      "server.js": {
+        "sha256": "4a9d1216c9e72f33d08129c094e4ac897ee9c7dc17d6a53a5c75450fde9028b5",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "full-mock/api.js": "ededf6175ea8eb2b0129a384b7431d3699140f309c9027262a19b1e35cc6ddfd",
+      "server.js": "dfda69366d7a41e5d0dbe9506389eb4662519e4cb9cdc720e22859250c903713"
+    }
+  },
+  {
     "previousDigest": "8247471f93cc1065e2bc02653f4917c6a60a62e98c9b2e7ef3a984cdec4be0f9",
     "previousFiles": {
       "full-mock/assessment.js": {

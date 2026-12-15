@@ -6763,7 +6763,7 @@ const observeFullMockRecovery=process.env.NODE_ENV==='test'?null:require('./full
 if(observeFullMockRecovery)app.get('/api/full-mock-recovery/status',observeFullMockRecovery);
 const listeningPapers=require('./listening-mock/papers').registeredPapers();
 const listeningMock=require('./full-mock/api').installFullMock(app,{
-  variant:'listening',pool:pgPool,directory:path.join(DATA_DIR,'listening-mock'),paper:listeningPapers[0],papers:listeningPapers,
+  variant:'listening',requireAdmin,pool:pgPool,directory:path.join(DATA_DIR,'listening-mock'),paper:listeningPapers[0],papers:listeningPapers,
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),getAccount:getPracticeAccount,canPreview:()=>true,
   assessment:{
     adapters:openaiMockAdapters,
@@ -6909,6 +6909,12 @@ const httpServer = app.listen(PORT, '0.0.0.0', async () => {
     await speakingLab.startCoaching()?.catch(()=>console.warn('[speaking-coaching] Queue startup will retry.'));
     await speakingMock.start();
     fullMock.start();
+    // Run the approved, evidence-bound repair before the scanner takes a lease.
+    if (pgPool && process.env.NODE_ENV !== 'test') {
+      await require('./listening-mock/review').recover(listeningMock)
+        .then(status => console.info('[listening-recording-review]', status))
+        .catch(() => console.warn('[listening-recording-review] unable to verify saved result'));
+    }
     listeningMock.start();
     await writingLab.start();
     await speakingAlerts.start();
