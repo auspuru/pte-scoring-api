@@ -1229,7 +1229,7 @@
       "public/speaking-practice.js": "92a6b2274e68c7a750f45919a0620c2eefd7f2773e25fc110f1c8255cfb6cac3"
     },
     "speakingFunctions": {
-      "feedback": "8419b2cfa6a9500a44acab8f7accf8ebf239837994a27e125e771571e2a1fef0"
+      "feedback": "bdbf2a9e84f773defc64e55e73cc3c5189ad019a5b709001194e553471a41bc3"
     }
   },
   "swtFeedbackNavigation": {
@@ -1254,11 +1254,12 @@
       "speaking-intonation.js": "126956ac2568e45acc2fb14b518147fb8d4629df89d6afb19f5b098a1ee25eaf",
       "speaking-feedback-view.js": "8f1d1e319ed39d27f69d1f23f8ac5bb35abcb62c9cc0c0b057e1c51b1bcc38f8",
       "speaking-mock.js": "8c694c2acdcc71d41b1f36140727e5f2cccac1d0aba6530da58d7bc797e16ba6",
-      "public/speaking-sample.js": "c051081ae022d29cab66bf65b41cc86e9a83f94654d8cd1f61fc76dfc168a3d2",
+      "public/speaking-sample.js": "6a1501ae1c2629a94a114cbb06b6dc7c01e220a6be0973c9468dcd39ad8b126d",
       "speaking-mock-jobs.js": "0c9357e12aa881dcd0c7d8f3964718a6dd29b4902e284269fb66dd2fc0954a5c",
       "speaking-mock-report.js": "8d64da0ba505fb72c597b9108e7c94fdecf190d9a9389d33032fe20a5f1aef4e",
-      "public/full-mock-report.js": "9e869518a2843e3ed0bda538414ad31ffd9fca9c6fcad7018820ce3870f36ad6",
-      "public/speaking-mock-client.js": "ef8fc1043ef23e8be14a2365507381284500700aa68849fa3cf0785af2521771"
+      "public/full-mock-report.js": "b7b7a4b7ac6e3023bb8a7ab0108b78ec6605dccab35d5ba00573463bfd8aeaba",
+      "public/speaking-mock-client.js": "daf24d07e2a677ac87e36e5b91bf681e12cb75cfba100cdf24d494fc79c15e28",
+      "public/speaking-practice.js": "fc2c3d5a6fbf66730ee8e6fa9e35929ab944866ab944e1071df1648fab0e2c60"
     }
   }
 }

@@ -584,8 +584,10 @@
       const simpleDelivery=(response.quickRecovery&&showDeliveryCoaching?['pronunciation','fluency'].map(key=>{
         const trait=providers.azure?.[key],label=key==='fluency'?response.fluencyLabel||'Oral fluency':'Pronunciation';
         if(score(trait,response.deliveryScale)==='—')return '<section class="sm-practice-focus"><h4>'+label+'</h4><p>'+(response.pendingAssessment?'This mark is pending.':'This mark is unavailable for this recording.')+'</p></section>';
-        return '<section class="sm-practice-focus">'+(imageSample?.deliveryFeedback(label,trait,{playerId:response.recording?'sm-review-audio':undefined})||'<h4>'+esc(label)+'</h4><p>'+esc(trait.coaching||trait.reason||trait.descriptor)+'</p>')+'</section>';
-      }).join(''):'')+(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence,response.recording?'sm-review-audio':undefined):'');
+        return '<section class="sm-practice-focus">'+(imageSample?.deliveryFeedback(label,trait,{type:q.type,playerId:response.recording?'sm-review-audio':undefined})||'<h4>'+esc(label)+'</h4><p>'+esc(trait.coaching||trait.reason||trait.descriptor)+'</p>')+'</section>';
+      }).join(''):'')+(!response.quickRecovery&&showDeliveryCoaching&&!response.pendingAssessment&&score(providers.azure?.fluency,response.deliveryScale)!=='—'
+        ?imageSample?.voiceReview?.(providers.azure?.fluency?.voiceReview,response.recording?'sm-review-audio':undefined,q.type)||'':'')
+        +(showDeliveryCoaching?acousticObservationCoaching(providers.azure?.fluency?.evidence,response.recording?'sm-review-audio':undefined):'');
       const simpleContent=q.type!=='di'&&response.quickRecovery&&Number.isInteger(content?.total)&&content.total<content.maximum&&!response.unanswered&&!response.exclusion
         ? '<section class="sm-practice-focus"><h4>Where you lost Content marks</h4><p>'+esc(content.overview||content.improvements?.[0]||'Compare your answer with the question.')+'</p>'
           +(content.quote?'<p>You said “'+esc(content.quote)+'”.</p>':'')+'</section>':'';

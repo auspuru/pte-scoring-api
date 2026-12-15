@@ -50,3 +50,26 @@ test('full and listening feedback only use assessed ungated answers',()=>{
     assert.match(priorities(report),/Use smaller pitch changes<\/strong> · 2 responses/);
   }
 });
+
+test('practice plans pair each task with an escaped excerpt and a listener check',()=>{
+  const clips=['rainfall','rose','<west>','while','prices','fell'].map((word,i)=>({
+    word,start:i,end:i+1,cue:i===1?'stress':i===2?'suggest':'plain',pause:i===2?'pause':undefined
+  }));
+  const voiceReview=studentVoiceReview({...advice,clips});
+  for(const [type,check] of Object.entries({ra:'exact words',rs:'original word order',di:'figure with its unit',
+    rl:'supporting example',sgd:'who said what',rts:'what to do next'})){
+    const html=deliveryFeedback('Fluency',{voiceReview},{type});
+    assert.ok(html.includes(check),type);
+    assert.match(html,/Keep doing this.*rose/);
+    assert.match(html,/Listen without the transcript/);
+    assert.doesNotMatch(html,/<west>|data-speaking-replay/);
+    if(type==='rs')assert.doesNotMatch(html,/Pause at/);
+    else assert.match(html,/&lt;west&gt;<\/strong> \/ while/);
+  }
+});
+test('no invented voice findings when playback or assessment is missing',()=>{
+  assert.doesNotMatch(deliveryFeedback('Fluency',{}, {type:'di'}),/practice plan/);
+  const html=deliveryFeedback('Fluency',{voiceReview:studentVoiceReview(advice)},{type:'di'});
+  assert.match(html,/Describe Image practice plan/);
+  assert.doesNotMatch(html,/Keep doing this|Start here|blockquote|data-speaking-replay/);
+});
