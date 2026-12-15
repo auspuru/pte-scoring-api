@@ -1,6 +1,14 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v2`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v3`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+
+## Task-specific emphasis
+
+Only new v3 DI, RL, SGD and RTS responses can earn four extra raw points per delivery trait, once before band conversion and any restart ceiling. Earlier v2 assessments retain the original blend and phrasing rules. No additional deduction applies.
+
+The worker picks distinct transcript targets using task vocabulary, grammatical roles and nearby words. Require at least five measured targets and two possible idea breaks. At least 55% of targets must show prominence, 25% must show two or more signals and half the breaks must align with distinct pauses. Signals are local pitch, loudness and estimated lengthening relative to nearby words. Vowel groups approximate syllable count. These are heuristics, not semantic grading.
+
+Source facts, prompt text and title only help select an example word the student actually said. The server sends teaching text and playback cues to students without reference material or internal thresholds. Offline calibration must key each recording by both attempt and question number using separate fields or an unambiguous separator.
 
 ## Evidence and scoring
 

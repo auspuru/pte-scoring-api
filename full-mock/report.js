@@ -198,7 +198,7 @@ function feedbackFor(q, response, job, marks, trusted, recovering, automatic, st
       base.score90 = confirmedDelivery && ['azure-speech-pronunciation','azure'].includes(delivery?.provider) && delivery.score === base.earned
         ? azureScore90(delivery.adjustedRaw??delivery.raw) : null;
     }
-    if (key==='pronunciation'&&confirmedDelivery&&job.stages?.delivery?.intonationShadow?.version!==require('../speaking-intonation').VERSION) {
+    if (key==='pronunciation'&&confirmedDelivery&&!require('../speaking-intonation').isHolistic(job.stages?.delivery?.intonationShadow?.version)) {
       const nativeAzure = job.stages?.nativeAzure?.status==='complete' ? job.stages.nativeAzure.value : null;
       const nativePronunciation = nativeAzure?.deliveryProvider==='azure-speech-pronunciation' && nativeAzure.pronunciation;
       base.pronScore90 = azureScore90(delivery?.adjustedRaw ?? delivery?.pronScore ??

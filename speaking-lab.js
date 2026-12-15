@@ -190,7 +190,7 @@ function azureResult(a,q){
     const monotone=prosodyFluency?fluencyMonotone(azure):azure?.pronunciation?.monotone;
     const retainedPronunciation=a.deliveryBandPolicy===delivery.PRONSCORE_PROSODY_VERSION?null:azure?.retainedPronunciation;
     const engine=require('./speaking-intonation');
-    const holistic=a.intonationPolicy===engine.VERSION&&a.deliveryBandPolicy===delivery.PRONSCORE_PROSODY_VERSION;
+    const holistic=engine.isHolistic(a.intonationPolicy)&&a.deliveryBandPolicy===delivery.PRONSCORE_PROSODY_VERSION;
     function practiceTrait(name){
       const trait=practiceDeliveryTrait(azure,name,q.type);
       if(!trait||trait.manualOverride||!holistic||!Number.isFinite(trait.raw))return trait;

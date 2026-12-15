@@ -241,7 +241,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
             const adjusted=compositeDelivery?require('../speaking-intonation').effectiveRaw(raw[key],intonationPolicy):trait.raw;
             if(adjusted!==trait.raw)trait.adjustedRaw=adjusted;
             const aggregatePolicy=require('./intonation-aggregate');
-            trait.score=compositeDelivery&&intonationPolicy===aggregatePolicy.VERSION
+            trait.score=compositeDelivery&&aggregatePolicy.isHolistic(intonationPolicy)
               ?aggregatePolicy.midpoint(key,adjusted):adjusted/20;
           }
           traits[key] = trait;

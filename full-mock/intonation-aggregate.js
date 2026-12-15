@@ -1,5 +1,6 @@
 'use strict';
-const VERSION='holistic-delivery-v2';
+const VERSION='holistic-delivery-v3';
+const isHolistic=policy=>policy===VERSION||policy==='holistic-delivery-v2';
 const cutoffs={
   pronunciation:[95.5,89,78,66.5,40],
   fluency:[94.5,87,78,66.5,40]
@@ -11,8 +12,8 @@ function midpoint(name,raw){
 // Each recording contributes one pitch span. Pool counts for sustained
 // emphasis so a short phrase cannot outweigh an entire long answer.
 function adjustment(reviews,policy){
-  if(policy!==VERSION)return 0;
-  const rows=reviews.filter(review=>review?.version===VERSION).map(review=>review.holistic)
+  if(!isHolistic(policy))return 0;
+  const rows=reviews.filter(review=>review?.version===policy).map(review=>review.holistic)
     .filter(row=>Number.isFinite(row?.span)&&row.span>=0&&row.span<=36);
   if(!rows.length)return 0;
   const spans=rows.map(row=>row.span).sort((a,b)=>a-b);
@@ -27,4 +28,4 @@ function adjustment(reviews,policy){
   const consistent=eligible.filter(row=>row.consistent).length>=eligible.length/2;
   return (consistent?4:0)-(limited?4:0)-1;
 }
-module.exports={VERSION,midpoint,adjustment};
+module.exports={VERSION,isHolistic,midpoint,adjustment};

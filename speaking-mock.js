@@ -64,7 +64,7 @@ function provisionalStatus(report,attempt,at){
   return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount,...speakingReport.assessmentProgress(attempt,at,report.azure)};
 }
 function studentReport(report,profile){
-  if(!report||profile?.intonationPolicy!==require('./speaking-intonation').VERSION)return report;
+  if(!report||!require('./speaking-intonation').isHolistic(profile?.intonationPolicy))return report;
   const {weights,conversion,...shown}=report;
   const {weightTotal,...azure}=shown.azure;
   return {...shown,azure:{...azure,byType:azure.byType.map(({weight,normalizedWeight,...group})=>group)}};
@@ -125,13 +125,13 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
         if(!provisional&&delivery.fluency&&r.azure?.voiceReview&&r.azure.recordingHash===r.recording.hash&&savedDelivery===r.azure)
           delivery.fluency.voiceReview=feedbackView.studentVoiceReview(r.azure.voiceReview);
         const pronScore90=feedbackView.azureScore90(r.azure?.pronunciation?.pronScore??r.azure?.azurePronunciationComparison?.pronunciationComposite);
-        if(a.assessmentProfile?.intonationPolicy!==require('./speaking-intonation').VERSION&&pronScore90!==null)delivery.pronunciation.pronScore90=pronScore90;
+        if(!require('./speaking-intonation').isHolistic(a.assessmentProfile?.intonationPolicy)&&pronScore90!==null)delivery.pronunciation.pronScore90=pronScore90;
         for(const key of ['pronunciation','fluency']){
           const trait=savedDelivery?.[key];
           if(!delivery[key]||!trait?.intonation||trait.manualOverride||result.manualTraits?.includes(key))continue;
           const raw=require('./speaking-intonation').effectiveRaw(trait,a.assessmentProfile?.intonationPolicy);
           delivery[key].score90=feedbackView.azureScore90(raw);
-          if(key==='pronunciation'&&a.assessmentProfile?.intonationPolicy!==require('./speaking-intonation').VERSION)delivery[key].pronScore90=delivery[key].score90;
+          if(key==='pronunciation'&&!require('./speaking-intonation').isHolistic(a.assessmentProfile?.intonationPolicy))delivery[key].pronScore90=delivery[key].score90;
         }
       }
       const question=bank.publicQuestion(q,true);

@@ -1026,7 +1026,7 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
  ...require('../content/full-mock/portal-enrolment-compatible-pins.json').map((pins,index)=>[
-  ['pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
+  ['pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
  ]),
  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
   ['account language release','cached vocabulary release','first vocabulary release'][index],pins
@@ -1190,10 +1190,37 @@ test('Full Mock 4 accepts the pre-enrolment release and rejects altered sources'
   const { stateFor } = require('../full-mock/assessment');
   const adapter = { assess: async () => assert.fail('Validation must not assess') };
   const engine = createEngine({store:{}, paper:selected, adapters:adapter});
-  const pins = require('../content/full-mock/portal-enrolment-compatible-pins.json')[4];
+  const pins = require('../content/full-mock/portal-enrolment-compatible-pins.json')[5];
   const saved = require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(engine.snapshot,pins);
   const validate = () => engine.validate({paperHash:digest(selected), assessment:stateFor(saved)});
   assert.equal(validate(),adapter);
   saved.scoringSources.files['server.js'].sha256 = '0'.repeat(64);
   assert.throws(validate, {status:409});
+});
+
+for(const moduleName of ['full','listening'])test(moduleName+' active v2 mock can finish under v3 without changing the saved policy',async t=>{
+  const selected=moduleName==='full'?paper:require('../listening-mock/papers').registeredPapers()[0];
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'active-v2-'));
+  const store=createStore({directory:dir}),id=randomUUID(),policies=[];
+  const engine=require('../full-mock/assessment').createEngine({paper:selected,papers:[selected],store,
+    adapters:{assess:async(q,response,options)=>{policies.push(options.intonationPolicy);return full(q);}}});
+  t.after(async()=>{engine.stop();await engine.drain();await fs.rm(dir,{recursive:true,force:true});});
+  const current=engine.snapshotFor(selected);
+  const prior=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(current,
+    require('../content/full-mock/portal-enrolment-compatible-pins.json')[0]);
+  const version=s=>s.scoringSources.files['full-mock/intonation-aggregate.js'].version;
+  assert.equal(version(current),'holistic-delivery-v3');
+  assert.equal(version(prior),'holistic-delivery-v2');
+  await store.create('alice',id,selected,(key,at)=>session.create(key,selected,at,
+    {preview:true,assessmentSnapshot:prior,allQuestions:true}),1000);
+  await store.update('alice',id,state=>{
+    assert.equal(state.status,'active');
+    session.end(state,selected,2000);
+    return state;
+  });
+  await engine.request('alice',id);
+  await engine.drain();
+  assert.equal((await engine.results('alice',id)).ready,true);
+  assert.equal(version((await store.get('alice',id)).state.assessment.snapshot),'holistic-delivery-v2');
+  assert.deepEqual([...new Set(policies)],['holistic-delivery-v2']);
 });

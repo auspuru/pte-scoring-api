@@ -567,7 +567,7 @@ async function assessRecording(recording,{
     }
   }
   if(bandPolicy===PRONSCORE_PROSODY_VERSION && (intonationPolicy||process.env.PTE_INTONATION_SHADOW==='1') &&
-      (ratio>=.5||intonationPolicy===require('./speaking-intonation').VERSION) && results.length===chunks.length){
+      (ratio>=.5||require('./speaking-intonation').isHolistic(intonationPolicy)) && results.length===chunks.length){
     await require('./speaking-intonation').assess(result,question,confirmed,timedAzureWords(results),
       pcmWav(Buffer.concat(chunks.map(pcmData))),intonationPolicy,
       ()=>require('./speaking-intonation').hasTime(startedAt,timeoutMs,remainingTimeout));

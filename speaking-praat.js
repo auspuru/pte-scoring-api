@@ -7,7 +7,7 @@ const path = require('node:path');
 const script = path.join(__dirname,'scripts','measure-speaking-praat.py');
 const installedPython = path.join(__dirname,'.venv-speaking-praat','bin','python');
 
-async function measure(wav, evidence, {python=process.env.PTE_PRAAT_PYTHON || (existsSync(installedPython) ? installedPython : 'python3'),scanPauses=false,profile=false,required=false}={}) {
+async function measure(wav, evidence, {python=process.env.PTE_PRAAT_PYTHON || (existsSync(installedPython) ? installedPython : 'python3'),scanPauses=false,profile=false,required=false,ideas}={}) {
   if (!Buffer.isBuffer(wav) || wav.length > 4_300_000 || (!scanPauses&&!evidence.length) || evidence.length > (profile?650:3)) return null;
   const replay = profile ? replaySpan(wav) : null;
   const windows = evidence.map(({start,end})=>[start,end]);
@@ -33,7 +33,10 @@ async function measure(wav, evidence, {python=process.env.PTE_PRAAT_PYTHON || (e
     });
     worker.stdin.on('error',()=>{});
     // Keep recognized words out of process arguments and logs.
-    if(profile)worker.stdin.write(JSON.stringify(evidence.map(w=>String(w.word||'').slice(0,64)))+'\n');
+    if(profile){
+      const words=evidence.map(w=>String(w.word||'').slice(0,64));
+      worker.stdin.write(JSON.stringify(ideas?{...ideas,words}:words)+'\n');
+    }
     worker.stdin.end(wav);
   });
 }
