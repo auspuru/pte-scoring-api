@@ -1239,5 +1239,11 @@
       "public/practice-writing-workspace.css": "e4378738b0371c7c32364d9f08bee9772eabd52bdea000ceadc44893065ecbb1",
       "public/portal-layout.css": "d13b26143bd2915a4c043626f4e5a70c7d17d038555acc308fe287e451b690ca"
     }
+  },
+  "listeningReportRefresh": {
+    "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments.",
+    "files": {
+      "public/full-mock-client.js": "860ccb6aadb378a52d8dae4114c60622476dd35cee746e4a78831d4da1ea6a6f"
+    }
   }
 }
