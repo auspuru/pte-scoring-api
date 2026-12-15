@@ -99,6 +99,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.approvedSpeakingVoices.files,
   ...preservation.studentWelcomeAdmin.files,
   ...preservation.speakingPracticePace.files,
+  ...preservation.swtFeedbackNavigation.files,
   'content/full-mock/scoring-lock.json':'66f3f2c7f32c39f1345750e4f4e07af683a4707589e0540d42d6e02d4e6f05ce',
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles))
  };

@@ -1231,5 +1231,13 @@
     "speakingFunctions": {
       "feedback": "8419b2cfa6a9500a44acab8f7accf8ebf239837994a27e125e771571e2a1fef0"
     }
+  },
+  "swtFeedbackNavigation": {
+    "scope": "Keep the student header outside active mocks. Move SWT question controls above feedback and retain previous attempts below it.",
+    "files": {
+      "public/practice-writing-workspace.js": "215de6ac9f951d53a80e283c70dd91e786d34d3e782c9261e7dd02db4713a1e4",
+      "public/practice-writing-workspace.css": "e4378738b0371c7c32364d9f08bee9772eabd52bdea000ceadc44893065ecbb1",
+      "public/portal-layout.css": "d13b26143bd2915a4c043626f4e5a70c7d17d038555acc308fe287e451b690ca"
+    }
   }
 }

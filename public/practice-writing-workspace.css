@@ -7,3 +7,4 @@
 /* Repeated writing controls stay still when the pointer happens to hover them. */
 #swtPracticeScreen .btn:hover,#essayQuestionNav .btn:hover{transform:none;transition-property:background-color,border-color,color}
 #swtPracticeScreen .btn-primary{background:var(--accent,#34655a)!important;border-color:var(--accent,#34655a)!important;color:#fff!important}
+#swtPane:has(> #swtResultsScreen.active) > [data-studio-navigation]{display:none}
