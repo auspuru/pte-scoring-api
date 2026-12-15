@@ -424,34 +424,56 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     // Teaching annotations only. Never use them to calculate a mark.
     const clips=result.voiceReview?.clips;
     if(!clips?.length||clips.length!==words.length)return;
-    if(['di','rl','sgd','rts'].includes(question.type)){
-      const pivots=clips.map((c,i)=>normalize(c.word)==='i'&&normalize(clips[i+1]?.word||'')==='mean'?i:-1).filter(i=>i>=0);
-      if(pivots.length>=2)for(const i of pivots)clips[i].repair=clips[i+1].repair=true;
-    }
-    if(review.holistic?.long){
-      for(const event of repeats(clips.map(c=>normalize(c.word)))){
-        for(let j=event.i;j<event.end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;
+    annotatePractice(clips,question,review,profile);
+  });
+  queue=task.catch(()=>{});
+  return task;
+}
+// A cue suggests a replay. It never establishes a scoring error.
+function annotatePractice(clips,question,review,profile){
+  const tokens=clips.map(c=>normalize(c.word));
+  const scripted=['ra','rs'].includes(question.type);
+  const reference=scripted?' '+String(question.text||'').split(/\s+/).map(normalize).join(' ')+' ':'';
+  for(const {i,end} of repeats(tokens)){
+    const phrase=tokens.slice(i,end);
+    if(phrase.includes('')||reference.includes(' '+phrase.join(' ')+' '))continue;
+    for(let j=i;j<end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;
+  }
+  // A correction needs a changed value or a restarted phrase with a new ending.
+  // “I mean” and apologies on their own are not evidence of a correction.
+  if(!scripted){
+    const valueClass=w=>/^\d+$|^(one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/.test(w)?'number':
+      /^(mon|tues|wednes|thurs|fri|satur|sun)day$/.test(w)?'day':null;
+    for(let i=1;i<tokens.length-1;i++){
+      const after=tokens[i]==='i'&&tokens[i+1]==='mean'?i+2:
+        ['sorry','rather','correction'].includes(tokens[i])?i+1:0;
+      if(!after||after>=tokens.length)continue;
+      const before=tokens[i-1],next=tokens[after];
+      const changed=valueClass(before)&&valueClass(before)===valueClass(next)&&before!==next;
+      let count=0;
+      for(let n=2;n<=4&&i>n&&after+n<tokens.length;n++){
+        if(tokens.slice(i-n-1,i-1).every((t,k)=>t&&t===tokens[after+k])&&before!==tokens[after+n])count=n;
       }
+      if(!changed&&!count)continue;
+      for(let j=i-1;j<=after+count;j++)clips[j].repair=true;
     }
-    if(!Number.isFinite(review.span)||profile?.rows?.length!==clips.length)return;
-    // Use consecutive voiced words only. A low overall span alone cannot
-    // locate a flat phrase, and one isolated high note is not a pattern.
-    for(let i=0;i<clips.length;i++){
-      const flat=review.span<5;
-      const size=flat?5:3;
-      if(i+size>clips.length)break;
+  }
+  if(!Number.isFinite(review.span)||profile?.rows?.length!==clips.length)return;
+  // Check local runs independently of the overall range. Skip gaps and
+  // unvoiced words. Give a sharp reversal priority at overlapping edges.
+  for(let i=0;i+3<=clips.length;i++){
+    for(const size of [5,3]){
+      if(i+size>clips.length)continue;
       const peaks=profile.rows.slice(i,i+size).map(row=>row?.[0]);
       if(!peaks.every(Number.isFinite)||clips.slice(i,i+size-1).some((c,j)=>clips[i+j+1].start-c.end>.45))continue;
-      if(flat&&Math.max(...peaks)-Math.min(...peaks)<=2){
-        for(let j=i;j<i+size;j++)clips[j].tone='flat';
-      }else if((review.span>11||review.repetitive)&&Math.abs(peaks[1]-peaks[0])>7&&
+      if(size===5&&Math.max(...peaks)-Math.min(...peaks)<=2){
+        for(let j=i;j<i+size;j++)clips[j].tone??='flat';
+      }else if(size===3&&(review.span>11||review.repetitive)&&Math.abs(peaks[1]-peaks[0])>7&&
         Math.abs(peaks[2]-peaks[1])>4&&(peaks[1]-peaks[0])*(peaks[2]-peaks[1])<0){
         for(let j=i;j<i+size;j++)clips[j].tone='swing';
       }
     }
-  });
-  queue=task.catch(()=>{});
-  return task;
+  }
 }
 function effectiveRaw(trait,policy) {
   const change=trait?.intonation;

@@ -341,7 +341,8 @@
       [/^b/i,'Big blue boats bob.'],[/^f/i,'Five fine fish swim fast.'],
       [/^t/i,'Ten tiny turtles turn.'],[/^d/i,'Dan digs deep ditches.']
     ];
-    const twist=patterns.find(([pattern])=>pattern.test(word))?.[1]||'Red leather, yellow leather.';
+    const twist=patterns.find(([pattern])=>pattern.test(word))?.[1];
+    if(!twist)return 'Clap once for each syllable of “'+word+'”. Say the word slowly, then repeat the whole phrase twice.';
     return 'Try this tongue twister twice, slowly. “'+twist+'” Now say the highlighted word and its whole phrase. Keep your jaw relaxed.';
   }
   const fixes={
@@ -373,7 +374,15 @@
         ranges.push({start:chunk[0].start,end:chunk.at(-1).end,parts,word:clips[i].word});
         i=last;
       }
-      if(ranges.length)groups.push({key,title,fix,exercise:exercise||articulation(ranges[0].word),ranges});
+      if(key==='sound'){
+        const byDrill=new Map();
+        for(const range of ranges){
+          const drill=articulation(range.word);
+          if(!byDrill.has(drill))byDrill.set(drill,[]);
+          byDrill.get(drill).push(range);
+        }
+        for(const [exercise,examples] of byDrill)groups.push({key,title,fix,exercise,ranges:examples});
+      }else if(ranges.length)groups.push({key,title,fix,exercise,ranges});
     }
     return groups;
   }
@@ -385,7 +394,7 @@
         return '<p>'+replayLink(playerId,start,end)+' “'+words.join(' ')+'”</p>';
       });
       return '<section style="overflow-wrap:anywhere"><h5>'+title+'</h5>'+examples[0]+
-        '<p><strong>Fix</strong> · '+fix+'</p><p><strong>Quick drill</strong> · '+exercise+'</p>'+
+        '<p><strong>Fix</strong> · '+fix+'</p><p><strong>Quick drill</strong> · '+escapeHtml(exercise)+'</p>'+
         (examples.length>1?'<details><summary>More places to check ('+(examples.length-1)+')</summary>'+examples.slice(1).join('')+'</details>':'')+'</section>';
     });
     return cards.length?'<h5>Practise these phrases</h5>'+cards.join(''):'';

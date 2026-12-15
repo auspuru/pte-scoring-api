@@ -13,10 +13,10 @@
     const phrase=focus<0?[]:clips.slice(Math.max(0,focus-5),focus+7).map(c=>({
       text:clean(c.word,70)+(c===clips[pause]?' / ':' '),bold:['stress','suggest'].includes(c.cue)
     }));
-    const drills=speech().phraseDrills(review,type).map(({title,fix,exercise,ranges})=>({
+    const drills=speech().phraseDrills(review,type).map(({key,title,fix,exercise,ranges})=>({
       title,fix,exercise,examples:ranges.map(({start,parts})=>[
         {text:Number.isFinite(start)?start.toFixed(1)+'s   ':'',color:'#486276'},
-        ...parts.map(({word,hit})=>({text:clean(word,70)+' ',...(hit?{bold:true,background:'#FFEDBC'}:{})}))
+        ...parts.map(({word,hit})=>({text:clean(word,70)+(hit&&key==='pause'?' / ':' '),...(hit?{bold:true,background:'#FFEDBC'}:{})}))
       ])
     }));
     return {drills,cues,phrase,notes:[review.pitch,review.pronunciation,review.fluency].map(s=>clean(s)).filter(Boolean)};

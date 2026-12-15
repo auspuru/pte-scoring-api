@@ -77,7 +77,7 @@ test('no invented voice findings when playback or assessment is missing',()=>{
 test('word highlights and exercises follow measured phrases in both the review and booklet',async()=>{
   const engine=require('../speaking-intonation');
   const {project,definition}=require('../public/mock-booklet');
-  const text='I mean the highest rainfall was in Sydney I mean the lowest was in Perth';
+  const text='On Monday I mean Tuesday rainfall in Sydney reached twenty sorry thirty inches';
   const words=text.split(' ').map((word,i)=>({word,start:i*.4,end:i*.4+.35,errorType:i===7?'Mispronunciation':'None'}));
   const run=async (span,peaks)=>{
     const r={deliveryEvidence:{sufficient:true,azureRecognizedFraction:1,spokenWords:words.length},
@@ -97,8 +97,44 @@ test('word highlights and exercises follow measured phrases in both the review a
     assert.doesNotMatch(output,/intonationShadow|proposed|bonus/);
   }
   assert.match(html,/<mark><strong>Sydney/);
-  assert.equal(review.clips.filter(c=>c.repair).length,4);
+  assert.equal(review.clips.filter(c=>c.repair).length,7);
   assert.ok((await run(12,[0,9,0])).clips.some(c=>c.tone==='swing'));
   assert.ok((await run(4,[-2,2])).clips.every(c=>!c.tone));
   assert.ok((await run(null,[0,1])).clips.every(c=>!c.tone));
+});
+
+test('short repeats, actual repair cues and locally flat sections stay distinct',async()=>{
+  const engine=require('../speaking-intonation');
+  async function check(text,type='rts',peaks=[0,3,6,1,-2]){
+    const words=text.split(' ').map((word,i)=>({word,start:i*.4,end:i*.4+.35}));
+    const r={deliveryEvidence:{sufficient:true,azureRecognizedFraction:1,spokenWords:words.length},
+      pronunciation:{score:4,raw:88},fluency:{score:4,raw:88}};
+    await engine.assess(r,{type,text},text,words,null,engine.VERSION,()=>true,
+      async()=>({span:9,replaySpan:9,rows:words.map((_,i)=>[peaks[i%peaks.length],1])}));
+    return studentVoiceReview(r.voiceReview).clips;
+  }
+  const natural=await check('I mean the first chart and I mean the second chart');
+  assert.ok(natural.every(c=>!c.repair));
+  const repair=await check('I went to London sorry I went to Paris instead');
+  assert.deepEqual(repair.filter(c=>c.repair).map(c=>c.word),'London sorry I went to Paris'.split(' '));
+  const short='please help me help me with these broken headphones today';
+  assert.equal((await check(short)).filter(c=>c.repeat).length,4);
+  assert.ok((await check(short,'ra')).every(c=>!c.repeat));
+  const mixed=await check(short,'di',[6,-3,0,1,0,1,0,5,-2,4]);
+  assert.deepEqual(mixed.filter(c=>c.tone==='flat').map(c=>c.word),short.split(' ').slice(2,7));
+});
+
+test('each pronunciation drill matches its example and the PDF marks the precise pause',()=>{
+  const review={...advice,clips:['rain','ship','<example>','today'].map((word,i)=>({
+    word,start:i,end:i+.75,cue:i<3?'sound':'plain',pause:i===1?'pause':undefined
+  }))};
+  const html=deliveryFeedback('Fluency',{voiceReview:review},{type:'di'});
+  assert.doesNotMatch(html,/<example>/);
+  const record=require('../public/mock-booklet').project({speaking:[{question:{type:'di'},content:{total:5},providers:{azure:{fluency:{voiceReview:review}}}}]});
+  const drills=record.groups[0].rows[0].voice.drills;
+  for(const [word,example] of [['rain','Red lorry'],['ship','She sells'],['<example>','Clap once']]){
+    assert.ok(html.includes(example));
+    assert.ok(drills.find(d=>d.exercise.includes(example)).examples[0].some(part=>part.bold&&part.text.trim()===word));
+  }
+  assert.ok(drills.find(d=>d.title==='Try a short pause').examples[0].some(part=>part.text==='ship / '));
 });
