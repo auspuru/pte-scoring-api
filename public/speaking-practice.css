@@ -120,7 +120,13 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
-[data-speaking-pronounce]:disabled { cursor: default; }
+/* Recording disables playback, but the words remain the reading prompt. */
+.speaking-workspace button[data-speaking-pronounce]:disabled {
+  cursor: default;
+  opacity: 1;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
 #speaking-feedback-heading { margin-top: 0; }
 .speaking-workspace .practice-feedback-question audio { max-width: 100%; }
 .speaking-repeat-mark { background: #fff0d9; color: #7b4000; padding: 0 .125em; border-radius: .2em; text-decoration: underline dashed; text-underline-offset: .2em; }

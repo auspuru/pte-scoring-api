@@ -575,3 +575,27 @@ for (const width of [390,1365]) test('Read Aloud sample before individual practi
  await click('#speaking-ready-start');
  await page.waitForFunction(()=>window.micCalls===1);
 });
+
+test('Read Aloud keeps disabled passage words at full contrast during recording and review',async t=>{
+ const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ const word='<button data-speaking-pronounce data-key-word>Digital</button>';
+ await page.setContent('<main id="speakingPane"><div class="speaking-workspace practice-studio">'+
+   '<div class="speaking-card speaking-prompt"><div id="speaking-live-passage" class="speaking-read-aloud-passage">'+word+'</div></div>'+
+   '<section class="practice-feedback-question"><p class="speaking-review-prompt">'+word+'</p></section>'+
+   '<button disabled id="control">Submit</button></div></main>');
+ for(const file of ['portal-workspace.css','speaking-practice.css','practice-studio.css'])await page.addStyleTag({path:path.join(__dirname,'../public',file)});
+ for(const width of [390,1365]){
+   await page.setViewport({width,height:850});
+   for(const disabled of [false,true,false]){
+     const state=await page.$$eval('[data-speaking-pronounce]',(words,disabled)=>words.map(word=>{
+       word.disabled=disabled;
+       const style=getComputedStyle(word);
+       return [style.opacity,style.color===getComputedStyle(word.parentElement).color,word.matches(':disabled')];
+     }),disabled);
+     assert.deepEqual(state,[[ '1',true,disabled ],[ '1',true,disabled ]]);
+   }
+   assert.equal(await page.$eval('#control',b=>getComputedStyle(b).opacity),'0.5');
+ }
+});
