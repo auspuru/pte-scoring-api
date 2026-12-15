@@ -3,7 +3,7 @@
   'use strict';
   const speech=()=>typeof module==='object'?require('./speaking-sample'):root.SpeakingSample;
   const impact=()=>typeof module==='object'?require('./mock-impact-feedback'):root.MockImpactFeedback;
-  const clean=(s,n=450)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,n):'';
+  const clean=(s,n=450)=>typeof s==='string'?s.replace(/\bnative marks\b/gi,'marks').replace(/\s+/g,' ').trim().slice(0,n):'';
   function delivery(review,type){
     if(!review)return null;
     const clips=Array.isArray(review.clips)?review.clips:[];
@@ -24,7 +24,7 @@
       const label=clean(labels?.[type]||r.label||type,90);
       if(!groups.has(type))groups.set(type,{type,label,rows:[]});
       const rows=groups.get(type).rows;
-      const row={number:full?r.number:i+1};
+      const row={eligible:full?r.status==='assessed':speaking?!r.exclusion&&!r.pendingAssessment&&!r.unanswered:reading?!['excluded','pending'].includes(r.status):true,number:full?r.number:i+1};
       rows.push(row);
       let f,review;
       if(full){
@@ -47,14 +47,21 @@
         row.advice=clean([evidence.quote,evidence.advice].filter(Boolean).join(' — '));
         return;
       }
+      if(f?.gated||r.contentGated){
+        row.advice=clean(f?.improvements?.[0])||'Review the question requirements before trying again.';
+        return;
+      }
       row.keep=clean(f?.strengths?.[0]);
       row.advice=clean(f?.improvements?.[0])||clean(f?.overview);
+      const details=[...(f?.improvements||[]),...(f?.criteria||[]).flatMap(c=>[c.feedback,c.nextStep])];
+      row.details=[...new Set(details.map(t=>clean(t)).filter(t=>t&&t!==row.keep&&t!==row.advice))];
       row.voice=delivery(review,type);
     });
     const profile=full?.impactFeedback||data.feedback;
-    const picks=points=>(points||[]).slice(0,3).map(p=>({label:clean(p.label),tip:clean(p.instruction),example:clean(p.examples?.[0]?.observation)}));
+    const eligible=new Set([...groups.values()].filter(g=>g.rows.some(r=>r.eligible)).map(g=>g.type));
+    const picks=points=>(points||[]).filter(p=>!p.type||eligible.has(p.type)).slice(0,3).map(p=>({label:clean(p.label),tip:clean(p.instruction),example:clean(p.examples?.[0]?.observation)}));
     const primary=profile?.profiles?.find(p=>p.key==='overall')||profile?.profiles?.[0];
-    const bySkill=(profile?.profiles||[]).filter(p=>p!==primary&&p.status==='complete'&&p.priorities?.length)
+    const bySkill=(profile?.profiles||[]).filter(p=>p!==primary&&p.status==='complete'&&picks(p.priorities).length)
       .map(p=>({label:clean(p.label),point:picks(p.priorities)[0]}));
     return {bySkill,groups:[...groups.values()],priorities:picks(profile?.priorities),strengths:picks(primary?.strengths)};
   }
@@ -119,6 +126,7 @@
         const body=[{text:'Q'+r.number+(r.note?'   ·   '+r.note:''),bold:true,color:teal}];
         if(r.keep)body.push(line('Keep doing this — '+r.keep));
         if(r.advice&&r.advice!==r.keep)body.push(line(r.advice));
+        for(const detail of r.details||[])body.push(line(detail));
         if(r.voice){
           if(r.voice.phrase.length)body.push(tag('From your transcript'),{text:r.voice.phrase,fontSize:13,margin:[0,3,0,4]});
           for(const tip of r.voice.notes)body.push(line(tip));
@@ -127,13 +135,14 @@
         content.push(panel(body));
       }
     }
+    const available=groups.filter(g=>g.rows.some(r=>r.eligible));
     const tasks=priorities.map(p=>p.label).filter(Boolean);
-    const focus=tasks[0]||groups[0]?.label||'your first task';
-    const next=tasks[1]||groups.find(g=>g.label!==focus)?.label||focus;
+    const focus=tasks[0]||available[0]?.label||'a new practice task';
+    const next=tasks[1]||available.find(g=>g.label!==focus)?.label||focus;
     const goal=recurring[0]?.[0]||priorities[0]?.tip||'Check that your answer addresses the entire question.';
     content.push({stack:[tag('Independent practice'),heading('Your 14-day plan',23),line('First focus — '+goal,teal)],pageBreak:'before'});
     for(const [days,step] of [
-      ['Days 1–2','Review two answers from '+focus+'. Write down one change for each and save a first attempt.'],
+      ['Days 1–2','Practise one question from '+focus+'. Write down one change for each and save a first attempt.'],
       ['Days 3–5','Practise '+focus+' for 15 minutes each day. Repeat one question, then apply the same skill to a new one.'],
       ['Days 6–7','Try '+next+' under timed conditions. Use the task advice in this guide to check your work.'],
       ['Days 8–10','Alternate familiar and new questions. Compare a new answer with your first attempt and record what improved.'],
@@ -153,7 +162,11 @@
     return new Promise((resolve,reject)=>{
       const el=document.createElement('script');
       el.src='/pdfmake/'+name+'.js?v=0.2.20';
-      el.onload=resolve;el.onerror=reject;document.head.appendChild(el);
+      const fail=()=>{clearTimeout(timer);el.remove();reject(new Error('PDF library unavailable'));};
+      const timer=setTimeout(fail,15000);
+      el.onload=()=>{clearTimeout(timer);resolve();};
+      el.onerror=fail;
+      document.head.appendChild(el);
     });
   }
   document.addEventListener('click',async event=>{

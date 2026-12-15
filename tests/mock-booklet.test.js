@@ -42,3 +42,14 @@ test('reading and writing use student feedback without including source answers 
   assert.match(JSON.stringify(writing),/Give a reason/);
   assert.doesNotMatch(JSON.stringify(writing),/private/);
 });
+test('only assessed tasks guide practice and student-facing criterion details survive',()=>{
+  const result=project({full:{items:[
+    {type:'di',number:1,label:'Describe Image',status:'excluded'},
+    {type:'rs',number:2,label:'Repeat Sentence',status:'assessed',feedback:{overview:'Full native marks awarded.',criteria:[{nextStep:'Echo the ending'}]}},
+    {type:'rs',number:3,label:'Repeat Sentence',status:'assessed',feedback:{gated:true,strengths:['Incorrect praise']}}
+  ]}});
+  const pdf=JSON.stringify(definition({...result,skills:[]}));
+  assert.match(pdf,/Practise one question from Repeat Sentence/);
+  assert.match(pdf,/Echo the ending/);
+  assert.doesNotMatch(pdf,/native marks|Incorrect praise/);
+});
