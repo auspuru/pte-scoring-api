@@ -339,12 +339,23 @@ function ideaCredit(ideas){
     targets<5||breaks<2||hits>targets||strong>hits||placed>breaks)return 0;
   return hits/targets>=.55&&strong/targets>=.25&&placed/breaks>=.5?4:0;
 }
-function coachIdea(type,ideas,words,coach){
+function coachIdea(type,ideas,coach,review){
   if(!Number.isInteger(ideas?.example))return;
-  const word=words[ideas.example]?.word;
-  if(!word)return;
-  const tip=ideas.emphasized?'You brought out':'Try bringing out';
-  coach.pitch+=' '+tip+' “'+word+'”. Replay the phrase and listen for how clearly it conveys '+ideaTasks[type]+'.';
+  const clip=coach.clips?.[ideas.example];
+  if(!clip?.word||clip.cue==='sound'||clip.cue==='restart')return;
+  // Resolve the clip and sentence from the same observation. Duration and
+  // local loudness can identify stress missed by the general pitch check.
+  const stressed=ideas.emphasized===true||clip.cue==='stress';
+  clip.cue=stressed?'stress':'suggest';
+  const topic=ideaTasks[type];
+  if(review.repetitive||review.span>11){
+    coach.pitch='Your pitch shifts were large. Replay the phrase around “'+clip.word+'” and use a smaller pitch change to convey '+topic+'.';
+    return;
+  }
+  if(review.span===null)return;
+  if(stressed&&coach.pitch.startsWith('Try ')&&!coach.pitch.includes('“'+clip.word+'”'))return;
+  const tip=stressed?'You brought out':'Try bringing out';
+  coach.pitch=tip+' “'+clip.word+'”. Replay the phrase and listen for how clearly it conveys '+topic+'.';
 }
 
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
@@ -399,7 +410,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     review.version=policy;
     if(useIdeas&&profile?.ideas&&review.holistic){
       extra+=ideaCredit(profile.ideas);
-      coachIdea(question.type,profile.ideas,words,result.voiceReview);
+      coachIdea(question.type,profile.ideas,result.voiceReview,review);
     }
     for(const key of confirmed){
       const trait=result[key],base=trait.raw;

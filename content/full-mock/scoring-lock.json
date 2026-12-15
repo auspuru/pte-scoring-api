@@ -8,7 +8,7 @@
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "09d145f91738fbc99d8c8fbf8a3c8fdff946454278056924a0c35f1b7d6f89ee",
+        "sha256": "9e2cf2f879f87b8b7fea1eb094dcc99c509046095d4b39ddec622370764eee79",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -276,7 +276,7 @@
         "version": "contextual-fluency-v4"
       },
       "speaking-intonation.js": {
-        "sha256": "202b7134ec3db91ef825e8a94f5d8884704a732e073697eed813298332507dfd",
+        "sha256": "126956ac2568e45acc2fb14b518147fb8d4629df89d6afb19f5b098a1ee25eaf",
         "version": "holistic-delivery-v3"
       },
       "speaking-judge-format.js": {

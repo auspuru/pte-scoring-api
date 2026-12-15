@@ -2,6 +2,10 @@
   {
     "previousDigest": "83647aa11ca0495f295712efaa4c8db184d85c67016b7de0b4cebcf8e830e13b",
     "previousFiles": {
+      "azure-continuous-delivery.js": {
+        "sha256": "09d145f91738fbc99d8c8fbf8a3c8fdff946454278056924a0c35f1b7d6f89ee",
+        "version": null
+      },
       "full-mock/adapters.js": {
         "sha256": "461b7e2812172877e3dbdade35b87c556e001b34af5e47afc10c8c908da3337e",
         "version": "full-mock-adapters-2026-10-29.2"
@@ -36,12 +40,13 @@
       }
     },
     "currentFiles": {
+      "azure-continuous-delivery.js": "9e2cf2f879f87b8b7fea1eb094dcc99c509046095d4b39ddec622370764eee79",
       "full-mock/adapters.js": "63ad7e080a559148ced29d3d2b40bd6fb91a9e0cf14799afa04e514356e38e97",
       "full-mock/intonation-aggregate.js": "7a7c3d5c8609ee05a2d71d187e42615459ebe4f0ac26f383c1f933808a26d638",
       "full-mock/report.js": "612d86a9de3dbc73752842a384dcf0c74a486a2bc584f969028fc75ed246be2f",
       "scripts/measure-speaking-praat.py": "a82d82afa313bf8515fe909409469535ffda3651570ebbee67d29f6fbefa4549",
       "speaking-delivery.js": "79cdcbc457efc0c97c517ea92297148e41c9480c3a956f15e6c734d352a423d2",
-      "speaking-intonation.js": "202b7134ec3db91ef825e8a94f5d8884704a732e073697eed813298332507dfd",
+      "speaking-intonation.js": "126956ac2568e45acc2fb14b518147fb8d4629df89d6afb19f5b098a1ee25eaf",
       "speaking-lab.js": "6d1457abcf3916a712c319fc9db230afe5057c422a355d1c7fef393f5537604e",
       "speaking-praat.js": "91c4f2ac5c8c20d395c4cac8ab24b783fabb15166b94418cc2ebed8cb7709113"
     }

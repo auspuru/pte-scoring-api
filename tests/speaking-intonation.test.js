@@ -362,3 +362,25 @@ test('task emphasis is additive once, independent of reference hints and frozen 
     assert.equal((await run('di',engine.VERSION,change)).fluency.intonation.proposed,previous.fluency.intonation.proposed);
   }
 });
+
+test('source coaching and playback use a single consistent cue without changing marks',async()=>{
+  const e=require('../speaking-intonation');
+  const timed=words.map((w,i)=>({...w,word:i===0?'survey':'item'+i}));
+  async function run(emphasized,span=7){
+    const r=result();
+    const signals={span,rows:timed.map((_,i)=>i<6?[0,0]:[2,2]),ideas:{example:0,emphasized}};
+    await e.assess(r,{type:'di'},'',timed,null,e.VERSION,()=>true,async()=>signals);
+    return r;
+  }
+  const weak=await run(false),strong=await run(true);
+  for(const r of [weak,strong]){
+    assert.equal(r.voiceReview.pitch.split('“survey”').length,2);
+    assert.deepEqual(r.fluency.intonation,weak.fluency.intonation);
+    assert.deepEqual(r.pronunciation.intonation,weak.pronunciation.intonation);
+  }
+  assert.match(weak.voiceReview.pitch,/Try bringing out/);
+  assert.equal(weak.voiceReview.clips[0].cue,'suggest');
+  assert.match(strong.voiceReview.pitch,/You brought out/);
+  assert.equal(strong.voiceReview.clips[0].cue,'stress');
+  assert.match((await run(false,12)).voiceReview.pitch,/smaller pitch change/);
+});

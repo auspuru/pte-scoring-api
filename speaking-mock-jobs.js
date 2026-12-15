@@ -157,12 +157,15 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       const scoreNative=async()=>{
         const retryProsody=delivery.prosodyPolicy(d.deliveryBandPolicy)&&
           ctx.data.repairs?.some(repair=>repair.operation===NATIVE_AZURE_RECOVERY)&&!ctx.data.nativeProsodyRetried;
-        if(ctx.data.nativeAzureCompleted&&!retryProsody||!deliveryTraits(response(),'azure').missing.length)return;
+        if(ctx.data.nativeAzureCompleted&&!retryProsody&&!ctx.data.acousticReceipt||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
           await ctx.save(data=>{data.nativeAzureStarted=true;if(retryProsody)data.nativeProsodyRetried=true;});
-          return assessNativeAzure(recording,{question:q,intonationPolicy:saved.profile?.intonationPolicy,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
+          return assessNativeAzure(recording,{question:q,intonationPolicy:saved.profile?.intonationPolicy,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining(),
+            acousticReceipt:ctx.data.acousticReceipt,
+            checkpointAcoustic:receipt=>ctx.save(data=>{data.acousticReceipt=receipt;})});
         },{now,accept:(data,value)=>{
           if(!value)return;
+          delete data.acousticReceipt;
           data.nativeAzureCompleted=true;
           if(value.nativeFeedback)data.patch.azureNativeDiagnostics={...value.nativeFeedback,recordingHash:recording.hash};
           Object.assign(data.patch,retainMarks(q,response(),{azure:{...value,status:'assessed',recordingHash:recording.hash,assessedAt:now()}},d.fluencyPolicy,d.deliveryBandPolicy));
@@ -323,10 +326,14 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
   }
   function canRecover(a,row,held=heldStages(row)){
     if(Object.values(row.data.stages||{}).some(stage=>stage?.status==='calling'||stage?.failure==='uncertain_provider_outcome'))return false;
-    if(!held.length||held.some(([name,stage])=>retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
+    const localRetry=(name,stage)=>name==='azure'&&stage.failure==='ACOUSTIC_RETRY'&&
+      row.data.acousticReceipt?.recordingHash===row.data.recordingHash&&
+      row.data.acousticReceipt?.policy===a.assessmentProfile?.intonationPolicy&&
+      Array.isArray(row.data.acousticReceipt?.segments);
+    if(!held.length||held.some(([name,stage])=>!localRetry(name,stage)&&(retryPolicy.failure({status:stage.code||stage.failure,code:stage.detail?.code,uncertain:stage.failure==='uncertain_provider_outcome'}).blocked
       ||a.assessment?.recoveryFromPublication&&stage.failure!=='validation'&&![500,502,503,504].includes(Number(stage.code||stage.failure))
       ||a.assessment?.recoveryFromPublication&&name==='azure'&&row.data.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION&&stage.failure==='validation'
-      ||name==='azure'&&(!knownDeliveryFailure(stage)||row.data.patch?.azure?.deliveryEvidence?.sufficient===false||row.data.nativeAzureCompleted)))return false;
+      ||name==='azure'&&(!knownDeliveryFailure(stage)||row.data.patch?.azure?.deliveryEvidence?.sufficient===false||row.data.nativeAzureCompleted))))return false;
     return !held.some(([name])=>name==='academy')||!(row.data.remoteFailures||[]).some(f=>
       f.uncertain||f.code==='uncertain_provider_outcome'||!f.retryable&&![429,500,502,503,504].includes(Number(f.code||f.status)));
   }

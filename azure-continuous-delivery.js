@@ -97,13 +97,23 @@ function assessWav(wav, {
   });
 }
 
-async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs, nativeFeedback=false, question, intonationPolicy, bandPolicy, independentTranscript } = {}) {
+async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs, nativeFeedback=false, question, intonationPolicy, bandPolicy, independentTranscript, acousticReceipt, checkpointAcoustic } = {}) {
   const startedAt=Date.now();
   const chunks = await prepare(recording);
   const wav = delivery.pcmWav(Buffer.concat(chunks.map(delivery.pcmData)));
   const seconds = delivery.wavSeconds(wav);
   if (!seconds) throw Error('A nonempty saved recording is required.');
-  const segments = await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}),...(nativeFeedback?{nativeFeedback:true}:{}) });
+  // A local analysis retry must never buy another recognition or reuse
+  // another response's audio. The worker also verifies the original bytes.
+  const local = nativeFeedback && bandPolicy===delivery.PRONSCORE_PROSODY_VERSION &&
+    require('./speaking-intonation').isHolistic(intonationPolicy);
+  const wavHash = local && require('node:crypto').createHash('sha256').update(wav).digest('hex');
+  if(acousticReceipt && (!local || !recording.hash || acousticReceipt.recordingHash!==recording.hash ||
+      acousticReceipt.wavHash!==wavHash || acousticReceipt.policy!==intonationPolicy ||
+      !Array.isArray(acousticReceipt.segments))) {
+    throw Object.assign(Error('Saved acoustic retry does not match this recording.'),{status:409});
+  }
+  const segments = acousticReceipt?.segments ?? await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}),...(nativeFeedback?{nativeFeedback:true}:{}) });
   if (nativeFeedback) {
     const transcript=segments.map(segment=>segment.transcript||'').join(' ').trim();
     const evidence=delivery.deliveryEvidence(question,transcript,seconds,{contentIndependent:true});
@@ -121,8 +131,14 @@ async function assessRecording(recording, { assess = assessWav, prepare = delive
     if(bandPolicy===delivery.PRONSCORE_PROSODY_VERSION && (intonationPolicy||process.env.PTE_INTONATION_SHADOW==='1')){
       const words=segments.flatMap(item=>item.words||[]).filter(word=>
         !['Omission','Insertion'].includes(word.errorType)&&Number.isFinite(word.start)&&Number.isFinite(word.end));
-      await require('./speaking-intonation').assess(assessed,question,transcript,words,wav,intonationPolicy,
-        ()=>require('./speaking-intonation').hasTime(startedAt,timeoutMs),undefined,independentTranscript||'');
+      try {
+        await require('./speaking-intonation').assess(assessed,question,transcript,words,wav,intonationPolicy,
+          ()=>require('./speaking-intonation').hasTime(startedAt,timeoutMs),undefined,independentTranscript||'');
+      } catch(error) {
+        if(local && error.code==='ACOUSTIC_RETRY' && !acousticReceipt && recording.hash && checkpointAcoustic)
+          await checkpointAcoustic({recordingHash:recording.hash,wavHash,policy:intonationPolicy,segments});
+        throw error;
+      }
     }
     const labels=segments.map(segment=>segment.monotone).filter(value=>typeof value==='boolean');
     return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.accuracy,fluency:assessed.fluency.raw,

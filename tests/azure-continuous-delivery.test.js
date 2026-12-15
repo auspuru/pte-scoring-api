@@ -145,3 +145,67 @@ test('New Speaking Mock scores the Azure composite and checks recording-bound ev
   assert.deepEqual(noPronScore.deliveryFailureTraits, ['pronunciation']);
   assert.deepEqual(traits({...azure,pronunciation:noPronScore.pronunciation}).missing, ['pronunciation']);
 });
+
+test('a native acoustic retry reuses recognition only for the same recording and policy',async()=>{
+  const recording={hash:'saved-hash'};
+  let calls=0,receipt;
+  const options={
+    nativeFeedback:true,bandPolicy:require('../speaking-delivery').PRONSCORE_PROSODY_VERSION,
+    intonationPolicy:require('../speaking-intonation').VERSION,question:{type:'rs'},
+    prepare:async()=>[wav(4)],checkpointAcoustic:async value=>{receipt=JSON.parse(JSON.stringify(value));},
+    assess:async()=>{calls++;return [{accuracy:91,fluency:80,pronScore:81,prosody:87,
+      transcript:'These words were recorded',duration:4e7,weight:4,words:[]}];}
+  };
+  await assert.rejects(continuous.assessRecording(recording,{...options,timeoutMs:1}),{code:'ACOUSTIC_RETRY'});
+  assert.equal(receipt.recordingHash,recording.hash);
+  const retry={...options,acousticReceipt:receipt};
+  await assert.rejects(continuous.assessRecording({hash:'different'},retry),{status:409});
+  await assert.rejects(continuous.assessRecording(recording,{...retry,prepare:async()=>[wav(3)]}),{status:409});
+  await assert.rejects(continuous.assessRecording(recording,{...retry,intonationPolicy:'different'}),{status:409});
+  const result=await continuous.assessRecording(recording,retry);
+  assert.equal(result.pronunciation.raw,81);
+  assert.equal(result.fluency.raw,87);
+  assert.equal(calls,1);
+});
+
+for(const policy of ['holistic-delivery-v2',require('../speaking-intonation').VERSION])
+test(policy+' held native acoustic analysis recovers automatically without another recognition',async t=>{
+  const {createMockJobs,identity}=require('../speaking-mock-jobs');
+  const {hash}=require('../scoring-jobs');
+  const fs=require('node:fs/promises');
+  const directory=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'acoustic-retry-'));
+  const store=require('../writing-lab-store').createStore(null,directory,{table:'speaking_mock_attempts'});
+  const bytes=wav(4),recording={hash:hash(bytes),data:bytes.toString('base64'),mime:'audio/wav'};
+  const question={id:'rs1',type:'rs',text:'The autumn rain has finally arrived.'};
+  const content={version:require('../speaking-pearson-content').SINGLE_REVIEW_V2,recordingHash:recording.hash,
+    total:3,maximum:3,transcript:question.text,contentReview:{marks:[3]},scoringMode:'ai'};
+  const profile={mode:'progressive-v1',nativeAzureFeedback:true,fluencyPolicy:require('../speaking-fluency').AZURE_CONTENT_V2,
+    deliveryBandPolicy:require('../speaking-delivery').PRONSCORE_PROSODY_VERSION,intonationPolicy:policy};
+  const attempt={id:require('node:crypto').randomUUID(),paperId:'paper-1',status:'submitted',questions:[question],index:1,
+    questionCount:1,assessmentProfile:profile,responses:[{recording,content,transcript:question.text,transcriptionStatus:'assessed'}]};
+  const receipt={policy:profile.intonationPolicy,recordingHash:recording.hash,wavHash:hash(bytes),
+    segments:[{accuracy:92,fluency:90,pronScore:85,prosody:86,transcript:question.text,duration:4e7,weight:4,words:[]}]};
+  let at=Date.now();
+  const jobs=createMockJobs({directory,store,now:()=>at,transcribe:assert.fail,gradePearsonContent:assert.fail,
+    assessNativeAzure:(audio,options)=>continuous.assessRecording(audio,{...options,prepare:async()=>[bytes],assess:assert.fail})});
+  t.after(async()=>{await jobs.stop();await fs.rm(directory,{recursive:true,force:true});});
+  await store.update('student',attempt.id,()=>attempt);
+  const id=identity(attempt,0);
+  await jobs.jobs.enqueue({id,owner:'student',groupId:attempt.id,inputHash:hash({recording:recording.hash,question}),data:{
+    index:0,recordingHash:recording.hash,questionHash:hash(question),fluencyPolicy:profile.fluencyPolicy,
+    deliveryBandPolicy:profile.deliveryBandPolicy,patch:{},nativeAzureStarted:true,acousticReceipt:receipt,
+    stages:{azure:{status:'needs_attention',attempts:3,failure:'ACOUSTIC_RETRY'}}}});
+  const held=await jobs.jobs.claim();
+  await jobs.jobs.save(held,held.data,{status:'needs_attention'});
+  at+=610000;
+  await jobs.ensure('student',attempt);
+  await jobs.wait();
+  const row=await jobs.jobs.get('student',id);
+  assert.equal(row.status,'ready');
+  assert.equal(row.data.acousticReceipt,undefined);
+  const saved=await store.get('student',attempt.id);
+  assert.equal(saved.responses[0].azure.pronunciation.raw,85);
+  assert.equal(saved.responses[0].azure.pronunciation.intonation.version,policy);
+  assert.equal(saved.assessmentProfile.intonationPolicy,policy);
+  assert.equal(require('../speaking-mock-report').summarize(saved).azure.status,'assessed');
+});
