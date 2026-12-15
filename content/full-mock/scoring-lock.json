@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "6f394c49ff318b5b6baed50336d07aaed37f8281",
-  "checkedAt": "2026-12-14",
-  "scope": "Preserve Full Mock snapshots across practice navigation, sample playback and portal enrolment changes.",
+  "baseCommit": "458bc6caee9f81b31780c8aaa785f29ad4786ad0",
+  "checkedAt": "2026-12-15",
+  "scope": "Listening instructor review, scoped recovery and read-only report summaries. Graders, models and weighting remain unchanged.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -128,7 +128,7 @@
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
-        "sha256": "121f4ff23dc1c048caf0b5d0e29caa303d942b9be2d0c3dc20b178c4e4f642e2",
+        "sha256": "ededf6175ea8eb2b0129a384b7431d3699140f309c9027262a19b1e35cc6ddfd",
         "version": null
       },
       "full-mock/asq-scoring.js": {
@@ -244,7 +244,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "4a9d1216c9e72f33d08129c094e4ac897ee9c7dc17d6a53a5c75450fde9028b5",
+        "sha256": "dfda69366d7a41e5d0dbe9506389eb4662519e4cb9cdc720e22859250c903713",
         "version": null
       },
       "situation-content-policy-developed.js": {
