@@ -769,6 +769,8 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.deepEqual(await page.$$eval(rows,nodes=>nodes.map(node=>node.dataset.questionNumber)),[String(position)]);
  await page.locator(search).fill(String(passage.id));
  await page.locator('[data-swt-feedback="'+position+'"]').click();await page.waitForSelector('#swtResultsScreen.active .practice-feedback-heading',{visible:true});
+ assert.equal(await page.$eval('#swtPane > [data-studio-navigation]',e=>e.getClientRects().length),0);
+ assert.deepEqual(await page.$$eval('#swtResultsScreen > [data-swt-feedback-chrome]:first-child button',buttons=>buttons.map(b=>b.textContent.trim())),['Previous','Question list','Next','Reattempt']);
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);
  assert.equal(await page.evaluate(()=>timerInterval),null);
  await page.locator('#swtResultsScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
@@ -793,10 +795,10 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  assert.equal(await page.evaluate(()=>swtPassageStorageId()),nextSwt);
  assert.equal(await page.$eval('#summaryInput',e=>e.value),'');
  await page.evaluate(()=>{switchSection('practice');startNewPractice();});await page.waitForSelector('#practiceQuestionPicker');await page.locator('[data-essay-open]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});
- assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'block');
  const essay='A current essay response should survive returning to its own question list.';await page.type('#practiceEssayInput',essay);await page.locator('[data-writing-return="essay"]').click();await page.waitForSelector('#practiceQuestionPicker',{visible:true});await page.locator('[data-essay-resume]').click();await page.waitForSelector('#practiceEssayInput',{visible:true});assert.equal(await page.$eval('#practiceEssayInput',e=>e.value),essay);
  await page.evaluate(()=>{const id=practiceState.selectedQuestionId;savePracticeHistory([{id:'saved-example-essay',date:100,questionId:id,questionTitle:practiceState.questionTitle,questionText:practiceState.questionText,essayText:'A separate older essay answer.',scores:{total:18}}]);PracticeWritingWorkspace.refreshEssay();});await page.waitForSelector('[data-writing-result="essay"]');await page.locator('[data-writing-result="essay"]').click();await page.waitForFunction(()=>practiceState.view==='results'&&practiceState.currentAttempt.id==='saved-example-essay');assert.equal(await page.evaluate(()=>practiceState.currentAttempt.essayText),'A separate older essay answer.');
- assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'block');
  const nextEssay=await page.evaluate(()=>practiceState.questionQueue[1]);
  await page.evaluate(id=>savePracticeHistory([...getPracticeHistory(),{id:'saved-next-essay',date:120,questionId:id,questionText:essays.find(e=>e.id===id).question,essayText:'A prior answer on this next question.',scores:{total:17}}]),nextEssay);
  await page.locator('#practiceContent [data-writing-move="1"]').click();
@@ -817,7 +819,7 @@ for(const width of [1366,390,320])test('Reading workspace: all five task menus p
  const snapshot=()=>page.evaluate(()=>AccountProgress.unpackReading(JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId)))));
  for(const type of ['dropdown','mcma','reorder','wordbank','mcsa']){
   await page.evaluate(type=>switchSection('reading-'+type),type);await page.waitForSelector('#readingPane [data-practice-uid]',{visible:true});const uid=await page.$eval('#readingPane [data-practice-uid]',e=>e.dataset.practiceUid);await page.locator('#readingPane [data-practice-uid]').click();await page.waitForSelector('#readingPane .reading-practice-dock');const first=(await snapshot()).session.id;
-  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none',type);
+  assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'block',type);
   assert.equal(await page.$eval('#readingPane .reading-nav',e=>e.hidden),true);
   await page.waitForSelector('#readingPane .reading-question h2',{visible:true});
   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
@@ -840,7 +842,7 @@ for(const width of [1366,390,320])test('Reading workspace: all five task menus p
   await page.locator('#readingPane .reading-practice-dock [data-action="retry-question"]').click();await page.waitForFunction(id=>JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId))).session.id!==id,{},first);const fresh=(await snapshot()).session.id;assert((await snapshot()).drafts.some(a=>a.id===first));await page.locator('[data-saved-practice-attempt="'+first+'"]').click();await page.waitForFunction(id=>JSON.parse(localStorage.getItem(ReadingPractice.storageKey(currentUserId))).session.id===id,{},first);assert((await snapshot()).drafts.some(a=>a.id===fresh));
   if(type==='dropdown'){
    const q=(await snapshot()).session.questions[0];for(const [i,value] of q.answers.entries())await page.select('#readingPane [data-answer="'+i+'"]',value);await page.locator('#readingPane [data-action="submit"]').click();await page.waitForSelector('#readingPane [data-review-session]');const completed=(await snapshot()).history.find(a=>a.id===first);assert.equal(completed.earned,completed.possible);
-   assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'none');
+   assert.equal(await page.$eval('.portal-layout-header',e=>getComputedStyle(e).display),'block');
    await page.locator('#readingPane .reading-practice-dock [data-action="retry-question"]').click();
    await page.waitForSelector('#readingPane [data-action="submit"]',{visible:true});
    const draft=(await snapshot()).session.id;assert.notEqual(draft,first);

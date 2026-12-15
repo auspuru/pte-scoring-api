@@ -263,13 +263,17 @@
   scope();const context=entry.context??null;
   writingFeedback={kind:'swt',id:passage.id,context};
   const screen=doc.getElementById('swtResultsScreen');
-  screen.querySelector('[data-swt-feedback-chrome]')?.remove();
+  screen.querySelectorAll('[data-swt-feedback-chrome], [data-swt-feedback-history]').forEach(node=>node.remove());
   const nav=doc.createElement('div');nav.dataset.swtFeedbackChrome='';
-  nav.innerHTML=feedbackNavigation('swt',passage.id,context)+historyHtml('swt',swtHistory(passage.id),saved.timestamp);
-  screen.append(nav);
+  nav.innerHTML=feedbackNavigation('swt',passage.id,context);
+  screen.prepend(nav);
+  const history=historyHtml('swt',swtHistory(passage.id),saved.timestamp);
+  if(history)screen.insertAdjacentHTML('beforeend','<div data-swt-feedback-history>'+history+'</div>');
   screen.querySelectorAll(':scope > .passage-nav, #nextPassageBtn').forEach(node=>node.hidden=true);
   if(saved.timestamp!=null)env.PortalQuestionNavigation?.update({question:passage.id,attempt:saved.timestamp,feedback:true,context});
-  studio.focusQuestion(screen);
+  nav.setAttribute('tabindex','-1');
+  nav.focus({preventScroll:true});
+  doc.getElementById('swtPane').scrollTop=0;
  }
  async function openSwtFeedback(position,saved,context){
   if(leaving)return;
@@ -295,7 +299,7 @@
   if(id!=='swtQuestionLibrary')swtMenuGeneration++;
   if(id==='swtResultsScreen'&&!writingFeedback){
    const screen=doc.getElementById(id);
-   screen.querySelector('[data-swt-feedback-chrome]')?.remove();
+   screen.querySelectorAll('[data-swt-feedback-chrome], [data-swt-feedback-history]').forEach(node=>node.remove());
    screen.querySelectorAll(':scope > .passage-nav, #nextPassageBtn').forEach(node=>node.hidden=false);
   }
   return native.showSwtScreen(id);
