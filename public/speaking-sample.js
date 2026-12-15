@@ -393,6 +393,6 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

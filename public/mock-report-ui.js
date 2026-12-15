@@ -20,9 +20,18 @@
   const date=value=>value?new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}):'';
   function identity(){try{return typeof currentUserId==='undefined'?'Your report':String(currentUserId||'Your report');}catch{return 'Your report';}}
   function logo(){return '<img class="ipr-logo" src="/assets/ipt-brisbane-logo.png" alt="IPT Brisbane" width="112" height="68">';}
-  function hero({title='',user='',at,duration='',count,overall,unit='/90',scoreLabel='Overall score',skills=[],status='Completed'}={}){
+  function hero({title='',user='',at,duration='',count,overall,unit='/90',scoreLabel='Overall score',skills=[],status='Completed',booklet}={}){
+    let download='';
+    if(booklet&&globalThis.MockBooklet&&['Completed','Partial assessment'].includes(status)&&/^\d/.test(number(overall))){
+      try{
+        const record={title,user:user||identity(),at:date(at),status,score:scoreLabel+'   '+number(overall)+unit,
+          skills:skills.map(s=>s.name+' '+number(s.value)+(/^\d/.test(number(s.value))?s.unit||unit:'')),
+          ...globalThis.MockBooklet.project(booklet)};
+        download='<button type="button" class="portal-button" data-mock-booklet="'+esc(JSON.stringify(record))+'">Download score and feedback PDF</button>';
+      }catch{ /* Optional export must never prevent the score report from opening. */ }
+    }
     return '<article class="ipr-score-report"><div class="ipr-brand-row">'+logo()+'<span class="ipr-status">'+esc(status)+'</span></div><div class="ipr-score-heading"><div><p class="ipr-eyebrow">'+esc(title)+'</p><h2>'+esc(user||identity())+'</h2><dl class="ipr-meta">'+[[date(at),'Test date'],[duration,'Duration'],[count==null?'':count+' question'+(count===1?'':'s'),'Test']].filter(([value])=>value).map(([value,label])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl></div><div class="ipr-overall'+(number(overall).length>3?' ipr-overall-long':'')+'"><span>'+esc(scoreLabel)+'</span><strong>'+esc(number(overall))+'</strong><small>'+esc(unit)+'</small></div></div>'
-      +(skills.length?'<div class="ipr-skills"><h3>Communicative skills</h3><div class="ipr-skill-grid">'+skills.map(skill=>{const value=number(skill.value),numeric=Number(value),fill=Number.isFinite(numeric)?Math.max(0,Math.min(100,numeric/(skill.maximum||90)*100)):0;return '<div class="ipr-skill"><div class="ipr-ring" style="--ipr-color:'+esc(colors[skill.name.toLowerCase()]||'#326c9f')+';--ipr-fill:'+fill+'%" role="img" aria-label="'+esc(skill.name+' '+value+(skill.unit||unit))+'"><strong>'+esc(value)+'</strong></div><p>'+esc(skill.name)+'</p></div>';}).join('')+'</div></div>':'')+'<footer>IPT Brisbane · Practice results</footer></article>';
+      +(skills.length?'<div class="ipr-skills"><h3>Communicative skills</h3><div class="ipr-skill-grid">'+skills.map(skill=>{const value=number(skill.value),numeric=Number(value),fill=Number.isFinite(numeric)?Math.max(0,Math.min(100,numeric/(skill.maximum||90)*100)):0;return '<div class="ipr-skill"><div class="ipr-ring" style="--ipr-color:'+esc(colors[skill.name.toLowerCase()]||'#326c9f')+';--ipr-fill:'+fill+'%" role="img" aria-label="'+esc(skill.name+' '+value+(skill.unit||unit))+'"><strong>'+esc(value)+'</strong></div><p>'+esc(skill.name)+'</p></div>';}).join('')+'</div></div>':'')+'<footer>IPT Brisbane · Practice results</footer></article>'+download;
   }
   function traits(rows=[]){return '<div class="ipr-traits">'+rows.map(row=>'<span class="ipr-trait'+(row.value==null?' ipr-trait-pending':'')+'"><span>'+esc(row.label)+'</span><strong>'+esc(number(row.value))+'</strong>'+(row.maximum==null?'':'<small>/'+esc(row.maximum)+'</small>')+(row.detail?'<small class="ipr-trait-detail">'+esc(row.detail)+'</small>':'')+'</span>').join('')+'</div>';}
   function skillContributions(section,groups=[]){
