@@ -35,8 +35,10 @@ def quiet_intervals(sound):
             yield start, end
 
 
-def measure(sound, windows, scan_pauses=False):
+def measure(sound, windows, scan_pauses=False, profile=False):
     if not np.any(sound.values):
+        if profile:
+            return None
         return {"measurements": [None] * len(windows), "pauses": []} if scan_pauses else [None] * len(windows)
     stops = list(quiet_intervals(sound))
     pitch = sound.to_pitch_ac(time_step=.01, pitch_floor=75, pitch_ceiling=550)
@@ -47,6 +49,47 @@ def measure(sound, windows, scan_pauses=False):
     levels = loudness.values[0]
     voiced = np.interp(loudness_times, pitch_times, (frequencies > 0).astype(float)) > .99
     reference_levels = levels[voiced]
+    if profile:
+        # Legacy Praat estimate. Replay uses its own pitch tracker.
+        hz = frequencies[frequencies > 0]
+        if hz.size < max(60, .15 * frequencies.size) or reference_levels.size < 30:
+            return None
+        low, middle, high = np.percentile(hz, [10, 50, 90])
+        # Frequent octave jumps suggest tracking errors.
+        adjacent = (frequencies[1:] > 0) & (frequencies[:-1] > 0)
+        jumps = np.abs(np.diff(np.log2(np.maximum(frequencies, 1))))[adjacent]
+        if not jumps.size or np.mean(jumps > .8) > .03:
+            return None
+        baseline = np.median(reference_levels)
+        rows = []
+        for start, end in windows:
+            if not 0 <= start < end <= sound.duration + .01:
+                return None
+            local = frequencies[(pitch_times >= start) & (pitch_times < end)]
+            local = local[local > 0]
+            energy = levels[voiced & (loudness_times >= start) & (loudness_times < end)]
+            if local.size < 4 or energy.size < 3:
+                rows.append(None)
+                continue
+            peak = 12 * np.log2(np.percentile(local, 80) / middle)
+            rows.append([round(float(peak), 2), round(float(np.median(energy) - baseline), 2)])
+        # Compare word RMS in dB against up to four nearby words per side.
+        # Exclude very short windows from both the estimate and the baseline.
+        db = {}
+        samples = sound.values[0]
+        for i, (start, end) in enumerate(windows):
+            if end - start < .05:
+                continue
+            region = samples[int(start * 16000):int(end * 16000)]
+            if region.size:
+                db[i] = 10 * np.log10(1 + np.mean((32768 * region) ** 2))
+        loud = [False] * len(windows)
+        for i, value in db.items():
+            neighbors = [db[j] for j in range(i - 4, i + 5) if j != i and j in db]
+            if len(neighbors) >= 3:
+                loud[i] = bool(value >= np.median(neighbors) + 2)
+        return {"span": round(float(12 * np.log2(high / low)), 1), "rows": rows,
+                "quiet": stops, "loud": loud}
     results = []
     for start, end in windows:
         if not 0 <= start < end <= sound.duration + .001:
@@ -78,6 +121,17 @@ def measure(sound, windows, scan_pauses=False):
 if __name__ == "__main__":
     windows = json.loads(sys.argv[1])
     scan_pauses = sys.argv[2:] == ["scan-pauses"]
-    if not (0 if scan_pauses else 1) <= len(windows) <= 3:
+    profile = sys.argv[2:] == ["profile"]
+    if not (0 if scan_pauses else 1) <= len(windows) <= (650 if profile else 3):
         raise ValueError("Unexpected number of replay spans")
-    print(json.dumps(measure(read_sound(), windows, scan_pauses), allow_nan=False))
+    words = json.loads(sys.stdin.buffer.readline(262144)) if profile else []
+    result = measure(read_sound(), windows, scan_pauses, profile)
+    if profile and result and len(words) == len(windows):
+        # Preserve alignment including contractions. No network or model download.
+        import en_core_web_sm
+        from spacy.tokens import Doc
+        nlp = en_core_web_sm.load(exclude=["ner", "lemmatizer"])
+        doc = nlp(Doc(nlp.vocab, words=words))
+        result["targets"] = [t.pos_ in {"NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"} for t in doc]
+        result["boundaries"] = [bool(t.is_sent_start or t.dep_ in {"cc", "mark"}) for t in doc]
+    print(json.dumps(result, allow_nan=False))

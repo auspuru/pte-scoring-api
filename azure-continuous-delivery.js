@@ -97,7 +97,8 @@ function assessWav(wav, {
   });
 }
 
-async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs, nativeFeedback=false, question, bandPolicy } = {}) {
+async function assessRecording(recording, { assess = assessWav, prepare = delivery.splitToWav, timeoutMs, nativeFeedback=false, question, intonationPolicy, bandPolicy, independentTranscript } = {}) {
+  const startedAt=Date.now();
   const chunks = await prepare(recording);
   const wav = delivery.pcmWav(Buffer.concat(chunks.map(delivery.pcmData)));
   const seconds = delivery.wavSeconds(wav);
@@ -117,6 +118,12 @@ async function assessRecording(recording, { assess = assessWav, prepare = delive
     // The whole stream reached Azure and the session finished. Coverage helps
     // explain its result, but does not override a confirmed native score.
     if(audible>0)assessed.deliveryEvidence.azureRecognizedFraction=Math.min(1,recognized/audible);
+    if(bandPolicy===delivery.PRONSCORE_PROSODY_VERSION && (intonationPolicy||process.env.PTE_INTONATION_SHADOW==='1')){
+      const words=segments.flatMap(item=>item.words||[]).filter(word=>
+        !['Omission','Insertion'].includes(word.errorType)&&Number.isFinite(word.start)&&Number.isFinite(word.end));
+      await require('./speaking-intonation').assess(assessed,question,transcript,words,wav,intonationPolicy,
+        ()=>require('./speaking-intonation').hasTime(startedAt,timeoutMs),undefined,independentTranscript||'');
+    }
     const labels=segments.map(segment=>segment.monotone).filter(value=>typeof value==='boolean');
     return {...assessed,nativeFeedback:{locale:'en-US',accuracy:assessed.pronunciation.accuracy,fluency:assessed.fluency.raw,
       prosody:assessed.pronunciation.prosody,monotone:labels.length?labels.includes(true):null}};

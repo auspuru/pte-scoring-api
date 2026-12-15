@@ -21,14 +21,33 @@ function rawAzure(value) {
   return Object.values(scores).some(value=>value!==null)?scores:null;
 }
 
-function deliveryTrait(trait, {strictAzure=false}={}) {
+// Only teaching text and playback cues belong in student reports.
+function studentVoiceReview(review) {
+  if (!['pitch','pronunciation','fluency'].every(k=>typeof review?.[k]==='string' && review[k].trim())) return;
+  const clips=(Array.isArray(review.clips)?review.clips:[]).slice(0,650).flatMap(item=>{
+    const {word,start,end,cue,pause}=item||{};
+    if(typeof word!=='string'||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>130)return [];
+    return [{word:word.slice(0,100),start,end,cue:['stress','suggest','sound','restart'].includes(cue)?cue:'plain',
+      ...(['pause','check','restart'].includes(pause)?{pause}:{})}];
+  });
+  return {pitch:review.pitch.replace(/^\d+(?:\.\d+)? semitones\.\s*/i,''),pronunciation:review.pronunciation,fluency:review.fluency,clips};
+}
+
+function studentEvidence(value) {
+  if(!value)return null;
+  const fields=['sufficient','durationSeconds','spokenWords','referenceWords','matchedWords','coverage','fluencyCoverageHold','azureRecognizedFraction'];
+  return Object.fromEntries(fields.filter(k=>typeof value[k]==='boolean'||Number.isFinite(value[k])).map(k=>[k,value[k]]));
+}
+
+function deliveryTrait(trait, {strictAzure=false,voiceReview}={}) {
   if (!trait) return null;
   const {score, maximum, status, descriptor, reason, coaching, nextStep} = trait;
   const words = Array.isArray(trait.words) ? trait.words.map(({word}) => ({word})) : [];
   const evidence = Array.isArray(trait.evidence) ? trait.evidence.filter(Boolean).map(projectEvidence).filter(Boolean) : [];
   return {score, maximum, status, descriptor, reason, coaching, nextStep, words, evidence,
+    ...(voiceReview&&!trait.manualOverride?{voiceReview:studentVoiceReview(voiceReview)}:{}),
     ...(strictAzure ? {score90: Number.isFinite(score) && trait.manualOverride !== true && trait.provider !== 'openai'
       ? azureScore90(trait.raw) : null} : {})};
 }
 
-module.exports = {deliveryTrait, azureScore90, rawAzure};
+module.exports = {studentEvidence, studentVoiceReview, deliveryTrait, azureScore90, rawAzure};

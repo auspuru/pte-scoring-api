@@ -256,6 +256,81 @@
     return trait?.score90===undefined ? trait : {...trait,score:trait.score90,maximum:90,descriptor:undefined};
   }
 
+  // Only use teaching cues already visible in the student's answer review.
+  function voicePriorities(rows){
+    const groups=new Map();
+    for(const {label,review} of rows){
+      if(!review)continue;
+      const clips=Array.isArray(review.clips)?review.clips:[];
+      const add=(title,step)=>{
+        if(!groups.has(title))groups.set(title,new Map());
+        groups.get(title).set(label,step);
+      };
+      const restart=clips.find(c=>c.cue==='restart');
+      const sound=clips.find(c=>c.cue==='sound');
+      const pause=clips.find(c=>c.pause==='pause');
+      const check=clips.find(c=>c.pause==='check');
+      if(restart)add('Reduce restarts',review.fluency);
+      if(pause)add('Separate your ideas','Replay the phrase ending in “'+pause.word+'”. If the idea ends there, pause briefly before continuing.');
+      else if(/^You spoke through|^Pause briefly between/.test(review.fluency))add('Separate your ideas',review.fluency);
+      if(check)add('Link related words','Listen to the break after “'+check.word+'”. Say the whole phrase in one breath if the words belong together.');
+      if(sound)add('Check pronunciation','Replay “'+sound.word+'” slowly. Say it clearly on its own, then repeat the whole phrase.');
+      if(/^Your pitch shifts were large/.test(review.pitch))add('Use smaller pitch changes',review.pitch);
+      else if(/^Try (bringing out|a gentle rise|a small pitch change)/.test(review.pitch))add('Emphasise key words',review.pitch);
+    }
+    const top=[...groups].filter(([,examples])=>examples.size>=2)
+      .sort((a,b)=>b[1].size-a[1].size).slice(0,3);
+    if(!top.length)return '';
+    return '<section class="fm-card sm-practice-step"><h3>'+
+      (top.length===3?'Your top 3 improvement priorities':'Your speaking priorities')+
+      '</h3><p>Start with the first pattern. Open Answers to replay the example, then record the phrase again.</p><ol>'+
+      top.map(([title,examples])=>{
+        const [label,step]=examples.entries().next().value;
+        return '<li><strong>'+title+'</strong> · '+examples.size+' responses<p>'+escapeHtml(label)+' — '+escapeHtml(step)+'</p></li>';
+      }).join('')+'</ol></section>';
+  }
+
+  function voiceReview(review,playerId) {
+    if(!review)return '';
+    const advice='<section class="speaking-voice-review"><h4>Pitch and intonation</h4><p>'+escapeHtml(review.pitch)+'</p>'+
+      '<p><strong>Pronunciation</strong> · '+escapeHtml(review.pronunciation)+'</p>'+
+      '<p><strong>Oral fluency</strong> · '+escapeHtml(review.fluency)+'</p>';
+    if(!Array.isArray(review.clips)||!review.clips.length)return advice+'</section>';
+    const styles={stress:['#d7f6e4','Emphasised'],suggest:['#ffe8ba','Try emphasis'],
+      sound:['#ffdcdc','Check pronunciation'],pause:['#dcecff','Suggested pause'],check:['#ffebd2','Check break']};
+    if(review.clips.some(c=>c.cue==='restart'||c.pause==='restart'))styles.restart=['#e9ddff','Check restart'];
+    const tag=(key,text)=>{
+      const [color,title]=styles[key]||[];
+      return color?'<span style="background:'+color+';color:#182635;border-radius:4px;padding:2px 4px" title="'+title+'">'+text+'</span>':text;
+    };
+    const transcript=review.clips.map(({word,start,end,cue,pause})=>{
+      const link=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end,word):escapeHtml(word);
+      return tag(cue,link)+(pause==='pause'?tag('pause',' / '):pause==='check'?tag('check',' ⚠ '):pause==='restart'?tag('restart',' ↺ '):'');
+    }).join(' ');
+    const targets=[
+      ['restart','Say this phrase once, then continue to the next idea.'],
+      ['sound','Slow down on the highlighted word, then repeat the phrase at your normal pace.'],
+      ['pause','Finish the idea, pause briefly, then begin the next phrase.'],
+      ['check','Listen to the break. Link the words if they belong to the same idea.'],
+      ['suggest','Give the highlighted word a little more time if it carries your main idea.']
+    ];
+    const practice=targets.flatMap(([cue,tip])=>{
+      const index=review.clips.findIndex(c=>c.cue===cue||c.pause===cue);
+      if(index<0)return [];
+      const phrase=review.clips.slice(Math.max(0,index-2),index+4);
+      const start=phrase[0].start,end=phrase[phrase.length-1].end;
+      const words=phrase.map(c=>escapeHtml(c.word));
+      words[Math.min(index,2)]=tag(cue,words[Math.min(index,2)]);
+      const replay=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end)+' · ':'';
+      return ['<li>'+replay+'“'+words.join(' ')+'”<br>'+tip+'</li>'];
+    }).slice(0,3);
+    return advice+(practice.length?'<h5>Practise these phrases</h5><ul>'+practice.join('')+'</ul>':'')+
+      '<details><summary>Review your words and pauses</summary><p>'+
+      Object.keys(styles).map(k=>tag(k,(k==='pause'?'/ ':k==='check'?'⚠ ':'')+styles[k][1])).join(' ')+
+      '</p>'+(safePlayerId(playerId)?'<p>Select a word to replay it in your recording.</p>':'')+
+      '<p style="line-height:2.1;overflow-wrap:anywhere">'+transcript+'</p></details></section>';
+  }
+
   function deliveryFeedback(label,trait,{playerId}={}) {
     const evidence=Array.isArray(trait?.evidence)?trait.evidence:[];
     const strength=evidence.find(row=>row?.kind==='strength');
@@ -276,9 +351,9 @@
       +(issues.length?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+issues.map(show).join('')+stressCue(evidence,escapeHtml)
         :!strength&&mark?'<h5>About this mark</h5><p>'+escapeHtml(mark)+'</p>':'')
       +(cues.length||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
-        +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'');
+        +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId);
   }
 
-  return {preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

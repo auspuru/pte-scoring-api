@@ -41,7 +41,7 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  ];
  for(const pins of compatibility){
   for(const [file,sha256] of Object.entries(pins.currentFiles))assert.equal(sourceSnapshot.files[file].sha256,sha256,file);
-  Object.assign(sourceSnapshot.files,pins.previousFiles);
+  for(const [file,entry] of Object.entries(pins.previousFiles))if(entry)sourceSnapshot.files[file]=entry;else delete sourceSnapshot.files[file];
   assert.equal(digest(sourceSnapshot),pins.previousDigest);
  }
  assessment.snapshotHash=digest(assessment.snapshot);

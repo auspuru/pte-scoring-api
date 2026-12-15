@@ -34,7 +34,8 @@ function confirmedPartialAzure(data,response){
 }
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
-  profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),...prosodyProfile(a.assessmentProfile)});
+  profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),...prosodyProfile(a.assessmentProfile),
+  ...(a.assessmentProfile?.intonationPolicy===require('./speaking-intonation').VERSION?{intonationPolicy:a.assessmentProfile.intonationPolicy}:{})});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
 const prosodyProfile=profile=>delivery.prosodyPolicy(profile?.deliveryBandPolicy)?{deliveryBandPolicy:profile.deliveryBandPolicy}:{};
 function questionJob(question,response,index,profile,patch={}){
@@ -159,7 +160,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
         if(ctx.data.nativeAzureCompleted&&!retryProsody||!deliveryTraits(response(),'azure').missing.length)return;
         await stage(ctx,'azure',async()=>{
           await ctx.save(data=>{data.nativeAzureStarted=true;if(retryProsody)data.nativeProsodyRetried=true;});
-          return assessNativeAzure(recording,{question:q,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
+          return assessNativeAzure(recording,{question:q,intonationPolicy:saved.profile?.intonationPolicy,bandPolicy,nativeFeedback:true,contentIndependent:true,timeoutMs:remaining()});
         },{now,accept:(data,value)=>{
           if(!value)return;
           data.nativeAzureCompleted=true;
@@ -204,6 +205,16 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       });
       if(nativeTask){
         await Promise.all([scoreContent(),nativeTask]);
+        // Native audio and independent content are scored concurrently. Only
+        // compare their transcripts after both receipts match the recording.
+        const current=response();
+        if(saved.profile?.intonationPolicy===require('./speaking-intonation').VERSION&&
+            contentValid(current)&&current.azure?.recordingHash===recording.hash&&current.azure.voiceReview){
+          const reviewed=structuredClone(current.azure);
+          require('./speaking-intonation').confirmRestarts(reviewed,current.content.transcript);
+          if(reviewed.fluency?.intonation?.restart&&!current.azure.fluency?.intonation?.restart)
+            await ctx.save(data=>{data.patch.azure=reviewed;});
+        }
         return disposition(ctx.data,ready(),now);
       }
       await scoreContent();
@@ -222,7 +233,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
             response().azure?.deliveryEvidence?.fluencyCoverageHold===true;
           if(traits.missing.length)await stage(ctx,'azure',()=>assessAzure(recording,{
             question:q,transcript:response().content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,timeoutMs:remaining(),remainingTimeout:remaining,strictReviewErrors:true,
-            bandPolicy,previousReview,chunkCache:ctx.data.azureChunks||{},
+            intonationPolicy:saved.profile?.intonationPolicy,bandPolicy,previousReview,chunkCache:ctx.data.azureChunks||{},
             checkpointChunk:(key,value)=>ctx.save(data=>{data.azureChunks||={};data.azureChunks[key]={...data.azureChunks[key],...value};})
           }),{
             now,resultFailure:deliveryFailure,accept:(data,value)=>{

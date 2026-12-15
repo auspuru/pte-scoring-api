@@ -1,0 +1,395 @@
+'use strict';
+
+// Versioned practice calibration. Keep provider evidence immutable.
+const LEGACY = 'praat-delivery-v1';
+const VERSION = 'holistic-delivery-v2';
+const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
+const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
+const connectors = new Set('and but because whereas while although however therefore then which yet so'.split(' '));
+const normalize = word => word.toLowerCase().replace(/[^a-z0-9]/g,'');
+const round = n => Math.round(n*100)/100;
+const fraction = (values, predicate) => values.filter(predicate).length / values.length;
+const median = values => [...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
+
+// The primary provider may have consumed the entire deadline. In particular,
+// the mock window throws after expiry, even when just reading its budget.
+function hasTime(start, timeoutMs, remainingTimeout) {
+  try {
+    const budget=remainingTimeout ? remainingTimeout() : (timeoutMs ?? Infinity)-(Date.now()-start);
+    return budget>6000;
+  } catch {
+    return false;
+  }
+}
+
+function adjustment(span) {
+  if (!Number.isFinite(span) || span < 0 || span > 36) return null;
+  if (span < 6) return span < 3 ? -2 : span < 5 ? -1 : 0;
+  if (span < 10) return 2*(Math.floor(span)-5);
+  return span <= 11 ? 0 : span <= 13 ? -2 : span <= 15 ? -4 : -6;
+}
+
+function reward(quality) {
+  return quality >= .75 ? 1 : quality >= .65 ? .9 : quality >= .55 ? .75 :
+    quality >= .45 ? .5 : quality >= .35 ? .25 : 0;
+}
+
+// Punctuation is supportive evidence only. Anchor on word pairs so an omission
+// doesn't shift all subsequent boundaries. Optional pauses never count as errors.
+function evaluate(words, text, profile, coach) {
+  const {span,rows} = profile || {};
+  const available = adjustment(span);
+  if (available === null || !Array.isArray(rows) || rows.length !== words.length) return null;
+  const boundaries = new Set();
+  const tokens = text.toLowerCase().match(/[a-z0-9']+[.,!?;:]*/g) || [];
+  tokens.slice(1).forEach((token,i)=>{
+    if (/[.,!?;:]$/.test(tokens[i])) boundaries.add(normalize(tokens[i])+' '+normalize(token));
+  });
+  const timeline = words.map(({word,start,end},i)=>({
+    key:normalize(word), target:profile.targets?.[i], boundary:profile.boundaries?.[i], start,end, duration:end-start, pitch:rows[i]?.[0], intensity:rows[i]?.[1]
+  }));
+  const voiced = timeline.filter(w=>Number.isFinite(w.pitch)&&Number.isFinite(w.intensity));
+  if (voiced.length < Math.max(3,words.length*.65)) return null;
+  const targets = voiced.filter(w=>w.key&&(w.target??!functionWords.has(w.key)));
+  if (targets.length < 2) return null;
+  const duration = median(voiced.map(w=>w.duration));
+  const prominent = w=>w.pitch>=1.2 || w.intensity>=2 || (w.duration>=1.25*duration && w.pitch>=0);
+  const hits = targets.filter(prominent).length;
+  const emphasis = hits>targets.length/2 && targets.length-hits<=4 ? 1 : hits/targets.length;
+  // Missed prominence targets must not incur a second penalty for intensity.
+  const intensity = fraction(emphasis===1 ? targets.filter(prominent) : targets,w=>w.intensity>=-2);
+  // Only count aligned sentence endings, never commas or optional connectors.
+  const aligned=tokens.length===timeline.length && tokens.every((token,i)=>normalize(token)===timeline[i].key);
+  let breaks=0, long=0, endings=0, pauses=0, phrasePauses=0;
+  for (let i=1;i<timeline.length;i++) {
+    const prev=timeline[i-1], next=timeline[i], gap=next.start-prev.end;
+    const boundary=next.boundary||boundaries.has(prev.key+' '+next.key)||connectors.has(next.key);
+    if (aligned && /[.!?]$/.test(tokens[i-1])) {
+      endings++;
+      if (gap>=.12 && gap<=1.2) pauses++;
+    }
+    if (gap>=.12 && gap<=1.2) phrasePauses++;
+    if (gap>1.2 || (!boundary && gap>.65 && functionWords.has(prev.key))) {
+      breaks++;
+      prev.pause='check';
+    } else if (aligned && /[.!?]$/.test(tokens[i-1]) && gap<.12) prev.pause='pause';
+    if (gap>1.2) long++;
+  }
+  const allowance = Math.min(2,Math.floor(words.length/6));
+  const phrasing = Math.max(0,1-Math.max(0,breaks-allowance)*4/words.length);
+  const rhythm = Math.max(0,1-Math.max(0,long-allowance)*6/words.length);
+  const changes = voiced.slice(1).map((w,i)=>w.pitch-voiced[i].pitch);
+  const extremes = fraction(changes,d=>Math.abs(d)>7);
+  const reversals = changes.slice(1).filter((d,i)=>d*changes[i]<0 && Math.abs(d)>4).length;
+  const repetitive = changes.length>=7 && reversals/changes.length>.7 && extremes>.4;
+  const movement = Math.max(0,1-extremes);
+  const quality = .30*emphasis+.25*phrasing+.20*movement+.15*rhythm+.10*intensity;
+  // Do not grant most of the available reward for smooth timing alone.
+  const emphasisLimit = emphasis===0 ? 0 : emphasis<.25 ? .25 : emphasis<.5 ? .75 : 1;
+  const eligibility = repetitive ? 0 : Math.min(reward(quality),emphasisLimit);
+  // Require repeated evidence. A short, continuous phrase may need no pause.
+  const poorPhrasing = (endings>=3 && pauses===0) || (words.length>=24 && phrasePauses===0) ||
+    (breaks>=3 && phrasing<.6);
+  const weakDelivery = emphasis<.5 && poorPhrasing;
+  // Preserve the neutral 10–11 interval and never stack deductions.
+  const bonus = available<=0 ? available : weakDelivery ? -1 : round(available*eligibility);
+  if (coach) {
+    const flagged=require('./speaking-delivery').pronunciationWordCue;
+    const clips=timeline.map((w,i)=>{
+      const {word,start,end}=words[i];
+      const cue=flagged(words[i])?'sound':!targets.includes(w)?'plain':prominent(w)?'stress':
+        emphasis<1?'suggest':'plain';
+      return {word,start,end,cue,...(w.pause?{pause:w.pause}:{})};
+    });
+    const first=cue=>clips.find(c=>c.cue===cue)?.word;
+    const gap=clips.findIndex(c=>c.pause==='check');
+    const missing=clips.find(c=>c.pause==='pause');
+    coach.clips=clips;
+    coach.pitch=(repetitive||span>11?
+      'Your pitch shifts were large. Try a smaller change on the main idea of each phrase.':
+      first('suggest')?'Try bringing out “'+first('suggest')+'” if it carries your main idea.':
+      span<5?'Try a gentle rise on a key word and let your voice settle at the end.':
+      first('stress')?'You brought out “'+first('stress')+'”. Keep that emphasis conversational.':
+      'Replay a phrase and listen for the word that stands out.');
+    coach.fluency=gap>=0?'Listen to the break between “'+clips[gap].word+'” and “'+clips[gap+1].word+'”. Try linking them if they belong together.':
+      missing?'Try a brief pause after “'+missing.word+'” to separate the next sentence.':
+      poorPhrasing?'Pause briefly between complete ideas so listeners can follow the change.':
+      'Your phrases flowed without repeated disruptive breaks. Keep related words together.';
+    coach.pronunciation=first('sound')?'Replay “'+first('sound')+'” slowly, then practise it in the surrounding phrase.':
+      'Replay “'+words[timeline.indexOf(targets[0])].word+'” and listen for each sound in context.';
+  }
+  return {version:VERSION,span,available,bonus,weakDelivery,quality:round(100*quality),repetitive,
+    emphasis:round(emphasis),phrasing:round(phrasing),rhythm:round(rhythm),movement:round(movement),
+    intensity:round(intensity),targets:targets.length,hits};
+}
+
+// Load at most one local model per server process. Skip busy comparisons
+// rather than queuing them ahead of primary assessments.
+let measuring=false;
+async function shadow(result,question,transcript,words,wav,measure=require('./speaking-praat').measure,required=false) {
+  const evidence=result.deliveryEvidence;
+  if (measuring && required)throw pendingAnalysis();
+  if (measuring || !tasks.has(question?.type) || !evidence?.sufficient || !(evidence.azureRecognizedFraction>=.5) ||
+      result.deliveryFailureTraits?.length || result.score_provisional ||
+      words.length<Math.max(4,.65*evidence.spokenWords) || words.length>650 ||
+      words.some((w,i)=>!w.word || !(w.start>=0&&w.end>w.start) || (i&&w.start<words[i-1].end-.02))) return;
+  const traits=['pronunciation','fluency'];
+  if (traits.some(k=>!Number.isInteger(result[k]?.score)||!Number.isFinite(result[k].raw)||
+      result[k].raw<0||result[k].raw>100||result[k].score_provisional)) return;
+  measuring=true;
+  try {
+    const profile=await measure(wav,words,{profile:true});
+    const text=['ra','rs'].includes(question.type)?question.text:transcript;
+    const coach={};
+    const review=evaluate(words,text||'',profile,coach);
+    if (!review) return;
+    for (const key of traits) {
+      const raw=result[key].raw;
+      review[key]={base:raw,proposed:round(Math.max(0,Math.min(100,raw+review.bonus)))};
+    }
+    evidence.intonationShadow=review;
+    result.voiceReview=coach;
+  } catch (error) {
+    if(required)throw pendingAnalysis();
+    // A comparison-only measurement must never invalidate an older assessment.
+  } finally {
+    measuring=false;
+  }
+}
+// Queue mock measurements so concurrent answers cannot silently lose credit
+// just because another answer is being measured.
+let queue=Promise.resolve();
+function pendingAnalysis(){
+  return Object.assign(new Error('Audio analysis could not finish. Retry the saved response.'),{code:'ACOUSTIC_RETRY'});
+}
+// A repeated pair or longer phrase, or three consecutive copies of one word.
+// Keep separate events for timing but require two distinct corroborated phrases.
+function repeats(tokens) {
+  const events=[];
+  for(let i=0;i<tokens.length;){
+    let next=i+1;
+    for(let n=4;n>=1;n--){
+      const phrase=tokens.slice(i,i+n).join(' ');
+      let end=i+n;
+      while(end+n<=tokens.length && tokens.slice(end,end+n).join(' ')===phrase)end+=n;
+      if(end-i < (n===1?3:n*2))continue;
+      events.push({i,end,phrase});
+      next=end;
+      break;
+    }
+    i=next;
+  }
+  return events;
+}
+
+// Align token sequences despite omissions and insertions. Ambiguous repeated
+// phrases are only used if their starts align with a second transcript event.
+function alignedStarts(primary,secondary){
+  const table=Array.from({length:primary.length+1},()=>new Uint16Array(secondary.length+1));
+  for(let i=primary.length-1;i>=0;i--){
+    for(let j=secondary.length-1;j>=0;j--){
+      table[i][j]=primary[i]===secondary[j]?1+table[i+1][j+1]:Math.max(table[i+1][j],table[i][j+1]);
+    }
+  }
+  const positions=new Map();
+  let i=0,j=0;
+  while(i<primary.length&&j<secondary.length){
+    if(primary[i]===secondary[j])positions.set(i++,j++);
+    else if(table[i+1][j]>table[i][j+1])i++;
+    else j++;
+  }
+  return positions;
+}
+
+function confirmRestarts(result,transcript) {
+  const clips=result?.voiceReview?.clips, change=result?.fluency?.intonation;
+  if(typeof transcript!=='string'||!transcript||change?.version!==VERSION||!Array.isArray(clips)||clips.length<24||
+      !result.deliveryEvidence?.intonationShadow?.holistic?.long||change.restart)return;
+  const primary=clips.map(c=>normalize(c.word));
+  const events=repeats(primary);
+  if(events.length<3||primary.length>650)return;
+  const tokens=(transcript.toLowerCase().match(/[a-z0-9']+/g)||[]).map(normalize);
+  if(!tokens.length||tokens.length>1300)return;
+  const secondary=new Map(repeats(tokens).map(e=>[e.i,e.phrase]));
+  const aligned=alignedStarts(primary,tokens);
+  let matches;
+  for(let start=0;start+2<events.length;start++){
+    const cluster=events.slice(start).filter(e=>clips[e.end-1].end-clips[events[start].i].start<=10);
+    if(cluster.length<3)continue;
+    const local=cluster.filter(e=>secondary.get(aligned.get(e.i))===e.phrase);
+    if(new Set(local.map(e=>e.phrase)).size>=2){
+      matches=local;
+      break;
+    }
+  }
+  if(!matches)return;
+  for(const {i,end} of matches)for(let j=i;j<end;j++)clips[j].cue='restart';
+  const {i,phrase}=matches[0];
+  result.voiceReview.fluency='At '+Math.floor(clips[i].start)+'s, listen to the restart on “'+phrase+'”. Pause for a breath, say the phrase once and finish the idea before moving on.';
+  // Cap the band once. No further loss when Azure has already scored it lower.
+  change.restart=true;
+  change.proposed=Math.min(change.proposed,66.4);
+  result.deliveryEvidence.intonationShadow.fluency={...change};
+}
+
+// Anchor punctuation to nearby matching words. A substitution or deletion
+// must not erase unrelated boundaries, or invent a pause across a long gap.
+function mapEndings(text,words,endingsAt){
+  const tokens=text.toLowerCase().match(/[a-z0-9']+[.,!?;:]*/g)||[];
+  if(tokens.length>1300||!tokens.some(t=>/[.!?]$/.test(t)))return;
+  const matched=alignedStarts(tokens.map(normalize),words.map(w=>normalize(w.word)));
+  let previous;
+  for(const [ref,index] of matched){
+    if(previous && ref-previous.ref<=3 && index-previous.index<=3){
+      for(let j=previous.ref;j<ref;j++){
+        if(!/[.!?]$/.test(tokens[j]))continue;
+        if(j===previous.ref)endingsAt.add(previous.index+1);
+        else if(j===ref-1)endingsAt.add(index);
+      }
+    }
+    previous={ref,index};
+  }
+}
+
+// Inferred punctuation is a coaching cue only. Never mutate scoring evidence.
+function coachBoundaries(words,profile,coach){
+  if(!Array.isArray(profile.quiet))return;
+  const endingsAt=new Set();
+  mapEndings(profile.text||'',words,endingsAt);
+  if(endingsAt.size<2)return;
+  const used=new Set(),missed=[];
+  for(const i of endingsAt){
+    const mid=(words[i-1].end+words[i].start)/2;
+    const gap=profile.quiet.find(interval=>{
+      const [s,e]=interval;
+      return !used.has(interval)&&s>=words[0].start&&e<=words.at(-1).end&&
+        e-s>=.24&&e-s<=1.2&&s-.18<=mid&&mid<=e+.18;
+    });
+    if(gap)used.add(gap);
+    else missed.push(i);
+  }
+  if(missed.length>endingsAt.size/2)pauseCue(words,coach,missed[0]);
+}
+
+function pauseCue(words,coach,i){
+  coach.clips[i-1].pause='pause';
+  coach.fluency='Replay “'+words[i-1].word+' '+words[i].word+'”. If the idea changes here, take a short pause before “'+words[i].word+'”.';
+}
+
+function phrasing(words,profile,review,coach,type) {
+  const span=review.span;
+  const long=type!=='rs'&&words.length>=24;
+  const targets=words.map((_,i)=>i).filter(i=>profile.targets?.[i]&&typeof profile.loud?.[i]==='boolean');
+  const loud=targets.filter(i=>profile.loud[i]).length;
+  const breaks=[], missed=[];
+  const textWords=(profile.text||'').toLowerCase().match(/[a-z0-9']+[.,!?;:]*/g)||[];
+  const alignedText=textWords.length===words.length&&textWords.every((w,i)=>normalize(w)===normalize(words[i].word));
+  if(long && Array.isArray(profile.quiet)){
+    for(let i=2;i<words.length-1;i++){
+      if(!profile.boundaries?.[i]&&!(alignedText&&/[.!?]$/.test(textWords[i-1])))continue;
+      const mid=(words[i-1].end+words[i].start)/2;
+      const aligned=profile.quiet.some(([s,e])=>e-s>=.24&&e-s<=1.2&&s-.18<=mid&&mid<=e+.18);
+      breaks.push(aligned);
+      if(!aligned)missed.push(i);
+    }
+  }
+  const eligible=breaks.length>=2&&targets.length>=5;
+  const placed=breaks.length>=2&&missed.length<=breaks.length/2;
+  const strong=loud>=.25*targets.length;
+  const consistent=eligible&&placed&&strong;
+  const continuous=long&&Array.isArray(profile.quiet)&&!profile.quiet.some(([s,e])=>
+    s>=words[0].start&&e<=words.at(-1).end&&e-s>=.24&&e-s<=1.2);
+  if(continuous||(breaks.length>=2&&!placed)){
+    // A strong pitch contour cannot compensate for missing idea breaks.
+    // Never stack a new deduction on top of an existing pitch penalty.
+    review.bonus=Math.min(review.bonus,continuous&&span!==null&&(span<10||span>11)?-1:0);
+    if(continuous)coach.fluency='You spoke through this passage without a clear break. Finish one idea, pause briefly and begin the next.';
+  }
+  const adjustment=(placed&&review.hits>review.targets/2?4:0)+(consistent?4:0)
+    -(eligible&&!placed&&!strong?4:0)-(eligible&&Number.isFinite(span)&&span<6&&!strong?2:0);
+  review.holistic={span,long,eligible,consistent,loud,targets:targets.length};
+  if(eligible&&!placed&&missed.length)pauseCue(words,coach,missed[0]);
+  else if(long&&!alignedText&&!continuous)coachBoundaries(words,profile,coach);
+  if(eligible&&!strong){
+    const j=targets.find(i=>!profile.loud[i]&&coach.clips[i].cue==='suggest');
+    if(j!=null)coach.pitch='Try a small pitch change and a little more volume on “'+words[j].word+'” if it carries the main idea. Keep the surrounding words lighter.';
+  }
+  return adjustment;
+}
+
+function fallback(words) {
+  const flagged=require('./speaking-delivery').pronunciationWordCue;
+  const clips=words.filter(w=>w.word&&w.start>=0&&w.end>w.start).slice(0,650)
+    .map(({word,start,end,...rest})=>({word,start,end,cue:flagged({word,...rest})?'sound':'plain'}));
+  const word=clips.find(c=>c.cue==='sound')?.word||clips.find(c=>!functionWords.has(normalize(c.word)))?.word;
+  return {clips,pitch:'There was too little reliable pitch information. Try stressing the main idea naturally.',
+    pronunciation:word?'Replay “'+word+'” slowly, then repeat it in the phrase.':'Record a complete phrase and listen for the ending sounds.',
+    fluency:'Listen back once. Group related words together and pause between ideas.'};
+}
+
+async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
+  const task=queue.then(async()=>{
+    const current=policy===VERSION;
+    let profile;
+    if(current&&!timeLeft())throw pendingAnalysis();
+    if(current||timeLeft())await shadow(result,question,text,words,wav,async(...args)=>{
+      const run=measure||require('./speaking-praat').measure;
+      args[2].required=current;
+      try{profile=await run(...args);}
+      catch(error){
+        if(!current||!timeLeft())throw error;
+        // Retry only the local analysis, retaining the Azure response.
+        profile=await run(...args);
+      }
+      if(!current||!profile||!Object.hasOwn(profile,'replaySpan'))return profile;
+      return {...profile,span:profile.replaySpan??profile.span};
+    },current);
+    const evidence=result.deliveryEvidence;
+    let review=evidence?.intonationShadow;
+    if(!current){
+      if(policy===LEGACY&&review){
+        review.version=LEGACY;
+        for(const key of ['pronunciation','fluency'])result[key].intonation={version:LEGACY,...review[key]};
+      }
+      return;
+    }
+    if(!tasks.has(question?.type)||!evidence?.sufficient||result.score_provisional)return;
+    const confirmed=['pronunciation','fluency'].filter(key=>!result.deliveryFailureTraits?.includes(key)&&
+      Number.isInteger(result[key]?.score)&&Number.isFinite(result[key].raw)&&!result[key].score_provisional);
+    if(!confirmed.length)return;
+    let extra=0;
+    if(review&&profile){
+      if(profile.replaySpan===null){
+        review.span=null;
+        review.bonus=review.available=0;
+        result.voiceReview.pitch=fallback(words).pitch;
+      }
+      const source=['ra','rs'].includes(question.type)?question.text:text;
+      extra=phrasing(words,{...profile,text:source},review,result.voiceReview,question.type);
+    }else{
+      review=evidence.intonationShadow={version:VERSION,span:null,bonus:0};
+      result.voiceReview=fallback(words);
+    }
+    for(const key of confirmed){
+      const trait=result[key],base=trait.raw;
+      const secondary=key==='pronunciation'?trait.accuracy:trait.acousticFluency;
+      const blended=Number.isFinite(secondary)&&secondary>=0&&secondary<=100?(base+secondary)/2:base;
+      const proposed=round(Math.min(100,Math.max(0,blended+review.bonus+extra)));
+      review[key]={base,blended,proposed};
+      trait.intonation={version:VERSION,...review[key]};
+    }
+    confirmRestarts(result,independent);
+  });
+  queue=task.catch(()=>{});
+  return task;
+}
+function effectiveRaw(trait,policy) {
+  const change=trait?.intonation;
+  if(![VERSION,LEGACY].includes(policy)||trait?.manualOverride||change?.version!==policy||
+      change.base!==trait.raw||!Number.isFinite(change.proposed)||change.proposed<0||change.proposed>100)return trait?.raw;
+  if(policy===LEGACY||change.blended==null)return change.proposed>=trait.raw-6&&change.proposed<=trait.raw+8?change.proposed:trait.raw;
+  const other=trait.measure==='prosody'?trait.acousticFluency:trait.accuracy;
+  const expected=Number.isFinite(other)&&other>=0&&other<=100?(trait.raw+other)/2:trait.raw;
+  return change.blended===expected?change.proposed:trait.raw;
+}
+module.exports={VERSION,LEGACY,assess,effectiveRaw,hasTime,adjustment,reward,evaluate,shadow,confirmRestarts};

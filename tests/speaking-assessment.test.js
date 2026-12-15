@@ -90,11 +90,11 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   }],
  });
  const cases=[
-  {results:[assessed(98,undefined,4),assessed(94,80,4,true)],first:[76.5,undefined],final:[76.5,72],monotone:true,hold:false,fraction:1},
-  {results:[assessed(null,80,1),assessed(98,80,1)],first:[undefined,undefined],final:[76.5,undefined],monotone:null,hold:true,fraction:.25},
-  {results:[assessed(null,90,4,true),assessed(98,80,1)],first:[undefined,81],final:[76.5,81],monotone:true,hold:false,fraction:1},
-  {results:[assessed(null,80,1),assessed(98,undefined,4)],first:[undefined,undefined],final:[76.5,undefined],monotone:null,hold:true,fraction:.25},
-  {results:[assessed(null,80,1),assessed(98,90,4)],first:[undefined,undefined],final:[76.5,81],monotone:false,hold:false,fraction:1},
+  {results:[assessed(98,undefined,4),assessed(94,80,4,true)],first:[82.4,undefined],final:[82.4,80.6],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,80,1)],first:[undefined,undefined],final:[82.4,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,90,4,true),assessed(98,80,1)],first:[undefined,85.1],final:[82.4,85.1],monotone:true,hold:false,fraction:1},
+  {results:[assessed(null,80,1),assessed(98,undefined,4)],first:[undefined,undefined],final:[82.4,undefined],monotone:null,hold:true,fraction:.25},
+  {results:[assessed(null,80,1),assessed(98,90,4)],first:[undefined,undefined],final:[82.4,85.1],monotone:false,hold:false,fraction:1},
  ];
  const calls=cases.map(()=>0);
  let uncertainCalls=0;
@@ -163,7 +163,9 @@ test('Pilot practice retries recover missing traits without replacing confirmed 
   assert.equal(final.result.deliveryEvidence.azureRecognizedFraction,scenario.fraction);
   const saved=await lab.store.get('alice',id);
   assert.equal(saved.deliveryBandPolicy,delivery.PRONSCORE_PROSODY_VERSION);
-  assert.equal(saved.result.deliveryComparisons.azure.fluency.acousticFluency,undefined);
+  assert.equal(saved.result.deliveryComparisons.azure.fluency.acousticFluency,99);
+  assert.equal(final.result.fluency?.acousticFluency,undefined);
+  assert.equal(final.result.pronunciation?.pronScore,undefined);
   if(index===0)assert.deepEqual(saved.result.deliveryComparisons.azure.azurePronunciationComparison,
     {pronunciationComposite:85,pronunciationAccuracy:94,prosody:80});
   const repeated=await post('/'+id+'/submit',{});
