@@ -296,7 +296,7 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
       coaching:usesProsody
         ? (fluencyBand===null?'':'Practise one sentence. Stress the words that carry the main idea and vary your pitch as the meaning changes.')
         : enough?coaching('fluency',{score:fluencyBand,fluency,prosody}):'',
-      ...(usesProsody?{measure:'prosody',monotone:monotone??null}:{acousticFluency:fluency,prosody})
+      ...(usesProsody?{measure:'prosody',...(usesPronScore?{acousticFluency:fluency}:{}),monotone:monotone??null}:{acousticFluency:fluency,prosody})
     },
     deliveryEvidence:evidence||null,
     deliveryStatus:enough
@@ -450,9 +450,10 @@ async function assessRecording(recording,{
   locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',
   ffmpeg='ffmpeg',
   directory,
-  chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,includePracticeWords=false,includeScriptedContentEvidence=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
+  intonationPolicy,chunkCache={},checkpointChunk=async()=>{},contentIndependent=false,bandPolicy=VERSION,acousticEvidence=false,reviewShortSpeech=false,includePracticeWords=false,includeScriptedContentEvidence=false,previousReview,timeoutMs,remainingTimeout,strictReviewErrors=false,
   reviewNaturalPauses=require('./speaking-fluency').reviewNaturalPauses
 }={}) {
+  const startedAt=Date.now();
   if(!recording?.data||!recording?.mime)throw Error('A saved recording is required for delivery assessment.');
   if(!apiKey||!endpoint)return null;
   const chunks=await splitToWav(recording,{directory,ffmpeg}),confirmed=String(transcript||'').trim(),confirmedWords=tokens(confirmed);
@@ -564,6 +565,12 @@ async function assessRecording(recording,{
       result.deliveryEvidence.fluencyCoverageHold=true;
       if(usesProsody)delete result.azurePronunciationComparison;
     }
+  }
+  if(bandPolicy===PRONSCORE_PROSODY_VERSION && (intonationPolicy||process.env.PTE_INTONATION_SHADOW==='1') &&
+      (ratio>=.5||intonationPolicy===require('./speaking-intonation').VERSION) && results.length===chunks.length){
+    await require('./speaking-intonation').assess(result,question,confirmed,timedAzureWords(results),
+      pcmWav(Buffer.concat(chunks.map(pcmData))),intonationPolicy,
+      ()=>require('./speaking-intonation').hasTime(startedAt,timeoutMs,remainingTimeout));
   }
   if(combineEvidence&&(result.deliveryEvidence.sufficient||shortSpeechReview)){
     // These cues are tied to the converted recording and kept for a missing-trait retry.

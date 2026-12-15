@@ -1,5 +1,80 @@
 [
   {
+    "previousDigest": "686906769e0548466efe50337630f0ccc5cf9aec0ddd9da67163573484fd07d5",
+    "previousFiles": {
+      "azure-continuous-delivery.js": {
+        "sha256": "5aded8c2f4e9d57c00be42c9492189a22bcb37ed153cebbf5789071356465b05",
+        "version": null
+      },
+      "full-mock/adapters.js": {
+        "sha256": "612ed9cdcf3a7f4fa3ef40a81bf45cfc218d9bb0a5121199e0c33b3429a8e76a",
+        "version": "full-mock-adapters-2026-10-29.2"
+      },
+      "full-mock/aggregation.js": {
+        "sha256": "73a356dec63e291995cb1a7c785ca4d389bbe4b7aa1a8e490bf881341ac7ef7b",
+        "version": "full-mock-aggregation-2026-10-29.1"
+      },
+      "full-mock/assessment.js": {
+        "sha256": "594eef809b9e19d69d79181c7cfcb887f6bf2d69a254efb95a05018a4f48ae84",
+        "version": "full-mock-assessment-2026-10-29.1"
+      },
+      "full-mock/audit.js": {
+        "sha256": "d1583425a27a3c16679299c510d81d213002fbe1e33e7ed4aa281d8c74d3cc16",
+        "version": null
+      },
+      "full-mock/intonation-aggregate.js": null,
+      "full-mock/report.js": {
+        "sha256": "4635d5bcf289f5e49fd035af3be5eb8135c4eff4f57b9af9cd4ce198ee6ff9b9",
+        "version": "full-mock-report-2026-10-29.1"
+      },
+      "listening-mock/aggregation.js": {
+        "sha256": "ddfc9836f4b39bd666a0205887b2c789181a35a32317a410059e6e5fde1f97b1",
+        "version": null
+      },
+      "public/mock-speech-feedback.js": null,
+      "requirements-intonation.txt": null,
+      "scripts/measure-speaking-praat.py": {
+        "sha256": "2613e8f42a7797b1f3f352d1804439d5c7296a41d52a8a0cf8664ca6f104db48",
+        "version": null
+      },
+      "server.js": {
+        "sha256": "dfda69366d7a41e5d0dbe9506389eb4662519e4cb9cdc720e22859250c903713",
+        "version": null
+      },
+      "speaking-delivery.js": {
+        "sha256": "68954f2f87ce2b0d9d64ef55cb99613df72d23969e9c0938ec47884df6289d75",
+        "version": "azure-delivery-2026-12-02.1"
+      },
+      "speaking-intonation.js": null,
+      "speaking-lab.js": {
+        "sha256": "9301bf7c536154e9e1061168871ccda33ca2400fc29bce07b1512d824921addf",
+        "version": null
+      },
+      "speaking-praat.js": {
+        "sha256": "eea3234484785bfc61a887ab39fcd69266af8d40344d2dd16335f5223ae41608",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "azure-continuous-delivery.js": "09d145f91738fbc99d8c8fbf8a3c8fdff946454278056924a0c35f1b7d6f89ee",
+      "full-mock/adapters.js": "461b7e2812172877e3dbdade35b87c556e001b34af5e47afc10c8c908da3337e",
+      "full-mock/aggregation.js": "e38f9b96bf18ec11d13fc36d51907413c2b893dd07596a92dc829c9b702bfe3d",
+      "full-mock/assessment.js": "88c9825a5f2d708ae756ef215c11e87256a471de1611f349fcf3b2aa71460e1f",
+      "full-mock/audit.js": "729bed4a8e91d99862b2a5fd7031aa5408571c36ef26344c92118aa2a45262a8",
+      "full-mock/intonation-aggregate.js": "7cc84de6fee73c421f172a6b439090565e774674d9e36fe6007df90d0d047d1c",
+      "full-mock/report.js": "0a7bafd0f01b92b513784533ac3c2c2c8d30be3f8e2be07af4b0abac4d502b43",
+      "listening-mock/aggregation.js": "8fd64308f28a7b42ce9502eb4e6aac14af122dd44902b9ed2bdf66e4cf59a40a",
+      "public/mock-speech-feedback.js": "f765feb3adee5dc4be1de974662e4a779c079519c4eca77c2156dfb1798e3988",
+      "requirements-intonation.txt": "e71eb7363ee4c6ed383871dcc45c3db51c00ea995524a7c20aff2658ee3fe78f",
+      "scripts/measure-speaking-praat.py": "f5837cca8eeddfdfc1caa2b39751f397f6168eca27769156ed2a95bebd82d276",
+      "server.js": "7878c36203bc3d7d3b1d1862d6546c807a9a979645e5965b8c3a5798e457b538",
+      "speaking-delivery.js": "81d825cda1ef6379bba296cf93e3f3cc90c26bcd700cc6a95895c2dd8ac27f2e",
+      "speaking-intonation.js": "74a3d08ab99749ee92179d1acfa2e4be1df54670f5bec2ca38b47b9f0fad202a",
+      "speaking-lab.js": "a345cb623559d8e2c555d1b4565cd89bd8596f13929c83694f768645b3f5a22c",
+      "speaking-praat.js": "50da9b64f788357433b62fc4766143faa148b186c16c55be3ab69dc442276808"
+    }
+  },
+  {
     "previousDigest": "ef539cafe21f5a0d8f53ba462fd2c75f4444d73560fe0c0d944112754a1c93e8",
     "previousFiles": {
       "full-mock/api.js": {

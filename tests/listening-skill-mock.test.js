@@ -116,9 +116,16 @@ test('Scoped Listening recovery accepts the previous release once and blocks cha
  const now=Date.parse('2026-12-15T03:25:25Z');
  Object.assign(state,{id:'763d4881-7f24-432a-a745-ad43e2aa1cff',submittedAt:now,createdAt:now-2958000});
  const a=state.assessment;
- const pin=require('../content/full-mock/portal-enrolment-compatible-pins.json').find(p=>p.previousFiles['full-mock/api.js']);
- Object.assign(a.snapshot.scoringSources.files,pin.previousFiles);
- assert.equal(digest(a.snapshot.scoringSources),pin.previousDigest);
+ const pins=require('../content/full-mock/portal-enrolment-compatible-pins.json');
+ const index=pins.findIndex(p=>p.previousFiles['full-mock/api.js']);
+ assert(index>=0);
+ for(const pin of pins.slice(0,index+1)){
+  for(const [file,entry] of Object.entries(pin.previousFiles)){
+   if(entry)a.snapshot.scoringSources.files[file]=entry;
+   else delete a.snapshot.scoringSources.files[file];
+  }
+  assert.equal(digest(a.snapshot.scoringSources),pin.previousDigest);
+ }
  a.snapshotHash=a.completionPolicy.snapshotHash=digest(a.snapshot);
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
  let saved=structuredClone(state);
@@ -199,4 +206,47 @@ if(process.env.FULL_MOCK_TEST_DATABASE_URL)test('Two Listening workers publish o
  assert.equal(reports.summary(saved.paper,saved.state).ready,true);
  assert.equal(digest(saved.state.assessment.items),digest(state.assessment.items));
  assert.equal(digest(saved.state.responses),digest(state.responses));
+});
+
+test('Listening uses adjusted spoken scores on all papers and preserves content-only ASQ',()=>{
+ const all=papers.registeredPapers(),delivery=require('../speaking-delivery');
+ const engine=assessment.createEngine({store:{},paper:all[0],papers:all,prosodyDelivery:true});
+ for(const paper of all){
+  const snapshot=engine.snapshotFor(paper);
+  assert.equal(snapshot.configuration.delivery.version,delivery.PRONSCORE_PROSODY_VERSION);
+  assert(snapshot.scoringSources.files['speaking-intonation.js']);
+  const state=completed(paper);
+  state.assessment.snapshot=structuredClone(snapshot);
+  state.assessment.snapshotHash=digest(snapshot);
+  const eligible=paper.questions.filter(c=>['rs','rl','sgd'].includes(c.question.type));
+  assert.equal(eligible.length,14);
+  for(const c of paper.questions){
+   const job=state.assessment.items[c.id];
+   job.snapshotHash=state.assessment.snapshotHash;
+   if(c.question.type==='asq')assert.deepEqual(job.result.maxima,{content:1});
+  }
+  const before=aggregation.aggregate(paper,state);
+  for(const c of eligible){
+   const job=state.assessment.items[c.id];
+   job.result=adapters.result(c.question,{...job.result.scores,pronunciation:4.4,fluency:4.4});
+  }
+  const after=aggregation.aggregate(paper,state);
+  assert(after.ready);
+  assert(after.profiles.listening.practiceIndex<before.profiles.listening.practiceIndex);
+  const version=require('../speaking-intonation').VERSION;
+  assert.equal(snapshot.scoringSources.files['full-mock/intonation-aggregate.js'].version,version);
+  for(const c of eligible){
+   const long=c.question.type!=='rs';
+   state.assessment.items[c.id].stages.delivery={status:'complete',intonationShadow:{version,
+    holistic:{span:4,long,eligible:long,consistent:false,loud:1,targets:10}}};
+  }
+  const conservative=aggregation.aggregate(paper,state);
+  assert(conservative.profiles.listening.practiceIndex<after.profiles.listening.practiceIndex);
+  assert.deepEqual(conservative.groups,after.groups);
+  assert.deepEqual(aggregation.aggregate(paper,state),conservative);
+  for(const key of Object.keys(papers.COUNTS)){
+   if(['rs','rl','sgd'].includes(key))assert(after.groups[key].earned<before.groups[key].earned);
+   else assert.deepEqual(after.groups[key],before.groups[key]);
+  }
+ }
 });

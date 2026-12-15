@@ -225,3 +225,47 @@ test('New mock delivery weights Azure PronScore and prosody linearly and waits f
   assert.equal(complete.scores.fluency,3.35);
   assert.equal(complete.stages.delivery.traits.fluency.measure,'prosody');
 });
+
+test('new Full Mock intonation adjusts before midpoint conversion and keeps original evidence',async()=>{
+  const question=q('rs'),policy=require('../full-mock/intonation-aggregate').VERSION;
+  const band=require('../speaking-delivery').PRONSCORE_PROSODY_VERSION;
+  const service=adapters.createAdapters({transcribe:async()=>question.text,assessLegacyDelivery:async(_,options)=>{
+    const change={version:policy,base:80,proposed:88};
+    return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:band,
+      pronunciation:{score:3,raw:80,pronScore:80,intonation:change},
+      fluency:{score:3,measure:'prosody',raw:80,intonation:change}};
+  }});
+  for(const intonationPolicy of [undefined,policy]){
+    const item=await service.assess(question,response(),{recording:{},savedDelivery:band,intonationPolicy,
+      completionPolicy:aggregation.ALL_QUESTIONS_POLICY});
+    assert.equal(item.status,'assessed');
+    for(const key of ['pronunciation','fluency']){
+      assert.equal(item.scores[key],intonationPolicy&&key==='pronunciation'?3:4);
+      assert.equal(item.stages.delivery.traits[key].raw,80);
+    }
+  }
+});
+
+test('ACOUSTIC_RETRY keeps available-marks mocks pending and reuses saved Azure chunks',async()=>{
+  const question=q('rs'),band=require('../speaking-delivery').PRONSCORE_PROSODY_VERSION;
+  const service=adapters.createAdapters({transcribe:async()=>question.text,assessLegacyDelivery:async(_,options)=>{
+    if(!options.chunkCache.first){
+      await options.checkpointChunk('first',{result:{pronScore:80}});
+      throw Object.assign(Error('Local analysis unavailable'),{code:'ACOUSTIC_RETRY'});
+    }
+    return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:band,
+      pronunciation:{score:3,raw:80,pronScore:options.chunkCache.first.result.pronScore},
+      fluency:{score:3,measure:'prosody',raw:80}};
+  }});
+  const options={recording:{},savedDelivery:band,backgroundAssessment:true,
+    intonationPolicy:require('../full-mock/intonation-aggregate').VERSION,completionPolicy:aggregation.COMPLETION_POLICY};
+  const pending=await service.assess(question,response(),options);
+  assert.equal(pending.status,'failed');
+  assert.equal(pending.reason,'delivery-unavailable');
+  assert.equal(pending.stages.delivery.failureCode,'ACOUSTIC_RETRY');
+  assert.equal(pending.stages.delivery.recoveryBlocked,false);
+  const complete=await service.assess(question,response(),{...options,previous:pending.stages,run:2});
+  assert.equal(complete.status,'assessed');
+  assert.equal(complete.stages.delivery.status,'complete');
+  assert.equal(complete.scores.pronunciation,3);
+});

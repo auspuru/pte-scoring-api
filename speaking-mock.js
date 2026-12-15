@@ -63,6 +63,12 @@ function provisionalStatus(report,attempt,at){
   const {assessedCount,excludedCount,originalQuestionCount}=report.azure;
   return {status:'provisional',ready:false,accountedFor:assessedCount+excludedCount,total:originalQuestionCount,...speakingReport.assessmentProgress(attempt,at,report.azure)};
 }
+function studentReport(report,profile){
+  if(!report||profile?.intonationPolicy!==require('./speaking-intonation').VERSION)return report;
+  const {weights,conversion,...shown}=report;
+  const {weightTotal,...azure}=shown.azure;
+  return {...shown,azure:{...azure,byType:azure.byType.map(({weight,normalizedWeight,...group})=>group)}};
+}
 function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}={}){
   if(require('./mock-result-review').held(a)){
     const summary=speakingReport.summarize(a).azure;
@@ -85,7 +91,7 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
     ...(a.pause?{pause:{id:a.pause.id,remainingMs:a.pause.remainingMs,partialPending:a.pause.partialPending}}:{}),
     ...(a.resumedAudio?{resumedAudio:a.resumedAudio}:{}),
     reattemptOf:a.reattemptOf||null,questionCount:a.questionCount,totalItems:a.questions.length,completedCount:a.completedCount||0,...continuation,...(submitted?{resultsReady:readiness.ready,resultStatus:readiness}:{}),grading:provisional?{status:'processing'}:a.grading,overall:null,overallAzure:provisional||prosodyScoring?null:overallAzureForStudent(a.overallAzure),combinedOverall:null,combinedRecovery:a.combinedRecovery?{status:a.combinedRecovery.status}:null,
-    speakingReport:currentReport,scoreChanges:submitted?require('./speaking-mock-completion').changes(a):[],
+    speakingReport:studentReport(currentReport,a.assessmentProfile),scoreChanges:submitted?require('./speaking-mock-completion').changes(a):[],
     impactFeedback:submitted&&!provisional?require('./mock-feedback').speaking(a,currentReport.azure):null,
     overallFeedback:submitted&&savedContent?{summary:savedContent.summary,strengths:savedContent.strengths||[],nextSteps:savedContent.nextSteps||[]}:null,
     combinedComparisons:null,providerComparisonStatus:null,integrity:a.integrity,
@@ -116,8 +122,17 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
       }
       if(r.recording&&!exclusion&&result.status!=='content-gated'&&result.status!=='unanswered'&&delivery.pronunciation
         &&(!r.azure?.recordingHash||r.azure.recordingHash===r.recording.hash)){
+        if(!provisional&&delivery.fluency&&r.azure?.voiceReview&&r.azure.recordingHash===r.recording.hash&&savedDelivery===r.azure)
+          delivery.fluency.voiceReview=feedbackView.studentVoiceReview(r.azure.voiceReview);
         const pronScore90=feedbackView.azureScore90(r.azure?.pronunciation?.pronScore??r.azure?.azurePronunciationComparison?.pronunciationComposite);
-        if(pronScore90!==null)delivery.pronunciation.pronScore90=pronScore90;
+        if(a.assessmentProfile?.intonationPolicy!==require('./speaking-intonation').VERSION&&pronScore90!==null)delivery.pronunciation.pronScore90=pronScore90;
+        for(const key of ['pronunciation','fluency']){
+          const trait=savedDelivery?.[key];
+          if(!delivery[key]||!trait?.intonation||trait.manualOverride||result.manualTraits?.includes(key))continue;
+          const raw=require('./speaking-intonation').effectiveRaw(trait,a.assessmentProfile?.intonationPolicy);
+          delivery[key].score90=feedbackView.azureScore90(raw);
+          if(key==='pronunciation'&&a.assessmentProfile?.intonationPolicy!==require('./speaking-intonation').VERSION)delivery[key].pronScore90=delivery[key].score90;
+        }
       }
       const question=bank.publicQuestion(q,true);
       if(q.type==='di'){
@@ -149,7 +164,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
   const useProgressive=a=>backgroundEnabled||a?.assessmentProfile?.mode==='progressive-v1';
   const view=(a,provisional=speakingReport.provisionalReport(a,now()))=>({...present(a,now(),{completeOnly:useProgressive(a),provisional}),...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
   const profile=(uid,questions,{newAttempt=false}={})=>({assessmentProfile:{deliveryPolicy:azure.VERSION,deliveryBandPolicy:newAttempt&&prosodyScoring?azure.PRONSCORE_PROSODY_VERSION:azure.STRICT_VERSION,fluencyPolicy:gradeResponse&&!gradePearsonContent?fluency.SECOND_REVIEW_VERSION:fluency.AZURE_CONTENT_V2,nativeAzureFeedback:true,
-    ...(newAttempt&&prosodyScoring?{deliveryScoreScale:speakingReport.MIDPOINT_DELIVERY_SCALE}:{}),
+    ...(newAttempt&&prosodyScoring?{deliveryScoreScale:speakingReport.MIDPOINT_DELIVERY_SCALE,intonationPolicy:require('./speaking-intonation').VERSION}:{}),
     ...(questions.some(q=>q.type==='rts')?{rtsContentPolicyVersion:rtsContent.VERSION}:{}),
     ...((backgroundEnabled||!gradeResponse)?{completionPolicy:completion.requiredPolicy(questions),mode:'progressive-v1',owner:uid,
       diBackend:contentModel?'portal-gpt':'academy',...(contentModel?{contentProvider:'openai',contentModel}:{}),requiredProviders:['azure']}: {})}});
@@ -242,7 +257,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
           const azureOnly=singleReview||reviewFluency===null;
           const assessed=azureOnly
             ? await assessAzure(r.recording,{question:q,transcript:current.content.transcript,transcribe,contentIndependent:true,acousticEvidence:true,
-              bandPolicy:singleReview?a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION:azure.STRICT_VERSION})
+              intonationPolicy:a.assessmentProfile?.intonationPolicy,bandPolicy:singleReview?a.assessmentProfile?.deliveryBandPolicy??azure.STRICT_VERSION:azure.STRICT_VERSION})
             : await mockJobs.reviewPearsonDelivery(q,current,{reviewFluency,now});
           if(assessed)await patch({azure:azureOnly?snapshot(assessed,r.recording):assessed});
         }
@@ -337,7 +352,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     const result=report();await store.update(username,attemptId,current=>{if(current.overallAzureRecovery?.operation===operation)current.overallAzureRecovery={...current.overallAzureRecovery,...result,finishedAt:now()};return current;});
     console.info('[speaking-azure-overall-recovery]',JSON.stringify(result));return result;
   }
-  router.get('/catalog',(_,res)=>res.json({version:bank.VERSION,papers:bank.catalogue(),gptAvailable,azureAvailable,azureOverallAvailable,speakingScoring:{version:speakingReport.VERSION,weights:speakingReport.WEIGHTS,calibration:'uncalibrated'},describeImageScoring:{source:'Describe Image Academy',version:academy.VERSION,sourceCommit:academy.SOURCE_COMMIT}}));
+  router.get('/catalog',(_,res)=>res.json({version:bank.VERSION,papers:bank.catalogue(),gptAvailable,azureAvailable,azureOverallAvailable,speakingScoring:{version:speakingReport.VERSION,calibration:'uncalibrated'},describeImageScoring:{source:'Describe Image Academy',version:academy.VERSION,sourceCommit:academy.SOURCE_COMMIT}}));
   router.use(async(req,res,next)=>{
     try{const uid=verifyToken(req.headers['x-session-token']||''),account=uid&&await getAccount(uid);if(!account||account.blocked)return res.status(401).json({error:'Please sign in to your practice account.'});req.mockUser=uid;res.set('Cache-Control','no-store');next();}
     catch{res.status(503).json({error:'Your account could not be checked. Please retry.'});}

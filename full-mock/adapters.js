@@ -94,7 +94,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
   assessNativeDelivery = assessLegacyDelivery===require('../speaking-delivery').assessRecording
     ? require('../azure-continuous-delivery').assessRecording : assessLegacyDelivery,
   speakingContentModel, writingContentModel, swtGrader, essayGrader, reviewFluency, gradePearsonContent = pearsonContent.grade } = {}) {
-  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, backgroundAssessment=false, backgroundRequestMs, recoverMissingDelivery=false, nativeAzureFeedback=false } = {}) {
+  async function assess(q, response, { recording, previous = {}, run = 1, checkpoint = async () => {}, completionPolicy, requireCompleteResult=false, deliveryPolicy, describeImagePolicy, legacyDelivery = false, legacySwt = false, swtPolicyVersion, sstCoaching = true, sstVocabularyAccuracy = true, legacySstForm = false, legacyEssayGrammar = false, singleEssayReview = false, durableEssay = false, independentRecoveryId, contentOnly = false, fluencyPolicy, savedDelivery, intonationPolicy, backgroundAssessment=false, backgroundRequestMs, recoverMissingDelivery=false, nativeAzureFeedback=false } = {}) {
     const stages = structuredClone(previous);
     const budget = backgroundAssessment ? {timeoutMs:backgroundRequestMs??require('../mock-recovery-policy').BACKGROUND_REQUEST_MS} : {};
     const failed = reason => ({ status: 'failed', version: VERSION, reason, stages });
@@ -218,6 +218,7 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
         try {
           raw = nativeDelivery ? nativeRaw : prosodyDelivery || singleReview || scriptedContent || azureOnlyDelivery
             ? await assessLegacyDelivery(recording, { question:q, transcript:content.transcript, contentIndependent:true, acousticEvidence:true,...budget,
+              ...(compositeDelivery&&intonationPolicy?{intonationPolicy}:{}),
               ...(allQuestions?{reviewShortSpeech:true}:{}),
               ...(cacheDelivery?{chunkCache:chunks,previousReview,
                 checkpointChunk:async (hash,value)=>{chunks[hash]={...chunks[hash],...value};await checkpoint(stages);}
@@ -237,17 +238,24 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
             if(!Number.isFinite(trait.raw)||trait.raw<0||trait.raw>100||key==='fluency'&&trait.measure!=='prosody')continue;
             if(compositeDelivery&&(raw.deliveryVersion!==bandPolicy||
                 key==='pronunciation'&&trait.raw!==trait.pronScore))continue;
-            trait.score=trait.raw/20;
+            const adjusted=compositeDelivery?require('../speaking-intonation').effectiveRaw(raw[key],intonationPolicy):trait.raw;
+            if(adjusted!==trait.raw)trait.adjustedRaw=adjusted;
+            const aggregatePolicy=require('./intonation-aggregate');
+            trait.score=compositeDelivery&&intonationPolicy===aggregatePolicy.VERSION
+              ?aggregatePolicy.midpoint(key,adjusted):adjusted/20;
           }
           traits[key] = trait;
         }
         const review=cacheDelivery&&raw?.reviewEvidence&&recording.hash?{...raw,recordingHash:recording.hash}:previousReview;
         const nativeFailure=nativeDelivery&&!nativeRaw?stages.nativeAzure:null;
         stages.delivery = { status: Object.keys(traits).length === 2 ? 'complete' : 'partial', attemptedRun: run, traits, ...(chunks?{chunks}:{}), ...(review&&Object.keys(traits).length<2?{review}:{}), uncertain: error ? require('../mock-recovery-policy').failure(error).uncertain : Boolean(nativeFailure?.uncertain), ...(!error&&raw?.deliveryEvidence?.sufficient===false?{audioQuality:'insufficient-speech'}:{}), ...(error?{failureCode:require('../mock-recovery-policy').failure(error).code,recoveryBlocked:require('../mock-recovery-policy').failure(error).blocked}:nativeFailure?.failureCode?{failureCode:nativeFailure.failureCode,recoveryBlocked:nativeFailure.recoveryBlocked}:{}) };
+        if (raw?.voiceReview) stages.delivery.voiceReview=raw.voiceReview;
+        if (raw?.deliveryEvidence?.intonationShadow) stages.delivery.intonationShadow = raw.deliveryEvidence.intonationShadow;
         await checkpoint(stages);
       }
       if (stages.delivery?.status !== 'complete') {
-        if (requireCompleteResult || completionPolicy !== require('./aggregation').COMPLETION_POLICY) return failed('delivery-unavailable');
+        if (stages.delivery?.failureCode === 'ACOUSTIC_RETRY' || requireCompleteResult ||
+            completionPolicy !== require('./aggregation').COMPLETION_POLICY) return failed('delivery-unavailable');
         const traits = stages.delivery?.traits || {}, unavailableTraits = ['pronunciation','fluency'].filter(key => traits[key] == null);
         const limits = maxima(q), scores = {content:content.total, pronunciation:traits.pronunciation?.score ?? null, fluency:traits.fluency?.score ?? null};
         const included = Object.keys(limits).filter(key => scores[key] != null);

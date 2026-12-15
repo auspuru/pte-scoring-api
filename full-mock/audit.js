@@ -21,7 +21,7 @@ function readAsset(root, relative) {
 
 function scoringSnapshot(root) {
   const files = {};
-  const sources = [...Object.values(RUBRICS).flatMap(rubric => rubric.files), 'full-mock/blueprint.js', 'full-mock/rubrics.js', 'server.js',
+  const sources = ['speaking-intonation.js', 'full-mock/intonation-aggregate.js', 'requirements-intonation.txt', 'public/mock-speech-feedback.js', ...Object.values(RUBRICS).flatMap(rubric => rubric.files), 'full-mock/blueprint.js', 'full-mock/rubrics.js', 'server.js',
     'full-mock/adapters.js', 'full-mock/aggregation.js', 'full-mock/assessment.js', 'full-mock/profiles.js', 'full-mock/recording.js',
     'full-mock/api.js', 'full-mock/access.js', 'full-mock/store.js', 'full-mock/session.js', 'full-mock/paper.js', 'full-mock/audit.js', 'full-mock/report.js', 'speaking-judge-format.js',
     'mock-content-provider.js', 'mock-content-assessment.js', 'full-mock/exclusions.js', 'full-mock/independent-recovery.js',
@@ -29,7 +29,7 @@ function scoringSnapshot(root) {
     'sst-highlight-guide.js', 'content/sst-highlight-guide.json'];
   for (const name of [...new Set(sources)].sort()) {
     const bytes = readAsset(root, name), source = bytes.toString('utf8');
-    const key = VERSION_EXPORTS[name];
+    const key = ['speaking-intonation.js','full-mock/intonation-aggregate.js'].includes(name) ? 'VERSION' : VERSION_EXPORTS[name];
     const declaration = key ? source.match(new RegExp(`\\bconst\\s+${key}\\s*=\\s*([^;\\n]+)`))?.[1].trim() : null;
     if (key && !declaration) throw Error('Missing scoring version in ' + name);
     const version = declaration?.match(/^['"]([^'"]+)['"]$/)?.[1] || null;

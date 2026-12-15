@@ -1115,7 +1115,7 @@ function scheduleRecovery(assessment, at, requireAll=false) {
 function createEngine({ store, adapters = createAdapters(), providerConfiguration = configuration(), previousAdapters, previousProviderConfiguration,
   historicalAdapters = [], legacyAdapters, legacyProviderConfiguration, independentRecovery = null, prosodyDelivery = false,
   now = Date.now, assemble = media.assemble, concurrency = 2, paper = loadPaper(), papers = registeredPapers() } = {}) {
-  const useProsody=prosodyDelivery&&paper.module!=='listening';
+  const useProsody=prosodyDelivery;
   const currentConfiguration=useProsody?{...providerConfiguration,delivery:{...providerConfiguration.delivery,
     locale:'en-US',version:require('../speaking-delivery').PRONSCORE_PROSODY_VERSION}}:providerConfiguration;
   const currentSnapshot = snapshot(currentConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
@@ -1566,6 +1566,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const nativeAzureFeedback=[nativeAzurePins.currentFiles,nativeAzurePins.prosodySdk.currentFiles].some(files=>
       state.assessment.snapshot.scoringSources.files['azure-continuous-delivery.js']?.sha256===files['azure-continuous-delivery.js']);
     const result = await adapter.assess(question, response, { ...options, fluencyPolicy, singleEssayReview,savedDelivery,backgroundAssessment:true,
+      ...(state.assessment.snapshot.scoringSources.files['speaking-intonation.js'] ?
+        {intonationPolicy:state.assessment.snapshot.scoringSources.files['full-mock/intonation-aggregate.js']?.version ?? 'praat-delivery-v1'}:{}),
       nativeAzureFeedback,
       ...(q.type==='essay'?{durableEssay:true}:{}) });
     if (q.type !== 'rts' || result.status !== 'assessed') return result;

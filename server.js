@@ -6766,6 +6766,7 @@ const listeningMock=require('./full-mock/api').installFullMock(app,{
   variant:'listening',requireAdmin,pool:pgPool,directory:path.join(DATA_DIR,'listening-mock'),paper:listeningPapers[0],papers:listeningPapers,
   verifyToken:token=>verifySessionToken(token)||verifyImpersonationToken(token),getAccount:getPracticeAccount,canPreview:()=>true,
   assessment:{
+    prosodyDelivery:true,
     adapters:openaiMockAdapters,
     previousAdapters:previousMockAdapters,
     previousProviderConfiguration:assessmentConfig.configuration(process.env,mockContentProvider.MODEL),

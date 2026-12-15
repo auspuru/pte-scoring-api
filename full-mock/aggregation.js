@@ -63,10 +63,10 @@ function partialValid(result, expected, stages, type) {
     && result.maximum === keys.reduce((sum,key) => sum + expected[key],0)
     && Math.abs(result.total - keys.reduce((sum,key) => sum + result.scores[key],0)) < 1e-8;
 }
-function bounds(profile, fractions) {
+function bounds(profile, fractions, offsets = {}) {
   const known = Object.entries(profile.weights).filter(([type, weight]) => Number.isFinite(fractions[type]) && weight !== '<1');
   const uncertain = Object.entries(profile.weights).filter(([type, weight]) => Number.isFinite(fractions[type]) && weight === '<1');
-  const numerator = known.reduce((sum, [type, weight]) => sum + fractions[type] * weight, 0), denominator = known.reduce((sum, [, weight]) => sum + weight, 0);
+  const numerator = known.reduce((sum, [type, weight]) => sum + (fractions[type]+(offsets[type]||0)) * weight, 0), denominator = known.reduce((sum, [, weight]) => sum + weight, 0);
   let low = Infinity, high = -Infinity;
   // A positive linear-fractional function attains its extrema at box vertices.
   // Endpoints enclose the strict 0<w<1 values without selecting one of them.
@@ -76,6 +76,19 @@ function bounds(profile, fractions) {
     if (d > 0) { low = Math.min(low, n / d); high = Math.max(high, n / d); }
   }
   return { low, high, unresolvedWeights: uncertain.map(([type]) => type), publishedNumericWeightSum: denominator };
+}
+function deliveryOffsets(rows,state,configured,scale,profile) {
+  const types = Object.keys(configured.profiles.speaking.weights).filter(type => Object.hasOwn(profile.weights,type));
+  if (!types.length) return {};
+  const snapshot = state.assessment?.snapshot;
+  const intonation = require('./intonation-aggregate');
+  const offset = intonation.adjustment(rows.filter(row => types.includes(row.type) && row.valid && row.result.scores.content > 0 &&
+    state.assessment.items[row.id].stages?.delivery?.status === 'complete')
+    .map(row => state.assessment.items[row.id].stages.delivery.intonationShadow),
+    snapshot?.scoringSources?.files?.['full-mock/intonation-aggregate.js']?.version);
+  // Apply the speaking correction once, in proportion to each profile's
+  // integrated speaking weights. Keep native totals and raw fractions intact.
+  return Object.fromEntries(types.map(type => [type,offset/scale]));
 }
 function aggregate(paper, state, {ignorePublication=false}={}) {
   if (state.status !== 'submitted') throw Object.assign(Error('Submit the test before viewing assessment results.'), { status: 409 });
@@ -98,6 +111,7 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
     const complete = questions.length === task.count && (scored.length > 0 || omitted) && scored.every(row => row.valid);
     return [task.type, { count: questions.length, expected: task.count, excludedCount:questions.length - scored.length, complete, ...(omitted ? {omitted:true} : {}), earned: complete && !omitted ? scored.reduce((sum, row) => sum + row.result.total, 0) : null, possible: complete && !omitted ? scored.reduce((sum, row) => sum + row.result.maximum, 0) : null }];
   }));
+  const scale = configured.practiceIndex.maximum - configured.practiceIndex.minimum;
   const profiles = Object.fromEntries(Object.entries(configured.profiles).map(([name, profile]) => {
     const types = Object.keys(profile.weights), missing = rows.filter(row => types.includes(row.type) && !row.valid && !row.excluded).map(row => ({ id: row.id, type: row.type, status: row.status }));
     const complete = types.every(type => groups[type].complete);
@@ -106,11 +120,12 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
     const fractions = Object.fromEntries(types.filter(type => !groups[type].omitted).map(type => [type, groups[type].earned / groups[type].possible]));
     if (!Object.keys(fractions).length) return [name,{...common,status:'unavailable'}];
     const interval = bounds(profile, fractions);
-    const index = fraction => configured.practiceIndex.minimum + (configured.practiceIndex.maximum - configured.practiceIndex.minimum) * fraction;
+    const adjusted = bounds(profile, fractions, deliveryOffsets(rows,state,configured,scale,profile));
+    const index = fraction => configured.practiceIndex.minimum + scale * Math.max(0,Math.min(1,fraction));
     return [name, { ...common, ...interval, weightedFraction: interval.unresolvedWeights.length ? null : interval.low,
       weightedFractionRange: { low: interval.low, high: interval.high },
-      practiceIndex: interval.unresolvedWeights.length ? null : Math.round(index(interval.low)),
-      practiceIndexRange: { low: Math.floor(index(interval.low) + 1e-9), high: Math.ceil(index(interval.high) - 1e-9) } }];
+      practiceIndex: interval.unresolvedWeights.length ? null : Math.round(index(adjusted.low)),
+      practiceIndexRange: { low: Math.floor(index(adjusted.low) + 1e-9), high: Math.ceil(index(adjusted.high) - 1e-9) } }];
   }));
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
   const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid&&!row.excluded)||
@@ -130,4 +145,4 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
 function aggregateByPaper(paper,state,options){
   return paper.module==='listening'?require('../listening-mock/aggregation').aggregate(paper,state,options):aggregate(paper,state,options);
 }
-module.exports = { VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, aggregate:aggregateByPaper };
+module.exports = { VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, deliveryOffsets, aggregate:aggregateByPaper };

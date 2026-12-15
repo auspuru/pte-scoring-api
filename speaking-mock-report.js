@@ -10,10 +10,7 @@ const delivery=require('./speaking-delivery');
 
 const VERSION='speaking-task-weighted-azure-2026-11-11.1';
 const MIDPOINT_DELIVERY_SCALE='midpoint-delivery-bands-v1';
-const MIDPOINT_CUTOFFS={
-  pronunciation:[95.5,89,78,66.5,40],
-  fluency:[94.5,87,78,66.5,40]
-};
+const intonation=require('./full-mock/intonation-aggregate');
 const PROVISIONAL_AFTER_MS=10*60*1000;
 const FAST_PROVISIONAL_AFTER_MS=60*1000;
 const INSUFFICIENT_SPEECH_NOTE='This response has too little speech for reliable pronunciation and fluency estimates. Its saved content points count; no delivery points are awarded in this practice result.';
@@ -56,7 +53,7 @@ function exclusionFor(a,q,index){
   if(value?.reason==='instructor-review-unavailable')return require('./mock-result-review').speakingExclusion(a,q,a.responses?.[index],index,value)?value:null;
   return validExclusion(value,q,a.responses?.[index],index,a.id)&&(value.reason!=='deadline-unattempted'||require('./speaking-mock-submission').validRelease(a))?value:null;
 }
-function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale){
+function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale,intonationPolicy){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
   const prosodyScoring=delivery.prosodyPolicy(bandPolicy);
   const azureOnly=!!fluency.contentVersionFor(policy);
@@ -77,9 +74,10 @@ function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale){
       &&(override||original?.status==='assessed'&&!unavailable(original)&&fresh&&original.deliveryEvidence?.sufficient!==false);
     values[name]=valid?score:null;
     if(valid&&prosodyScoring&&!override){
+      const raw=require('./speaking-intonation').effectiveRaw(trait,intonationPolicy);
       values[name]=deliveryScale===MIDPOINT_DELIVERY_SCALE
-        ?MIDPOINT_CUTOFFS[name].filter(cutoff=>trait.raw>=cutoff).length
-        :trait.raw/20;
+        ?intonation.midpoint(name,raw)
+        :raw/20;
     }
     if(!valid)missing.push(name);else if(override)manualTraits.push(name);
   }
@@ -130,7 +128,7 @@ function questionResult(a,q,response,index,provider){
   const content=response.content.total;
   if(content===0)return {...base,status:'content-gated',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   const bandPolicy=a.assessmentProfile?.deliveryBandPolicy;
-  const traits=deliveryTraits(response,provider,policy,bandPolicy,a.assessmentProfile?.deliveryScoreScale);
+  const traits=deliveryTraits(response,provider,policy,bandPolicy,a.assessmentProfile?.deliveryScoreScale,a.assessmentProfile?.intonationPolicy);
   if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider,bandPolicy)){
     const pronunciation=traits.pronunciation??0,fluency=traits.fluency??0;
     return {...base,...traits,content,pronunciation,fluency,status:'insufficient-speech',missing:[],
@@ -169,9 +167,12 @@ function providerReport(a,provider,{provisional=false}={}){
     &&(!requireAll||verifiedExclusions)&&!pending.length;
   const available=provisional&&supported&&coverageValid&&pending.length>0&&counted.some(r=>r.total!==null&&r.status!=='unanswered');
   const ratio=(complete||available)&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
+  const offset=complete&&provider==='azure'?intonation.adjustment(included
+    .filter(row=>row.status==='scored'&&!row.manualTraits?.length)
+    .map(row=>a.responses[row.index].azure?.deliveryEvidence?.intonationShadow),a.assessmentProfile?.intonationPolicy):0;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
   return {status:complete?'assessed':available?'provisional':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,
-    overallScore:ratio!==null?Math.min(available?89:90,Math.round(10+80*ratio)):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),
+    overallScore:ratio!==null?Math.min(available?89:90,Math.max(10,Math.round(10+80*ratio+offset))):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),
     questionCount:included.length,originalQuestionCount:rows.length,assessedCount:included.filter(r=>r.total!==null).length,
     excludedCount:excluded.length,excludedQuestions:excluded.map(r=>({index:r.index,number:a.questions.slice(0,r.index+1).filter(q=>q.type!=='intro').length,questionId:r.questionId,title:a.questions[r.index].title,note:r.exclusion.note})),
     deadlineUnattemptedCount:rows.filter(r=>r.deadlineUnattempted).length,

@@ -196,16 +196,18 @@ function feedbackFor(q, response, job, marks, trusted, recovering, automatic, st
     const confirmedDelivery = deliveryMark && trusted && !gated && !marks.unavailableTraits?.includes(key);
     if (strictAzure && deliveryMark) {
       base.score90 = confirmedDelivery && ['azure-speech-pronunciation','azure'].includes(delivery?.provider) && delivery.score === base.earned
-        ? azureScore90(delivery.raw) : null;
+        ? azureScore90(delivery.adjustedRaw??delivery.raw) : null;
     }
-    if (key==='pronunciation'&&confirmedDelivery) {
+    if (key==='pronunciation'&&confirmedDelivery&&job.stages?.delivery?.intonationShadow?.version!==require('../speaking-intonation').VERSION) {
       const nativeAzure = job.stages?.nativeAzure?.status==='complete' ? job.stages.nativeAzure.value : null;
       const nativePronunciation = nativeAzure?.deliveryProvider==='azure-speech-pronunciation' && nativeAzure.pronunciation;
-      base.pronScore90 = azureScore90(delivery?.pronScore ??
+      base.pronScore90 = azureScore90(delivery?.adjustedRaw ?? delivery?.pronScore ??
         (nativePronunciation?.score===base.earned ? nativePronunciation.pronScore : null));
     }
     const speakingDelivery = confirmedDelivery && speakingDeliveryFeedback(delivery, base.earned, maximum, q.seconds, base.score90);
     if (speakingDelivery) base.delivery = speakingDelivery;
+    if (speakingDelivery && key==='fluency' && base.score90!=null && job.stages.delivery.voiceReview)
+      base.delivery.voiceReview=require('../speaking-feedback-view').studentVoiceReview(job.stages.delivery.voiceReview);
     const pearsonSpeaking = savedContent.version === PEARSON_CONTENT_VERSION;
     if (di && key === 'content') return {...base, feedback:gated?'This answer received no Content marks.':imageFeedback.overview, evidence:[], practiceWords:[]};
     if (pearsonSpeaking && key === 'content') {
