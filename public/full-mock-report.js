@@ -9,11 +9,11 @@
   const duration = value => { const minutes = Math.floor(value / 60), seconds = Math.round(value % 60); return minutes + 'm ' + seconds + 's'; };
   const list = values => values?.length ? '<ul>' + values.map(value => '<li>' + esc(value) + '</li>').join('') + '</ul>' : '';
   const feedbackText = value => String(value ?? '').replace(/\bnative marks\b/gi, 'marks');
-  function criterionFeedback(row, gated, playerId) {
+  function criterionFeedback(row, gated, playerId, type) {
     if (!gated && row.delivery && imageSample?.deliveryFeedback) {
       const evidence = playerId ? row.delivery.evidence : row.delivery.evidence.map(({start, end, ...note}) => note);
       const observations = evidence.filter(note => note.kind === 'acoustic-observation');
-      return imageSample.deliveryFeedback(row.label, {...row.delivery, evidence}, {playerId})
+      return imageSample.deliveryFeedback(row.label, {...row.delivery, evidence}, {playerId,type})
         + (observations.length ? '<details><summary>Recording observations</summary>' + observations.map(note =>
           '<p>' + imageSample.replayLink(playerId, note.start, note.end) + ' ' + esc(note.observation) +
           '</p>' + (note.praat?.pauseSeconds > 0 ? '<p>Longest quiet interval ' + note.praat.pauseSeconds.toFixed(2) + 's</p>' : '')
@@ -47,7 +47,7 @@
     return '<div class="fm-report-status" role="status">'+(report.ready?'Report ready · ':'')+status+'</div>'+(report.automaticAssessment&&!report.ready?'<p role="status">'+(report.assessmentStatus==='needs-attention'
       ?'Your answers are saved. At least one question is on hold and needs support before scores can be issued.'
       :report.delayedCount>0?'Some saved answers are taking longer than expected. Recovery can continue while you are away.'
-      :'Your saved answers are being assessed. Scores will appear after all questions are verified. You can leave and come back later.')+'</p>':'')+layout.hero({title:report.title,at:report.submittedAt,duration:duration(report.durationSeconds),count:report.expectedCount||65,scoreLabel:report.module==='listening'?'Listening score':'Overall score',overall:value(report.module==='listening'?report.profiles.listening:report.profiles.overall),skills:(report.module==='listening'?['listening']:['listening','reading','speaking','writing']).map(name=>({name:name[0].toUpperCase()+name.slice(1),value:value(report.profiles[name])})),status:report.ready?(report.excludedCount||report.partialCount?'Partial assessment':'Completed'):'Assessing'})+(report.ready&&(report.excludedCount||report.partialCount)?'<p>'+esc(report.interpretation.incomplete)+'</p>':'')+changes;
+      :'Your saved answers are being assessed. Scores will appear after all questions are verified. You can leave and come back later.')+'</p>':'')+layout.hero({booklet:{full:report},title:report.title,at:report.submittedAt,duration:duration(report.durationSeconds),count:report.expectedCount||65,scoreLabel:report.module==='listening'?'Listening score':'Overall score',overall:value(report.module==='listening'?report.profiles.listening:report.profiles.overall),skills:(report.module==='listening'?['listening']:['listening','reading','speaking','writing']).map(name=>({name:name[0].toUpperCase()+name.slice(1),value:value(report.profiles[name])})),status:report.ready?(report.excludedCount||report.partialCount?'Partial assessment':'Completed'):'Assessing'})+(report.ready&&(report.excludedCount||report.partialCount)?'<p>'+esc(report.interpretation.incomplete)+'</p>':'')+changes;
   }
   function priorities(report) {
     const speech=imageSample?.voicePriorities?.((report.items||[]).filter(item=>item.status==="assessed"&&!item.feedback?.gated).map(item=>({
@@ -133,7 +133,7 @@
     return header + (sstReview ? '' : traitRow()) + '</header>'
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
       + recovered + imageFeedbackPanel(item, imageFeedback)
-      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + markLabel(row) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
+      + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + markLabel(row) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId, item.type) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
       + (feedback.strengths.length ? '<h5>Strengths</h5>' + list(feedback.strengths) : '') + (feedback.improvements.length ? '<h5>Improvement areas</h5>' + list(feedback.improvements) : '')
       + (feedback.coverage.length ? '<h5>Content feedback</h5>' + feedback.coverage.map(row => '<p><strong>' + esc(row.status) + ':</strong> ' + esc(row.point) + (row.evidence ? ' · “' + esc(row.evidence) + '”' : '') + '<br>' + esc(row.feedback) + '</p>').join('') : '')
       + (feedback.corrections.length ? '<h5>Corrections</h5>' + list(feedback.corrections.map(row => '“' + row.phrase + '” → “' + row.correction + '”. ' + row.explanation)) : '')

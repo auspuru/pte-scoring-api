@@ -257,26 +257,33 @@
   }
 
   // Only use teaching cues already visible in the student's answer review.
-  function voicePriorities(rows){
-    const groups=new Map();
-    for(const {label,review} of rows){
-      if(!review)continue;
+  function voicePatterns(review,type){
       const clips=Array.isArray(review.clips)?review.clips:[];
-      const add=(title,step)=>{
-        if(!groups.has(title))groups.set(title,new Map());
-        groups.get(title).set(label,step);
-      };
+      const patterns=[];
+      const add=(title,step)=>patterns.push([title,step]);
       const restart=clips.find(c=>c.cue==='restart');
       const sound=clips.find(c=>c.cue==='sound');
       const pause=clips.find(c=>c.pause==='pause');
       const check=clips.find(c=>c.pause==='check');
       if(restart)add('Reduce restarts',review.fluency);
-      if(pause)add('Separate your ideas','Replay the phrase ending in “'+pause.word+'”. If the idea ends there, pause briefly before continuing.');
-      else if(/^You spoke through|^Pause briefly between/.test(review.fluency))add('Separate your ideas',review.fluency);
+      if(type!=='rs'&&pause)add('Separate your ideas','Replay the phrase ending in “'+pause.word+'”. If the idea ends there, pause briefly before continuing.');
+      else if(type!=='rs'&&/^You spoke through|^Pause briefly between/.test(review.fluency))add('Separate your ideas',review.fluency);
       if(check)add('Link related words','Listen to the break after “'+check.word+'”. Say the whole phrase in one breath if the words belong together.');
       if(sound)add('Check pronunciation','Replay “'+sound.word+'” slowly. Say it clearly on its own, then repeat the whole phrase.');
       if(/^Your pitch shifts were large/.test(review.pitch))add('Use smaller pitch changes',review.pitch);
       else if(/^Try (bringing out|a gentle rise|a small pitch change)/.test(review.pitch))add('Emphasise key words',review.pitch);
+      return patterns;
+  }
+
+  function voicePriorities(rows){
+    const groups=new Map();
+    for(const {label,review} of rows){
+      if(!review)continue;
+      const add=(title,step)=>{
+        if(!groups.has(title))groups.set(title,new Map());
+        groups.get(title).set(label,step);
+      };
+      for(const [title,step] of voicePatterns(review))add(title,step);
     }
     const top=[...groups].filter(([,examples])=>examples.size>=2)
       .sort((a,b)=>b[1].size-a[1].size).slice(0,3);
@@ -287,15 +294,47 @@
       top.map(([title,examples])=>{
         const [label,step]=examples.entries().next().value;
         return '<li><strong>'+title+'</strong> · '+examples.size+' responses<p>'+escapeHtml(label)+' — '+escapeHtml(step)+'</p></li>';
-      }).join('')+'</ol></section>';
+      }).join('')+'</ol><p><strong>Your next session</strong> · Choose two answers from the first pattern. Replay each phrase and record it twice. Tomorrow, try the same skill on a new question and compare the recordings without reading along.</p></section>';
   }
 
-  function voiceReview(review,playerId) {
+  const drills = new Map([
+    ['ra', ['Read Aloud','Mark the end of each thought in the passage. Read the exact words twice, keeping small words light.','Can you hear where each thought ends without looking at the text?']],
+    ['rs', ['Repeat Sentence','Listen once for the action and the final detail. Echo the original words and rhythm in one smooth attempt. A short sentence may need no internal pause.','Did you keep the ending and the original word order?']],
+    ['di', ['Describe Image','Choose two features. Give each its own sentence. Keep a figure with its unit and bring out what changes or differs.','Could someone describe the contrast without seeing the image?']],
+    ['rl', ['Retell Lecture','State the main point in one sentence. Take a breath, then explain a supporting example in your own words.','Can you tell which idea the example supports?']],
+    ['sgd', ['Summarise Group Discussion','Give each speaker a separate thought. Let your voice settle before switching speakers and bring out where their views differ or agree.','Can a listener tell who said what?']],
+    ['rts', ['Respond to a Situation','Speak directly to the person. Explain the situation, then give your request or response in a separate sentence. Match your tone to the relationship.','Would the listener know what to do next?']]
+  ]);
+
+  function practicePlan(review,type,clips){
+    const drill=drills.get(type);
+    if(!drill)return '';
+    const [task,exercise,check]=drill;
+    const strong=clips.find(c=>c.cue==='stress');
+    const [first]=voicePatterns(review,type);
+    const pause=type==='rs'?-1:clips.findIndex((c,i)=>c.pause==='pause'&&i+1<clips.length);
+    const target=pause>=0?pause:clips.findIndex(c=>c.cue==='suggest');
+    const excerpt=target<0?[]:clips.slice(Math.max(0,target-5),target+7);
+    const model=excerpt.map(c=>{
+      const word=escapeHtml(c.word);
+      const stress=c.cue==='suggest'||c.cue==='stress';
+      return (stress?'<strong>'+word+'</strong>':word)+(c===clips[pause]?' /':'');
+    }).join(' ');
+    return '<section class="sm-practice-step"><h5>Your '+task+' practice plan</h5>'+
+      (strong?'<p><strong>Keep doing this</strong> · You brought out “'+escapeHtml(strong.word)+'”. Listen for that contrast in your next attempt.</p>':'')+
+      (first?'<p><strong>Start here</strong> · '+first[0]+' — '+escapeHtml(first[1])+'</p>':'')+
+      (model?'<p>Try this part of your transcript</p><blockquote style="overflow-wrap:anywhere">'+model+'</blockquote><p>'+
+        (pause>=0?'Pause at / only if the thought ends there. ':'')+
+        (excerpt.some(c=>c.cue==='stress'||c.cue==='suggest')?'Give a bold word a little more time or volume if it carries the meaning. Keep nearby words light.':'')+'</p>':'')+
+      '<p><strong>Record twice</strong> · '+exercise+' On the second take, change just one thing and keep a comfortable pace.</p>'+
+      '<p><strong>Listen without the transcript</strong> · '+check+'</p></section>';
+  }
+  function voiceReview(review,playerId,type) {
     if(!review)return '';
     const advice='<section class="speaking-voice-review"><h4>Pitch and intonation</h4><p>'+escapeHtml(review.pitch)+'</p>'+
       '<p><strong>Pronunciation</strong> · '+escapeHtml(review.pronunciation)+'</p>'+
       '<p><strong>Oral fluency</strong> · '+escapeHtml(review.fluency)+'</p>';
-    if(!Array.isArray(review.clips)||!review.clips.length)return advice+'</section>';
+    if(!Array.isArray(review.clips)||!review.clips.length)return advice+practicePlan(review,type,[])+'</section>';
     const styles={stress:['#d7f6e4','Emphasised'],suggest:['#ffe8ba','Try emphasis'],
       sound:['#ffdcdc','Check pronunciation'],pause:['#dcecff','Suggested pause'],check:['#ffebd2','Check break']};
     if(review.clips.some(c=>c.cue==='restart'||c.pause==='restart'))styles.restart=['#e9ddff','Check restart'];
@@ -324,14 +363,14 @@
       const replay=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end)+' · ':'';
       return ['<li>'+replay+'“'+words.join(' ')+'”<br>'+tip+'</li>'];
     }).slice(0,3);
-    return advice+(practice.length?'<h5>Practise these phrases</h5><ul>'+practice.join('')+'</ul>':'')+
+    return advice+practicePlan(review,type,review.clips)+(practice.length?'<h5>Practise these phrases</h5><ul>'+practice.join('')+'</ul>':'')+
       '<details><summary>Review your words and pauses</summary><p>'+
       Object.keys(styles).map(k=>tag(k,(k==='pause'?'/ ':k==='check'?'⚠ ':'')+styles[k][1])).join(' ')+
       '</p>'+(safePlayerId(playerId)?'<p>Select a word to replay it in your recording.</p>':'')+
       '<p style="line-height:2.1;overflow-wrap:anywhere">'+transcript+'</p></details></section>';
   }
 
-  function deliveryFeedback(label,trait,{playerId}={}) {
+  function deliveryFeedback(label,trait,{playerId,type}={}) {
     const evidence=Array.isArray(trait?.evidence)?trait.evidence:[];
     const strength=evidence.find(row=>row?.kind==='strength');
     const issues=evidence.filter(row=>row?.kind==='score-impact');
@@ -351,9 +390,9 @@
       +(issues.length?'<h5>Where you lost marks</h5>'+(mark?'<p>'+escapeHtml(mark)+'</p>':'')+issues.map(show).join('')+stressCue(evidence,escapeHtml)
         :!strength&&mark?'<h5>About this mark</h5><p>'+escapeHtml(mark)+'</p>':'')
       +(cues.length||step?'<h5>'+(low?'What to practise next':'Optional practice')+'</h5>'
-        +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId);
+        +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });
