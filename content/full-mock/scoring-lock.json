@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "414183870c353c2fcc9a7f7d6bda24e021189853",
+  "baseCommit": "fc783bb51fad44cbe1aa1d8dd6a51d58534d0d4d",
   "checkedAt": "2026-12-15",
-  "scope": "Transcript emphasis v3. New mock holistic delivery scoring, shared midpoint bands and integrated weighting with original Azure evidence retained.",
+  "scope": "Teaching cues only. Preserve holistic scoring and existing attempt snapshots.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -276,7 +276,7 @@
         "version": "contextual-fluency-v4"
       },
       "speaking-intonation.js": {
-        "sha256": "126956ac2568e45acc2fb14b518147fb8d4629df89d6afb19f5b098a1ee25eaf",
+        "sha256": "cd90051cbe5da3f02535e3866fecfd567f7638fcfd214b8db97ad5d2df25da41",
         "version": "holistic-delivery-v3"
       },
       "speaking-judge-format.js": {

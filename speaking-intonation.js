@@ -421,9 +421,79 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       trait.intonation={version:policy,...review[key]};
     }
     confirmRestarts(result,independent);
+    // Teaching annotations only. Never use them to calculate a mark.
+    const clips=result.voiceReview?.clips;
+    if(!clips?.length||clips.length!==words.length)return;
+    annotatePractice(clips,question,review,profile);
   });
   queue=task.catch(()=>{});
   return task;
+}
+// Compare spoken and written forms of the same value without changing scoring tokens.
+const smallNumbers='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const tens='twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const numberWords=new Map(smallNumbers.map((word,i)=>[word,i]));
+tens.forEach((word,i)=>{
+  const base=(i+2)*10;
+  numberWords.set(word,base);
+  for(let n=1;n<10;n++)numberWords.set(word+'-'+smallNumbers[n],base+n);
+});
+function practiceNumber(clips,index,direction){
+  const token=i=>String(clips[i]?.word||'').toLowerCase().replace(/^[£$€]+|[%,.!?:;]+$/g,'').replace(/[‐‑]/g,'-');
+  const word=token(index);
+  const pair=direction<0?token(index-1)+'-'+word:word+'-'+token(index+1);
+  if(numberWords.has(pair))return {value:numberWords.get(pair),edge:index+direction};
+  if(numberWords.has(word))return {value:numberWords.get(word),edge:index};
+  if(/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(word))return {value:Number(word.replace(/,/g,'')),edge:index};
+}
+// A cue suggests a replay. It never establishes a scoring error.
+function annotatePractice(clips,question,review,profile){
+  const tokens=clips.map(c=>normalize(c.word));
+  const scripted=['ra','rs'].includes(question.type);
+  const reference=scripted?' '+String(question.text||'').split(/\s+/).map(normalize).join(' ')+' ':'';
+  for(const {i,end} of repeats(tokens)){
+    const phrase=tokens.slice(i,end);
+    if(phrase.includes('')||reference.includes(' '+phrase.join(' ')+' '))continue;
+    for(let j=i;j<end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;
+  }
+  // A correction needs a changed value or a restarted phrase with a new ending.
+  // “I mean” and apologies on their own are not evidence of a correction.
+  if(!scripted){
+    const day=w=>/^(mon|tues|wednes|thurs|fri|satur|sun)day$/.test(w);
+    for(let i=1;i<tokens.length-1;i++){
+      const after=tokens[i]==='i'&&tokens[i+1]==='mean'?i+2:
+        ['sorry','rather','correction'].includes(tokens[i])?i+1:0;
+      if(!after||after>=tokens.length)continue;
+      const before=tokens[i-1],next=tokens[after];
+      const left=practiceNumber(clips,i-1,-1),right=practiceNumber(clips,after,1);
+      const numeric=left&&right&&left.value!==right.value;
+      const changed=numeric||(day(before)&&day(next)&&before!==next);
+      let count=0;
+      for(let n=2;n<=4&&i>n&&after+n<tokens.length;n++){
+        if(tokens.slice(i-n-1,i-1).every((t,k)=>t&&t===tokens[after+k])&&before!==tokens[after+n])count=n;
+      }
+      if(!changed&&!count)continue;
+      const start=numeric?left.edge:i-1;
+      const end=numeric?right.edge:after+count;
+      for(let j=start;j<=end;j++)clips[j].repair=true;
+    }
+  }
+  if(!Number.isFinite(review.span)||profile?.rows?.length!==clips.length)return;
+  // Check local runs independently of the overall range. Skip gaps and
+  // unvoiced words. Give a sharp reversal priority at overlapping edges.
+  for(let i=0;i+3<=clips.length;i++){
+    for(const size of [5,3]){
+      if(i+size>clips.length)continue;
+      const peaks=profile.rows.slice(i,i+size).map(row=>row?.[0]);
+      if(!peaks.every(Number.isFinite)||clips.slice(i,i+size-1).some((c,j)=>clips[i+j+1].start-c.end>.45))continue;
+      if(size===5&&Math.max(...peaks)-Math.min(...peaks)<=2){
+        for(let j=i;j<i+size;j++)clips[j].tone??='flat';
+      }else if(size===3&&(review.span>11||review.repetitive)&&Math.abs(peaks[1]-peaks[0])>7&&
+        Math.abs(peaks[2]-peaks[1])>4&&(peaks[1]-peaks[0])*(peaks[2]-peaks[1])<0){
+        for(let j=i;j<i+size;j++)clips[j].tone='swing';
+      }
+    }
+  }
 }
 function effectiveRaw(trait,policy) {
   const change=trait?.intonation;

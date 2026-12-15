@@ -1,5 +1,17 @@
 [
   {
+    "previousDigest": "d0d64c5f111501995c15a3681e96d8126bb60e4dae555341a6ae36f2d695bcaf",
+    "previousFiles": {
+      "speaking-intonation.js": {
+        "sha256": "126956ac2568e45acc2fb14b518147fb8d4629df89d6afb19f5b098a1ee25eaf",
+        "version": "holistic-delivery-v3"
+      }
+    },
+    "currentFiles": {
+      "speaking-intonation.js": "cd90051cbe5da3f02535e3866fecfd567f7638fcfd214b8db97ad5d2df25da41"
+    }
+  },
+  {
     "previousDigest": "83647aa11ca0495f295712efaa4c8db184d85c67016b7de0b4cebcf8e830e13b",
     "previousFiles": {
       "azure-continuous-delivery.js": {
