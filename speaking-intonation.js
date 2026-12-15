@@ -2,7 +2,8 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION = 'holistic-delivery-v2';
+const VERSION = 'holistic-delivery-v3';
+const {isHolistic}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
 const connectors = new Set('and but because whereas while although however therefore then which yet so'.split(' '));
@@ -203,7 +204,7 @@ function alignedStarts(primary,secondary){
 
 function confirmRestarts(result,transcript) {
   const clips=result?.voiceReview?.clips, change=result?.fluency?.intonation;
-  if(typeof transcript!=='string'||!transcript||change?.version!==VERSION||!Array.isArray(clips)||clips.length<24||
+  if(typeof transcript!=='string'||!transcript||!isHolistic(change?.version)||!Array.isArray(clips)||clips.length<24||
       !result.deliveryEvidence?.intonationShadow?.holistic?.long||change.restart)return;
   const primary=clips.map(c=>normalize(c.word));
   const events=repeats(primary);
@@ -327,14 +328,39 @@ function fallback(words) {
     fluency:'Listen back once. Group related words together and pause between ideas.'};
 }
 
+const ideaTasks={
+  di:'the comparison or trend',rl:'the main point of the lecture',
+  sgd:'the speaker’s viewpoint',rts:'the problem or request'
+};
+function ideaCredit(ideas){
+  if(!ideas)return 0;
+  const {targets,hits,strong,breaks,placed}=ideas;
+  if(![targets,hits,strong,breaks,placed].every(Number.isInteger)||
+    targets<5||breaks<2||hits>targets||strong>hits||placed>breaks)return 0;
+  return hits/targets>=.55&&strong/targets>=.25&&placed/breaks>=.5?4:0;
+}
+function coachIdea(type,ideas,words,coach){
+  if(!Number.isInteger(ideas?.example))return;
+  const word=words[ideas.example]?.word;
+  if(!word)return;
+  const tip=ideas.emphasized?'You brought out':'Try bringing out';
+  coach.pitch+=' '+tip+' “'+word+'”. Replay the phrase and listen for how clearly it conveys '+ideaTasks[type]+'.';
+}
+
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
-    const current=policy===VERSION;
+    const current=isHolistic(policy);
+    const useIdeas=policy===VERSION&&Object.hasOwn(ideaTasks,question?.type);
     let profile;
     if(current&&!timeLeft())throw pendingAnalysis();
     if(current||timeLeft())await shadow(result,question,text,words,wav,async(...args)=>{
       const run=measure||require('./speaking-praat').measure;
       args[2].required=current;
+      if(useIdeas){
+        const facts=Array.isArray(question.facts)?question.facts:[];
+        const source=[...facts,question.text,question.title].filter(v=>typeof v==='string').join(' ');
+        args[2].ideas={task:question.type,transcript:String(text||'').slice(0,10000),source:source.slice(0,10000)};
+      }
       try{profile=await run(...args);}
       catch(error){
         if(!current||!timeLeft())throw error;
@@ -370,13 +396,18 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       review=evidence.intonationShadow={version:VERSION,span:null,bonus:0};
       result.voiceReview=fallback(words);
     }
+    review.version=policy;
+    if(useIdeas&&profile?.ideas&&review.holistic){
+      extra+=ideaCredit(profile.ideas);
+      coachIdea(question.type,profile.ideas,words,result.voiceReview);
+    }
     for(const key of confirmed){
       const trait=result[key],base=trait.raw;
       const secondary=key==='pronunciation'?trait.accuracy:trait.acousticFluency;
       const blended=Number.isFinite(secondary)&&secondary>=0&&secondary<=100?(base+secondary)/2:base;
       const proposed=round(Math.min(100,Math.max(0,blended+review.bonus+extra)));
       review[key]={base,blended,proposed};
-      trait.intonation={version:VERSION,...review[key]};
+      trait.intonation={version:policy,...review[key]};
     }
     confirmRestarts(result,independent);
   });
@@ -385,11 +416,11 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
 }
 function effectiveRaw(trait,policy) {
   const change=trait?.intonation;
-  if(![VERSION,LEGACY].includes(policy)||trait?.manualOverride||change?.version!==policy||
+  if((!isHolistic(policy)&&policy!==LEGACY)||trait?.manualOverride||change?.version!==policy||
       change.base!==trait.raw||!Number.isFinite(change.proposed)||change.proposed<0||change.proposed>100)return trait?.raw;
   if(policy===LEGACY||change.blended==null)return change.proposed>=trait.raw-6&&change.proposed<=trait.raw+8?change.proposed:trait.raw;
   const other=trait.measure==='prosody'?trait.acousticFluency:trait.accuracy;
   const expected=Number.isFinite(other)&&other>=0&&other<=100?(trait.raw+other)/2:trait.raw;
   return change.blended===expected?change.proposed:trait.raw;
 }
-module.exports={VERSION,LEGACY,assess,effectiveRaw,hasTime,adjustment,reward,evaluate,shadow,confirmRestarts};
+module.exports={VERSION,isHolistic,LEGACY,assess,effectiveRaw,hasTime,adjustment,reward,evaluate,shadow,confirmRestarts};

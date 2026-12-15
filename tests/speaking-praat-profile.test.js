@@ -18,8 +18,10 @@ test('word loudness is relative to neighbors and internal silences retain audio 
         pcm.writeInt16LE(Math.round((i===2?12000:4000)*Math.sin(phase)),2*j);
       }
     }
-    const profile=await measure(pcmWav(pcm),words,{profile:true});
+    const profile=await measure(pcmWav(pcm),words,{profile:true,ideas:{task:'di',transcript:'We can compare the graphs. And discuss their differences.',source:'Compare the graphs.'}});
     assert.ok(profile);
+    assert.ok(profile.ideas.targets>=1);
+    assert.ok(Number.isInteger(profile.ideas.example));
     assert.deepEqual(profile.loud,words.map((_,i)=>i===2));
     assert.ok(profile.quiet.some(([a,b])=>Math.abs(a-2.5)<.1&&Math.abs(b-3)<.1));
     assert.equal(profile.boundaries.length,words.length);

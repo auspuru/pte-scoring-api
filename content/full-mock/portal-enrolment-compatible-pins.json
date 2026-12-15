@@ -1,5 +1,52 @@
 [
   {
+    "previousDigest": "83647aa11ca0495f295712efaa4c8db184d85c67016b7de0b4cebcf8e830e13b",
+    "previousFiles": {
+      "full-mock/adapters.js": {
+        "sha256": "461b7e2812172877e3dbdade35b87c556e001b34af5e47afc10c8c908da3337e",
+        "version": "full-mock-adapters-2026-10-29.2"
+      },
+      "full-mock/intonation-aggregate.js": {
+        "sha256": "7cc84de6fee73c421f172a6b439090565e774674d9e36fe6007df90d0d047d1c",
+        "version": "holistic-delivery-v2"
+      },
+      "full-mock/report.js": {
+        "sha256": "0a7bafd0f01b92b513784533ac3c2c2c8d30be3f8e2be07af4b0abac4d502b43",
+        "version": "full-mock-report-2026-10-29.1"
+      },
+      "scripts/measure-speaking-praat.py": {
+        "sha256": "f5837cca8eeddfdfc1caa2b39751f397f6168eca27769156ed2a95bebd82d276",
+        "version": null
+      },
+      "speaking-delivery.js": {
+        "sha256": "81d825cda1ef6379bba296cf93e3f3cc90c26bcd700cc6a95895c2dd8ac27f2e",
+        "version": "azure-delivery-2026-12-02.1"
+      },
+      "speaking-intonation.js": {
+        "sha256": "74a3d08ab99749ee92179d1acfa2e4be1df54670f5bec2ca38b47b9f0fad202a",
+        "version": "holistic-delivery-v2"
+      },
+      "speaking-lab.js": {
+        "sha256": "a345cb623559d8e2c555d1b4565cd89bd8596f13929c83694f768645b3f5a22c",
+        "version": null
+      },
+      "speaking-praat.js": {
+        "sha256": "50da9b64f788357433b62fc4766143faa148b186c16c55be3ab69dc442276808",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "full-mock/adapters.js": "63ad7e080a559148ced29d3d2b40bd6fb91a9e0cf14799afa04e514356e38e97",
+      "full-mock/intonation-aggregate.js": "7a7c3d5c8609ee05a2d71d187e42615459ebe4f0ac26f383c1f933808a26d638",
+      "full-mock/report.js": "612d86a9de3dbc73752842a384dcf0c74a486a2bc584f969028fc75ed246be2f",
+      "scripts/measure-speaking-praat.py": "a82d82afa313bf8515fe909409469535ffda3651570ebbee67d29f6fbefa4549",
+      "speaking-delivery.js": "79cdcbc457efc0c97c517ea92297148e41c9480c3a956f15e6c734d352a423d2",
+      "speaking-intonation.js": "202b7134ec3db91ef825e8a94f5d8884704a732e073697eed813298332507dfd",
+      "speaking-lab.js": "6d1457abcf3916a712c319fc9db230afe5057c422a355d1c7fef393f5537604e",
+      "speaking-praat.js": "91c4f2ac5c8c20d395c4cac8ab24b783fabb15166b94418cc2ebed8cb7709113"
+    }
+  },
+  {
     "previousDigest": "686906769e0548466efe50337630f0ccc5cf9aec0ddd9da67163573484fd07d5",
     "previousFiles": {
       "azure-continuous-delivery.js": {

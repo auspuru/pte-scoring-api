@@ -118,6 +118,76 @@ def measure(sound, windows, scan_pauses=False, profile=False):
     return {"measurements": results, "pauses": pauses}
 
 
+ANCHORS = {
+    "di": set("account compare contrast decline decrease difference double drop equal exceed fall grow higher highest increase largest least less lower lowest maximum minimum more most peak percent percentage reach rise smallest trend triple".split()),
+    "rl": set("affect because benefit cause conclude conclusion consequence effect example explain impact important lead main problem reason result solution therefore".split()),
+    "sgd": set("agree argue believe but concern consider disagree first however idea instead opinion oppose prefer recommend second solution suggest support think third view want whereas".split()),
+    "rts": set("alternative appreciate arrange ask book broken cancel change could delay fix help issue late miss need please problem refund repair replace request reschedule resolve return sorry stop unable urgent want would".split()),
+}
+OMIT = set("actually also basically can chart clear conclude describe detail different discuss explain firstly following give going good graph guy hello hi image information lastly lecture lecturer like mention name overall person picture provide question really say see show speak speaker student table talk tell thank thing think today topic".split())
+
+
+def idea_profile(nlp, words, windows, profile, context):
+    """Measure distinct spoken targets independently of the reference material."""
+    from spacy.tokens import Doc
+    import difflib
+    import re
+    from statistics import median
+
+    task = context["task"]
+    tokens = [word.lower() for word in words]
+    doc = nlp(Doc(nlp.vocab, words=tokens))
+    anchors = ANCHORS[task]
+    core = {i for i, t in enumerate(doc)
+            if t.lemma_ in anchors or t.text in anchors
+            or (task in ("di", "rl") and t.like_num)}
+    targets = set(core)
+    for i, t in enumerate(doc):
+        if t.lemma_ in OMIT or t.is_stop or t.pos_ not in {"NOUN", "VERB", "PROPN", "ADJ"}:
+            continue
+        role = (t.pos_ == "PROPN" if task == "di" else
+                t.dep_ in {"dobj", "pobj", "nsubj", "attr", "ROOT", "ccomp", "conj", "xcomp"})
+        if role or any(j in core for j in range(i-6, i)):
+            targets.add(i)
+
+    # Compare duration per vowel group against the local speaking rate.
+    lengths = [(end-start)/max(1, len(re.findall("[aeiouy]+", word)))
+               for word, (start, end) in zip(tokens, windows)]
+    signals = {}
+    for i in sorted(targets):
+        row = profile["rows"][i]
+        lemma = doc[i].lemma_
+        if not row or None in row or lemma in signals:
+            continue
+        stretch = lengths[i] >= 1.25 * median(lengths[max(0,i-4):i+5])
+        signals[lemma] = (i, sum([row[0] >= 1.2, profile["loud"][i] or row[1] >= 2, stretch]))
+
+    # Match transcript punctuation around omissions. Count each pause at most once.
+    text = re.findall("[a-z0-9']+[.!?]*", context["transcript"].lower())
+    aligned = difflib.SequenceMatcher(None, [t.rstrip(".?!") for t in text], tokens, autojunk=False)
+    ends = {v+j+1 for u,v,size in aligned.get_matching_blocks()
+            for j in range(size) if text[u+j][-1] in ".!?"}
+    breaks = [i for i in range(3, len(tokens)-2) if i in ends or profile["boundaries"][i]]
+    used = set()
+    for i in breaks:
+        mid = (windows[i-1][1]+windows[i][0])/2
+        for j,(start,end) in enumerate(profile["quiet"]):
+            if j not in used and .24 <= end-start <= 1.2 and start-.18 <= mid <= end+.18:
+                used.add(j)
+                break
+
+    result = dict(targets=len(signals), hits=sum(h>=1 for _,h in signals.values()),
+                  strong=sum(h>=2 for _,h in signals.values()), breaks=len(breaks), placed=len(used))
+    # Only return an index into the student's own speech for coaching.
+    if context.get("source"):
+        reference = {t.lemma_ for t in nlp(context["source"].lower()) if not t.is_stop}
+        matches = [(h,i) for lemma,(i,h) in signals.items() if lemma in reference and lemma not in OMIT]
+        if matches:
+            strength, index = min(matches)
+            result.update(example=index, emphasized=strength>0)
+    return result
+
+
 if __name__ == "__main__":
     windows = json.loads(sys.argv[1])
     scan_pauses = sys.argv[2:] == ["scan-pauses"]
@@ -125,13 +195,18 @@ if __name__ == "__main__":
     if not (0 if scan_pauses else 1) <= len(windows) <= (650 if profile else 3):
         raise ValueError("Unexpected number of replay spans")
     words = json.loads(sys.stdin.buffer.readline(262144)) if profile else []
+    context = words if isinstance(words, dict) else None
+    if context:
+        words = context["words"]
     result = measure(read_sound(), windows, scan_pauses, profile)
     if profile and result and len(words) == len(windows):
         # Preserve alignment including contractions. No network or model download.
         import en_core_web_sm
         from spacy.tokens import Doc
-        nlp = en_core_web_sm.load(exclude=["ner", "lemmatizer"])
+        nlp = en_core_web_sm.load(exclude=["ner"] if context else ["ner", "lemmatizer"])
         doc = nlp(Doc(nlp.vocab, words=words))
         result["targets"] = [t.pos_ in {"NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"} for t in doc]
         result["boundaries"] = [bool(t.is_sent_start or t.dep_ in {"cc", "mark"}) for t in doc]
+        if context:
+            result["ideas"] = idea_profile(nlp, words, windows, result, context)
     print(json.dumps(result, allow_nan=False))

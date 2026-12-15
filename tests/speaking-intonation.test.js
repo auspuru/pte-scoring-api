@@ -329,3 +329,36 @@ test('calibrated pause matching evaluates each boundary independently',async()=>
   assert.equal(r.fluency.intonation.proposed,94);
   assert.equal(r.deliveryEvidence.intonationShadow.holistic.consistent,true);
 });
+
+test('task emphasis is additive once, independent of reference hints and frozen for v2',async()=>{
+  const engine=require('../speaking-intonation');
+  const old='holistic-delivery-v2';
+  const ideas={targets:20,hits:11,strong:5,breaks:4,placed:2};
+  async function run(type,policy,change={},source=''){
+    const r=result();
+    r.pronunciation.raw=r.fluency.raw=70;
+    await engine.assess(r,{type,text:source,facts:[source]},'example',words,null,policy,()=>true,
+      async(_wav,_words,options)=>{
+        if(policy===old||['rs','ra'].includes(type))assert.equal(options.ideas,undefined);
+        else assert.equal(options.ideas.task,type);
+        return {...profile,ideas:{...ideas,...change}};
+      });
+    assert.equal(r.deliveryEvidence.intonationShadow.version,policy);
+    return r;
+  }
+  for(const type of ['di','rl','sgd','rts','ra','rs']){
+    const before=await run(type,old),after=await run(type,engine.VERSION);
+    const hint=await run(type,engine.VERSION,{example:1,emphasized:false},'example');
+    for(const key of ['pronunciation','fluency']){
+      assert.equal(engine.effectiveRaw(after[key],engine.VERSION),
+        engine.effectiveRaw(before[key],old)+(['ra','rs'].includes(type)?0:4));
+      assert.deepEqual(after[key].intonation,hint[key].intonation);
+      assert.equal(engine.effectiveRaw(before[key],engine.VERSION),70);
+    }
+    if(!['ra','rs'].includes(type))assert.match(hint.voiceReview.pitch,/Replay the phrase/);
+  }
+  const previous=await run('di',old);
+  for(const change of [{hits:10},{strong:4},{placed:1},{breaks:1,placed:1},{targets:4,hits:4,strong:4}]){
+    assert.equal((await run('di',engine.VERSION,change)).fluency.intonation.proposed,previous.fluency.intonation.proposed);
+  }
+});

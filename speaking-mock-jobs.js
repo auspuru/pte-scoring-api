@@ -35,7 +35,7 @@ function confirmedPartialAzure(data,response){
 const complete=a=>a?.status==='submitted'&&!require('./mock-result-review').held(a)&&!submission.blocked(a)&&report.summarize(a).azure.status==='assessed';
 const identity=(a,index)=>hash({version:VERSION,id:a.id,index,recording:a.responses[index].recording.hash,question:a.questions[index],
   profile:a.assessmentProfile?.diBackend||'academy',...(a.assessmentProfile?.fluencyPolicy?{fluencyPolicy:a.assessmentProfile.fluencyPolicy}:{}),...prosodyProfile(a.assessmentProfile),
-  ...(a.assessmentProfile?.intonationPolicy===require('./speaking-intonation').VERSION?{intonationPolicy:a.assessmentProfile.intonationPolicy}:{})});
+  ...(require('./speaking-intonation').isHolistic(a.assessmentProfile?.intonationPolicy)?{intonationPolicy:a.assessmentProfile.intonationPolicy}:{})});
 const missing=(a,i)=>{const result=report.questionResult({...a,status:'submitted'},a.questions[i],a.responses[i],i,'azure');return !result.excluded&&result.total===null;};
 const prosodyProfile=profile=>delivery.prosodyPolicy(profile?.deliveryBandPolicy)?{deliveryBandPolicy:profile.deliveryBandPolicy}:{};
 function questionJob(question,response,index,profile,patch={}){
@@ -208,7 +208,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
         // Native audio and independent content are scored concurrently. Only
         // compare their transcripts after both receipts match the recording.
         const current=response();
-        if(saved.profile?.intonationPolicy===require('./speaking-intonation').VERSION&&
+        if(require('./speaking-intonation').isHolistic(saved.profile?.intonationPolicy)&&
             contentValid(current)&&current.azure?.recordingHash===recording.hash&&current.azure.voiceReview){
           const reviewed=structuredClone(current.azure);
           require('./speaking-intonation').confirmRestarts(reviewed,current.content.transcript);
