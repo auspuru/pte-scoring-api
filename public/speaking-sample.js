@@ -332,16 +332,26 @@
       '<p><strong>Listen without the transcript</strong> · '+check+'</p></section>';
   }
   // Word-level flags do not identify a particular mispronounced sound.
+  // Use checked word families only. Unknown spellings get a neutral drill.
+  const soundDrills=new Map();
+  for(const [words,exercise] of [
+    ['phone phones photo photos photograph photography physics physical phrase phrases find five first four food files figure figures','Five fine fish swim fast.'],
+    ['write writes writing written wrong wrist wrap road red rain rainfall research researchers rise rose right reading rate rates','Red lorry, yellow lorry.'],
+    ['this that these those they their them then there though the than therefore','These days they do that together.'],
+    ['think thinks thinking thought three thin third through thousand thirty theory thank thanks','Three thin thieves think.'],
+    ['she ship ships share shares show shows shown should sugar sure','She sells shiny shells.'],
+    ['sydney south small six seven city cities sentence situation said students study science','Six small snakes slide.'],
+    ['light left large lecture library low lower lowest','Little lambs leap lightly.'],
+    ['water we wear was were work working one once world word words','We wear warm wool.'],
+    ['very view views voice value visitors','Vera visits five villages.'],
+    ['paper people price prices public please percent population picture','Peter Piper picked peppers.'],
+    ['book blue because big between both bought','Big blue boats bob.'],
+    ['ten two time today twenty table topic','Ten tiny turtles turn.'],
+    ['day days data different digital describe discussion','Dan digs deep ditches.']
+  ])for(const word of words.split(' '))soundDrills.set(word,exercise);
   function articulation(word){
-    const patterns=[
-      [/^sh/i,'She sells shiny shells.'],[/^th/i,'Three thin thieves think.'],
-      [/^s/i,'Six small snakes slide.'],[/^r/i,'Red lorry, yellow lorry.'],
-      [/^l/i,'Little lambs leap lightly.'],[/^w/i,'We wear warm wool.'],
-      [/^v/i,'Vera visits five villages.'],[/^p/i,'Peter Piper picked peppers.'],
-      [/^b/i,'Big blue boats bob.'],[/^f/i,'Five fine fish swim fast.'],
-      [/^t/i,'Ten tiny turtles turn.'],[/^d/i,'Dan digs deep ditches.']
-    ];
-    const twist=patterns.find(([pattern])=>pattern.test(word))?.[1];
+    const key=String(word).toLowerCase().replace(/^[“‘"']+|[”’"'.!?,:;]+$/g,'');
+    const twist=soundDrills.get(key);
     if(!twist)return 'Clap once for each syllable of “'+word+'”. Say the word slowly, then repeat the whole phrase twice.';
     return 'Try this tongue twister twice, slowly. “'+twist+'” Now say the highlighted word and its whole phrase. Keep your jaw relaxed.';
   }

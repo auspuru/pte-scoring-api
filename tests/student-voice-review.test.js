@@ -138,3 +138,33 @@ test('each pronunciation drill matches its example and the PDF marks the precise
   }
   assert.ok(drills.find(d=>d.title==='Try a short pause').examples[0].some(part=>part.text==='ship / '));
 });
+
+test('sound drills follow known pronunciations in the portal and PDF',()=>{
+  const examples=[['Phone,','Five fine fish'],['write','Red lorry'],['this','These days'],['think','Three thin'],['psychology','Clap once']];
+  const review={...advice,clips:examples.map(([word],i)=>({word,start:i,end:i+.8,cue:'sound'}))};
+  const html=deliveryFeedback('Fluency',{voiceReview:review},{type:'di'});
+  const report=require('../public/mock-booklet').project({speaking:[{question:{type:'di'},content:{total:5},providers:{azure:{fluency:{voiceReview:review}}}}]});
+  for(const [word,tip] of examples){
+    assert.ok(html.includes(tip));
+    assert.ok(report.groups[0].rows[0].voice.drills.find(d=>d.exercise.includes(tip)).examples[0].some(p=>p.bold&&p.text.trim()===word));
+  }
+});
+
+test('numerical repairs highlight whole changed values and ignore equivalent forms',async()=>{
+  const engine=require('../speaking-intonation');
+  async function marked(phrase){
+    const text='The answer is '+phrase+' percent overall';
+    const words=text.split(' ').map((word,i)=>({word,start:i*.4,end:i*.4+.35}));
+    const r={deliveryEvidence:{sufficient:true,azureRecognizedFraction:1,spokenWords:words.length},
+      pronunciation:{score:4,raw:88},fluency:{score:4,raw:88}};
+    await engine.assess(r,{type:'di'},text,words,null,engine.VERSION,()=>true,
+      async()=>({span:8,replaySpan:8,rows:words.map(()=>[1,1])}));
+    return studentVoiceReview(r.voiceReview).clips.filter(c=>c.repair).map(c=>c.word).join(' ');
+  }
+  for(const phrase of ['fifteen, sorry sixteen','zero I mean eleven','twenty five sorry twenty six','thirty-four correction 35','1.5 sorry 15']){
+    assert.equal(await marked(phrase),phrase);
+  }
+  for(const phrase of ['fifteen sorry 15','twenty five I mean 25','15.0 sorry 15','ten sorry ten']){
+    assert.equal(await marked(phrase),'');
+  }
+});
