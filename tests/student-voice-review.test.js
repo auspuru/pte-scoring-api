@@ -64,7 +64,7 @@ test('practice plans pair each task with an escaped excerpt and a listener check
     assert.match(html,/Listen without the transcript/);
     assert.doesNotMatch(html,/<west>|data-speaking-replay/);
     if(type==='rs')assert.doesNotMatch(html,/Pause at/);
-    else assert.match(html,/&lt;west&gt;<\/strong> \/ while/);
+    else assert.match(html,/<strong>rose<\/strong> &lt;west&gt; \/ while/);
   }
 });
 test('no invented voice findings when playback or assessment is missing',()=>{

@@ -51,7 +51,7 @@
   }
   function priorities(report) {
     const speech=imageSample?.voicePriorities?.((report.items||[]).filter(item=>item.status==="assessed"&&!item.feedback?.gated).map(item=>({
-      label:'Q'+item.number,review:item.feedback?.criteria?.find(row=>row.key==='fluency')?.delivery?.voiceReview
+      label:'Q'+item.number,type:item.type,review:item.feedback?.criteria?.find(row=>row.key==='fluency')?.delivery?.voiceReview
     })))||'';
     return speech+layout.impactFeedback(report.module==='listening'?{...report.impactFeedback,notice:'These priorities reflect the tasks contributing to your Listening score.'}:report.impactFeedback) + (report.priorities.length ? '<section class="fm-card"><h2>What to practise next</h2><div class="fm-priority-grid">' + report.priorities.map(row => '<article><h3>' + esc(row.label) + '</h3><p>' + esc(row.instruction) + '</p><a class="portal-button" href="' + esc(row.path) + '">Practise this task</a></article>').join('') + '</div></section>' : '<section class="fm-card"><h2>Your saved feedback</h2><p>Open an answer to review its feedback and sample response.</p><button type="button" class="portal-button" data-mock-tab="answers">Review answers</button></section>');
   }

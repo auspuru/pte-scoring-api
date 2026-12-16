@@ -279,13 +279,13 @@
 
   function voicePriorities(rows){
     const groups=new Map();
-    for(const {label,review} of rows){
+    for(const {label,review,type} of rows){
       if(!review)continue;
       const add=(title,step)=>{
         if(!groups.has(title))groups.set(title,new Map());
         groups.get(title).set(label,step);
       };
-      for(const [title,step] of voicePatterns(review))add(title,step);
+      for(const [title,step] of voicePatterns(focusReview(review,type),type))add(title,step);
     }
     const top=[...groups].filter(([,examples])=>examples.size>=2)
       .sort((a,b)=>b[1].size-a[1].size).slice(0,3);
@@ -392,7 +392,10 @@
           byDrill.get(drill).push(range);
         }
         for(const [exercise,examples] of byDrill)groups.push({key,title,fix,exercise,ranges:examples});
-      }else if(ranges.length)groups.push({key,title,fix,exercise,ranges});
+      }else if(ranges.length){
+        const hint=key==='suggest'&&ideaHints.get(type);
+        groups.push(hint?{key,title:hint[1],fix:hint[2],exercise:hint[3],ranges}:{key,title,fix,exercise,ranges});
+      }
     }
     return groups;
   }
@@ -409,8 +412,78 @@
     });
     return cards.length?'<h5>Practise these phrases</h5>'+cards.join(''):'';
   }
+  // Display hints only. Never change recorded observations or delivery scores.
+  const lightWords=new Set(('i me my mine us we he him his her she its myself yourself themselves ourselves yours any all same another everyone anyone someone something some each own too really so not out up down back now again further rather accordingly uh um yeah okay well a an and or but so as the to of in at on by it its is am are was were be been being do did does can could may might will would should must shall have has had for from into over under after before between through about with without within during then therefore however moreover furthermore also thus hence consequently because while although unless until when where how why what which who whose whom that this these those there here their they them you your our his her she some many more most such very only just often even other each both already still every well certain particularly required given shows showing image information detailed').split(' '));
+  const cleanWord=w=>String(w||'').toLowerCase().replace(/[’‘]/g,"'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+  // Only rank measured, under-emphasised words. Topic patterns guide coaching,
+  // never grading or whether the student's answer is factually correct.
+  const ideaHints=new Map([
+    ['di',[/^(?:\d.*|highest|lowest|largest|smallest|rose|fell|increased|decreased|declined|doubled|peaked|stable|above|below|behind|beside|foreground|background|left|right|centre|center|holding|facing)$/,
+      'Bring out a key detail or comparison','Choose one figure, change or visible feature that helps the listener picture the image.','Say the detail together with what it describes. Keep the introduction light.']],
+    ['rl',[/^(?:causes?|caused|leads?|led|results?|affects?|effects?|reduces?|reduced|increases?|increased|prevents?|improves?|improved|benefits?|risks?|findings?|consequences?)$/,
+      'Make the main point stand out','Give the key idea or its result a little more time.','Retell one point and its result in one breath. Stress the result once.']],
+    ['sgd',[/^(?:agree[sd]?|disagree[sd]?|support(?:s|ed)?|oppose[sd]?|prefer(?:s|red)?|suggest(?:s|ed)?|concerns?|worries|argue[sd]?|propose[sd]?|compromise)$/,
+      'Make the speakers’ views clear','Bring out the opinion or concern that makes this speaker’s view distinct.','Compare two views. Stress the word that changes the meaning in each.']],
+    ['rts',[/^(?:refund|replace|replacement|repair|return|extend|extension|reschedule|change|confirm|cancel|rebook|arrange|send|provide|borrow|request|permission|deadline|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/,
+      'Make the request clear','Give the action, solution or deadline a little more weight.','Say the request twice. Keep the polite opening light and let the action stand out.']]
+  ]);
+  const framing=new Set('excuse ago hi hey dear madam sir mr mrs let doing appreciate mind helping point around approximately first second third properly differently ones go get got taking say please okay yes hello hi please thanks thank dear sir madam sorry really actually basically firstly secondly finally overall conclusion conclude according talk talking said says saying tell told speaker speakers person discussion discuss discussed discussing group lecture lecturer student students professor topic chart graph bar pie line table diagram picture photo photograph map represents illustrates depicts provides gives different things thing something regarding related presented mentioned mention going want like need know see seen looking look very much good morning uh um yeah'.split(' '));
+  function emphasisTargets(clips,limit=3,type){
+    const hint=ideaHints.get(type);
+    const ranked=[];
+    const selected=new Set(),seen=new Set();
+    let phrase=[],previous=-2;
+    const hits=clips.filter(c=>c.cue==='stress').length;
+    const misses=clips.filter(c=>c.cue==='suggest'&&!lightWords.has(cleanWord(c.word))).length;
+    if(hits>misses&&misses<=4)return selected;
+    function finish(){
+      if(!phrase.some(i=>clips[i].cue==='stress')){
+        // Prefer figures and contrasts, otherwise the last meaningful word.
+        const candidates=phrase.filter(i=>{
+          const c=clips[i],w=cleanWord(c.word);
+          return (!hint||(!framing.has(w)&&!['repair','repeat'].includes(c.tone)))&&
+            c.cue==='suggest'&&!c.repeat&&!c.repair&&w&&!lightWords.has(w)&&!seen.has(w)&&i-previous>1;
+        });
+        if(hint&&candidates.length){
+          const priority=candidates.find(i=>hint[0].test(cleanWord(clips[i].word)));
+          ranked.push({index:priority??candidates.at(-1),priority:priority!==undefined});
+        }
+        const pick=hint?undefined:candidates.find(i=>/\d|^(highest|lowest|rose|fell|increased|decreased|declined|doubled)$/i.test(cleanWord(clips[i].word)))??candidates.at(-1);
+        if(pick!==undefined&&selected.size<limit){
+          selected.add(pick);seen.add(cleanWord(clips[pick].word));previous=pick;
+        }
+      }
+      phrase=[];
+    }
+    clips.forEach((c,i)=>{
+      if(phrase.length>=4&&/^(after|before|because|while|whereas|when|then|but|therefore)$/.test(cleanWord(c.word)))finish();
+      phrase.push(i);
+      if(/[.,?!;:]$/.test(c.word)||c.pause==='pause'||clips[i+1]?.start-c.end>=.4||phrase.length>=9)finish();
+    });
+    finish();
+    for(const {index} of ranked.sort((a,b)=>Number(b.priority)-Number(a.priority))){
+      if(selected.size>=limit)break;
+      const word=cleanWord(clips[index].word);
+      if(seen.has(word)||[...selected].some(i=>Math.abs(i-index)<=1))continue;
+      seen.add(word);
+      selected.add(index);
+    }
+    return selected;
+  }
+  function focusReview(review,type){
+    if(!Array.isArray(review?.clips)||!review.clips.some(c=>c.cue==='suggest'))return review;
+    const selected=emphasisTargets(review.clips,3,type);
+    const clips=review.clips.map((c,i)=>c.cue==='suggest'&&!selected.has(i)?{...c,cue:'plain'}:c);
+    let pitch=review.pitch;
+    if(/^Try (bringing out|a small pitch change)/.test(pitch)){
+      const first=clips.find(c=>c.cue==='suggest');
+      pitch=first?'Try bringing out “'+first.word+'” if it carries your main idea.':'Keep the rhythm natural. One clear stress in a phrase can be enough.';
+    }
+    return {...review,clips,pitch};
+  }
   function voiceReview(review,playerId,type) {
     if(!review)return '';
+    review=focusReview(review,type);
     const advice='<section class="speaking-voice-review"><h4>Pitch and intonation</h4><p>'+escapeHtml(review.pitch)+'</p>'+
       '<p><strong>Pronunciation</strong> · '+escapeHtml(review.pronunciation)+'</p>'+
       '<p><strong>Oral fluency</strong> · '+escapeHtml(review.fluency)+'</p>';
@@ -421,19 +494,29 @@
     for(const key of ['flat','swing','repeat','repair']){
       if(review.clips.some(c=>c.tone===key||c[key]===true))styles[key]=[key==='flat'?'#e1e6ff':'#ffdfca',fixes[key][0]];
     }
+    const markers={pause:'/',check:'⚠',restart:'↺'};
+    const used=new Set();
     const tag=(key,text)=>{
-      const [color,title]=styles[key]||[];
-      return color?'<span style="background:'+color+';color:#182635;border-radius:4px;padding:2px 4px" title="'+title+'">'+text+'</span>':text;
+      if(!Object.hasOwn(styles,key))return text;
+      used.add(key);
+      const [color,title]=styles[key];
+      return '<span class="wr-mark" style="--wr:'+color+'" title="'+escapeHtml(title)+'">'+text+'</span>';
     };
+    let playable=false;
     const transcript=review.clips.map(({word,start,end,cue,pause,tone,repeat,repair})=>{
-      const link=safePlayerId(playerId)&&validRange(start,end)?replayLink(playerId,start,end,word):escapeHtml(word);
-      return tag(tone,tag(repair?'repair':repeat?'repeat':cue,link))+(pause==='pause'?tag('pause',' / '):pause==='check'?tag('check',' ⚠ '):pause==='restart'?tag('restart',' ↺ '):'');
+      const canPlay=safePlayerId(playerId)&&validRange(start,end);
+      playable ||= canPlay;
+      const link=canPlay?replayLink(playerId,start,end,word):escapeHtml(word);
+      const marker=Object.hasOwn(markers,pause)?tag(pause,markers[pause]):'';
+      return '<span class="wr-unit">'+tag(tone,tag(repair?'repair':repeat?'repeat':cue,link))+marker+'</span>';
     }).join(' ');
+    const legend=Object.keys(styles).filter(k=>used.has(k)).map(k=>
+      '<span><b style="background:'+styles[k][0]+'">'+(markers[k]||'')+'</b>'+escapeHtml(styles[k][1])+'</span>').join('');
     return advice+drillCards(review,playerId,type)+practicePlan(review,type,review.clips)+
-      '<details><summary>Review your words and pauses</summary><p>'+
-      Object.keys(styles).map(k=>tag(k,(k==='pause'?'/ ':k==='check'?'⚠ ':'')+styles[k][1])).join(' ')+
-      '</p>'+(safePlayerId(playerId)?'<p>Select a word to replay it in your recording.</p>':'')+
-      '<p style="line-height:2.1;overflow-wrap:anywhere">'+transcript+'</p></details></section>';
+      '<details class="wr-review"><summary>Review your words and pauses</summary>'+
+      '<div class="wr-legend">'+legend+'</div><div class="wr-passage">'+transcript+'</div>'+
+      (playable?'<div class="wr-hint">Select a word to replay it in your recording.</div>':'')+
+      '</details></section>';
   }
 
   function deliveryFeedback(label,trait,{playerId,type}={}) {
@@ -459,6 +542,6 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {emphasisTargets,focusReview,phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

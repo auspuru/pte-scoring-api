@@ -6,6 +6,7 @@
   const clean=(s,n=450)=>typeof s==='string'?s.replace(/\bnative marks\b/gi,'marks').replace(/\s+/g,' ').trim().slice(0,n):'';
   function delivery(review,type){
     if(!review)return null;
+    review=speech().focusReview(review,type);
     const clips=Array.isArray(review.clips)?review.clips:[];
     const cues=speech().voicePatterns(review,type).map(([title,tip])=>[title,clean(tip)]);
     const pause=type==='rs'?-1:clips.findIndex((c,i)=>c.pause==='pause'&&i<clips.length-1);

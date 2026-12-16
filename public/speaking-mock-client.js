@@ -532,7 +532,7 @@
       const candidates=[current||answers().find(r=>r.content?.improvements?.length)].filter(Boolean);
       const saved=a.overallFeedback,overview=saved?'<article class="sm-practice-step"><h3>Your response review</h3><p>'+esc(saved.summary)+'</p>'+(saved.strengths||[]).map(text=>'<p><strong>Keep:</strong> '+esc(text)+'</p>').join('')+'</article>':''; // Legacy priorities are replaced by the active score-based order.
       const speech=imageSample?.voicePriorities?.(answers().filter(r=>!r.exclusion&&!r.unanswered&&!r.pendingAssessment&&!r.contentGated&&r.content?.total>0).map(r=>({
-        label:answerLabel(r),review:r.providers?.azure?.fluency?.voiceReview
+        label:answerLabel(r),type:r.question.type,review:r.providers?.azure?.fluency?.voiceReview
       })))||'';
       setMarkup(doc.getElementById('sm-next-steps'),speech+layout.impactFeedback(a.impactFeedback)+overview+(candidates.length?candidates.map(r=>'<article class="sm-practice-step"><p class="sm-eyebrow">'+esc(answerLabel(r))+'</p><h4>'+esc(r.question.title||labels[r.question.type])+'</h4>'+(r.content.strengths?.[0]?'<p><strong>Keep:</strong> '+esc(r.content.strengths[0])+'</p>':'')+'<p><strong>Try this next:</strong> '+esc(r.content.improvements[0])+'</p><button class="portal-button" data-sm="review" data-index="'+r.index+'">Open this answer →</button><button class="portal-button" data-sm="sample" data-index="'+r.index+'">Compare with a sample</button></article>').join(''):'<p class="sm-muted">No specific next step is available yet. Open an answer to listen to your recording and review the saved feedback.</p>'));
     }

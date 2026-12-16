@@ -35,6 +35,12 @@
   }
   // Suggested content words, not a required reading or a scoring key.
   function emphasisWords(text) {
+    const clips=(String(text||'').match(/[\p{L}\p{N}]+(?:['’‘‐‑-][\p{L}\p{N}]+)*[.,;:!?]?/gu)||[])
+      .map(word=>({word,cue:'suggest'}));
+    const picks=imageSample?.emphasisTargets?.(clips,Infinity)||[];
+    return new Set([...picks].map(i=>clips[i].word.toLowerCase().replace(/[’‘]/g,"'").replace(/[.,;:!?]$/,'')));
+  }
+  function contentWords(text) {
     const skip=new Set(('this that these those there here their they them then than when where what which whose whom while with from into over under after before between through about have having been were being would could should will must might also some more most many such very only just often even other each both does your our because during without within however already still every well').split(' '));
     const words=String(text||'').toLowerCase().replace(/[’‘]/g,"'").match(/[\p{L}\p{N}]+(?:['’‘‐‑-][\p{L}\p{N}]+)*/gu)||[];
     const rank=new Map();
@@ -444,7 +450,8 @@
       const {signal}=controller;
       const current=()=>!signal.aborted&&panel.isConnected&&attempt===active&&identity()===user&&token()===session;
       let dispose;
-      disposeReview=()=>{controller.abort();dispose?.();};
+      let restoreWords;
+      disposeReview=()=>{controller.abort();restoreWords?.();dispose?.();};
       const q=active.question;
       const comparisons=[];
       const model=q.type==='ra'?samplePath(q):Promise.resolve(doc.getElementById('speaking-reference-player')?.getAttribute('src')||(q.type==='rs'?q.audioUrl:null));
@@ -477,6 +484,16 @@
         }
         dispose=env.SpeechCoach.mount(panel,{analysis,attempt:active,comparisons,audio,stale:savedDelivery(active.result).stale,
           important:emphasisWords(['ra','rs'].includes(q.type)?q.reference||q.text||active.transcript:active.transcript)});
+        // Keep the feedback copy available if analysis fails or playback remounts.
+        const words=panel.parentElement?.querySelector('.speaking-result-card .wr-review');
+        const transcript=panel.querySelector('.sr-transcript');
+        if(words&&transcript){
+          const home=words.parentElement, wasOpen=words.open;
+          transcript.hidden=false;
+          transcript.append(words);
+          words.open=true;
+          restoreWords=()=>{words.open=wasOpen;home.append(words);};
+        }
         const fallback=doc.getElementById('speaking-plain-transcript');
         if(fallback&&panel.querySelector('.sr-words')?.childElementCount)fallback.hidden=true;
       }).catch(()=>{
@@ -1280,7 +1297,7 @@
         if(cue?.kind==='practice-cue')flagged.set(normalized(cue.phrase),cue);
       }
       if(!missing.size&&!flagged.size)return '';
-      const important=emphasisWords(text);
+      const important=contentWords(text);
       const candidates=[...new Set([...missing,...flagged.keys()])]
         .filter(word=>important.has(word)&&(!extras.has(word)||missing.has(word))).slice(0,5);
       if(!candidates.length)return '';

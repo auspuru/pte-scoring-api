@@ -78,3 +78,29 @@ test('Intensity and pause review playback, transcript, looping and comparison on
   assert.equal(await page.$('.sr-words script'),null);
   assert.deepEqual(errors,[]);
 });
+
+test('Word review highlights wrap on phones and replay the selected clip', async t=>{
+  const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.setContent('<main><div id="speaking-playback"><audio></audio></div></main>');
+  await page.addStyleTag({path:require.resolve('../public/speech-review.css')});
+  await page.addScriptTag({path:require.resolve('../public/speaking-sample.js')});
+  await page.evaluate(()=>{
+    const main=document.querySelector('main'),audio=main.querySelector('audio');
+    Object.defineProperties(audio,{readyState:{value:4},currentTime:{value:0,writable:true}});
+    audio.play=async()=>{audio.dataset.played=audio.currentTime;};
+    const clips=[{word:'Textile',start:1,end:1.5,cue:'stress',pause:'pause'},
+      {word:'exposure',start:2,end:2.5,cue:'sound',tone:'flat'}];
+    main.insertAdjacentHTML('beforeend',SpeakingSample.voiceReview({clips},'speaking-playback','ra'));
+    SpeakingSample.bindReplay(main);
+    main.querySelector('.wr-review').open=true;
+  });
+  for(const width of [360,1024]){
+    await page.setViewport({width,height:800});
+    assert.ok(await page.$eval('.wr-review',el=>el.scrollWidth<=el.clientWidth));
+    assert.equal(await page.$$eval('.wr-legend > span',els=>els.length),4);
+    await page.click('.wr-passage a[data-start="2"]');
+    assert.equal(await page.$eval('audio',el=>el.dataset.played),'2');
+  }
+});

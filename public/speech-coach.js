@@ -159,6 +159,17 @@
     const flags=new Set(reliable?(trait?.words||[]).map(row=>key(row.word||'')):[]);
     const words=align(attempt.transcript,options.stale?[]:attempt.reviewWords,analysis.duration,important,flags);
     const moments=coach(analysis,words);
+    // Use one set of suggestions for the graph and the highlighted transcript.
+    const clips=!options.stale&&attempt.result?.fluency?.voiceReview?.clips;
+    if(root.SpeakingSample?.emphasisTargets){
+      const saved=Array.isArray(clips)&&clips.length;
+      const source=saved?clips:words.map(w=>({...w,cue:w.weak?'suggest':'plain'}));
+      const picks=root.SpeakingSample.emphasisTargets(source,3,attempt.question?.type);
+      for(const [i,w] of words.entries()){
+        if(!w.weak)continue;
+        w.weak=saved?[...picks].some(j=>key(source[j].word)===key(w.word)&&Math.abs(source[j].start-w.start)<.1):picks.has(i);
+      }
+    }
     const graph=document.createElement('div'),exercise=document.createElement('div'),notes=document.createElement('div');
     notes.className='speech-notes';exercise.className='speech-exercise';exercise.hidden=true;
     panel.replaceChildren(graph,notes,exercise);

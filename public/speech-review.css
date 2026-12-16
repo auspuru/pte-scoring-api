@@ -41,3 +41,27 @@
 .speech-review .sr-reading { min-height:1.6em; text-align:center; font-variant-numeric:tabular-nums; }
 .speech-review.sr-no-keys .sr-words .sr-important { font-weight:400; }
 .speech-review.sr-no-issues .sr-words .sr-flagged { text-decoration:none; }
+
+/* Word-level recording feedback, shared with mock reports. */
+details.wr-review {
+  margin:16px 0 0; padding:0 16px; color:#183636; background:#fff;
+  border:1px solid #ceded9; border-radius:12px; text-align:left;
+}
+.wr-review > summary { padding:14px 0; font-size:16px; font-weight:650; cursor:pointer; color:#194c44; }
+.wr-review > summary::marker { color:#237b69; }
+.wr-legend { display:flex; flex-wrap:wrap; gap:8px 18px; color:#3e5454; font-size:13px; line-height:1.4; }
+.wr-legend > span { display:inline-flex; align-items:center; gap:6px; }
+.wr-legend b { width:17px; height:17px; line-height:17px; text-align:center; border-radius:5px; color:#193747; }
+.wr-passage { border-top:1px solid #e0e9e6; margin-top:14px; padding:14px 0; font-size:17px; line-height:2.25; }
+.wr-unit { display:inline-block; max-width:100%; overflow-wrap:anywhere; }
+.wr-mark { border-radius:5px; background:var(--wr); padding:4px 5px; }
+.wr-mark > .wr-mark { padding:1px 3px; }
+.wr-unit > .wr-mark + .wr-mark { margin-left:4px; font-weight:700; }
+.wr-review .wr-passage a[data-speaking-replay] { color:inherit; text-decoration:none; padding:5px 0; border-radius:4px; }
+.wr-review .wr-passage a:is(:hover,:focus-visible) { outline:2px solid #146957; outline-offset:2px; }
+.wr-hint { font-size:13px; color:#46625e; padding:0 0 14px; }
+@media(max-width:520px) {
+  details.wr-review { padding:0 10px; }
+  .wr-legend { gap:7px 12px; }
+  .wr-passage { font-size:16px; line-height:2.4; }
+}
