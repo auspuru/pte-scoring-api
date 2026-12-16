@@ -2,7 +2,7 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION = 'holistic-delivery-v3';
+const VERSION = 'holistic-delivery-v5-2b';
 const {isHolistic}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
@@ -165,7 +165,7 @@ function pendingAnalysis(){
 }
 // A repeated pair or longer phrase, or three consecutive copies of one word.
 // Keep separate events for timing but require two distinct corroborated phrases.
-function repeats(tokens) {
+function repeats(tokens,singleMinimum=3) {
   const events=[];
   for(let i=0;i<tokens.length;){
     let next=i+1;
@@ -173,7 +173,7 @@ function repeats(tokens) {
       const phrase=tokens.slice(i,i+n).join(' ');
       let end=i+n;
       while(end+n<=tokens.length && tokens.slice(end,end+n).join(' ')===phrase)end+=n;
-      if(end-i < (n===1?3:n*2))continue;
+      if(end-i < (n===1?singleMinimum:n*2))continue;
       events.push({i,end,phrase});
       next=end;
       break;
@@ -229,6 +229,8 @@ function confirmRestarts(result,transcript) {
   result.voiceReview.fluency='At '+Math.floor(clips[i].start)+'s, listen to the restart on “'+phrase+'”. Pause for a breath, say the phrase once and finish the idea before moving on.';
   // Cap the band once. No further loss when Azure has already scored it lower.
   change.restart=true;
+  const calibration=result.deliveryEvidence.intonationShadow.holistic.calibration;
+  if(calibration)calibration.repeats=0;
   change.proposed=Math.min(change.proposed,66.4);
   result.deliveryEvidence.intonationShadow.fluency={...change};
 }
@@ -309,6 +311,10 @@ function phrasing(words,profile,review,coach,type) {
   const adjustment=(placed&&review.hits>review.targets/2?4:0)+(consistent?4:0)
     -(eligible&&!placed&&!strong?4:0)-(eligible&&Number.isFinite(span)&&span<6&&!strong?2:0);
   review.holistic={span,long,eligible,consistent,loud,targets:targets.length};
+  if(review.version===VERSION&&Array.isArray(profile.quiet)){
+    const calibration={breaks:breaks.length,placed:breaks.length-missed.length};
+    review.holistic.calibration=calibration;
+  }
   if(eligible&&!placed&&missed.length)pauseCue(words,coach,missed[0]);
   else if(long&&!alignedText&&!continuous)coachBoundaries(words,profile,coach);
   if(eligible&&!strong){
@@ -358,10 +364,86 @@ function coachIdea(type,ideas,coach,review){
   coach.pitch=tip+' “'+clip.word+'”. Replay the phrase and listen for how clearly it conveys '+topic+'.';
 }
 
+// A missing reference phrase alone is not evidence of unclear pronunciation.
+// Require weak sounds among the actual words replacing it in that same interval.
+function unclearReading(reference,spoken,words){
+  if(reference.length<4||reference.length>1300)return false;
+  const matches=alignedStarts(reference,spoken);
+  matches.set(reference.length,spoken.length);
+  let previous=-1,last=-1;
+  for(const [ref,index] of matches){
+    if(ref-previous>=5&&index-last>=3){
+      const gap=words.slice(last+1,index);
+      const weak=gap.filter(w=>validScore(w.accuracy)&&w.accuracy<60);
+      if(weak.length>=2&&weak.length*2>=gap.length)return true;
+    }
+    previous=ref;
+    last=index;
+  }
+  return false;
+}
+const validScore=value=>Number.isFinite(value)&&value>=0&&value<=100;
+// Same longest contiguous block recursion and earliest-pair tie break as
+// SequenceMatcher(autojunk=False) in the offline replay.
+function readingGap(text,words){
+  const tokens=value=>String(value||'').toLowerCase().replace(/['’]/g,'').match(/[a-z0-9]+/g)||[];
+  const a=tokens(text),b=tokens(words.map(w=>w.word).join(' '));
+  if(!b.length||a.length>1300||b.length>1300)return false;
+  const stack=[[0,a.length,0,b.length]];
+  while(stack.length){
+    const [start,end,left,right]=stack.pop();
+    if(end-start<4)continue;
+    let size=0,x,y;
+    const lengths=new Uint16Array(right+1);
+    for(let i=start;i<end;i++){
+      let previous=0;
+      for(let j=left;j<right;j++){
+        const next=lengths[j];
+        lengths[j]=a[i]===b[j]?previous+1:0;
+        previous=next;
+        if(lengths[j]>size){
+          size=lengths[j];x=i+1-size;y=j+1-size;
+        }
+      }
+    }
+    if(!size)return true;
+    stack.push([start,x,left,y],[x+size,end,y+size,right]);
+  }
+  return false;
+}
+
+function collectCalibration(record,words,question,profile,result){
+  const mean=scores=>scores.length?round(scores.reduce((s,v)=>s+v,0)/scores.length):null;
+  const phones=words.map(w=>Array.isArray(w.phonemeScores)?w.phonemeScores:[]);
+  const complete=phones.every(row=>row.length && row.every(validScore));
+  const spoken=words.map(w=>normalize(w.word));
+  const scripted=['ra','rs'].includes(question.type);
+  const reference=scripted?String(question.text||'').split(/\s+/).map(normalize).filter(Boolean):[];
+  const prompt=' '+reference.join(' ')+' ';
+  const events=repeats(spoken,2).filter(({i,end})=>{
+    const phrase=spoken.slice(i,end);
+    return !phrase.includes('')&&!prompt.includes(' '+phrase.join(' ')+' ');
+  });
+  const end=words.at(-1).end;
+  let start=words[0].start,run=0;
+  for(const [a,b] of profile.quiet){
+    if(!Number.isFinite(a)||!Number.isFinite(b)||a<start||b>end||b-a<.24)continue;
+    run=Math.max(run,a-start);
+    start=b;
+  }
+  Object.assign(record,{
+    type:question.type,words:words.length,run:round(Math.max(run,end-start)),
+    accuracy:complete?mean(phones.flat()):null,ending:complete?mean(phones.map(row=>row.at(-1))):null,
+    pron:result.pronunciation.raw,prosody:result.fluency.raw,
+    low:words.every(w=>validScore(w.accuracy))?words.filter(w=>w.accuracy<60).length:null,
+    repeats:events.length,unclear:question.type==='ra'&&unclearReading(reference,spoken,words)
+  });
+}
+
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
     const current=isHolistic(policy);
-    const useIdeas=policy===VERSION&&Object.hasOwn(ideaTasks,question?.type);
+    const useIdeas=(policy===VERSION||policy==='holistic-delivery-v3')&&Object.hasOwn(ideaTasks,question?.type);
     let profile;
     if(current&&!timeLeft())throw pendingAnalysis();
     if(current||timeLeft())await shadow(result,question,text,words,wav,async(...args)=>{
@@ -396,6 +478,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     if(!confirmed.length)return;
     let extra=0;
     if(review&&profile){
+      review.version=policy;
       if(profile.replaySpan===null){
         review.span=null;
         review.bonus=review.available=0;
@@ -412,6 +495,16 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       extra+=ideaCredit(profile.ideas);
       coachIdea(question.type,profile.ideas,result.voiceReview,review);
     }
+    if(policy===VERSION){
+      const {span,bonus,available,emphasis,repetitive,holistic}=review;
+      if(bonus>0 && available>0){
+        review.bonus=Math.min(8,2*(Math.floor(span)-4))*(bonus/available);
+      }else if(span>=5 && span<6 && bonus===0 && emphasis>=.5 && !repetitive &&
+          holistic && (!holistic.eligible||holistic.consistent)){
+        review.bonus=2;
+      }
+      if(question.type==='ra')review.readingGap=readingGap(question.text,words);
+    }
     for(const key of confirmed){
       const trait=result[key],base=trait.raw;
       const secondary=key==='pronunciation'?trait.accuracy:trait.acousticFluency;
@@ -420,15 +513,66 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       review[key]={base,blended,proposed};
       trait.intonation={version:policy,...review[key]};
     }
+    if(review.holistic?.calibration){
+      collectCalibration(review.holistic.calibration,words,question,profile,result);
+    }
     confirmRestarts(result,independent);
     // Teaching annotations only. Never use them to calculate a mark.
     const clips=result.voiceReview?.clips;
     if(!clips?.length||clips.length!==words.length)return;
     annotatePractice(clips,question,review,profile);
+    const evidenceRow=review.holistic?.calibration;
+    if(evidenceRow && review.span!==null) calibrationTips(result.voiceReview,evidenceRow,words,profile.quiet);
   });
   queue=task.catch(()=>{});
   return task;
 }
+// Keep evidence server-side. These notes and the existing timed clips feed
+// the practice review, mock feedback and downloadable booklet.
+function calibrationTips(coach,row,words,quiet){
+  // A transcript can skip audible material or mishear several nearby sounds.
+  // Point to the recording without guessing the missing words or changing marks.
+  let gap=null;
+  for(let i=1;i<words.length;i++){
+    const from=words[i-1].end,to=words[i].start;
+    if(to-from<2)continue;
+    const silence=quiet.reduce((s,[a,b])=>s+Math.max(0,Math.min(to,b)-Math.max(from,a)),0);
+    if(to-from-silence>=1.5 && (!gap || to-from>gap.to-gap.from))gap={from,to};
+  }
+  if(gap){
+    coach.fluency='Replay '+gap.from.toFixed(1)+'–'+gap.to.toFixed(1)+'s. The transcript may have missed part of this phrase. Check the audio first. If the words run together, say them slowly in pairs, then repeat the sentence at a comfortable pace. '+coach.fluency;
+  }
+  const weak=words.map(w=>w.phonemeScores?.length && w.phonemeScores.every(validScore) &&
+    w.phonemeScores.reduce((a,b)=>a+b,0)/w.phonemeScores.length<75);
+  const cluster=words.findIndex((w,i)=>i>=3 && w.end-words[i-3].start<=3.5 &&
+    weak.slice(i-3,i+1).filter(Boolean).length>=2);
+  if(cluster>=0){
+    const start=cluster-3;
+    for(let i=start;i<=cluster;i++){
+      if(weak[i] && coach.clips[i].cue!=='restart')coach.clips[i].cue='sound';
+    }
+    coach.pronunciation='Replay '+words[start].start.toFixed(1)+'–'+words[cluster].end.toFixed(1)+'s. Check the highlighted sounds together. Say each word once, then join the phrase and record it again. '+coach.pronunciation;
+  }
+  const weakEnding=row.ending!==null && row.ending<87;
+  const weakRepeat=row.type==='rs' && row.accuracy!==null && row.accuracy<85;
+  if(weakEnding){
+    const index=words.findIndex(w=>w.phonemeScores?.at(-1)<60);
+    if(index>=0){
+      const clip=coach.clips[index];
+      if(clip.cue!=='restart')clip.cue='sound';
+      coach.pronunciation+=' Replay “'+clip.word+'”. Say the last sound clearly, then repeat the whole phrase twice.';
+    }
+  }
+  if(row.unclear)coach.pronunciation+=' A few words together were hard to match. Read in short groups, then join them at your normal pace.';
+  else if(weakRepeat)coach.pronunciation+=' Listen once, repeat a short group of words clearly, then build up to the whole sentence.';
+  if(row.repeats && row.low>0 && row.words>=24){
+    const repeated=coach.clips.find(c=>c.repeat);
+    if(repeated)coach.fluency+=' Replay “'+repeated.word+'”. If you repeated it by accident, pause and finish the thought once.';
+  }
+  if(row.run>=9 && row.breaks>=2 && row.placed*4<row.breaks && row.type!=='rs')
+    coach.fluency+=' Mark a slash between two ideas. Practise with a short breath at the slash.';
+}
+
 // Compare spoken and written forms of the same value without changing scoring tokens.
 const smallNumbers='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens='twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
@@ -451,7 +595,7 @@ function annotatePractice(clips,question,review,profile){
   const tokens=clips.map(c=>normalize(c.word));
   const scripted=['ra','rs'].includes(question.type);
   const reference=scripted?' '+String(question.text||'').split(/\s+/).map(normalize).join(' ')+' ':'';
-  for(const {i,end} of repeats(tokens)){
+  for(const {i,end} of repeats(tokens,review.version===VERSION?2:3)){
     const phrase=tokens.slice(i,end);
     if(phrase.includes('')||reference.includes(' '+phrase.join(' ')+' '))continue;
     for(let j=i;j<end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;

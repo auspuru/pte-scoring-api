@@ -27,7 +27,7 @@ function aggregate(paper,state,{ignorePublication=false}={}){
  if(complete){
   const fractions=Object.fromEntries(Object.entries(groups).filter(([,g])=>!g.omitted).map(([type,g])=>[type,g.earned/g.possible])),interval=native.bounds(source,fractions);
   const scale=weighting.practiceIndex.maximum-weighting.practiceIndex.minimum;
-  const adjusted=native.bounds(source,fractions,native.deliveryOffsets(rows,state,weighting,scale,source));
+  const adjusted=native.bounds(source,fractions,native.deliveryOffsets(rows,state,weighting,scale,source,fractions));
   const value=weighting.practiceIndex.minimum+scale*Math.max(0,Math.min(1,adjusted.low));
   profile=Object.keys(fractions).length?{...profile,...interval,weightedFraction:interval.low,weightedFractionRange:{low:interval.low,high:interval.high},practiceIndex:Math.round(value),practiceIndexRange:{low:Math.floor(value+1e-9),high:Math.ceil(value-1e-9)}}:{...profile,status:'unavailable'};
  }

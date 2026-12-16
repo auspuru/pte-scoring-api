@@ -242,3 +242,18 @@ test('Per-answer Azure receives every PCM sample from the first second for every
   assert.equal(sent,1,type);
  }
 });
+test('2B applies the rounded upper adjustment once in the submitted report',()=>{
+  const a=attempt();
+  const version=require('../full-mock/intonation-aggregate').VERSION;
+  a.assessmentProfile={intonationPolicy:version};
+  const before=report.summarize(a).azure.overallScore;
+  assert.equal(before,80);
+  for(const type of ['rl','sgd']){
+    const index=a.questions.findIndex(q=>q.type===type);
+    a.responses[index].azure.deliveryEvidence={intonationShadow:{version,holistic:{
+      span:7,eligible:true,long:true,consistent:false,targets:10,loud:3,
+      calibration:{type,words:100,placed:9,breaks:20,run:5,accuracy:94,low:0,repeats:0}
+    }}};
+  }
+  for(let i=0;i<2;i++)assert.equal(report.summarize(a).azure.overallScore,88);
+});

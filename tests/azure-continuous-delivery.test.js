@@ -209,3 +209,16 @@ test(policy+' held native acoustic analysis recovers automatically without anoth
   assert.equal(saved.assessmentProfile.intonationPolicy,policy);
   assert.equal(require('../speaking-mock-report').summarize(saved).azure.status,'assessed');
 });
+
+test('only current native requests ask for phoneme evidence',async()=>{
+  const sdk=fakeSdk(recognizer=>{emitSpeech(recognizer);recognizer.sessionStopped();});
+  const seen=[];
+  sdk.PronunciationAssessmentGranularity={Word:'word',Phoneme:'phoneme'};
+  sdk.PronunciationAssessmentConfig=class {
+    constructor(reference,grading,granularity){seen.push(granularity);}
+    applyTo(){}
+  };
+  for(const intonationPolicy of ['holistic-delivery-v3',require('../speaking-intonation').VERSION])
+    await continuous.assessWav(wav(2),{key:'test',region:'test',endpoint:'',sdk,nativeFeedback:true,intonationPolicy,timeoutMs:1000});
+  assert.deepEqual(seen,['word','phoneme']);
+});

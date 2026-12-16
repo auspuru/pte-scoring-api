@@ -1,10 +1,10 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v3`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v5-2b`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
 
 ## Task-specific emphasis
 
-Only new v3 DI, RL, SGD and RTS responses can earn four extra raw points per delivery trait, once before band conversion and any restart ceiling. Earlier v2 assessments retain the original blend and phrasing rules. No additional deduction applies.
+Both v3 and 2B DI, RL, SGD and RTS responses can earn four extra raw points per delivery trait, once before band conversion and any restart ceiling. Earlier v2 assessments retain the original blend and phrasing rules. No additional deduction applies.
 
 The worker picks distinct transcript targets using task vocabulary, grammatical roles and nearby words. Require at least five measured targets and two possible idea breaks. At least 55% of targets must show prominence, 25% must show two or more signals and half the breaks must align with distinct pauses. Signals are local pitch, loudness and estimated lengthening relative to nearby words. Vowel groups approximate syllable count. These are heuristics, not semantic grading.
 
@@ -17,8 +17,26 @@ Source facts, prompt text and title only help select an example word the student
 - A majority of prominent targets with up to four misses earns full emphasis credit. Expression, emphasis, breaks, rhythm and intensity moderate the existing graduated pitch tiers. A missing pitch track supplies no pitch adjustment.
 - For longer answers other than Repeat Sentence, compare internal pauses of 0.24 to 1.2 seconds with estimated boundaries. Score each boundary independently using detected clauses and punctuation from a fully aligned transcript. Approximate word alignment only informs coaching. Pitch penalties and phrasing credit are independent. At least two opportunities and five content words are needed for the combined loudness check. Withhold positive pitch credit for continuous long speech or when fewer than half of two or more boundaries have an aligned pause. Keep the neutral 10–11 pitch interval.
 - Three repeated sequences within ten seconds and two distinct repeated phrases corroborated in that same window by aligning the independent transcript trigger a fluency ceiling of one band. A single-word sequence requires three occurrences. A lower mark is never raised. Do not infer a change of meaning from a single correction.
-- Apply the conservative mock correction once when at least two eligible long responses are available. Compute each skill’s correction only from its own contributing task types. Integrated marks receive the correction in proportion to the oral task contributions. A standalone question has no mock-wide correction. Short responses, limited coverage and missing acoustic evidence cannot establish a negative mock pattern by themselves.
+- Apply the mock correction once. Compute each skill’s correction only from its own contributing task types. Integrated marks receive the correction in proportion to the oral task contributions. A standalone question has no mock-wide correction. Short responses, limited coverage and missing acoustic evidence cannot establish a negative mock pattern by themselves.
 - The server retains evidence separately from the teaching view. Feedback uses timed words, phrase playback and coaching text. Avoid interpreting inferred focus, pitch or a repeated phrase as proof of an error. Model timings can differ from the offline calibration transcripts.
+
+## Version 2B calibration
+
+The existing Azure request asks for phoneme detail. Only validated word and sound observations are usable. A missing final sound score is unknown. Per-answer feedback offers short phrase, ending and breath drills. Only teaching text and playback clips are projected to students. Practice never pools independent attempts.
+
+For positive pitch credit, multiply the existing earned fraction by twice the whole semitones above four, capped at eight points. At 5 to below 6 with zero prior adjustment, award two points for at least half emphasis without repetitive movement when ineligible for boundary analysis or consistent.
+
+For a scored mock, apply the following once to the matching profile. Preserve prior aggregate delivery adjustments and content gates. Read Aloud does not contribute to Listening. The shared aggregation module does not read the student identity or prior exam scores.
+
+- Use extended answers of 24 or more words from at least two different task types. Pool detected boundary opportunities and successful pauses. Take the median of the longest uninterrupted stretches, measured within each answer from the first to the last spoken word. A quiet interval of at least 240 ms separates stretches.
+- Require mean response phoneme accuracy of at least 94 and at least two boundaries for a bonus. Scale boundary coverage linearly from 30% to 45% and the uninterrupted stretch from nine seconds down to five. Clamp each factor to 0–1, multiply the lower factor by three and round. A long stretch alone never creates a new deduction.
+- Apply the three-point disruption adjustment only when immediate repetitions reach one per 100 words and words scoring below 60 reach 3%. A confirmed restart ceiling suppresses the repeat count for that response. Add one point of deduction for each supported risk. These are mean final-sound accuracy below 87, a task PronScore range above five, Repeat Sentence phoneme accuracy below 85, and mean PronScore below 85 together with mean prosody below 80.
+- Use the three-point ramp only as a positive eligibility gate. The first pass instead uses the same ramp scaled to five across all extended responses with at least one observed boundary.
+- Deduct one per included Read Aloud with a contiguous unmatched reference block of four or more tokens. Recognition errors can trigger this rule. Feedback about unclear words separately requires sound evidence.
+- Round the first pass to 10–90. When the eligibility gate is positive add 0.4 per point above 75 up to four. When at least three disruption risks are active subtract 0.25 per point below 60 up to two. Round again and clamp. Integrated profiles use their contributing oral subset for the gate score.
+
+
+These are experimental practice estimates. A small retrospective replay does not establish equivalence to official exam scores. Never adjust cutoffs to force an individual result.
 
 ## Local verification
 

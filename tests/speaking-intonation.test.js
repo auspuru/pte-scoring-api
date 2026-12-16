@@ -212,14 +212,14 @@ test('holistic delivery blends all four metrics and only penalises repeated corr
   r.pronunciation={score:3,pronScore:80,raw:80,accuracy:90};
   r.fluency={score:3,measure:'prosody',raw:76,acousticFluency:90};
   await engine.assess(r,{type:'sgd'},'',timed,null,engine.VERSION,()=>true,async()=>signals);
-  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),97);
-  assert.equal(engine.effectiveRaw(r.fluency,engine.VERSION),95);
+  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),99);
+  assert.equal(engine.effectiveRaw(r.fluency,engine.VERSION),97);
   assert.equal(r.deliveryEvidence.intonationShadow.holistic.consistent,true);
   engine.confirmRestarts(r,'we can we can help');
   assert.equal(r.fluency.intonation.restart,undefined);
   engine.confirmRestarts(r,tokens.join(' '));
   assert.equal(engine.effectiveRaw(r.fluency,engine.VERSION),66.4);
-  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),97);
+  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),99);
   assert.equal(r.voiceReview.clips[0].cue,'restart');
   assert.match(r.voiceReview.fluency,/we can/);
   const once=structuredClone(r);

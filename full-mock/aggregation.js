@@ -77,15 +77,18 @@ function bounds(profile, fractions, offsets = {}) {
   }
   return { low, high, unresolvedWeights: uncertain.map(([type]) => type), publishedNumericWeightSum: denominator };
 }
-function deliveryOffsets(rows,state,configured,scale,profile) {
+function deliveryOffsets(rows,state,configured,scale,profile,fractions) {
   const types = Object.keys(configured.profiles.speaking.weights).filter(type => Object.hasOwn(profile.weights,type));
   if (!types.length) return {};
   const snapshot = state.assessment?.snapshot;
   const intonation = require('./intonation-aggregate');
+  const speaking=configured.profiles.speaking;
+  const subset={weights:Object.fromEntries(types.map(type=>[type,speaking.weights[type]]))};
+  const base=fractions?configured.practiceIndex.minimum+scale*bounds(subset,fractions).low:undefined;
   const offset = intonation.adjustment(rows.filter(row => types.includes(row.type) && row.valid && row.result.scores.content > 0 &&
     state.assessment.items[row.id].stages?.delivery?.status === 'complete')
     .map(row => state.assessment.items[row.id].stages.delivery.intonationShadow),
-    snapshot?.scoringSources?.files?.['full-mock/intonation-aggregate.js']?.version);
+    snapshot?.scoringSources?.files?.['full-mock/intonation-aggregate.js']?.version,base);
   // Apply the speaking correction once, in proportion to each profile's
   // integrated speaking weights. Keep native totals and raw fractions intact.
   return Object.fromEntries(types.map(type => [type,offset/scale]));
@@ -120,7 +123,7 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
     const fractions = Object.fromEntries(types.filter(type => !groups[type].omitted).map(type => [type, groups[type].earned / groups[type].possible]));
     if (!Object.keys(fractions).length) return [name,{...common,status:'unavailable'}];
     const interval = bounds(profile, fractions);
-    const adjusted = bounds(profile, fractions, deliveryOffsets(rows,state,configured,scale,profile));
+    const adjusted = bounds(profile, fractions, deliveryOffsets(rows,state,configured,scale,profile,fractions));
     const index = fraction => configured.practiceIndex.minimum + scale * Math.max(0,Math.min(1,fraction));
     return [name, { ...common, ...interval, weightedFraction: interval.unresolvedWeights.length ? null : interval.low,
       weightedFractionRange: { low: interval.low, high: interval.high },

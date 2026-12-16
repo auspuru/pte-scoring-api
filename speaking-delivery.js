@@ -192,9 +192,14 @@ function extractAssessment(json) {
   const assessment=best?.PronunciationAssessment||best||{};
   const words=(best?.Words||[]).map(word=>{
     const detail=word?.PronunciationAssessment||word||{};
+    const phonemeScores=Array.isArray(word?.Phonemes)?word.Phonemes.map(phone=>{
+      const score=phone?.PronunciationAssessment?.AccuracyScore??phone?.AccuracyScore;
+      return validAzureScore(score)?score:null;
+    }):[];
     return {
       word:String(word?.Word||'').trim(),
       accuracy:round1(detail.AccuracyScore),
+      ...(phonemeScores.length?{phonemeScores}:{}),
       errorType:String(detail.ErrorType||'None'),
       ...(Number.isFinite(word.Offset)&&word.Offset>=0&&Number.isFinite(word.Duration)&&word.Duration>0
         ? {start:word.Offset/1e7,end:(word.Offset+word.Duration)/1e7} : {})
@@ -258,7 +263,7 @@ function aggregate(chunks,{evidence,bandPolicy=VERSION,questionType}={}) {
   const issues=[];
   for(const item of usable)for(const word of item.words||[]) {
     const flagged=usesPronScore?pronunciationWordCue(word):word.errorType!=='None'||hasLowWordAccuracy(word);
-    if(flagged)issues.push(word);
+    if(flagged){const {phonemeScores,...cue}=word;issues.push(cue);}
   }
   const weakest=usefulPracticeWords([...new Map(issues.sort((a,b)=>(a.accuracy??101)-(b.accuracy??101)).map(item=>[item.word.toLowerCase(),item])).values()]);
   const enough=evidence?.sufficient!==false;
@@ -406,12 +411,12 @@ async function splitToWav(recording,{directory,ffmpeg='ffmpeg'}={}) {
   }
 }
 
-async function azureAssess(wav,reference,{apiKey=process.env.AZURE_SPEECH_KEY,endpoint=endpointFromEnv(),locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',scripted=false,unscripted=false,request=fetch,timeoutMs=45000}={}) {
+async function azureAssess(wav,reference,{apiKey=process.env.AZURE_SPEECH_KEY,endpoint=endpointFromEnv(),locale=process.env.AZURE_SPEECH_LOCALE||'en-AU',scripted=false,unscripted=false,phonemes=false,request=fetch,timeoutMs=45000}={}) {
   if(!apiKey||!endpoint)throw Error('Azure Speech pronunciation assessment is not configured.');
   const config={
     ReferenceText:String(reference||'').trim(),
     GradingSystem:'HundredMark',
-    Granularity:'Word',
+    Granularity:phonemes?'Phoneme':'Word',
     Dimension:'Comprehensive',
     ...(!unscripted?{EnableProsodyAssessment:'True'}:{}),
     ...(scripted?{EnableMiscue:true}:{})
@@ -476,7 +481,8 @@ async function assessRecording(recording,{
   const results=[];let fallbackCursor=0,totalSeconds=0,scriptedContentEvidence;
   for(let i=0;i<chunks.length;i++){
     const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex');
-    const cacheKey=usesProsody?bandPolicy+':'+chunkHash:chunkHash,cached=chunkCache[cacheKey]||{};
+    const phonemes=usesProsody&&intonationPolicy===require('./speaking-intonation').VERSION;
+    const cacheKey=usesProsody?bandPolicy+':'+(phonemes?'phoneme:':'')+chunkHash:chunkHash,cached=chunkCache[cacheKey]||{};
     let reference=cached.transcript||'',scripted=false;
     const seconds=wavSeconds(wav)||1,offset=totalSeconds;totalSeconds+=seconds;
     if(cached.result){results.push({...cached.result,weight:seconds,offset});continue;}
@@ -499,7 +505,7 @@ async function assessRecording(recording,{
     }
     if(!reference)continue;
     await checkpointChunk(cacheKey,{transcript:reference});
-    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale:usesProsody?'en-US':locale,scripted,request,timeoutMs:requestBudget()});
+    const assessed=await azureAssess(wav,reference,{apiKey,endpoint,locale:usesProsody?'en-US':locale,scripted,phonemes,request,timeoutMs:requestBudget()});
     if (includeScriptedContentEvidence && scripted) {
       scriptedContentEvidence = {
         completeness: assessed.completeness,

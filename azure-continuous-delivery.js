@@ -31,6 +31,7 @@ function assessWav(wav, {
   endpoint = delivery.endpointFromEnv(),
   locale = process.env.AZURE_SPEECH_LOCALE || 'en-AU',
   nativeFeedback = false,
+  intonationPolicy,
   seconds = delivery.wavSeconds(wav),
   timeoutMs = Math.ceil((seconds + 60) * 1000)
 } = {}) {
@@ -65,7 +66,8 @@ function assessWav(wav, {
       // is separate and is never sent as an acoustic reference.
       const assessment = new sdk.PronunciationAssessmentConfig(
         '', sdk.PronunciationAssessmentGradingSystem.HundredMark,
-        sdk.PronunciationAssessmentGranularity.Word, false
+        intonationPolicy===require('./speaking-intonation').VERSION
+          ? sdk.PronunciationAssessmentGranularity.Phoneme : sdk.PronunciationAssessmentGranularity.Word, false
       );
       if (nativeFeedback) assessment.enableProsodyAssessment = true;
       assessment.applyTo(recognizer);
@@ -113,7 +115,7 @@ async function assessRecording(recording, { assess = assessWav, prepare = delive
       !Array.isArray(acousticReceipt.segments))) {
     throw Object.assign(Error('Saved acoustic retry does not match this recording.'),{status:409});
   }
-  const segments = acousticReceipt?.segments ?? await assess(wav, { seconds,...(timeoutMs?{timeoutMs}: {}),...(nativeFeedback?{nativeFeedback:true}:{}) });
+  const segments = acousticReceipt?.segments ?? await assess(wav, { seconds,...(intonationPolicy?{intonationPolicy}:{}),...(timeoutMs?{timeoutMs}: {}),...(nativeFeedback?{nativeFeedback:true}:{}) });
   if (nativeFeedback) {
     const transcript=segments.map(segment=>segment.transcript||'').join(' ').trim();
     const evidence=delivery.deliveryEvidence(question,transcript,seconds,{contentIndependent:true});
