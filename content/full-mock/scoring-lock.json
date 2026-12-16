@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "d7542f94bd41214225c25044ee31262a3ee60b01",
+  "baseCommit": "7887d1cf08a5235a1728481b6d350bf38760f493",
   "checkedAt": "2026-12-16",
-  "scope": "Pin holistic delivery 2B for new speaking responses. Preserve earlier scoring policies on saved attempts.",
+  "scope": "Pin holistic delivery 3B for new speaking responses. Preserve earlier scoring policies on saved attempts.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
     "files": {
       "azure-continuous-delivery.js": {
-        "sha256": "626d8c3de210a231d4eb02a79ded9f37040c37a079b6b155671e6547c8e69d9a",
+        "sha256": "4a7cd60f4189cb4551ecedd28bf14aa290de551830fadaf10bb9220093bff77b",
         "version": null
       },
       "content/sst-highlight-guide.json": {
@@ -120,7 +120,7 @@
         "version": null
       },
       "full-mock/adapters.js": {
-        "sha256": "63ad7e080a559148ced29d3d2b40bd6fb91a9e0cf14799afa04e514356e38e97",
+        "sha256": "9d6f2d6fa3ef7d9a656c12d671df8b5f860f65acce58f0e5a6b3d4d919980855",
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
@@ -160,8 +160,8 @@
         "version": null
       },
       "full-mock/intonation-aggregate.js": {
-        "sha256": "894017a5b1f4ff116f596dd68ac554c6f6926c2586a83fcca02ff1c7d5a9964f",
-        "version": "holistic-delivery-v5-2b"
+        "sha256": "a9417de525a9ac446d9ed2c947d5a32fd49375d1e6e19ceb8ce2104a532cb990",
+        "version": "holistic-delivery-v6-3b"
       },
       "full-mock/paper.js": {
         "sha256": "0c172feefc2d7e447338ef10c11fc23405a53b9c65508550fe665ccdfc1fd8df",
@@ -268,7 +268,7 @@
         "version": "functional-situation-content-2026-10-24.1"
       },
       "speaking-delivery.js": {
-        "sha256": "b416de8a3fe36d28c74a972f05a4d74c1b2860eced44ffa817234bfb6dbfd32f",
+        "sha256": "b5aaceb57b403e920a100d963331f5052487fb15d99c9a8ff1ccdd368ad416e3",
         "version": "azure-delivery-2026-12-02.1"
       },
       "speaking-fluency.js": {
@@ -276,15 +276,15 @@
         "version": "contextual-fluency-v4"
       },
       "speaking-intonation.js": {
-        "sha256": "801151827498aa3b4a799f4581e61c4ea3c171a0980fb3b2b4a63be9ed01ee45",
-        "version": "holistic-delivery-v5-2b"
+        "sha256": "305b206dc56c635ec3ea7210a61fd16dc3bc9fdec05357d3a820dc69a1519854",
+        "version": "holistic-delivery-v6-3b"
       },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",
         "version": null
       },
       "speaking-lab.js": {
-        "sha256": "6d1457abcf3916a712c319fc9db230afe5057c422a355d1c7fef393f5537604e",
+        "sha256": "7043de032a350f25bfe661212315084b1a884e5a7c6477098ae54d947ab3463b",
         "version": null
       },
       "speaking-pearson-content.js": {

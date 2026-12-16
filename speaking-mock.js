@@ -130,7 +130,9 @@ function present(a,now=Date.now(),{completeOnly=false,progress,provisional=null}
           const trait=savedDelivery?.[key];
           if(!delivery[key]||!trait?.intonation||trait.manualOverride||result.manualTraits?.includes(key))continue;
           const raw=require('./speaking-intonation').effectiveRaw(trait,a.assessmentProfile?.intonationPolicy);
-          delivery[key].score90=feedbackView.azureScore90(raw);
+          const displayed=require('./full-mock/intonation-aggregate').responseRaw(key,raw,
+            a.assessmentProfile?.intonationPolicy,r.azure?.deliveryEvidence?.intonationShadow,q.type,result.content);
+          delivery[key].score90=feedbackView.azureScore90(displayed);
           if(key==='pronunciation'&&!require('./speaking-intonation').isHolistic(a.assessmentProfile?.intonationPolicy))delivery[key].pronScore90=delivery[key].score90;
         }
       }

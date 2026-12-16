@@ -194,8 +194,10 @@ function azureResult(a,q){
     function practiceTrait(name){
       const trait=practiceDeliveryTrait(azure,name,q.type);
       if(!trait||trait.manualOverride||!holistic||!Number.isFinite(trait.raw))return trait;
-      const raw=engine.effectiveRaw(trait,a.intonationPolicy);
-      return {...trait,raw,score:require('./full-mock/intonation-aggregate').midpoint(name,raw)};
+      const scoring=require('./full-mock/intonation-aggregate');
+      const raw=scoring.responseRaw(name,engine.effectiveRaw(trait,a.intonationPolicy),
+        a.intonationPolicy,azure?.deliveryEvidence?.intonationShadow,q.type,confirmed?a.result.total:null);
+      return {...trait,raw,score:scoring.midpoint(name,raw)};
     }
     const pronunciation=deliveryTrait(alignedPracticeReplay(retainedPronunciation||practiceTrait('pronunciation'),azure?.reviewEvidence,'pronunciation'),{strictAzure});
     const pronScore=azure?.pronunciation?.pronScore??azure?.azurePronunciationComparison?.pronunciationComposite;

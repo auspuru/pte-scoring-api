@@ -2,8 +2,8 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION = 'holistic-delivery-v5-2b';
-const {isHolistic}=require('./full-mock/intonation-aggregate');
+const VERSION='holistic-delivery-v6-3b';
+const {isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
 const connectors = new Set('and but because whereas while although however therefore then which yet so'.split(' '));
@@ -311,7 +311,7 @@ function phrasing(words,profile,review,coach,type) {
   const adjustment=(placed&&review.hits>review.targets/2?4:0)+(consistent?4:0)
     -(eligible&&!placed&&!strong?4:0)-(eligible&&Number.isFinite(span)&&span<6&&!strong?2:0);
   review.holistic={span,long,eligible,consistent,loud,targets:targets.length};
-  if(review.version===VERSION&&Array.isArray(profile.quiet)){
+  if(usesPhonemes(review.version)&&Array.isArray(profile.quiet)){
     const calibration={breaks:breaks.length,placed:breaks.length-missed.length};
     review.holistic.calibration=calibration;
   }
@@ -443,7 +443,7 @@ function collectCalibration(record,words,question,profile,result){
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
     const current=isHolistic(policy);
-    const useIdeas=(policy===VERSION||policy==='holistic-delivery-v3')&&Object.hasOwn(ideaTasks,question?.type);
+    const useIdeas=(usesPhonemes(policy)||policy==='holistic-delivery-v3')&&Object.hasOwn(ideaTasks,question?.type);
     let profile;
     if(current&&!timeLeft())throw pendingAnalysis();
     if(current||timeLeft())await shadow(result,question,text,words,wav,async(...args)=>{
@@ -495,7 +495,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       extra+=ideaCredit(profile.ideas);
       coachIdea(question.type,profile.ideas,result.voiceReview,review);
     }
-    if(policy===VERSION){
+    if(usesPhonemes(policy)){
       const {span,bonus,available,emphasis,repetitive,holistic}=review;
       if(bonus>0 && available>0){
         review.bonus=Math.min(8,2*(Math.floor(span)-4))*(bonus/available);
@@ -595,7 +595,7 @@ function annotatePractice(clips,question,review,profile){
   const tokens=clips.map(c=>normalize(c.word));
   const scripted=['ra','rs'].includes(question.type);
   const reference=scripted?' '+String(question.text||'').split(/\s+/).map(normalize).join(' ')+' ':'';
-  for(const {i,end} of repeats(tokens,review.version===VERSION?2:3)){
+  for(const {i,end} of repeats(tokens,usesPhonemes(review.version)?2:3)){
     const phrase=tokens.slice(i,end);
     if(phrase.includes('')||reference.includes(' '+phrase.join(' ')+' '))continue;
     for(let j=i;j<end;j++)if(clips[j].cue!=='restart')clips[j].repeat=true;

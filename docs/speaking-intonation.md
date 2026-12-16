@@ -1,10 +1,10 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v5-2b`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v6-3b`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
 
 ## Task-specific emphasis
 
-Both v3 and 2B DI, RL, SGD and RTS responses can earn four extra raw points per delivery trait, once before band conversion and any restart ceiling. Earlier v2 assessments retain the original blend and phrasing rules. No additional deduction applies.
+Version 3B, 2B and v3 DI, RL, SGD and RTS responses can earn four extra raw points per delivery trait, once before band conversion and any restart ceiling. Earlier v2 assessments retain the original blend and phrasing rules. No additional deduction applies.
 
 The worker picks distinct transcript targets using task vocabulary, grammatical roles and nearby words. Require at least five measured targets and two possible idea breaks. At least 55% of targets must show prominence, 25% must show two or more signals and half the breaks must align with distinct pauses. Signals are local pitch, loudness and estimated lengthening relative to nearby words. Vowel groups approximate syllable count. These are heuristics, not semantic grading.
 
@@ -19,6 +19,15 @@ Source facts, prompt text and title only help select an example word the student
 - Three repeated sequences within ten seconds and two distinct repeated phrases corroborated in that same window by aligning the independent transcript trigger a fluency ceiling of one band. A single-word sequence requires three occurrences. A lower mark is never raised. Do not infer a change of meaning from a single correction.
 - Apply the mock correction once. Compute each skill’s correction only from its own contributing task types. Integrated marks receive the correction in proportion to the oral task contributions. A standalone question has no mock-wide correction. Short responses, limited coverage and missing acoustic evidence cannot establish a negative mock pattern by themselves.
 - The server retains evidence separately from the teaching view. Feedback uses timed words, phrase playback and coaching text. Avoid interpreting inferred focus, pitch or a repeated phrase as proof of an error. Model timings can differ from the offline calibration transcripts.
+
+## Version 3B calibration
+
+Keep the 2B rules below with two changes for new attempts.
+
+- For native content marks 1 through 3, cap pronunciation at band 2 when measured mean phoneme accuracy is above zero and below 86. This includes Repeat Sentence at 3/3. Read Aloud is exempt. Preserve lower bands, manual marks and missing evidence. For a capped score the display uses the upper edge of band 2 at one decimal precision, keeping the original provider evidence intact.
+- Scale both disruption deductions by the smaller of two linear ramps, each limited to 0–1. Repetitions rise from 0.5 to 1 per 100 words and low-scoring words from 1.5% to 3%. Both measures must exceed their lower thresholds for any deduction.
+
+Saved `holistic-delivery-v5-2b` attempts retain the original thresholds and bands.
 
 ## Version 2B calibration
 

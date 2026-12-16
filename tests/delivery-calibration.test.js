@@ -21,7 +21,7 @@ test('2B bonus is gradual and continuous speech carries no extra penalty',()=>{
 });
 test('repetition and weak articulation must coincide across extended tasks',()=>{
   const flags={accuracy:84,pron:84,prosody:79,ending:86,repeats:1,low:3};
-  for(const patch of [{low:2},{repeats:0},{low:null},{repeats:NaN}])
+  for(const patch of [{low:1},{repeats:0},{low:null},{repeats:NaN}])
     assert.equal(calibrate(pair({...flags,...patch}),VERSION).penalty,0);
   assert.equal(calibrate(pair(flags),VERSION).penalty,5);
   const all=[...pair(flags),review('rs',{...flags,pron:78})];
@@ -139,4 +139,33 @@ test('REST keeps word granularity by default and can obtain final sound evidence
   const r=await delivery.azureAssess(Buffer.alloc(0),'sample',{...options,phonemes:true});
   assert.deepEqual(seen,['Word','Phoneme']);
   assert.deepEqual(r.words[0].phonemeScores,[92,60]);
+});
+test('3B scales both penalties gradually and preserves the previous policy',()=>{
+  const {PREVIOUS}=require('../full-mock/intonation-aggregate');
+  const weak={words:400,accuracy:84,pron:84,prosody:79,ending:86,repeats:3,low:9};
+  const rows=[...pair(weak),review('rs',{...weak,pron:78})];
+  const previous=rows.map(r=>({...r,version:PREVIOUS}));
+  assert.equal(calibrate(previous,PREVIOUS).penalty,0);
+  assert.equal(calibrate(rows,VERSION).penalty,3.5);
+  assert.equal(Math.round(54+adjustment(rows,VERSION,54)),49);
+  for(const patch of [{low:6},{repeats:2}])
+    assert.equal(calibrate(pair({...weak,...patch}),VERSION).penalty,0);
+  assert.equal(calibrate(pair({...weak,low:12,repeats:3}),VERSION).penalty,2.5);
+  assert.equal(calibrate(pair({...weak,low:9,repeats:4}),VERSION).penalty,2.5);
+});
+test('3B restricts only low-content pronunciation with measured weak sounds',()=>{
+  const {responseRaw,PREVIOUS,midpoint}=require('../full-mock/intonation-aggregate');
+  function check(type,accuracy,content=3,name='pronunciation',policy=VERSION,raw=96){
+    const r={...review(type,{accuracy}),version:policy};
+    return responseRaw(name,raw,policy,r,type,content);
+  }
+  for(const type of ['rs','di','rl','sgd','rts']){
+    assert.equal(midpoint('pronunciation',check(type,85.99)),2);
+    for(const score of [86,97,null,undefined,NaN,0,-1])assert.equal(check(type,score),96);
+    assert.equal(check(type,85,4),96);
+    assert.equal(check(type,85,3,'fluency'),96);
+    assert.equal(check(type,85,3,'pronunciation',PREVIOUS),96);
+    assert.equal(check(type,85,3,'pronunciation',VERSION,60),60);
+  }
+  assert.equal(check('ra',80),96);
 });

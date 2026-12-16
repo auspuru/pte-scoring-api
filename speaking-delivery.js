@@ -481,7 +481,7 @@ async function assessRecording(recording,{
   const results=[];let fallbackCursor=0,totalSeconds=0,scriptedContentEvidence;
   for(let i=0;i<chunks.length;i++){
     const wav=chunks[i],chunkHash=require('node:crypto').createHash('sha256').update(wav).digest('hex');
-    const phonemes=usesProsody&&intonationPolicy===require('./speaking-intonation').VERSION;
+    const phonemes=usesProsody&&require('./full-mock/intonation-aggregate').usesPhonemes(intonationPolicy);
     const cacheKey=usesProsody?bandPolicy+':'+(phonemes?'phoneme:':'')+chunkHash:chunkHash,cached=chunkCache[cacheKey]||{};
     let reference=cached.transcript||'',scripted=false;
     const seconds=wavSeconds(wav)||1,offset=totalSeconds;totalSeconds+=seconds;

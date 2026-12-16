@@ -53,7 +53,7 @@ function exclusionFor(a,q,index){
   if(value?.reason==='instructor-review-unavailable')return require('./mock-result-review').speakingExclusion(a,q,a.responses?.[index],index,value)?value:null;
   return validExclusion(value,q,a.responses?.[index],index,a.id)&&(value.reason!=='deadline-unattempted'||require('./speaking-mock-submission').validRelease(a))?value:null;
 }
-function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale,intonationPolicy){
+function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale,intonationPolicy,type){
   const original=response?.[provider],strict=policy===fluency.QUICK_RECOVERY_VERSION;
   const prosodyScoring=delivery.prosodyPolicy(bandPolicy);
   const azureOnly=!!fluency.contentVersionFor(policy);
@@ -76,7 +76,8 @@ function deliveryTraits(response,provider,policy,bandPolicy,deliveryScale,intona
     if(valid&&prosodyScoring&&!override){
       const raw=require('./speaking-intonation').effectiveRaw(trait,intonationPolicy);
       values[name]=deliveryScale===MIDPOINT_DELIVERY_SCALE
-        ?intonation.midpoint(name,raw)
+        ?intonation.midpoint(name,intonation.responseRaw(name,raw,intonationPolicy,
+          original?.deliveryEvidence?.intonationShadow,type,response.content?.total))
         :raw/20;
     }
     if(!valid)missing.push(name);else if(override)manualTraits.push(name);
@@ -128,7 +129,7 @@ function questionResult(a,q,response,index,provider){
   const content=response.content.total;
   if(content===0)return {...base,status:'content-gated',content:0,pronunciation:0,fluency:0,total:0,missing:[]};
   const bandPolicy=a.assessmentProfile?.deliveryBandPolicy;
-  const traits=deliveryTraits(response,provider,policy,bandPolicy,a.assessmentProfile?.deliveryScoreScale,a.assessmentProfile?.intonationPolicy);
+  const traits=deliveryTraits(response,provider,policy,bandPolicy,a.assessmentProfile?.deliveryScoreScale,a.assessmentProfile?.intonationPolicy,q.type);
   if(traits.missing.length&&policy!==fluency.QUICK_RECOVERY_VERSION&&confirmedInsufficientSpeech(q,response,provider,bandPolicy)){
     const pronunciation=traits.pronunciation??0,fluency=traits.fluency??0;
     return {...base,...traits,content,pronunciation,fluency,status:'insufficient-speech',missing:[],

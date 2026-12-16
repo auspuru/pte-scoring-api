@@ -1,6 +1,8 @@
 'use strict';
-const VERSION='holistic-delivery-v5-2b';
-const isHolistic=policy=>policy===VERSION||policy==='holistic-delivery-v3'||policy==='holistic-delivery-v2';
+const VERSION='holistic-delivery-v6-3b';
+const PREVIOUS='holistic-delivery-v5-2b';
+const usesPhonemes=policy=>policy===VERSION||policy===PREVIOUS;
+const isHolistic=policy=>usesPhonemes(policy)||policy==='holistic-delivery-v3'||policy==='holistic-delivery-v2';
 const cutoffs={
   pronunciation:[95.5,89,78,66.5,40],
   fluency:[94.5,87,78,66.5,40]
@@ -24,7 +26,7 @@ function mean(rows,key) {
 // attempts or derive a pronunciation penalty from missing provider fields.
 function calibrate(reviews,policy) {
   const result={bonus:0,penalty:0,clarity:0,flags:{}};
-  if (policy!==VERSION) return result;
+  if (!usesPhonemes(policy)) return result;
   const all=reviews.filter(r=>r?.version===policy && Number.isFinite(r.holistic?.span) &&
     r.holistic.span>=0 && r.holistic.span<=36)
     .map(r=>r.holistic.calibration)
@@ -56,7 +58,12 @@ function calibrate(reviews,policy) {
   if (!long.every(c=>count(c.low) && c.low<=c.words && count(c.repeats) &&
       c.repeats<=c.words/2)) return result;
   const words=sum(long,'words');
-  if (100*sum(long,'low')<3*words || 100*sum(long,'repeats')<words) return result;
+  const low=sum(long,'low'), repeats=sum(long,'repeats');
+  const strength=policy===VERSION
+    ? Math.max(0,Math.min(1,200*repeats/words-1,100*low/words/1.5-1))
+    : Number(100*low>=3*words && 100*repeats>=words);
+  if(!strength)return result;
+  result.strength=strength;
   const endings=mean(all,'ending');
   const rs=mean(all.filter(c=>c.type==='rs'),'accuracy');
   const pron=mean(all,'pron'),prosody=mean(all,'prosody');
@@ -67,7 +74,7 @@ function calibrate(reviews,policy) {
     repeatSentence:rs!==null && rs<85,
     prosody:pron!==null && prosody!==null && pron<85 && prosody<80
   };
-  result.penalty=3+Object.values(result.flags).filter(Boolean).length;
+  result.penalty=strength*(3+Object.values(result.flags).filter(Boolean).length);
   return result;
 }
 
@@ -76,11 +83,11 @@ function calibrate(reviews,policy) {
 function adjustment(reviews,policy,base){
   const calibration=calibrate(reviews,policy);
   const offset=firstPass(reviews,policy,calibration);
-  if(policy!==VERSION||!Number.isFinite(base))return offset;
+  if(!usesPhonemes(policy)||!Number.isFinite(base))return offset;
   const first=Math.max(10,Math.min(90,Math.round(base+offset)));
   const high=calibration.highEligible?Math.min(4,Math.max(0,(first-75)*.4)):0;
   const low=Object.values(calibration.flags).filter(Boolean).length>=3?
-    Math.min(2,Math.max(0,(60-first)*.25)):0;
+    calibration.strength*Math.min(2,Math.max(0,(60-first)*.25)):0;
   return offset+Math.max(10,Math.min(90,Math.round(first+high-low)))-first;
 }
 function firstPass(reviews,policy,calibration){
@@ -102,4 +109,16 @@ function firstPass(reviews,policy,calibration){
   const consistent=eligible.filter(row=>row.consistent).length>=eligible.length/2;
   return offset+(consistent?4:0)-(limited?4:0)-1;
 }
-module.exports={VERSION,isHolistic,midpoint,adjustment,calibrate};
+// The experiment caps the native pronunciation mark at 2. For a capped
+// mark display the highest one-decimal raw value in that band. Never
+// overwrite provider evidence, or alter the raw value of a lower band.
+function responseRaw(name,raw,policy,review,type,content){
+  const row=review?.holistic?.calibration;
+  if(policy!==VERSION || review?.version!==policy || name!=='pronunciation' ||
+     !tasks.has(type) || type==='ra' || row?.type!==type ||
+     !Number.isInteger(content) || content<1 || content>3 ||
+     !validScore(row.accuracy) || row.accuracy===0 || row.accuracy>=86 ||
+     !validScore(raw) || midpoint(name,raw)<=2)return raw;
+  return cutoffs.pronunciation[2]-.1;
+}
+module.exports={VERSION,PREVIOUS,usesPhonemes,responseRaw,isHolistic,midpoint,adjustment,calibrate};

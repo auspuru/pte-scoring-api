@@ -66,7 +66,7 @@ function assessWav(wav, {
       // is separate and is never sent as an acoustic reference.
       const assessment = new sdk.PronunciationAssessmentConfig(
         '', sdk.PronunciationAssessmentGradingSystem.HundredMark,
-        intonationPolicy===require('./speaking-intonation').VERSION
+        require('./full-mock/intonation-aggregate').usesPhonemes(intonationPolicy)
           ? sdk.PronunciationAssessmentGranularity.Phoneme : sdk.PronunciationAssessmentGranularity.Word, false
       );
       if (nativeFeedback) assessment.enableProsodyAssessment = true;

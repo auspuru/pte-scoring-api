@@ -238,9 +238,12 @@ function createAdapters({ transcribe = require('../speaking-lab').transcribeReco
             if(!Number.isFinite(trait.raw)||trait.raw<0||trait.raw>100||key==='fluency'&&trait.measure!=='prosody')continue;
             if(compositeDelivery&&(raw.deliveryVersion!==bandPolicy||
                 key==='pronunciation'&&trait.raw!==trait.pronScore))continue;
-            const adjusted=compositeDelivery?require('../speaking-intonation').effectiveRaw(raw[key],intonationPolicy):trait.raw;
-            if(adjusted!==trait.raw)trait.adjustedRaw=adjusted;
             const aggregatePolicy=require('./intonation-aggregate');
+            const effective=compositeDelivery?require('../speaking-intonation').effectiveRaw(raw[key],intonationPolicy):trait.raw;
+            const adjusted=compositeDelivery&&!raw[key].manualOverride
+              ?aggregatePolicy.responseRaw(key,effective,intonationPolicy,raw.deliveryEvidence?.intonationShadow,q.type,content.total)
+              :effective;
+            if(adjusted!==trait.raw)trait.adjustedRaw=adjusted;
             trait.score=compositeDelivery&&aggregatePolicy.isHolistic(intonationPolicy)
               ?aggregatePolicy.midpoint(key,adjusted):adjusted/20;
           }
