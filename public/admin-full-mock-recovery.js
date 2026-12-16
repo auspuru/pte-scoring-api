@@ -86,7 +86,7 @@
     return 'The report is published with '+value.excludedCount+' excluded '+noun+'.';
   }
   const staffRetryable = row => row.retryableUnavailable&&!row.automaticRecovery?.eligible;
-  function mount(host,{username,request,requestAudio,operationId=()=>crypto.randomUUID()}){
+  function mount(host,{username,request,requestAudio,operationId=()=>crypto.randomUUID(),confirmSelection=message=>globalThis.confirm(message)}){
     let diagnostic=null,busy=false,operation=null,delivery=null;const deliveryOperations=new Map();const reviewOperations=new Map();const unavailableOperations=new Map();
     host.innerHTML='<h4>Full mock recording review</h4><p>Choose and inspect the exact submitted attempt. Reassess saved speaking recordings or resolve unavailable assessments. Review proposed changes before publishing; original recordings and score history are retained.</p><button type="button" class="btn-sm" data-full-list>Find submitted Full Mocks</button><div data-full-attempts></div><label>Full mock attempt ID<input data-full-attempt autocomplete="off" placeholder="Choose a saved attempt or enter its ID"></label><button type="button" class="btn-sm" data-full-inspect>Inspect full mock</button><p role="status" aria-live="polite" data-full-notice></p><div data-full-diagnostics></div>';
     const input=host.querySelector('[data-full-attempt]'),notice=host.querySelector('[data-full-notice]'),details=host.querySelector('[data-full-diagnostics]');
@@ -110,15 +110,20 @@
         +(held&&!d.busy?'<h5>Final Repeat Sentence delivery assessment</h5><p>Only Question '+esc(held.number)+' will be excluded. Its recording and completed stages stay saved. The other 64 assessments are retained.</p><label>Instructor exclusion note<textarea data-full-delivery-note rows="3">Excluded at instructor request because the delivery assessment could not be completed. The saved response and completed assessment stages are retained.</textarea></label><label><input type="checkbox" data-full-instructor-confirm> I confirm the instructor requested exclusion of Question '+esc(held.number)+'.</label><button type="button" class="btn-sm" data-full-exclude-delivery>Exclude Question '+esc(held.number)+' and release report</button>':'');
     }
     function recordings(d){
-      if(!requestAudio)return '';
-      const rows=d.questions.filter(row=>row.recordings?.length);
+      const rows=(d.recordingQuestions||d.questions).filter(row=>row.recordings?.length);
       if(!rows.length)return '';
-      return '<section><h5>Original recordings</h5>'+rows.map(row=>row.recordings.map(segment=>
-        '<p>Q'+esc(row.number)+' · Segment '+esc(segment.number)+' · '+esc(segment.storedChunks)+'/'+esc(segment.expectedChunks??'?')+' chunks'
-        +(segment.ready?' <button type="button" class="btn-sm" data-full-recording="'+esc(segment.id)+'" data-full-recording-question="'+esc(row.id)+'">Load original audio</button>':' · Upload incomplete')+'</p>').join('')).join('')
-        +'<div data-full-audio-player></div></section>';
+      const selectable=rows.some(row=>row.recordingEligible);
+      const action=selectable?'<button type="button" class="btn-sm" data-exclude-recordings>Exclude selected recordings from scoring</button>':'';
+      return '<details data-recording-list><summary>Review or exclude original recordings · '+rows.length+' questions</summary>'
+        +(selectable?'<p>Select one or more questions. Excluding a question removes its marks and possible points from the score. All segments and original marks stay saved.</p>':'')
+        +rows.map(row=>'<div data-recording-row><label>'+(row.recordingEligible?'<input type="checkbox" data-recording-choice value="'+esc(row.id)+'"> ':'')
+          +'<strong>Q'+esc(row.number)+' · '+esc(row.type)+'</strong> · '+esc(row.status)+'</label>'
+          +row.recordings.map(segment=>'<p>Segment '+esc(segment.number)+' · '+esc(segment.storedChunks)+'/'+esc(segment.expectedChunks??'?')+' chunks'
+            +(segment.ready?(requestAudio?' <button type="button" class="btn-sm" data-full-recording="'+esc(segment.id)+'" data-full-recording-question="'+esc(row.id)+'">Load original audio</button>':''):' · Upload incomplete')+'</p>').join('')
+          +'<div data-player-slot></div></div>').join('')
+        +action+'<div data-full-audio-player></div></details>';
     }
-    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+saved+recordings(diagnostic)+independentRecovery(diagnostic)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
+    const legacyPaint=paint;paint=function(){if(!diagnostic)return;legacyPaint();const saved=details.innerHTML;details.innerHTML=recordings(diagnostic)+(diagnostic.snapshotUnavailable?'':azureReview.render(diagnostic,delivery))+saved+independentRecovery(diagnostic)+automaticRecovery(diagnostic)+(resultReview?resultReview.render(diagnostic):'');};
     async function inspect(){
       if(busy)return;const id=input.value.trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){notice.textContent='Enter the exact Full Mock attempt ID.';return;}
@@ -146,8 +151,34 @@
           if(!host.isConnected)return;
           releaseAudio();audioUrl=URL.createObjectURL(blob);
           const audio=host.ownerDocument.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=audioUrl;
-          details.querySelector('[data-full-audio-player]').replaceChildren(audio);
+          const player=details.querySelector('[data-full-audio-player]');
+          recording.closest('[data-recording-row]').querySelector('[data-player-slot]').appendChild(player);
+          player.replaceChildren(audio);
           notice.textContent='Original audio is ready to play.';
+        }catch(error){notice.textContent=error.message;}finally{lock(false);}
+        return;
+      }
+      if(event.target.closest('[data-exclude-recordings]')&&diagnostic){
+        const before=diagnostic;
+        const selected=new Set([...details.querySelectorAll('[data-recording-choice]')].filter(box=>box.checked).map(box=>box.value));
+        const rows=before.recordingQuestions.filter(row=>row.recordingEligible&&selected.has(row.id));
+        if(!rows.length){notice.textContent='Select at least one recording.';return;}
+        const labels=rows.map(row=>'Q'+row.number).join(', ');
+        if(!confirmSelection('Exclude '+labels+' from scoring for '+username+'? The report will be recalculated. Recordings and original marks will remain saved.'))return;
+        const questionIds=rows.map(row=>row.id),mode='selected-recordings';
+        const key=JSON.stringify({mode,id:before.attemptId,evidenceHash:before.evidenceHash,questionIds});
+        if(!operation||operation.key!==key)operation={key,id:'staff:'+operationId()};
+        lock(true);notice.textContent='Excluding '+labels+'…';
+        try{
+          const value=await request(path(before.attemptId)+'/exclude-audio',{
+            mode,questionIds,operation:operation.id,evidenceHash:before.evidenceHash,
+            note:'The instructor excluded this recording from scoring.',confirmInstructorExclusion:true
+          });
+          if(!host.isConnected)return;
+          if(value.owner!==username||value.attemptId!==before.attemptId||value.responsesHash!==before.responsesHash||value.confirmedHash!==before.confirmedHash)
+            throw Error('The retained evidence requires verification. Inspect the attempt again.');
+          diagnostic=value;delivery=null;paint();
+          notice.textContent=labels+' excluded from scoring. Recordings and original marks were retained.';
         }catch(error){notice.textContent=error.message;}finally{lock(false);}
         return;
       }

@@ -2,6 +2,7 @@
 const { digest } = require('./paper');
 const { fail } = require('./store');
 const VERSION = 'full-mock-audio-exclusion-2026-11-01.1';
+const SELECTED_VERSION = 'full-mock-instructor-recordings-v1';
 const DELIVERY_VERSION = 'full-mock-instructor-delivery-exclusion-2026-11-02.1';
 const AUTOMATIC_VERSION = 'full-mock-final-question-release-2026-11-02.1';
 const UNCLEAR_AUDIO_VERSION = 'full-mock-unclear-audio-release-2026-11-04.1';
@@ -34,8 +35,26 @@ function verifiedInterruption(state,candidate,response,job) {
       &&proof.assemblyVersion===INTERRUPTION_ASSEMBLY_VERSION&&Number.isFinite(proof.seconds)&&proof.seconds>0&&proof.seconds<=candidate.question.seconds+0.5
     && require('./recording').recoveryStatus(response,job)?.code==='interrupted-recording';
 }
+function recordingEligible(state, candidate, response, job) {
+  const media = require('./recording');
+  const segments = media.retainedSegments(response);
+  return !!(spoken.has(candidate.question.type) && response.sealed && segments.length && segments.every(media.completeSegment)
+    && (!job || ['pending','failed','assessed'].includes(job.status) && job.inputHash === inputHash(response)
+      && job.snapshotHash === state.assessment.snapshotHash));
+}
+function recordingBusy(state) {
+  return state.assessment.independentRecovery?.status === 'running' ||
+    Object.values(state.deliveryReassessments || {}).some(op => ['queued','running','paused','confirmation-pending'].includes(op.status));
+}
 function validExclusion(state, candidate, response, job) {
   const value = state.assessment?.exclusions?.[candidate.id];
+  if(value?.version===SELECTED_VERSION){
+    const ledger=state.assessment.exclusionOperations?.[value.operation];
+    return !!(value.reason==='instructor-recording-exclusion' && ledger?.attemptId===state.id
+      && ledger.selectedHashes?.[candidate.id]===digest(value) && recordingEligible(state,candidate,response,job)
+      && value.inputHash===inputHash(response) && value.snapshotHash===state.assessment.snapshotHash
+      && value.previousJobHash===digest(job || null));
+  }
   if(value?.version===INTERRUPTED_VERSION)return !!(value.reason==='interrupted-recording'&&verifiedInterruption(state,candidate,response,job)
     &&value.inputHash===job.inputHash&&value.snapshotHash===job.snapshotHash&&value.previousJobHash===digest(job)
     &&value.operation===interruptedOperation(state,candidate,response,job)&&Number.isFinite(value.at)&&typeof value.note==='string'&&value.note.length>=10);
@@ -355,7 +374,17 @@ function createSupport({ store, validate, now = Date.now }) {
     const result = require('./aggregation').aggregate(paper, state);
     const review=snapshotUnavailable?null:require('../mock-result-review').fullPlan(state,paper,now(),owner);
     const reopened=state.assessment.excludedRecovery?.status==='reopened'?state.assessment.excludedRecovery.questionIds:[];
-    return { owner, attemptId:state.id, title:state.title, submittedAt:state.submittedAt, paperHash:state.paperHash,
+    const recordingQuestions = paper.module==='listening' ? [] : paper.questions.flatMap((candidate,index)=>{
+      const response=state.responses[index+1],job=state.assessment.items[candidate.id],row=result.items[index];
+      const media=require('./recording'), segments=media.retainedSegments(response);
+      if (!spoken.has(row.type) || !segments.length) return [];
+      return [{id:candidate.id,number:index+1,type:row.type,status:row.status,exclusion:row.exclusion||null,
+        recordingEligible:!snapshotUnavailable&&!recordingBusy(state)&&!require('../mock-result-review').held(state)
+          && !state.assessment.exclusions?.[candidate.id] && recordingEligible(state,candidate,response,job),
+        recordings:segments.map((segment,i)=>({id:segment.id,number:i+1,ready:media.completeSegment(segment),
+          expectedChunks:segment.chunkCount??null,storedChunks:Object.values(segment.chunks||{}).filter(chunk=>chunk.stored).length}))}];
+    });
+    return { recordingQuestions, owner, attemptId:state.id, title:state.title, submittedAt:state.submittedAt, paperHash:state.paperHash,
       snapshotHash:state.assessment.snapshotHash, evidenceHash:evidenceHash(state), ready:result.ready,
       responsesHash:digest(state.responses.map(inputHash)), confirmedHash:digest(Object.fromEntries(Object.entries(state.assessment.items).filter(([, job]) => job.status === 'assessed'))),
       status:state.assessment.status, assessedCount:result.assessedCount, excludedCount:result.excludedCount,partialCount:result.partialCount,
@@ -400,14 +429,15 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   async function exclude(owner, id, body = {}, kind = 'audio') {
     const delivery = kind === 'delivery';
+    const recordings = !delivery && body.mode === 'selected-recordings';
     const transcription = !delivery && body.mode === 'failed-transcription';
     const { operation, questionIds, note, evidenceHash:expected, confirmUnusableAudio, confirmInstructorExclusion } = body;
     if (!/^[a-zA-Z0-9:_-]{8,100}$/.test(operation || '') || !/^[a-f0-9]{64}$/.test(expected || '')
-      || !Array.isArray(questionIds) || !questionIds.length || questionIds.length > 4 || new Set(questionIds).size !== questionIds.length
+      || !Array.isArray(questionIds) || !questionIds.length || (!recordings && questionIds.length > 4) || new Set(questionIds).size !== questionIds.length
       || questionIds.some(value => typeof value !== 'string') || typeof note !== 'string' || note.trim().length < 10 || note.length > 600
-      || (delivery || transcription ? questionIds.length !== 1 || confirmInstructorExclusion !== true : confirmUnusableAudio !== true)) throw fail(delivery || transcription ? 'Confirm the one failed question and an instructor exclusion note.' : 'Confirm the exact questions, reviewed unusable audio and an explanatory note.', 400);
+      || (recordings ? confirmInstructorExclusion !== true : delivery || transcription ? questionIds.length !== 1 || confirmInstructorExclusion !== true : confirmUnusableAudio !== true)) throw fail(recordings ? 'Confirm the selected recordings and include an explanatory note.' : delivery || transcription ? 'Confirm the one failed question and an instructor exclusion note.' : 'Confirm the exact questions, reviewed unusable audio and an explanatory note.', 400);
     const record = await read(owner, id), requestHash = digest({ questionIds:[...questionIds].sort(), note:note.trim(), expected,
-      ...(delivery || transcription ? {kind:transcription?'failed-transcription':kind,confirmInstructorExclusion} : {confirmUnusableAudio}) });
+      ...(recordings ? {kind:'selected-recordings',confirmInstructorExclusion} : delivery || transcription ? {kind:transcription?'failed-transcription':kind,confirmInstructorExclusion} : {confirmUnusableAudio}) });
     record.state = await store.update(owner, id, state => {
       validate(state);
       if (require('../mock-result-review').held(state)) throw fail('Use Publish results to finish the instructor review.');
@@ -419,21 +449,37 @@ function createSupport({ store, validate, now = Date.now }) {
       if (state.assessment.status === 'processing' || state.assessment.lease?.expiresAt > now()) throw fail('Assessment work is active. Inspect again when it has settled.', 409);
       if (evidenceHash(state) !== expected) throw fail('Saved evidence changed. Inspect again before excluding a recording.', 409);
       const selected = questionIds.map(id => record.paper.questions.find(candidate => candidate.id === id));
-      if (selected.some(candidate => !candidate || !(delivery ? deliveryEligible(state, record.paper, candidate, state.responses[record.paper.questions.indexOf(candidate) + 1], state.assessment.items[candidate.id]) : transcription ? transcriptionEligible(state,record.paper,candidate,state.responses[record.paper.questions.indexOf(candidate)+1],state.assessment.items[candidate.id]) : eligible(state, candidate, state.responses[record.paper.questions.indexOf(candidate) + 1], state.assessment.items[candidate.id])))) throw fail(delivery || transcription ? 'Only the final confirmed failed question can be excluded; all other 64 questions must be assessed.' : 'Only missing Answer Short Question assessments with retained audio can be excluded.', 409);
-      // Keep a genuine scored sample for this task type. Never invent a fraction
-      // or silently remove an entire task's published contribution.
-      if (!record.paper.questions.some(candidate => candidate.question.type === (delivery ? 'rs' : 'asq') && !questionIds.includes(candidate.id)
-        && require('./aggregation').aggregate(record.paper, state).items.find(row => row.id === candidate.id)?.status === 'assessed')) throw fail('A verified assessment for this task must remain.', 409);
+      if (recordings) {
+        const review = require('../mock-result-review');
+        if (record.paper.module==='listening' || recordingBusy(state)) throw fail('Wait for active recording reviews to finish.',409);
+        if (state.instructorReview && !review.publicationValid(state,'full')) throw fail('The previous publication could not be verified.',409);
+        for (const candidate of selected) {
+          if (!candidate || state.assessment.exclusions?.[candidate.id] ||
+              !recordingEligible(state,candidate,state.responses[record.paper.questions.indexOf(candidate)+1],state.assessment.items[candidate.id]))
+            throw fail('Select only retained recordings that are not already excluded.',409);
+        }
+      } else {
+        if (selected.some(candidate => !candidate || !(delivery ? deliveryEligible(state, record.paper, candidate, state.responses[record.paper.questions.indexOf(candidate) + 1], state.assessment.items[candidate.id]) : transcription ? transcriptionEligible(state,record.paper,candidate,state.responses[record.paper.questions.indexOf(candidate)+1],state.assessment.items[candidate.id]) : eligible(state, candidate, state.responses[record.paper.questions.indexOf(candidate) + 1], state.assessment.items[candidate.id])))) throw fail(delivery || transcription ? 'Only the final confirmed failed question can be excluded; all other 64 questions must be assessed.' : 'Only missing Answer Short Question assessments with retained audio can be excluded.', 409);
+        // Keep a genuine scored sample for this task type. Never invent a fraction
+        // or silently remove an entire task's published contribution.
+        if (!record.paper.questions.some(candidate => candidate.question.type === (delivery ? 'rs' : 'asq') && !questionIds.includes(candidate.id)
+          && require('./aggregation').aggregate(record.paper, state).items.find(row => row.id === candidate.id)?.status === 'assessed')) throw fail('A verified assessment for this task must remain.', 409);
+      }
       const at = now(), before = evidenceHash(state);
       state.assessment.exclusions ||= {};
       for (const candidate of selected) {
         const response = state.responses[record.paper.questions.indexOf(candidate) + 1], job = state.assessment.items[candidate.id];
-        state.assessment.exclusions[candidate.id] = { version:delivery ? DELIVERY_VERSION : transcription ? TRANSCRIPTION_VERSION : VERSION, reason:delivery ? 'instructor-delivery-exclusion' : transcription ? 'instructor-transcription-exclusion' : 'unusable-audio', operation, at, note:note.trim(),
-          inputHash:inputHash(response), snapshotHash:state.assessment.snapshotHash, previousJobHash:digest(job) };
+        state.assessment.exclusions[candidate.id] = { version:recordings ? SELECTED_VERSION : delivery ? DELIVERY_VERSION : transcription ? TRANSCRIPTION_VERSION : VERSION, reason:recordings ? 'instructor-recording-exclusion' : delivery ? 'instructor-delivery-exclusion' : transcription ? 'instructor-transcription-exclusion' : 'unusable-audio', operation, at, note:note.trim(),
+          inputHash:inputHash(response), snapshotHash:state.assessment.snapshotHash, previousJobHash:digest(job || null) };
       }
-      const result = require('./aggregation').aggregate(record.paper, state);
       state.assessment.exclusionOperations ||= {};
       state.assessment.exclusionOperations[operation] = { requestHash, at, beforeEvidenceHash:before, afterEvidenceHash:evidenceHash(state), questionIds:[...questionIds] };
+      if (recordings) {
+        Object.assign(state.assessment.exclusionOperations[operation], {attemptId:state.id,
+          selectedHashes:Object.fromEntries(questionIds.map(key=>[key,digest(state.assessment.exclusions[key])]))});
+        if (state.instructorReview) state.instructorReview.publication.exclusionsHash=require('../scoring-jobs').hash(state.assessment.exclusions);
+      }
+      const result = require('./aggregation').aggregate(record.paper, state);
       if (result.ready) {
         state.assessment.status = 'complete'; state.assessment.finishedAt = at;
         state.assessment.recovery = { ...state.assessment.recovery, status:'complete' };

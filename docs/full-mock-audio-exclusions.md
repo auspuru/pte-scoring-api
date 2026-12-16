@@ -1,4 +1,18 @@
-# Full Mock unusable audio review
+# Full Mock recording exclusions
+
+## Exclude selected recordings
+
+In Users → View → Full mock recording review, inspect the submitted attempt and expand **Review or exclude original recordings**. Select questions, click **Exclude selected recordings from scoring** and confirm the listed question numbers. A question includes every retained segment. The instructor can select assessed, failed and pending recordings together. Original marks and audio remain saved.
+
+The report removes both earned and possible points for each excluded question. If every question in a task is excluded, affected final scores are unavailable. The operation requires complete retained audio and a verified attempt. Wait for active work or instructor publication to settle before confirming. Inspect again if the evidence changes.
+
+The admin endpoint below also accepts `mode: "selected-recordings"` with `confirmInstructorExclusion: true`, a visible note, the question IDs, evidence hash and operation ID. Reuse the operation and body when retrying an interrupted request. The separate unusable audio review below has narrower requirements.
+
+## Provisional scores
+
+At 20 minutes after submission, Full Mock and Listening reports count unresolved answers as zero against their original possible marks. Existing exclusions stay out of the calculation. A provisional zero never overwrites a saved assessment. Verified marks replace it on refresh. An explicit instructor publication hold still applies.
+
+## Unusable ASQ audio review
 
 Users → View → Full mock recording review uses the signed-in administrator's existing authentication. Inspect the exact attempt ID, listen to its saved recordings through the authorised student support view, select the affected pending Answer Short Questions, record the reason and confirm the audio review. The action never infers silence from a failed provider request.
 

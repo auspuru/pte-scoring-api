@@ -190,3 +190,63 @@ test('Two-round analysis and manual publication endpoints require administrator 
  assert.equal((await post(route+'/review',{...body,confirmPublish:false})).status,400);
  const response=await post(route+'/review',body);assert.equal(response.status,200);const result=await response.json();assert.equal(result.ready,true);assert.equal(result.assessedCount,64);assert.equal(result.excludedCount,1);
 });
+
+test('Selected assessed and pending recordings leave scoring together without deleting marks, changing audio or restarting work', async t=>{
+  const f=await fixture(t);
+  const [first,second]=f.selected;
+  await f.store.update(owner,f.id,state=>{
+    Object.assign(state.assessment.items[first.id],{status:'assessed',result:adapters.result(first.question,adapters.maxima(first.question))});
+    state.assessment.items[second.id].status='pending';
+    return state;
+  });
+  const before=await f.support.inspect(owner,f.id);
+  assert.equal(before.recordingQuestions.filter(row=>row.recordingEligible).length,3);
+  const body={...f.body(),mode:'selected-recordings',evidenceHash:before.evidenceHash,confirmInstructorExclusion:true};
+  delete body.confirmUnusableAudio;
+  await assert.rejects(f.support.exclude(owner,f.id,{...body,confirmInstructorExclusion:false}),{status:400});
+  await assert.rejects(f.support.exclude(owner,f.id,{...body,evidenceHash:'0'.repeat(64)}),{status:409});
+  await assert.rejects(f.support.exclude(owner,f.id,{...body,questionIds:[paper.questions[0].id]}),{status:409});
+  await f.store.update(owner,f.id,state=>{state.assessment.lease={expiresAt:4000};return state;});
+  await assert.rejects(f.support.exclude(owner,f.id,body),{status:409});
+  await f.store.update(owner,f.id,state=>{delete state.assessment.lease;return state;});
+  const after=await f.support.exclude(owner,f.id,body);
+  assert.equal(after.ready,true);
+  assert.deepEqual([after.assessedCount,after.excludedCount],[62,3]);
+  assert.equal(after.confirmedHash,before.confirmedHash);
+  assert.equal(after.responsesHash,before.responsesHash);
+  assert.equal(after.recordingQuestions.every(row=>!row.recordingEligible),true);
+  assert.equal((await f.support.exclude(owner,f.id,body)).evidenceHash,after.evidenceHash);
+  await assert.rejects(f.support.exclude(owner,f.id,{...body,note:'Different reason here'}),{status:409});
+  const {state}=await f.store.get(owner,f.id);
+  const report=require('../full-mock/report').buildReport(paper,state);
+  assert.equal(report.items.find(row=>row.id===first.id).exclusion.note,body.note);
+  assert.equal(aggregate(paper,state).groups.asq.possible,(aggregate(paper,state).groups.asq.count-3)*state.assessment.items[first.id].result.maximum);
+  assert.equal(f.calls(),0);
+});
+
+test('All 32 saved speaking answers can be selected from an already completed Full Mock', async t=>{
+  const f=await fixture(t);
+  await f.store.update(owner,f.id,state=>{
+    for(const [i,q] of paper.questions.slice(0,32).entries()){
+      const response=state.responses[i+1];
+      response.segments=[{id:randomUUID(),mime:'audio/webm',finished:true,chunkCount:1,chunks:{0:{sha256:'b'.repeat(64),stored:true,bytes:123}}}];
+      state.assessment.items[q.id]={status:'assessed',result:adapters.result(q.question,adapters.maxima(q.question)),
+        inputHash:inputHash(response),snapshotHash:state.assessment.snapshotHash,stages:{}};
+    }
+    state.assessment.status='complete';
+    return state;
+  });
+  const before=await f.support.inspect(owner,f.id);
+  assert.equal(before.ready,true);
+  const questionIds=before.recordingQuestions.filter(row=>row.recordingEligible).map(row=>row.id);
+  assert.equal(questionIds.length,32);
+  const after=await f.support.exclude(owner,f.id,{mode:'selected-recordings',operation:'staff:all-recordings',questionIds,
+    evidenceHash:before.evidenceHash,note:'Instructor excluded these recordings.',confirmInstructorExclusion:true});
+  assert.deepEqual([after.assessedCount,after.excludedCount,after.ready],[33,32,true]);
+  assert.equal(after.confirmedHash,before.confirmedHash);
+  assert.equal(after.responsesHash,before.responsesHash);
+  const report=require('../full-mock/report').buildReport(paper,(await f.store.get(owner,f.id)).state);
+  assert.equal(report.profiles.speaking.status,'unavailable');
+  assert.equal(report.profiles.reading.status,'complete');
+  assert.equal(f.calls(),0);
+});

@@ -42,6 +42,12 @@ test('Listening reports use the existing Listening profile and hold every missin
  assert(report.groups.every(g=>g.skills.length===1&&g.skills[0]==='listening'));
  const missing=paper.questions.find(c=>c.question.type==='sst');delete state.assessment.items[missing.id];
  const held=aggregation.aggregate(paper,state);assert.equal(held.ready,false);assert.equal(held.profiles.listening.practiceIndex,null);assert.equal(held.assessedCount,33);
+ const deadline=state.submittedAt+20*60*1000;
+ assert.equal(reports.summary(paper,state,deadline-1).ready,false);
+ const provisional=reports.buildReport(paper,state,deadline);
+ assert.equal(provisional.provisional,true);assert.equal(provisional.pendingCount,1);
+ assert.equal(provisional.excludedCount,0);assert(provisional.profiles.listening.practiceIndex < 90);
+ assert.equal(aggregation.aggregate(paper,state).ready,false);
  state.responses[1].answer=['changed'];assert.equal(aggregation.aggregate(paper,state).assessedCount,32);
  state.paperHash='0'.repeat(64);assert.throws(()=>aggregation.aggregate(paper,state),{status:503});
 });
@@ -158,7 +164,8 @@ test('Listening admin API verifies staff, publishes separately and returns owner
  const express=require('express'),app=express();app.use(express.json());
  const directory=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'listening-review-'));
  const {paper,state}=interruptedSubmission();
- const service=require('../full-mock/api').installFullMock(app,{directory,variant:'listening',paper,papers:[paper],
+ let clock=state.submittedAt+1200000-1;
+ const service=require('../full-mock/api').installFullMock(app,{directory,now:()=>clock,variant:'listening',paper,papers:[paper],
   verifyToken:token=>token,getAccount:async()=>({role:'student'}),
   requireAdmin:(req,res,next)=>req.headers['x-session-token']==='staff'?next():res.sendStatus(403),
   assessment:{providerConfiguration:assessment.claudeConfiguration(),adapters:{assess:assert.fail}}});
@@ -174,6 +181,9 @@ test('Listening admin API verifies staff, publishes separately and returns owner
  assert.equal((await call(admin+'/review','student',{})).status,403);
  assert.equal((await call(summary,'other')).status,404);
  assert.equal((await (await call(summary,'student')).json()).ready,false);
+ clock++;
+ const provisional=await (await call(summary,'student')).json();
+ assert.equal(provisional.provisional,true);assert.equal(provisional.pendingCount,2);
  const details=await (await call(admin,'staff')).json();
  assert.equal(details.assessedCount,32);
  const analyse=await call(admin+'/review','staff',{action:'analyse',operation:'analyse-test',evidenceHash:details.review.evidenceHash});

@@ -53,6 +53,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
       const response=state.responses[index+1],job=state.assessment.items[candidate.id];
       const segments=response?.segments.filter(s=>!s.cancelled&&s.chunkCount!==0)||[];
       const content=job?.stages?.content?.value, limits=require('./adapters').maxima(candidate.question), excluded=report.items[index]?.status==='excluded';
+      if (report.items[index]?.exclusion?.reason === 'instructor-recording-exclusion') return [];
       if(contextual){
         const row=report.items[index], missing=row?.unavailableTraits;
         const stage=job?.stages?.delivery;
@@ -99,6 +100,7 @@ function create({store,validate,now=Date.now,assess=continuous.assessRecording,a
       const response = state.responses[index+1], job = state.assessment.items[id], row = report.items[index];
       if (!response?.sealed || !job || job.snapshotHash !== state.assessment.snapshotHash || job.inputHash !== marks.inputHash(response)) return [];
       if (digest(saved.nativeMaxima?.[id] || adapter.maxima(candidate.question)) !== digest(current.nativeMaxima[id])) return [];
+      if (row.exclusion?.reason === 'instructor-recording-exclusion') return [];
       if (row.status !== 'assessed' && !['pending','failed'].includes(job.status)) return [];
       const segments = response.segments.filter(segment => !segment.cancelled && segment.chunkCount !== 0);
       if (segments.length !== 1 || !segments[0].finished || segments[0].lateActivation) return [];

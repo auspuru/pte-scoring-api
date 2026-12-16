@@ -153,7 +153,7 @@
         if (listening) {
           const list = host.querySelector('#fm-history');
           const current = () => valid(ticket) && list && host.contains(list);
-          const queue = history.filter(row => row.status === 'submitted' && !row.ready);
+          const queue = history.filter(row => row.status === 'submitted' && (!row.ready || row.provisional));
           let previous = reports.history(history,{module:kind});
           async function refresh() {
             if (!current()) return;
@@ -161,14 +161,14 @@
             try {
               const update = await api('/attempts/' + encodeURIComponent(row.id) + '/summary');
               if (!current() || update.id !== row.id || update.status !== 'submitted') return;
-              Object.assign(row, update);
+              Object.assign(row, {provisional:false}, update);
               const html = reports.history(history,{module:kind});
               if (html !== previous) { list.innerHTML = html; previous = html; }
             } catch (error) {
               if (!current() || [401,403].includes(error.status)) return;
               if (error.status === 404) return schedule();
             }
-            if (!row.ready) queue.push(row);
+            if (!row.ready || row.provisional) queue.push(row);
             schedule();
           }
           function schedule() {
@@ -335,7 +335,7 @@
       reviewUrls.clear(); reviewLoads.clear(); reportRequest++;
     }
     async function syncReport(force = false) {
-      if (attempt?.status !== 'submitted' || reportLoading || !force && report?.ready && !report.mediaPending) return;
+      if (attempt?.status !== 'submitted' || reportLoading || !force && report?.ready && !report.provisional && !report.mediaPending) return;
       reportLoading = true; const ticket = generation, id = attempt.id;
       try {
         const next = await api('/attempts/' + id + '/report');

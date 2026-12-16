@@ -287,3 +287,45 @@ test('Complete-coverage Full Mock scores RS locally, awards a verified blank zer
  const full=await service.assess(question,response,{...options,recording});
  assert.deepEqual(full.scores,{content:3,pronunciation:4,fluency:3});assert.equal(transcriptions,2);assert.equal(deliveries,1);
 });
+
+test('At 20 minutes history and report show 57 verified marks with seven pending and one exclusion, without ending recovery', async t => {
+  const f = await fixture(t, async () => azure, {currentPolicy:true});
+  const {state} = await f.store.get(f.owner, f.id);
+  const a = state.assessment;
+  a.completionPolicy = {version:COMPLETION_POLICY, snapshotHash:a.snapshotHash};
+  const job = a.items[f.q.id];
+  job.status = 'failed';
+  job.result = {status:'failed', reason:'transcription-unavailable'};
+  job.stages = {transcription:{status:'failed', failureCode:'unintelligible_audio', uncertain:false}};
+  assert(exclusions.releaseAvailable(state, f.paper, state.submittedAt + 1000));
+  const outstanding = f.paper.questions.filter(q => q.question.type === 'rs').slice(0, 7);
+  for (const q of outstanding) a.items[q.id].status = 'pending';
+  a.status = 'processing';
+  const deadline = state.submittedAt + 20 * 60 * 1000;
+  const saved = JSON.stringify(state);
+  for (const read of [report.summary, report.buildReport]) {
+    assert.equal(read(f.paper, state, deadline - 1).ready, false);
+    const view = read(f.paper, state, deadline);
+    assert.equal(view.ready, true);
+    assert.equal(view.provisional, true);
+    assert.equal(view.assessmentStatus, 'provisional');
+    assert.deepEqual([view.assessedCount, view.pendingCount, view.excludedCount], [57, 7, 1]);
+    const html = read === report.summary ? ui.history([view]) : ui.overview(view);
+    assert.match(html, /Provisional/);
+    if (read === report.buildReport) assert.match(html, /57 assessed · 7 pending · 1 excluded/);
+    if (read === report.buildReport) {
+      assert.match(html, /Pending answers count as zero/);
+      const rs = view.groups.find(g => g.type === 'rs');
+      assert.equal(rs.possible - rs.earned, 7 * 13);
+    }
+    assert(view.profiles.speaking.practiceIndex > 10 && view.profiles.speaking.practiceIndex < 90);
+    assert(view.profiles.overall.practiceIndexRange.high < 90);
+  }
+  assert.equal(aggregate(f.paper, state).ready, false);
+  assert.equal(JSON.stringify(state), saved);
+  for (const q of outstanding) a.items[q.id].status = 'assessed';
+  const final = report.buildReport(f.paper, state, deadline + 1);
+  assert.equal(final.ready, true);
+  assert.equal(final.provisional, undefined);
+  assert.equal(final.assessedCount, 64);
+});
