@@ -1026,7 +1026,7 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
  ...require('../content/full-mock/portal-enrolment-compatible-pins.json').map((pins,index)=>[
-  ['pre-holistic v4 release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
+  ['pre-Version 2B release','pre-provisional report release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
  ]),
  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
   ['account language release','cached vocabulary release','first vocabulary release'][index],pins
@@ -1190,7 +1190,7 @@ test('Full Mock 4 accepts the pre-enrolment release and rejects altered sources'
   const { stateFor } = require('../full-mock/assessment');
   const adapter = { assess: async () => assert.fail('Validation must not assess') };
   const engine = createEngine({store:{}, paper:selected, adapters:adapter});
-  const pins = require('../content/full-mock/portal-enrolment-compatible-pins.json')[7];
+  const pins = require('../content/full-mock/portal-enrolment-compatible-pins.json').at(-2);
   const saved = require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(engine.snapshot,pins);
   const validate = () => engine.validate({paperHash:digest(selected), assessment:stateFor(saved)});
   assert.equal(validate(),adapter);
@@ -1199,7 +1199,7 @@ test('Full Mock 4 accepts the pre-enrolment release and rejects altered sources'
 });
 
 for(const moduleName of ['full','listening'])for(const previousVersion of ['holistic-delivery-v2','holistic-delivery-v3']){
-test(moduleName+' active '+previousVersion+' mock can finish under v4 without changing the saved policy',async t=>{
+test(moduleName+' active '+previousVersion+' mock can finish under 2B without changing the saved policy',async t=>{
   const selected=moduleName==='full'?paper:require('../listening-mock/papers').registeredPapers()[0];
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'active-holistic-'));
   const store=createStore({directory:dir}),id=randomUUID(),policies=[];

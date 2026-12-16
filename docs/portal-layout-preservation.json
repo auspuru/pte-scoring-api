@@ -927,7 +927,7 @@
       "mock-result-review.js": "78d325292ba4f1806b59e5f68ab7f41f9b2ec68a27e97c60a4b37ce130f18aab",
       "content/full-mock/scoring-lock.json": "2dd1ab02ae5c9563d14ff45d298f606da8deb68851c20e704a02d5b960de5ca9",
       "public/admin.html": "856e1bd33a603838d8a3593d239409f0e3ff20a49cb69a2138c954044fcf3970",
-      "public/admin-full-mock-recovery.js": "a614146af6624c906e69d7fdbf71ad05e106aab88a9777068c142fd53a5b901c",
+      "public/admin-full-mock-recovery.js": "7f64185b1720adf71c2fdebc95c6c6281b530d07e96fa8ef24de5d3616fbc42f",
       "public/admin-result-review.js": "98bd774818d758e4151570545eadabeb2bba834247b4c0a538916117035d51ce"
     }
   },
@@ -1220,7 +1220,7 @@
   },
   "studentWelcomeAdmin": {
     "files": {
-      "public/admin.html": "3e3ce5803b9da4085ac6e6c7496e3f28da4d961f158f3a07dc0e90be40ec0ca2"
+      "public/admin.html": "db2bdc70258d2147978b0bafed50998cce20ee5730278bae8828039bbc000a4c"
     }
   },
   "speakingPracticePace": {
@@ -1241,9 +1241,9 @@
     }
   },
   "listeningReportRefresh": {
-    "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments.",
+    "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments. Saved Full Mock recordings can also be downloaded from the existing private review player.",
     "files": {
-      "public/full-mock-client.js": "860ccb6aadb378a52d8dae4114c60622476dd35cee746e4a78831d4da1ea6a6f"
+      "public/full-mock-client.js": "4a88f58981cefa9ad1e3e2ec1428c09328f7e3447d01feb72bbd7b40f81b4495"
     }
   },
   "intonationShadow": {
@@ -1257,7 +1257,7 @@
       "public/speaking-sample.js": "d339df7a83eba7a233dbec2b3dd24930fab2b276cc4e7e6c87203de2273b2375",
       "speaking-mock-jobs.js": "0c9357e12aa881dcd0c7d8f3964718a6dd29b4902e284269fb66dd2fc0954a5c",
       "speaking-mock-report.js": "8d64da0ba505fb72c597b9108e7c94fdecf190d9a9389d33032fe20a5f1aef4e",
-      "public/full-mock-report.js": "40bb9deac18a38888cdec6e3a2aa8fd2d59c5b499b6613fb0757cd6bb30ded44",
+      "public/full-mock-report.js": "c7305f5ddfe2746dac5175a23b5a7843fc889c364e36b7473e58e2b57010b165",
       "public/speaking-mock-client.js": "2c187731138c83fb839328677596beee59756a21e69440c5657ce3991c1fb90c",
       "public/speaking-practice.js": "fc2c3d5a6fbf66730ee8e6fa9e35929ab944866ab944e1071df1648fab0e2c60",
       "public/mock-booklet.js": "d080fe4aa3087ae83d12adb6adc149c4739ff448271d748bb803f197542ebb83",

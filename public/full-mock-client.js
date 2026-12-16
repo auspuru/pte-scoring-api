@@ -153,7 +153,7 @@
         if (listening) {
           const list = host.querySelector('#fm-history');
           const current = () => valid(ticket) && list && host.contains(list);
-          const queue = history.filter(row => row.status === 'submitted' && !row.ready);
+          const queue = history.filter(row => row.status === 'submitted' && (!row.ready || row.provisional));
           let previous = reports.history(history,{module:kind});
           async function refresh() {
             if (!current()) return;
@@ -161,14 +161,14 @@
             try {
               const update = await api('/attempts/' + encodeURIComponent(row.id) + '/summary');
               if (!current() || update.id !== row.id || update.status !== 'submitted') return;
-              Object.assign(row, update);
+              Object.assign(row, {provisional:false}, update);
               const html = reports.history(history,{module:kind});
               if (html !== previous) { list.innerHTML = html; previous = html; }
             } catch (error) {
               if (!current() || [401,403].includes(error.status)) return;
               if (error.status === 404) return schedule();
             }
-            if (!row.ready) queue.push(row);
+            if (!row.ready || row.provisional) queue.push(row);
             schedule();
           }
           function schedule() {
@@ -335,7 +335,7 @@
       reviewUrls.clear(); reviewLoads.clear(); reportRequest++;
     }
     async function syncReport(force = false) {
-      if (attempt?.status !== 'submitted' || reportLoading || !force && report?.ready && !report.mediaPending) return;
+      if (attempt?.status !== 'submitted' || reportLoading || !force && report?.ready && !report.provisional && !report.mediaPending) return;
       reportLoading = true; const ticket = generation, id = attempt.id;
       try {
         const next = await api('/attempts/' + id + '/report');
@@ -418,6 +418,16 @@
           if (kind === 'image') { node.className = 'fm-image'; node.alt = 'Question visual'; }
           else { node.controls = true; node.preload = 'metadata'; node.setAttribute('aria-label', kind === 'recording' ? 'Your saved recording' : 'Question audio'); }
           target.replaceChildren(node); button.textContent = kind === 'image' ? 'Question image loaded' : 'Audio ready below';
+          if (kind === 'recording') {
+            const part = item.recordings.find(row => row.id === segment);
+            const extension = {'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/wav':'wav', 'audio/mpeg':'mp3', 'audio/ogg':'ogg'}[blob.type.split(';')[0]];
+            const link = doc.createElement('a');
+            link.className = 'portal-button';
+            link.href = url;
+            link.download = 'full-mock-q' + item.number + '-part' + part.number + (extension ? '.' + extension : '');
+            link.textContent = 'Download original recording';
+            target.appendChild(link);
+          }
           if (kind === 'recording' && env.MockSpeechFeedback && !item.recordings.find(row => row.id === segment)?.reviewRequired) {
             const intonation = doc.createElement('p');
             intonation.setAttribute('role', 'status');

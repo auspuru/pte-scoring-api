@@ -110,3 +110,37 @@ test('An incomplete proposed report shows the reason and does not offer publicat
  const {render}=require('../public/admin-azure-reassessment'),diagnostic={ready:true},delivery={owner:'student',attemptId:id,paperId:'paper',paperVersion:1,evidenceHash:'evidence',provider:{ready:true},questions:[],profiles:{speaking:{practiceIndex:59}},operations:{'delivery:pending':{batch:true,status:'review',evidenceHash:'evidence',proposalReady:false,proposalError:'The proposed report is incomplete.',proposalIssues:[{number:8,type:'rs'}],items:[{questionId:'q1',number:1,status:'complete',previous:{result:{scores:{pronunciation:1,fluency:2}}},result:{pronunciation:{score:5},fluency:{score:5}}}],proposedProfiles:{speaking:{status:'pending'}}}}};
  const html=render(diagnostic,delivery);assert.match(html,/The proposed report is incomplete/);assert.match(html,/Q8 · RS/);assert.doesNotMatch(html,/data-delivery-publish/);assert.match(html,/data-delivery-discard/);
 });
+
+test('Select multiple recorded answers, confirm exact questions and retry a lost exclusion without duplicating it',async()=>{
+ const {document}=parseHTML('<html><body><div id="host"></div></body></html>'),host=document.getElementById('host');
+ const calls=[],prompts=[];
+ const before={...diagnostic(),recordingQuestions:['assessed','pending','excluded'].map((status,i)=>({
+   id:'rs-'+i,number:i+1,status,type:'rs',recordingEligible:i!==2,
+   recordings:[1,2].map(number=>({number,ready:true,storedChunks:1,expectedChunks:1,id:'audio-'+number}))
+ }))};
+ const ui=mount(host,{username:'student',operationId:()=> 'selected-operation',
+   confirmSelection:message=>{prompts.push(message);return prompts.length>1;},
+   request:async(path,body)=>{
+     if(!body)return before;
+     calls.push({path,body});
+     if(calls.length===1)throw Error('Connection interrupted');
+     return {...before,recordingQuestions:before.recordingQuestions.map(row=>({...row,status:'excluded',recordingEligible:false}))};
+   }});
+ host.querySelector('[data-full-attempt]').value=id;await ui.inspect();
+ const details=host.querySelector('[data-full-diagnostics]');
+ const act=()=>details.onclick({target:details.querySelector('[data-exclude-recordings]')});
+ const boxes=details.querySelectorAll('[data-recording-choice]');
+ assert.equal(boxes.length,2);
+ await act();assert.equal(prompts.length,0);
+ boxes.forEach(box=>box.checked=true);await act();
+ assert.match(prompts[0],/Q1, Q2/);assert.equal(calls.length,0);
+ await act();await act();
+ assert.deepEqual(calls[0],calls[1]);
+ assert.equal(calls[0].path,'/api/admin/full-mocks/student/'+id+'/scoring/exclude-audio');
+ assert.equal(calls[0].body.mode,'selected-recordings');
+ assert.deepEqual(calls[0].body.questionIds,['rs-0','rs-1']);
+ assert.equal(calls[0].body.evidenceHash,before.evidenceHash);
+ assert.equal(calls[0].body.confirmInstructorExclusion,true);
+ assert.equal(details.querySelector('[data-recording-choice]'),null);
+ assert.match(host.querySelector('[data-full-notice]').textContent,/Q1, Q2 excluded/);
+});

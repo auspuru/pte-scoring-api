@@ -93,7 +93,20 @@ function deliveryOffsets(rows,state,configured,scale,profile,fractions) {
   // integrated speaking weights. Keep native totals and raw fractions intact.
   return Object.fromEntries(types.map(type => [type,offset/scale]));
 }
-function aggregate(paper, state, {ignorePublication=false}={}) {
+// Only student reports supply a clock. Worker completion, retries and the
+// saved evidence remain independent of this read-only projection.
+function provisionalReport(state, rows, studentReportAt) {
+  return Number.isFinite(studentReportAt) && Number.isFinite(state.submittedAt) &&
+    studentReportAt - state.submittedAt >= 20 * 60 * 1000 &&
+    rows.some(row => !row.valid && !row.excluded) && !require('../mock-result-review').held(state);
+}
+// Use the frozen question maximum for provisional arithmetic only. Keep
+// individual jobs pending so recovery can replace the zero with a real mark.
+function provisionalMarks(row) {
+  if (row.valid) return row.result;
+  return {total:0, maximum:Object.values(row.expectedMaxima).reduce((a,b) => a+b, 0)};
+}
+function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) {
   if (state.status !== 'submitted') throw Object.assign(Error('Submit the test before viewing assessment results.'), { status: 409 });
   const snapshot = state.assessment?.snapshot, configured = snapshot?.weighting || defaults.SNAPSHOT;
   if (digest(paper) !== state.paperHash || snapshot && (digest(snapshot) !== state.assessment.snapshotHash || snapshot.paperHash !== state.paperHash)) throw Object.assign(Error('Saved assessment integrity failed.'), { status:503 });
@@ -103,16 +116,19 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
   const rows = paper.questions.map((candidate, index) => {
     const response = state.responses[index + 1], job = state.assessment?.items?.[candidate.id];
     const expectedMaxima = snapshot?.nativeMaxima?.[candidate.id] || maxima(candidate.question);
-    const valid = response?.sealed && job?.status === 'assessed' && job.inputHash === inputHash(response) && job.snapshotHash === state.assessment?.snapshotHash && job.result?.version === expectedVersion && (nativeValid(job.result, expectedMaxima) || availableMarks(state) && partialValid(job.result, expectedMaxima, job.stages, candidate.question.type));
-    const excluded = !valid && validExclusion(state, candidate, response, job);
-    return { id: candidate.id, type: candidate.question.type, valid: !!valid, excluded, result: valid ? job.result : null,
+    const excluded = validExclusion(state, candidate, response, job);
+    const valid = !excluded && response?.sealed && job?.status === 'assessed' && job.inputHash === inputHash(response) && job.snapshotHash === state.assessment?.snapshotHash && job.result?.version === expectedVersion && (nativeValid(job.result, expectedMaxima) || availableMarks(state) && partialValid(job.result, expectedMaxima, job.stages, candidate.question.type));
+    return { id: candidate.id, type: candidate.question.type, valid: !!valid, excluded, expectedMaxima, result: valid ? job.result : null,
       ...(excluded ? { exclusion:{ reason:state.assessment.exclusions[candidate.id].reason, note:state.assessment.exclusions[candidate.id].note, at:state.assessment.exclusions[candidate.id].at } } : {}),
       status: valid ? 'assessed' : excluded ? 'excluded' : job?.status === 'failed' ? 'failed' : 'pending' };
   });
+  const provisional = provisionalReport(state, rows, studentReportAt);
   const groups = Object.fromEntries(TASKS.map(task => {
-    const questions = rows.filter(row => row.type === task.type), scored = questions.filter(row => !row.excluded), omitted = availableMarks(state) && questions.length === task.count && !scored.length;
-    const complete = questions.length === task.count && (scored.length > 0 || omitted) && scored.every(row => row.valid);
-    return [task.type, { count: questions.length, expected: task.count, excludedCount:questions.length - scored.length, complete, ...(omitted ? {omitted:true} : {}), earned: complete && !omitted ? scored.reduce((sum, row) => sum + row.result.total, 0) : null, possible: complete && !omitted ? scored.reduce((sum, row) => sum + row.result.maximum, 0) : null }];
+    const questions = rows.filter(row => row.type === task.type), scored = questions.filter(row => !row.excluded), omitted = (provisional || availableMarks(state) ||
+      questions.some(row => row.exclusion?.reason === 'instructor-recording-exclusion')) && questions.length === task.count && !scored.length;
+    const complete = questions.length === task.count && (scored.length > 0 || omitted) && (provisional || scored.every(row => row.valid));
+    const marks = complete ? scored.map(provisionalMarks) : [];
+    return [task.type, { count: questions.length, expected: task.count, excludedCount:questions.length - scored.length, complete, ...(omitted ? {omitted:true} : {}), earned: complete && !omitted ? marks.reduce((sum, row) => sum + row.total, 0) : null, possible: complete && !omitted ? marks.reduce((sum, row) => sum + row.maximum, 0) : null }];
   }));
   const scale = configured.practiceIndex.maximum - configured.practiceIndex.minimum;
   const profiles = Object.fromEntries(Object.entries(configured.profiles).map(([name, profile]) => {
@@ -133,13 +149,14 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
   const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid&&!row.excluded)||
     recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid&&!row.excluded);
-  if(publicationHeld||hideIncomplete)for(const profile of Object.values(profiles)){
+  if(publicationHeld||(!provisional && hideIncomplete))for(const profile of Object.values(profiles)){
     Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
     if(hideIncomplete){delete profile.weightedFraction;delete profile.weightedFractionRange;delete profile.low;delete profile.high;}
   }
   return { version: VERSION, assessmentVersion: state.assessment?.version || null, snapshotHash: state.assessment?.snapshotHash || null,
     paperHash: state.paperHash, assessmentType: 'Provisional IPT practice assessment', calibrated: false, official: false,
-    ready: !publicationHeld && rows.length === 65 && rows.every(row => row.valid || row.excluded) && Object.values(groups).every(group => group.complete),
+    ...(provisional ? {provisional:true} : {}),
+    ready: !publicationHeld && rows.length === 65 && (provisional || rows.every(row => row.valid || row.excluded)) && Object.values(groups).every(group => group.complete),
     assessedCount: rows.filter(row => row.valid).length, excludedCount:rows.filter(row => row.excluded).length, partialCount:rows.filter(row => row.valid && row.result.partialDelivery === COMPLETION_POLICY).length,
     accountedCount:rows.filter(row => row.valid || row.excluded).length, expectedCount: 65,
     weightingVersion: configured.version, practiceIndexPolicy: configured.practiceIndex, groups, profiles,
@@ -148,4 +165,4 @@ function aggregate(paper, state, {ignorePublication=false}={}) {
 function aggregateByPaper(paper,state,options){
   return paper.module==='listening'?require('../listening-mock/aggregation').aggregate(paper,state,options):aggregate(paper,state,options);
 }
-module.exports = { VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, deliveryOffsets, aggregate:aggregateByPaper };
+module.exports = { provisionalReport, provisionalMarks, VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, deliveryOffsets, aggregate:aggregateByPaper };

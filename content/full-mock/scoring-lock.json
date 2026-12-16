@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "ca914eda07784017bbd9a78c73459ff3c7d81674",
+  "baseCommit": "d7542f94bd41214225c25044ee31262a3ee60b01",
   "checkedAt": "2026-12-16",
   "scope": "Pin holistic delivery 2B for new speaking responses. Preserve earlier scoring policies on saved attempts.",
   "snapshot": {
@@ -124,7 +124,7 @@
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
-        "sha256": "51fdeefbaee685f6ef20fe920833907ac0ad0a58280a64255bb356f85e99c7cb",
+        "sha256": "202284b5717c2c0e1e9f772c5bf98daa093dec2b5b0da21ea1dba8cf036bd6f9",
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
@@ -148,11 +148,11 @@
         "version": null
       },
       "full-mock/delivery-reassessment.js": {
-        "sha256": "3f19eede4d2558fb7ef5a531d469e87475d334bb66aff7eabcb5c3e4a4bc3db1",
+        "sha256": "3b8c1767c025dd19b18743466814a15209470d04afbf6d55c0e1582ffaf29cac",
         "version": null
       },
       "full-mock/exclusions.js": {
-        "sha256": "7d794b96f87eb6c1a5170f94d9cdebb246b88a6c5868092fb0ddfd928ae0e7aa",
+        "sha256": "1bfd8cd023a1edc939ee41ddcf38e1b6ed3de55e5996fd762eee3c77874b27c9",
         "version": null
       },
       "full-mock/independent-recovery.js": {
@@ -176,7 +176,7 @@
         "version": "full-mock-recording-2026-10-29.2"
       },
       "full-mock/report.js": {
-        "sha256": "612d86a9de3dbc73752842a384dcf0c74a486a2bc584f969028fc75ed246be2f",
+        "sha256": "ad52a172c4344d19843c31aedb0c38c2ca60c5982765a3cdb7f919f11c551e7f",
         "version": "full-mock-report-2026-10-29.1"
       },
       "full-mock/rubrics.js": {
@@ -196,7 +196,7 @@
         "version": "gpt-delivery-2026-10-25.1"
       },
       "listening-mock/aggregation.js": {
-        "sha256": "ee650e0eec3fb35bb0fed542638eb711a3869dad309e8f28e3215f4218cb365c",
+        "sha256": "361ec6583e72fa354d30bc56db12f0657521f6736de1fe154036a86f48ade220",
         "version": null
       },
       "listening-scoring.js": {

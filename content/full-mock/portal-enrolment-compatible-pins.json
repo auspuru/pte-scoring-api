@@ -1,13 +1,13 @@
 [
   {
-    "previousDigest": "246ae3df27b5f4a030b8a72da5862f53457d1c6aa78582bf22e112a97ddcc8fb",
+    "previousDigest": "cb615881234669e9a42e79986a6f6040a6d4e3b43aaa563ed4de758f059043ac",
     "previousFiles": {
       "azure-continuous-delivery.js": {
         "sha256": "9e2cf2f879f87b8b7fea1eb094dcc99c509046095d4b39ddec622370764eee79",
         "version": null
       },
       "full-mock/aggregation.js": {
-        "sha256": "e38f9b96bf18ec11d13fc36d51907413c2b893dd07596a92dc829c9b702bfe3d",
+        "sha256": "1b69e6ea086ef689ccecd4fb265bf8a191f1fc1ba1c2a62872274de2577a007b",
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/intonation-aggregate.js": {
@@ -15,7 +15,7 @@
         "version": "holistic-delivery-v3"
       },
       "listening-mock/aggregation.js": {
-        "sha256": "8fd64308f28a7b42ce9502eb4e6aac14af122dd44902b9ed2bdf66e4cf59a40a",
+        "sha256": "8466c4466d6fa9116b213fdcca0a9502ca31144f4455a0b729f7a11f182d9307",
         "version": null
       },
       "speaking-delivery.js": {
@@ -29,11 +29,43 @@
     },
     "currentFiles": {
       "azure-continuous-delivery.js": "626d8c3de210a231d4eb02a79ded9f37040c37a079b6b155671e6547c8e69d9a",
-      "full-mock/aggregation.js": "51fdeefbaee685f6ef20fe920833907ac0ad0a58280a64255bb356f85e99c7cb",
+      "full-mock/aggregation.js": "202284b5717c2c0e1e9f772c5bf98daa093dec2b5b0da21ea1dba8cf036bd6f9",
       "full-mock/intonation-aggregate.js": "894017a5b1f4ff116f596dd68ac554c6f6926c2586a83fcca02ff1c7d5a9964f",
-      "listening-mock/aggregation.js": "ee650e0eec3fb35bb0fed542638eb711a3869dad309e8f28e3215f4218cb365c",
+      "listening-mock/aggregation.js": "361ec6583e72fa354d30bc56db12f0657521f6736de1fe154036a86f48ade220",
       "speaking-delivery.js": "b416de8a3fe36d28c74a972f05a4d74c1b2860eced44ffa817234bfb6dbfd32f",
       "speaking-intonation.js": "801151827498aa3b4a799f4581e61c4ea3c171a0980fb3b2b4a63be9ed01ee45"
+    }
+  },
+  {
+    "previousDigest": "246ae3df27b5f4a030b8a72da5862f53457d1c6aa78582bf22e112a97ddcc8fb",
+    "previousFiles": {
+      "full-mock/aggregation.js": {
+        "sha256": "e38f9b96bf18ec11d13fc36d51907413c2b893dd07596a92dc829c9b702bfe3d",
+        "version": "full-mock-aggregation-2026-10-29.1"
+      },
+      "full-mock/delivery-reassessment.js": {
+        "sha256": "3f19eede4d2558fb7ef5a531d469e87475d334bb66aff7eabcb5c3e4a4bc3db1",
+        "version": null
+      },
+      "full-mock/exclusions.js": {
+        "sha256": "7d794b96f87eb6c1a5170f94d9cdebb246b88a6c5868092fb0ddfd928ae0e7aa",
+        "version": null
+      },
+      "full-mock/report.js": {
+        "sha256": "612d86a9de3dbc73752842a384dcf0c74a486a2bc584f969028fc75ed246be2f",
+        "version": "full-mock-report-2026-10-29.1"
+      },
+      "listening-mock/aggregation.js": {
+        "sha256": "8fd64308f28a7b42ce9502eb4e6aac14af122dd44902b9ed2bdf66e4cf59a40a",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "full-mock/aggregation.js": "1b69e6ea086ef689ccecd4fb265bf8a191f1fc1ba1c2a62872274de2577a007b",
+      "full-mock/delivery-reassessment.js": "3b8c1767c025dd19b18743466814a15209470d04afbf6d55c0e1582ffaf29cac",
+      "full-mock/exclusions.js": "1bfd8cd023a1edc939ee41ddcf38e1b6ed3de55e5996fd762eee3c77874b27c9",
+      "full-mock/report.js": "ad52a172c4344d19843c31aedb0c38c2ca60c5982765a3cdb7f919f11c551e7f",
+      "listening-mock/aggregation.js": "8466c4466d6fa9116b213fdcca0a9502ca31144f4455a0b729f7a11f182d9307"
     }
   },
   {

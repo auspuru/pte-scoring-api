@@ -246,6 +246,7 @@ function metadata(paper, state, at) {
     completedCount:state.responses.slice(1).filter(row => row.sealed).length, expectedCount:paper.questions.length, mediaPending:pendingMedia(state) };
 }
 function statusFor(state, result) {
+  if (result.provisional) return 'provisional';
   if(require('../mock-result-review').held(state))return 'awaiting-instructor';
   return state.assessment?.displayStatus || (state.assessment?.status === 'needs-attention' && state.assessment.recovery?.status === 'scheduled' ? 'processing' : null) || (result.ready ? 'complete' : state.assessment?.status === 'complete' ? 'needs-attention' : state.assessment?.status) || 'not-requested';
 }
@@ -268,8 +269,8 @@ function assessmentProgress(state,result,at) {
 function summary(paper, state, at = Date.now()) {
   const common = metadata(paper, state, at);
   if (state.status !== 'submitted') return { ...common, section:TASKS.find(task => task.type === state.responses[state.index]?.type)?.section || 'introduction' };
-  const result = aggregate(paper, state);
-  return { ...common, ...assessmentProgress(state,result,at), ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
+  const result = aggregate(paper, state, {studentReportAt:at});
+  return { ...common, ...assessmentProgress(state,result,at), ...(result.provisional ? {provisional:true} : {}), ready:result.ready, assessmentStatus:statusFor(state, result), assessedCount:result.assessedCount, excludedCount:result.excludedCount, partialCount:result.partialCount,
     calibrated:false, official:false, profiles:Object.fromEntries(Object.entries(reportProfiles(paper, state, result)).map(([key, profile]) => [key, { status:profile.status, practiceIndex:profile.practiceIndex, practiceIndexRange:profile.practiceIndexRange }])) };
 }
 function scoreChanges(paper,state,strictAzure) {
@@ -300,7 +301,7 @@ function scoreChanges(paper,state,strictAzure) {
   }).filter(op=>op.changes.length);
 }
 function buildReport(paper, state, at = Date.now()) {
-  const result = aggregate(paper, state); // Enforces submission, paper and snapshot integrity.
+  const result = aggregate(paper, state, {studentReportAt:at}); // Enforces submission, paper and snapshot integrity.
   const swtSnapshotVersion = state.assessment?.snapshot?.scoringSources?.files?.['swt-scoring-policy.js']?.version;
   const strictAzure = state.assessment?.snapshot?.scoringSources?.files?.['speaking-delivery.js']?.version === STRICT_VERSION
     || require('../speaking-delivery').prosodyPolicy(state.assessment?.snapshot?.configuration?.delivery?.version);
@@ -332,7 +333,7 @@ function buildReport(paper, state, at = Date.now()) {
       answer:structuredClone(response.answer), responseReason:clean(response.reason, 80), transcript:transcription, recordings,
       ...(replaySegment ? {replaySegment} : {}),
       recovered:state.recoveries.filter(row => row.itemToken === response.token).map(row => ({ answer:structuredClone(row.answer), receivedAt:row.receivedAt, status:'needs-review' })),
-      assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
+      assessment:marks.status === 'assessed' ? { code:'assessed', label:marks.unavailableTraits?.length?'Assessed · some marks unavailable':'Assessed' } : marks.status === 'excluded' ? { code:marks.exclusion.reason, label:['automatic-recovery-exhausted','assessment-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · assessment unavailable' : ['recording-missing','recording-incomplete'].includes(marks.exclusion.reason)?'Excluded · recording unavailable':['instructor-recording-exclusion','instructor-delivery-exclusion','instructor-transcription-exclusion','instructor-review-unavailable'].includes(marks.exclusion.reason) ? 'Excluded · instructor request' : 'Excluded · unusable audio', action:marks.exclusion.note } : reasonFor(job, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state)),
       feedback:{
         ...feedbackFor(q, response, job, marks, trusted, state.assessment?.recovery?.status === 'scheduled',require('./aggregation').needsAllQuestions(state),strictAzureItem),
         ...(trusted && !publicationHeld && hasImageFeedback(q, job, marks) ? {imageFeedbackAvailable:true} : {}),
@@ -360,7 +361,7 @@ function buildReport(paper, state, at = Date.now()) {
     recoveredEvidenceCount:state.recoveries.length, scoreChanges:scoreChanges(paper,state,strictAzure), groups, items, priorities, impactFeedback,
     interpretation:{ label:'Provisional', calibration:'Not yet calibrated', description:'These are IPT practice indices out of 90. They are not official Pearson scores or predictions of an exam result.',
       overall:'Overall is calculated directly from task contributions, independently of the four skill indices. Its range preserves three weights published as <1%; it is not an exam-score confidence interval.',
-      incomplete:require('./aggregation').availableMarks(state)?'Scores use the available assessed marks. Unavailable traits and excluded questions do not count in the score calculation. A Full Mock score is unavailable when an entire task contributing to that score has no verified marks.':'The report is complete when every response has a verified assessment or an explicit instructor exclusion. Excluded recordings are noted and removed from the scoring denominator. Required missing assessments keep the affected indices pending.' } };
+      incomplete:result.provisional ? 'Pending answers count as zero until assessed. Excluded questions do not count. Scores update as verified marks arrive.' : require('./aggregation').availableMarks(state)?'Scores use the available assessed marks. Unavailable traits and excluded questions do not count in the score calculation. A Full Mock score is unavailable when an entire task contributing to that score has no verified marks.':'The report is complete when every response has a verified assessment or an explicit instructor exclusion. Excluded recordings are noted and removed from the scoring denominator. Required missing assessments keep the affected indices pending.' } };
 }
 function reviewItem(paper, state, questionId) {
   if (state.status !== 'submitted') throw fail('Submit the test before reviewing its media.');

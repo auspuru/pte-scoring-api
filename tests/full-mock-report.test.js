@@ -43,13 +43,13 @@ test('Submitted report projects all 65 answers and 22 rubrics, retains native fe
 test('Incomplete, stale and review-only assessments keep affected indices pending and cannot become weaknesses', () => {
   const state = complete(), essay = paper.questions.find(row => row.question.type === 'essay'), job = state.assessment.items[essay.id];
   job.status = 'failed'; job.reason = 'provider key SECRET'; state.assessment.status = 'needs-attention';
-  let report = reports.buildReport(paper, state); assert.equal(report.ready, false); assert.equal(report.profiles.writing.practiceIndex, null); assert.equal(report.profiles.speaking.practiceIndex, 90);
+  let report = reports.buildReport(paper, state, state.submittedAt); assert.equal(report.ready, false); assert.equal(report.profiles.writing.practiceIndex, null); assert.equal(report.profiles.speaking.practiceIndex, 90);
   assert.equal(report.priorities.length, 0); assert.equal(report.retryAvailable, true); assert.equal(report.items.find(row => row.id === essay.id).total, undefined); assert(!JSON.stringify(report).includes('SECRET'));
   const first = state.assessment.items[paper.questions[0].id]; first.inputHash = 'stale'; first.stages = { transcription:{ status:'complete', value:'Stale transcript' } };
-  report = reports.buildReport(paper, state); assert.equal(report.items[0].transcript, ''); assert.equal(report.items[0].feedback.criteria.length, 0);
+  report = reports.buildReport(paper, state, state.submittedAt); assert.equal(report.items[0].transcript, ''); assert.equal(report.items[0].feedback.criteria.length, 0);
   first.inputHash = inputHash(state.responses[1]); first.status = 'pending'; first.reason = 'late-recording'; delete first.result;
   job.status = 'assessed'; delete job.reason;
-  report = reports.buildReport(paper, state); assert.equal(report.items[0].assessment.label, 'Recording needs recovery'); assert.equal(report.retryAvailable, false);
+  report = reports.buildReport(paper, state, state.submittedAt); assert.equal(report.items[0].assessment.label, 'Recording needs recovery'); assert.equal(report.retryAvailable, false);
 });
 test('A published fresh Speaking assessment shows its Content change in the student report', () => {
   const state = complete();
@@ -415,6 +415,9 @@ test('Full Mock clip replay lazily resolves the selected private player and shar
   const [audio, same] = await Promise.all([resolveAudio(link.dataset.speakingReplay), resolveAudio(link.dataset.speakingReplay)]);
   assert.equal(audio, f.document.getElementById(link.dataset.speakingReplay).querySelector('audio'));
   assert.equal(same, audio);
+  const download = audio.parentElement.querySelector('a[download]');
+  assert.equal(download.href, audio.src);
+  assert.equal(download.download, 'full-mock-q1-part1.wav');
   assert.equal(await resolveAudio(link.dataset.speakingReplay), audio);
   assert.equal(recordingRequests().length, 1);
   assert.equal(recordingRequests()[0].init.headers['x-session-token'], 'alice');
@@ -449,9 +452,9 @@ test('Delayed review media cannot attach after switching questions, leaving the 
 test('Scheduled recovery displays pending feedback without asking the student to submit again',()=>{
  const state=complete(),id=paper.questions[0].id;state.assessment.status='needs-attention';state.assessment.recovery={status:'scheduled',retries:0,nextAt:30000};
  Object.assign(state.assessment.items[id],{status:'failed',result:{status:'failed',reason:'content-unavailable'}});
- const report=reports.buildReport(paper,state);assert.equal(report.ready,false);assert.equal(report.retryAvailable,false);assert.equal(report.assessmentStatus,'processing');
+ const report=reports.buildReport(paper,state,state.submittedAt);assert.equal(report.ready,false);assert.equal(report.retryAvailable,false);assert.equal(report.assessmentStatus,'processing');
  assert.equal(report.items[0].assessment.label,'Assessment pending');assert.match(report.items[0].feedback.overview,/automatically/);
- state.assessment.recovery.status='exhausted';assert.equal(reports.buildReport(paper,state).retryAvailable,true);
+ state.assessment.recovery.status='exhausted';assert.equal(reports.buildReport(paper,state,state.submittedAt).retryAvailable,true);
 });
 
 test('SWT report projects validated coaching from saved native results without exposing provider payloads',()=>{
@@ -520,4 +523,22 @@ test('New Full Mock scoring freezes PronScore and prosody and reports converted 
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
   const old=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(historical.assessment.snapshot,pins);
   assert.doesNotThrow(()=>engine.validate(complete(old)));
+});
+
+test('Pending tasks contribute zero after 20 minutes and the practice scale retains its minimum', () => {
+  const state = complete(), deadline = state.submittedAt + 20 * 60 * 1000;
+  const essay = paper.questions.find(q => q.question.type === 'essay');
+  delete state.assessment.items[essay.id];
+  const partial = reports.buildReport(paper, state, deadline);
+  assert.equal(partial.provisional, true);
+  assert(partial.profiles.writing.practiceIndex < 90);
+  assert.equal(partial.groups.find(g => g.type === 'essay').earned, 0);
+  state.assessment.items = {};
+  const empty = reports.buildReport(paper, state, deadline);
+  assert.equal(empty.ready, true);
+  assert.equal(empty.pendingCount, 65);
+  for (const profile of Object.values(empty.profiles)) {
+    assert.equal(profile.status, 'complete');
+    assert.deepEqual(profile.practiceIndexRange, {low:10,high:10});
+  }
 });

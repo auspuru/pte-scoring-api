@@ -574,6 +574,7 @@ test('Listening history refreshes submitted scores read-only and stops once publ
         route === '/attempts' ? [{...saved},{...saved,id:'finished',ready:true,profiles:{listening:{status:'complete',practiceIndex:60}}},
           {...saved,id:'active',status:'active'}] :
         reads.length === 4 ? {...saved,assessmentStatus:'needs-attention'} :
+        reads.length === 5 ? {...saved,ready:true,provisional:true,profiles:{listening:{status:'complete',practiceIndex:71}}} :
         {...saved,ready:true,excludedCount:2,profiles:{listening:{status:'complete',practiceIndex:76}}};
       return {ok:true,json:async()=>data};
     }};
@@ -586,12 +587,17 @@ test('Listening history refreshes submitted scores read-only and stops once publ
   assert.equal(delay,60000);
   const tick = next; next = null;
   await tick();
+  assert.match(list.textContent,/Provisional/);
+  assert.match(list.textContent,/71/);
+  const finish = next; next = null;
+  await finish();
+  assert.doesNotMatch(list.textContent,/Provisional/);
   assert.match(list.textContent,/76/);
   assert.match(list.textContent,/Partial assessment/);
   assert.match(list.textContent,/60/);
   assert.match(list.textContent,/In progress/);
   assert.equal(next,null);
-  assert.deepEqual(reads.slice(3),Array(2).fill(['GET','/attempts/saved/summary']));
+  assert.deepEqual(reads.slice(3),Array(3).fill(['GET','/attempts/saved/summary']));
   reads = [];
   await controller.open({historyOnly:true});
   const stale = next;
