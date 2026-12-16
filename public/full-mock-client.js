@@ -418,6 +418,16 @@
           if (kind === 'image') { node.className = 'fm-image'; node.alt = 'Question visual'; }
           else { node.controls = true; node.preload = 'metadata'; node.setAttribute('aria-label', kind === 'recording' ? 'Your saved recording' : 'Question audio'); }
           target.replaceChildren(node); button.textContent = kind === 'image' ? 'Question image loaded' : 'Audio ready below';
+          if (kind === 'recording') {
+            const part = item.recordings.find(row => row.id === segment);
+            const extension = {'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/wav':'wav', 'audio/mpeg':'mp3', 'audio/ogg':'ogg'}[blob.type.split(';')[0]];
+            const link = doc.createElement('a');
+            link.className = 'portal-button';
+            link.href = url;
+            link.download = 'full-mock-q' + item.number + '-part' + part.number + (extension ? '.' + extension : '');
+            link.textContent = 'Download original recording';
+            target.appendChild(link);
+          }
           if (kind === 'recording' && env.MockSpeechFeedback && !item.recordings.find(row => row.id === segment)?.reviewRequired) {
             const intonation = doc.createElement('p');
             intonation.setAttribute('role', 'status');

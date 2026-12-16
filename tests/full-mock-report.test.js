@@ -415,6 +415,9 @@ test('Full Mock clip replay lazily resolves the selected private player and shar
   const [audio, same] = await Promise.all([resolveAudio(link.dataset.speakingReplay), resolveAudio(link.dataset.speakingReplay)]);
   assert.equal(audio, f.document.getElementById(link.dataset.speakingReplay).querySelector('audio'));
   assert.equal(same, audio);
+  const download = audio.parentElement.querySelector('a[download]');
+  assert.equal(download.href, audio.src);
+  assert.equal(download.download, 'full-mock-q1-part1.wav');
   assert.equal(await resolveAudio(link.dataset.speakingReplay), audio);
   assert.equal(recordingRequests().length, 1);
   assert.equal(recordingRequests()[0].init.headers['x-session-token'], 'alice');

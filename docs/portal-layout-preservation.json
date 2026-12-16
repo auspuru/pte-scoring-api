@@ -1241,9 +1241,9 @@
     }
   },
   "listeningReportRefresh": {
-    "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments.",
+    "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments. Saved Full Mock recordings can also be downloaded from the existing private review player.",
     "files": {
-      "public/full-mock-client.js": "860ccb6aadb378a52d8dae4114c60622476dd35cee746e4a78831d4da1ea6a6f"
+      "public/full-mock-client.js": "974e913812fca683a8b9b0e828e05485655ecc6a02343a84ab3e2a910fac6f2b"
     }
   },
   "intonationShadow": {
