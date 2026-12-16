@@ -220,6 +220,7 @@ test('Selected assessed and pending recordings leave scoring together without de
   const {state}=await f.store.get(owner,f.id);
   const report=require('../full-mock/report').buildReport(paper,state);
   assert.equal(report.items.find(row=>row.id===first.id).exclusion.note,body.note);
+  assert.equal(report.items.find(row=>row.id===first.id).assessment.label,'Excluded · instructor request');
   assert.equal(aggregate(paper,state).groups.asq.possible,(aggregate(paper,state).groups.asq.count-3)*state.assessment.items[first.id].result.maximum);
   assert.equal(f.calls(),0);
 });
@@ -248,5 +249,10 @@ test('All 32 saved speaking answers can be selected from an already completed Fu
   const report=require('../full-mock/report').buildReport(paper,(await f.store.get(owner,f.id)).state);
   assert.equal(report.profiles.speaking.status,'unavailable');
   assert.equal(report.profiles.reading.status,'complete');
+  const {state}=await f.store.get(owner,f.id);
+  delete state.assessment.items[paper.questions.at(-1).id];
+  const provisional=require('../full-mock/report').buildReport(paper,state,state.submittedAt+20*60*1000);
+  assert.equal(provisional.provisional,true);
+  assert.equal(provisional.profiles.speaking.status,'unavailable');
   assert.equal(f.calls(),0);
 });
