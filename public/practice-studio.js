@@ -28,35 +28,73 @@
   }
   // Pearson's July 2025 Writing concordance supplies the skill thresholds.
   // Per-task targets and rubric advice are IPT coaching guidance.
-  function writingTargets(task) {
+  function writingTargets(task, mark, maximum) {
     const advice = {
       swt: [
         'Write one complete sentence that states the main idea.',
         'Connect the main idea to a relevant detail in your own wording.',
-        '7/9 · Content 3/4 or higher. Connect the main idea to essential support.',
-        '8/9 · Content 4/4. Preserve the key relationships and qualifications concisely.'
+        'Content 3/4 or higher. Connect the main idea to essential support.',
+        'Content 4/4. Preserve the key relationships and qualifications concisely.'
       ],
       essay: [
         'Answer the question with a clear position and a relevant idea.',
         'Organise your ideas into paragraphs and explain your reasons.',
-        '19/26 · Content 4/6 or higher. Answer every part and develop a relevant reason.',
-        '23/26 · Content 5/6 or higher. Develop each part with specific reasoning or examples.'
+        'Content 4/6 or higher. Answer every part and develop a relevant reason.',
+        'Content 5/6 and coherence 5/6 or higher. Develop each part with specific reasoning or examples.'
+      ],
+      wfd: [
+        'Listen for the key words and spell them accurately.',
+        'Keep the words in order and check short words such as articles.',
+        'Write at least 75% of the words correctly and in order.',
+        'Write at least 90% of the words correctly and in order.'
       ],
       sst: [
         'Identify the main message of the recording.',
         'Summarise the main message and a relevant supporting detail.',
-        '8/12 · Content 3/4 or higher. Connect the main message to accurate support.',
-        '10/12 · Content 4/4. Convey the essential links, conclusion and scope accurately.'
+        'Content 3/4 or higher. Connect the main message to accurate support.',
+        'Content 4/4. Convey the essential links, conclusion and scope accurately.'
       ]
     };
     if (!Object.hasOwn(advice,task)) return '';
     const goals = [29,51,69,85];
-    return '<details class="ipt-writing-goals"><summary>Aim for at least this score on this task · '
-      + goals.map((goal,i)=>'<span style="display:inline-block">Band '+(5+i)+' · Writing '+goal+' → '+goal+'/90</span>').join(' · ')
-      + '</summary>'
-      + '<div class="ipt-writing-goals-body"><p>For your IELTS Academic band goal, aim for at least the corresponding IPT practice score on this task.</p>'
-      + goals.map((goal,i)=>'<p><strong>Band '+(5+i)+' · Writing '+goal+' → Aim for '+goal+'/90</strong><br>'+advice[task][i]+'</p>').join('')
-      + '<p>These are practice targets. Your full Writing score depends on all Writing tasks.</p></div></details>';
+    const [name,max,low,high]={
+      swt:['SWT',9,7,8],essay:['essay',26,19,23],sst:['SST',12,8,10],
+      wfd:['WFD',maximum,75,90]
+    }[task];
+    const dictation=task==='wfd';
+    const confirmed=Number.isInteger(max) && max>0 && Number.isFinite(mark) && mark>=0 && mark<=max;
+    const floors=[null,null,low,high];
+    const threshold=i=>dictation ? Math.ceil(floors[i]*max/100) : floors[i];
+    const minimum=floors.map((value,i)=>value && (dictation && !confirmed ? value+'%' : threshold(i)+'/'+max));
+    const met=confirmed && (mark>=threshold(3) ? 8 : mark>=threshold(2) ? 7 : null);
+    return '<div class="ipt-writing-goals" role="group" aria-label="IELTS Academic Writing bands and IPT practice targets">'
+      + '<div class="ipt-goal-row"><div class="ipt-goal-title">'
+      + '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>'
+      + '<span>Practice targets<small>Select a band</small></span></div>'
+      + goals.map((goal,i)=>{
+        const threshold=minimum[i];
+        const label=threshold ? ', '+name+' minimum '+threshold : '';
+        return '<button type="button" class="ipt-goal" aria-expanded="false" aria-label="Band '+(5+i)+', Writing target '+goal+' out of 90'+label+'. Practice guidance">'
+          + '<span>Band '+(5+i)+'</span><strong>'+goal+'<small>/90</small></strong>'
+          + (threshold ? '<span class="ipt-min">'+threshold+' min</span>' : '')+'</button>';
+      }).join('')
+      + '</div>'
+      + (met ? '<div class="ipt-min-met">Band '+met+' '+name+' minimum met · '+mark+'/'+max+'</div>' : '')
+      + advice[task].map((tip,i)=>{
+        const goalText=minimum[i] && !dictation ? 'Minimum '+minimum[i]+'. '+tip : tip;
+        return '<div class="ipt-goal-tip" hidden><b>Writing '+goals[i]+'</b> · '+goalText+'</div>';
+      }).join('')
+      + '</div>';
+  }
+  function toggleGoal(button) {
+    const panel=button.closest('.ipt-writing-goals');
+    const tips=panel.querySelectorAll('.ipt-goal-tip');
+    const open=button.getAttribute('aria-expanded') !== 'true';
+    panel.querySelectorAll('.ipt-goal').forEach((item,i)=>{
+      const active=open && item===button;
+      item.setAttribute('aria-expanded',String(active));
+      tips[i].hidden=!active;
+    });
   }
   function feedbackScore({mark, estimate, status} = {}) {
     return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
@@ -75,6 +113,8 @@
       node.innerHTML = navigation(node.dataset.studioNavigation, node.dataset.studioActive);
     });
     doc.addEventListener?.('click', event => {
+      const goal = event.target.closest?.('button.ipt-goal');
+      if (goal?.classList?.contains('ipt-goal')) return toggleGoal(goal);
       const button = event.target.closest?.('button[data-studio-route]');
       if (!button || button.disabled || !routes.has(button.dataset.studioRoute)) return;
       const switcher = button.closest?.('.practice-studio-switcher');
@@ -83,6 +123,8 @@
     });
     doc.addEventListener?.('keydown', event => {
       if (event.key !== 'Escape') return;
+      const goal = event.target.closest?.('.ipt-writing-goals')?.querySelector?.('.ipt-goal[aria-expanded="true"]');
+      if (goal?.classList?.contains('ipt-goal')) { toggleGoal(goal); goal.focus(); return; }
       const switcher = event.target.closest?.('.practice-studio-switcher[open]');
       if (!switcher) return;
       switcher.open = false;

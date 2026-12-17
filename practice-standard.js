@@ -16,7 +16,11 @@ function place(task,estimate,raw,content,core,developed,reason) {
   const minimum = developed && raw>=high && content>=cHigh ? 85 :
     core && raw>=low && content>=cLow ? 69 : 1;
   const maximum = minimum===85 ? 90 : minimum===69 ? 84 : 68;
-  const display = Math.max(minimum,Math.min(maximum,estimate));
+  // Full diagnostic marks plus corroborated high-band evidence can close the
+  // last four points for any summary. Never inspect authorship or a sample key.
+  const completeSummary = (task==='swt'||task==='sst') && minimum===85 &&
+    raw===max && content===cap && estimate>=86;
+  const display = completeSummary ? 90 : Math.max(minimum,Math.min(maximum,estimate));
   if (Math.abs(display-estimate)>4) return review('The estimate and the supported standard differ by more than four points. '+reason);
   return {status:'ready',display,earned_standard:minimum===1?'below 69':minimum,reason};
 }

@@ -95,7 +95,7 @@ test('Essay optional panels preserve the saved response, word counter and scorin
     PRACTICE_TIMER_LIMIT_MIN:20,escapeHtml:s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),practiceSampleBand:v=>v};
   vm.createContext(context); vm.runInContext(source.slice(start,end),context);
   const html=context.writeView(), panels=[...html.matchAll(/<details\b[^>]*>[\s\S]*?<\/details>/g)].map(m=>m[0]);
-  assert.equal(panels.length,3); assert(panels.some(p=>p.includes("ipt-writing-goals")));
+  assert.equal(panels.length,2); assert(html.includes("ipt-writing-goals"));
   assert(panels.every(p=>!/<details[^>]*\bopen\b/.test(p)));
   assert(panels.some(p=>p.includes('id="practiceSampleBand"')));
   assert(panels.some(p=>p.includes('id="practiceTemplateOverlapGuidance"')));

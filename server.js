@@ -23,6 +23,7 @@ const AccountProgress = require('./public/account-progress');
 const { createJudgmentService } = require('./swt-judgment-service');
 const { createResponseExamplesProvider, createResponseExamplesService, createResponseExamplesHandler } = require('./swt-response-examples');
 const { studentPassage, fallbackSample } = require('./swt-reference');
+const practicePassage = stored => require('./practice-summary-examples').written(studentPassage(stored));
 const { sortSwtPassages, IMPORT_BATCH } = require('./swt-repeat-ranking');
 const { installSwtExamReports } = require('./swt-exam-reports');
 const { repairMissingSwtSamples } = require('./swt-sample-backfill');
@@ -3966,7 +3967,7 @@ app.post('/api/admin/vocab/extras', requireAdmin, async (req, res) => {
 app.get('/api/passages', async (req, res) => {
   try {
     const all = await PassageAPI.readAll();
-    res.json({ passages: predictionFirst(all).map(studentPassage), count: all.length });
+    res.json({ passages: predictionFirst(all).map(practicePassage), count: all.length });
   } catch (e) {
     console.error('Read passages failed:', e.message);
     res.status(500).json({ error: 'Failed to load passages', details: e.message });
@@ -3977,7 +3978,7 @@ app.get('/api/passages/:id', async (req, res) => {
   try {
     const p = await PassageAPI.getById(req.params.id);
     if (!p) return res.status(404).json({ error: 'Passage not found' });
-    res.json(studentPassage(p));
+    res.json(practicePassage(p));
   } catch (e) { res.status(500).json({ error: 'Read failed', details: e.message }); }
 });
 
@@ -4633,7 +4634,7 @@ app.get('/api/swt/sample/:id', async (req, res) => {
   try {
     const stored = await PassageAPI.getById(req.params.id);
     if (!stored) return res.status(404).json({ error: 'Passage not found', sample: '' });
-    const p = studentPassage(stored);
+    const p = practicePassage(stored);
     res.json({ sample: p.teachingSample || p.sampleResponse || '',
       sampleNotes: p.teachingSample ? 'This example uses plain English to connect the main ideas.' : p.sampleNotes || '',
       passageHash: p.passageHash, scoring_version: POLICY_VERSION });
@@ -4648,7 +4649,7 @@ app.post('/api/swt/sample/:id', async (req, res) => {
   try {
     const stored = await PassageAPI.getById(req.params.id);
     if (!stored) return res.status(404).json({ error: 'Passage not found' });
-    const p = studentPassage(stored);
+    const p = practicePassage(stored);
     if (req.body?.passage !== undefined && p.text !== req.body.passage) {
       return res.status(409).json({status:'unavailable',note:'This passage version has its own example.'});
     }
@@ -4656,20 +4657,19 @@ app.post('/api/swt/sample/:id', async (req, res) => {
     const form = validateForm(sample);
     if (!sample || !form.valid) return res.json({ status: 'needs_revision', sample,
       note: 'This reference needs a form correction before it can be a full-score example.', scoring_version: POLICY_VERSION });
-    const raw = await judgeWrittenSummaryWithReview(sample, p.text, p.keyElements);
-    if (!raw) return res.json({ status: 'unavailable', sample,
-      note: 'The score check is unavailable. You can still use this example to study how the ideas connect.', scoring_version: POLICY_VERSION });
-    const judged = applyScoringPolicy(raw, sample, p.text);
-    const complete = raw.consistency_reviewed === true && !raw.review_unavailable && !judged.needs_semantic_review;
-    const verified = !judged.form_failure && judged.full_content_eligible && judged.grammar_score === 2 && judged.vocabulary_score === 2;
-    const repair = judged.form_failure?.reason || judged.summary_assessment?.next_step
-      || [...judged.grammar_annotations, ...judged.vocabulary_annotations].find(a => a.affects_score)?.meaning_effect
-      || judged.content_reason;
-    res.json({ status: !complete ? 'unavailable' : verified ? 'verified' : 'needs_revision',
-      sample, scoring_version: POLICY_VERSION,
-      note: !complete ? 'The score check is unavailable. You can still use this example to study how the ideas connect.'
-        : verified ? 'Full-score practice example. Clear wording and accurate links earn the marks.'
-        : 'The score check found room to improve. ' + String(repair || 'Check how the main ideas connect.').slice(0, 240) });
+    // Use the individual-practice handler without a student or a persistence key.
+    // The sample and passage are always resolved from the bank above.
+    const result = await gradePracticeSwt({body:{type:'swt',text:sample,prompt:p.text,keyPoints:p.keyElements || {}}},
+      {status(){return this;},json(value){return value;}});
+    const complete = result?.practiceStandard?.status === 'ready' && !result.score_provisional &&
+      !result.ai_feedback_degraded && Number.isInteger(result.item_score_90);
+    const verified = complete && result.raw_score===9 && result.item_score_90===90;
+    res.json({status: !complete ? 'unavailable' : verified ? 'verified' : 'needs_revision',
+      sample, scoring_version:POLICY_VERSION,
+      raw_score:result?.raw_score ?? null, item_score_90:complete ? result.item_score_90 : null,
+      note: !complete ? 'A verified practice score is unavailable for this example.'
+        : verified ? 'This example earned 9/9 and 90/90 in individual practice.'
+        : 'This example earned '+result.item_score_90+'/90. '+String(result.content_details?.practice_action || '').slice(0,240)});
   } catch (e) {
     res.status(503).json({ status: 'unavailable', error: 'Reference check unavailable. Please try again.' });
   }
@@ -5038,7 +5038,7 @@ function swtReviewAnnotations(annotations, text, labelOptional = false) {
 }
 
 // ═══ GRADING ROUTE ═══
-app.post('/api/grade', async (req, res) => {
+async function gradePracticeSwt(req, res) {
   try {
     let { text, type, prompt, keyPoints, userId } = req.body;
     const passageId = req.body.passageId;
@@ -5430,12 +5430,13 @@ app.post('/api/grade', async (req, res) => {
     // Keep legacy field empty in v19 — frontend no longer reads it
     result.thesaurus_candidates = [];
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     console.error('Grade error:', error);
     res.status(500).json({ error: 'Server error', details: error.message });
   }
-});
+}
+app.post('/api/grade', gradePracticeSwt);
 
 // Friendly config route (no secrets)
 app.get('/api/config', (req, res) => {

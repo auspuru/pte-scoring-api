@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "82067074d7e9c97c9ad387bbb6afa6db594a6bd7",
+  "baseCommit": "7d20b78342e76268cd92cc883e4493db61dd3c93",
   "checkedAt": "2026-12-17",
-  "scope": "Record Reading preparation and standalone Writing practice changes. Preserve frozen mock scores, grading and report calculations.",
+  "scope": "Standalone sample verification and display. Preserve mock grading, snapshots and reports.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -256,7 +256,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "29a040b2cf90d618dae6460c53219ba5342bf02fea0ace601d94295205ebad9d",
+        "sha256": "4ee35d450feea3ea3831a27904da3fdbad33102e6da205ede860c1f31bfa7d56",
         "version": null
       },
       "situation-content-policy-developed.js": {

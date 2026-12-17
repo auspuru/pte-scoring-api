@@ -499,16 +499,58 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
   }
 }
 
-/* A compact disclosure leaves the response and timer available during practice. */
-details.ipt-writing-goals {
-  box-sizing:border-box; width:100%; min-width:0; margin:4px 0 8px;
-  text-align:left; color:var(--ink,#183849); font:normal 14px/1.45 system-ui,sans-serif;
-  grid-column:1/-1; flex:none; overflow-wrap:anywhere;
+/* Standalone Writing. Size to the editor or report column, including split view. */
+.ipt-writing-goals {
+  container:writing-goals / inline-size;
+  box-sizing:border-box; width:100%; min-width:0; grid-column:1/-1; flex:none;
+  margin:5px 0 10px; text-align:left; color:#17364a; background:#f5f9fa;
+  border:1px solid #d9e5e8; border-radius:12px; font:normal 14px/1.4 system-ui,sans-serif;
 }
-details.ipt-writing-goals > summary {
-  cursor:pointer; font-weight:650; padding:6px 10px; border-radius:8px;
-  background:#e4f3ee; color:#164d41; white-space:normal;
+.ipt-goal-row { display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center; gap:4px; padding:4px }
+.ipt-goal-title { display:flex; align-items:center; gap:9px; padding:0 14px 0 9px; font-weight:650; font-size:13px }
+.ipt-goal-title svg { color:#0b7769 }
+.ipt-goal-title small { display:block; font-size:12px; color:#506578; font-weight:450 }
+.ipt-writing-goals button.ipt-goal {
+  appearance:none; box-sizing:border-box; margin:0; padding:5px 2px; width:100%; min-width:0;
+  min-height:46px; display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:1px 8px; color:#425d70; background:white; border:1px solid #dce7eb;
+  border-radius:8px; box-shadow:0 1px 2px #12364808; cursor:pointer;
+  font:550 12px/1.25 system-ui,sans-serif; text-transform:none; letter-spacing:normal;
+  touch-action:manipulation;
 }
-details.ipt-writing-goals > summary:focus-visible { outline:3px solid #277668; outline-offset:2px }
-.ipt-writing-goals-body { padding:0 10px; max-height:min(36vh,290px); overflow:auto }
-.ipt-writing-goals-body p { margin:8px 0; font-size:14px; line-height:1.45 }
+.ipt-goal-row .ipt-goal strong { font-size:17px; line-height:1.15; font-weight:700; color:#0a6359; font-variant-numeric:tabular-nums }
+.ipt-goal-row .ipt-goal small { font-weight:500; font-size:12px; color:#536a79 }
+@media (hover:hover) and (pointer:fine) {
+  .ipt-writing-goals button.ipt-goal:hover { border-color:#72ad9f; background:#edf8f4 }
+}
+#swtPane .ipt-writing-goals button.ipt-goal[aria-expanded="true"],
+.ipt-writing-goals button.ipt-goal[aria-expanded="true"] { background:#09685e; color:white; border-color:#09685e }
+.ipt-goal[aria-expanded="true"] :is(strong,small) { color:white }
+.ipt-writing-goals button.ipt-goal:focus-visible { outline:2px solid #125eac; outline-offset:1px }
+.ipt-goal-tip:not([hidden]) { padding:6px 13px 11px; font-size:14px; line-height:1.5; color:#294858; white-space:normal }
+.ipt-goal-tip[hidden] { display:none }
+@container writing-goals (max-width:590px) {
+  .ipt-goal-row { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .ipt-goal-title { grid-column:1/-1; padding:3px 5px; gap:6px }
+  .ipt-goal-title span { display:flex; flex:1; align-items:center; justify-content:space-between }
+  .ipt-goal-title svg { width:16px; height:16px }
+  .ipt-writing-goals button.ipt-goal { flex-direction:column; flex-wrap:nowrap }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ipt-writing-goals button.ipt-goal { transition:background-color 140ms ease-out,border-color 140ms ease-out,transform 120ms ease-out }
+  .ipt-writing-goals button.ipt-goal:active { transform:scale(.97) }
+  .ipt-goal-tip:not([hidden]) { animation:ipt-goal-in 160ms cubic-bezier(.23,1,.32,1) }
+  @keyframes ipt-goal-in { from {opacity:0;transform:translateY(-3px)} }
+}
+/* Keep each band label on one line inside the Listening player's button theme. */
+.ipt-writing-goals .ipt-goal-row button.ipt-goal { padding:5px 2px !important; min-width:0; }
+.ipt-writing-goals .ipt-goal-row button.ipt-goal > span { white-space:nowrap; font:550 12px/1.25 system-ui,sans-serif }
+.ipt-writing-goals .ipt-goal-row button.ipt-goal > .ipt-min {
+  flex-basis:100%; font-size:11px; font-weight:600; text-align:center;
+}
+.ipt-goal-row { align-items:stretch }
+.ipt-goal-row .ipt-goal { align-content:center }
+.ipt-min-met { padding:4px 12px 9px; color:#09685e; font-weight:650; font-size:13px }
+@container writing-goals (max-width:590px) {
+  .ipt-writing-goals .ipt-goal-row button.ipt-goal > .ipt-min { flex-basis:auto }
+}
