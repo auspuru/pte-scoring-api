@@ -1195,6 +1195,7 @@
       const repeatReview=reviewing&&q.type==='rs'&&!!r;
       const number=questionNumber(attempt.questionId,q.type);
       const title=q.type==='rs'?'':q.title;
+      const visual = !reviewing && globalThis.examVisual?.(q);
       const examPanel=!reviewing
         ? '<section class="speaking-card speaking-exam-panel">'
           +'<div class="speaking-exam-status"><div><span class="speaking-kicker">'+modeName(modeOf(attempt))+'</span><span id="speaking-phase" role="status"></span></div><strong id="speaking-clock"></strong></div>'
@@ -1239,7 +1240,7 @@
           +'<section class="speaking-card speaking-recording-card"><h3>Your response</h3><div id="speaking-plain-transcript"><h4>Transcript</h4><p>'+reviewTranscript(attempt.transcript,focus)+'</p></div><div id="speaking-playback"></div></section>'
           +kokoro+reference
         : '<p class="speaking-intro">'+esc(q.instruction)+'</p>'
-          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+promptImage(q)+examPanel
+          +(q.text&&q.type!=='rs'?'<div class="speaking-card speaking-prompt">'+(q.type==='ra'?practicePassage(q):esc(q.text))+'</div>':'')+(visual ? '<div class="speaking-visual-panel">'+visual+examPanel+'</div>' : promptImage(q)+examPanel)
           +'<section class="speaking-card" id="speaking-capture-replay" hidden><h3>Your response</h3><div id="speaking-playback"></div>'
           +(attempt.recording||uploadBlob?'<p>'+esc(uploadBlob?'This recording is waiting to upload.':attempt.assessment?.error||'Your recording is saved. Select Submit saved recording when you are ready.')+'</p>':'')+'</section>';
       chrome(header+review+questionNavigation()+'<div id="speaking-question-history"></div>',repeatReview);

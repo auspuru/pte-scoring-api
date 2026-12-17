@@ -71,6 +71,13 @@ function responses(kind, paper) {
 
 const layoutErrors = [];
 async function capture(page, kind, name) {
+  const editor = ['swt','essay','sst','wfd'].includes(name);
+  if (editor) await page.$eval('#fm-text', field => {
+    field.focus();
+    field.value = 'The study explored how students learn in different environments.';
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  if (['sgd','rl'].includes(name)) await page.waitForSelector('.exam-visual',{visible:true,timeout:5000});
   const folder = process.env.EXAM_SCREENSHOTS;
   for (const [width,height] of sizes) {
     await page.setViewport({width,height});
@@ -81,6 +88,18 @@ async function capture(page, kind, name) {
       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
       const next = el.querySelector('.ipt-next,#fm-next,#sm-next,[data-fm="begin-section"]');
       const rect = next?.getBoundingClientRect();
+      const field = el.querySelector('#fm-text');
+      if (field) {
+        const box = field.getBoundingClientRect();
+        const style = getComputedStyle(field);
+        const ring = Math.max(0, parseFloat(style.outlineOffset)+parseFloat(style.outlineWidth));
+        if (el.querySelector('.fm-editor-label').getBoundingClientRect().bottom > box.top-ring ||
+            el.querySelector('#fm-word-count').getBoundingClientRect().top < box.bottom+ring)
+          throw Error('Answer field overlaps its label or count');
+      }
+      const visual = el.querySelector('.exam-visual')?.getBoundingClientRect();
+      if (visual && visual.right > el.querySelector('.fm-prompt').getBoundingClientRect().left)
+        throw Error('Visual overlaps audio controls');
       return {
         width:document.documentElement.scrollWidth,
         next:!!rect && rect.top >= 0 && rect.bottom <= innerHeight + 1 && rect.width > 0 &&

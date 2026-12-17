@@ -31,8 +31,10 @@
   #fullMockPane > .fm-shell[data-mock-layout] {
     & .fm-prompt, & .fm-record-status { border-radius:5px; font-size:16px; background:#f4faf9; }
     & .fm-instruction { font-size:16px; margin-bottom:16px; }
-    & #fm-question .fm-editor-label { border-radius:4px 4px 0 0; }
-    & #fm-text { border-radius:0 0 4px 4px; }
+    & #fm-question .fm-editor-label { margin-bottom:4px; border-radius:4px; }
+    & #fm-text { margin:0; border-radius:4px; }
+    /* Keep the focus ring inside the field, clear of the label and word count. */
+    & #fm-text:focus { outline:2px solid var(--exam-teal); outline-offset:-2px; }
     & #fm-word-count { text-align:right; font-size:14px; font-weight:600; }
     &[data-mock-layout="sst"] #fm-text { height:clamp(145px,28dvh,320px); }
     &[data-mock-layout="ra"] #fm-question .fm-passage,
@@ -40,13 +42,14 @@
     & .fm-choices label { border-radius:4px; cursor:pointer; }
     & .fm-hiw button { line-height:1.6; border-radius:3px; }
     & .fm-choices, & .fm-hiw, & .fm-cloze { font-size:17px; }
+    & .fm-exam-body:has(.exam-visual),
     &[data-mock-layout="rl"] .fm-exam-body:has(#fm-image) {
       display:grid; grid-template-columns:minmax(0,1fr) clamp(320px,29vw,420px);
       gap:10px 24px; align-content:start;
       & > * { grid-column:1/-1; }
       & .fm-prompt { grid-column:2; grid-row:2; margin:0; }
       & #fm-question { display:contents; }
-      & .fm-image-button { grid-column:1; grid-row:2/6; }
+      & .exam-visual, & .fm-image-button { grid-column:1; grid-row:2/6; }
       & #fm-image { max-height:52dvh; object-fit:contain; }
       & #fm-record-status { grid-column:2; grid-row:3; }
       & #fm-level { grid-column:2; grid-row:4; }
@@ -105,4 +108,25 @@
   #lab .exam:has([data-mock-pause]) .exam-header .mock-volume { margin-left:14px; }
   #lab .ipt-prep .primary { background:#006b63; color:white; }
   #fullMockPane #fm-record-status[hidden] { display:none; }
+}
+
+.exam-visual {
+  display:block;
+  width:min(100%,560px);
+  height:min(42vh,360px);
+  margin:0 auto;
+  object-fit:contain;
+}
+@media (min-width:1024px) {
+  #fullMockPane .fm-exam-body:has(.exam-visual) {
+    grid-template-rows:auto auto auto auto 1fr;
+    align-items:start;
+  }
+  .speaking-visual-panel {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(420px,45%);
+    gap:24px;
+    align-items:start;
+  }
+  .speaking-visual-panel .exam-visual { height:min(36vh,320px); }
 }
