@@ -28,7 +28,7 @@ async function fixture(t, mobile, selectedPaper = paper) {
     } } } });
   await service.store.initialise();
   app.use(express.static(path.join(root, 'public'), { index:false }));
-  app.get('/', (req, res) => res.type('html').send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/portal-workspace.css"><link rel="stylesheet" href="/portal-exam-mode.css"><link rel="stylesheet" href="/full-mock.css"><link rel="stylesheet" href="/mock-report-ui.css"><link rel="stylesheet" href="/desktop-mocks.css"></head><body style="margin:0"><main id="appShell"><section id="fullMockPane" class="pane active"></section></main><script>window.currentUserId="alice";sessionStorage.setItem("pte_session_token","alice");</script><script src="/portal-exam-mode.js"></script><script src="/mock-impact-feedback.js"></script><script src="/mock-report-ui.js"></script><script src="/swt-mock-feedback.js"></script><script src="/full-mock-report.js"></script><script src="/full-mock-client.js"></script><script>'+(listening?'ListeningMock':'FullMock')+'.open();</script></body></html>'));
+  app.get('/', (req, res) => res.type('html').send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/portal-workspace.css"><link rel="stylesheet" href="/portal-exam-mode.css"><link rel="stylesheet" href="/full-mock.css"><link rel="stylesheet" href="/mock-report-ui.css"><link rel="stylesheet" href="/desktop-mocks.css"><link rel="stylesheet" href="/exam-prep.css"><link rel="stylesheet" href="/exam-layout.css"></head><body style="margin:0"><main id="appShell"><section id="fullMockPane" class="pane active"></section></main><script>window.currentUserId="alice";sessionStorage.setItem("pte_session_token","alice");</script><script src="/portal-exam-mode.js"></script><script src="/mock-impact-feedback.js"></script><script src="/mock-report-ui.js"></script><script src="/swt-mock-feedback.js"></script><script src="/full-mock-report.js"></script><script src="/exam-prep.js"></script><script src="/full-mock-client.js"></script><script>'+(listening?'ListeningMock':'FullMock')+'.open();</script></body></html>'));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
   let browser;
   db.onClose(async () => { await browser?.close(); await service.stop(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await fs.rm(directory, { recursive:true, force:true }); });
@@ -45,11 +45,24 @@ async function fixture(t, mobile, selectedPaper = paper) {
   page.on('response', response => { if (response.status() >= 400 && /\/api\/(full|listening)-mocks\//.test(response.url())) apiErrors.push(response.status() + ' ' + new URL(response.url()).pathname); });
   await page.setRequestInterception(true);
   page.on('request', request => { if (request.url().startsWith('http://127.0.0.1:') || request.url().startsWith('blob:') || request.url().startsWith('data:')) request.continue(); else request.abort(); });
-  await page.evaluateOnNewDocument(() => { window.__mockAudio = []; const NativeAudio = window.Audio; window.Audio = class extends NativeAudio { constructor(...args) { super(...args); window.__mockAudio.push(this); } }; window.__cues = 0; const create = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function (...args) { window.__cues++; return create.apply(this, args); }; });
+  await page.evaluateOnNewDocument(() => { const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      const stream = await getUserMedia(constraints);
+      window.__testTrack = stream.getAudioTracks()[0];
+      return stream;
+    };
+    window.__mockAudio = []; const NativeAudio = window.Audio; window.Audio = class extends NativeAudio { constructor(...args) { super(...args); window.__mockAudio.push(this); } }; window.__cues = 0; const create = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function (...args) { window.__cues++; return create.apply(this, args); }; });
   await page.goto('http://127.0.0.1:' + server.address().port);
   const state = async () => (await service.store.list('alice'))[0];
   return { page, mediaRequests, service, errors, apiErrors, unexpectedDialogs, calls, state, advanceTo:at => { offset += Math.max(0, at - now()); },
     reload:async () => { reloading = true; try { await page.reload(); } finally { reloading = false; } } };
+}
+async function skipInterruptedItem(page) {
+  // The ordinary exam has no skip action. Exercise recovery after a device event.
+  await page.waitForSelector('[data-fm="skip"]',{hidden:true});
+  await page.evaluate(()=>window.__testTrack.dispatchEvent(new Event('ended')));
+  await page.waitForSelector('[data-fm="skip"]',{visible:true});
+  await clickControl(page,'[data-fm="skip"]');
 }
 async function clickControl(page, selector) {
   await page.$eval(selector, node => node.scrollIntoView({ block:'center', inline:'nearest' }));
@@ -81,12 +94,19 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
   let expectedIndex = 0;
   try {
   await page.waitForSelector('[data-fm="setup"]'); assert(!await page.$eval('.fm-shell',node=>/preview/i.test(node.textContent))); await page.click('[data-fm="setup"][data-paper="' + paper.id + '"]');
+ await page.waitForSelector('.ipt-prep[data-step="1"]');
+ await page.click('.ipt-next');
+ assert(await page.$eval('.ipt-next',node=>node.disabled));
+ for(const box of await page.$$('.ipt-prep .checks input')) await box.click();
+ await page.click('.ipt-next');
+ await page.click('.ipt-next');
+ await page.waitForSelector('.ipt-prep[data-step="4"]');
   await page.click('[data-fm="sample"]'); await page.waitForSelector('#fm-sample audio');
   await page.click('#fm-sample audio', { offset:{ x:20, y:25 } });
   await page.waitForFunction(() => document.querySelector('#fm-sample audio').currentTime > 0);
-  assert(await page.$eval('#fm-begin', node => node.disabled));
+  assert(await page.$eval('.ipt-next', node => node.disabled));
   await page.waitForFunction(() => !document.getElementById('fm-heard').disabled);
-  await page.click('#fm-heard'); await page.waitForFunction(() => !document.getElementById('fm-begin').disabled); await page.click('#fm-begin');
+  await page.click('#fm-heard'); await page.waitForSelector('.ipt-next:enabled'); await page.click('.ipt-next'); await page.click('.ipt-next'); await page.click('.ipt-next');
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
   await page.waitForSelector('[data-fm="begin-section"]');
   assert.equal((await f.state()).current,null);
@@ -94,7 +114,7 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
   await page.screenshot({path:path.join(root,'.cache','full-mock-flow-' + paper.id + '-' + (mobile?'mobile':'desktop') + '-part1.png')});
   await clickControl(page, '[data-fm="begin-section"]');
   await page.waitForSelector('.fm-exam-meta'); // The section request must finish before checking the next transition.
-  if(!listening){await page.waitForSelector('[data-fm="skip"]'); await page.click('[data-fm="skip"]');}
+  if(!listening) await skipInterruptedItem(page);
   const expected = new Map(), seen = new Set(); let attemptId, readingDeadline, listeningDeadline;
   for (let i = 0; i < paper.questions.length; i++) {
     const q = paper.questions[i].question;
@@ -158,7 +178,7 @@ for (const [mobile, paper] of [[false,loadPaper()],[true,loadPaper()],[false,loa
         await until(async () => (await f.state()).responses[i + 1].segments.some(segment => Object.values(segment.chunks).some(chunk => chunk.stored)), 'Native MediaRecorder did not upload audio.');
         if (q.type === 'rs') assert(await page.evaluate(() => window.__cues > 0), 'Start cue was not produced before the speaking response');
         await clickControl(page, '[data-fm="next"]');
-      } else await clickControl(page, '[data-fm="skip"]');
+      } else await skipInterruptedItem(page);
     } else {
       const response = await answer(page, q); expected.set(i + 1, response);
       if ((q.type === 'swt'||listening&&q.type==='sst') && !mobile && ![...expected.keys()].some(index => index !== i + 1 && paper.questions[index - 1].question.type === 'swt')) {

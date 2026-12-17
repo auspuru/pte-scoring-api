@@ -12540,10 +12540,10 @@ function ensureReadingRuntimeLoaded() {
     const modules = [
       ['reading-predictions-sep-2026.js?v=1', 'reading predictions'],
       ['reading-mock-tools.js?v=sha256-3d835f090b38', 'reading mock tools'],
-      ['reading-exam-player.js?v=sha256-855619510b75', 'reading exam player'],
+      ['reading-exam-player.js?v=sha256-c12c5f003302', 'reading exam player'],
       ['reading-session-timing.js?v=1', 'reading session timing'],
       ['reading-review.js?v=sha256-becfd23d25f1', 'reading review'],
-      ['reading-practice.js?v=sha256-73d6cc2d236a', 'reading practice']
+      ['reading-practice.js?v=sha256-abc2ff3576b1', 'reading practice']
     ];
     // async=false preserves insertion/execution order while the dependency
     // downloads overlap. Initialise the practice client only after all succeed.
@@ -12606,14 +12606,14 @@ function loadMockSpeechFeedback() {
 }
 function ensureSpeakingMockRuntimeLoaded() {
   if(window.SpeakingMock)return Promise.resolve(window.SpeakingMock);
-  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=Promise.all([ensureSpeakingCueLoaded(),loadMockSpeechFeedback()]).then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-83d65b9e069c','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
+  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=Promise.all([ensureSpeakingCueLoaded(),loadMockSpeechFeedback()]).then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-ff9590ec6b82','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
   return speakingMockRuntimeLoadPromise;
 }
 let fullMockRuntimeLoadPromise = null;
 function ensureFullMockRuntimeLoaded() {
   if (window.FullMock) return Promise.resolve(window.FullMock);
   if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-33c373d600fe', 'full mock report'))
-    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-961911c6c580', 'full mock'))
+    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-ec45d1eb1b73', 'full mock'))
     .then(() => { if (!window.FullMock) throw Error('Full mock did not load.'); return window.FullMock; })
     .catch(error => { fullMockRuntimeLoadPromise = null; throw error; });
   return fullMockRuntimeLoadPromise;
@@ -12622,7 +12622,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-c70458511056', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-17ca7e79d935', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;

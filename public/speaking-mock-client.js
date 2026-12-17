@@ -22,7 +22,7 @@
   const labels={intro:'Introduction',ra:'Read Aloud',rs:'Repeat Sentence',di:'Describe Image',rl:'Retell Lecture',sgd:'Summarise Group Discussion',rts:'Respond to a Situation'};
   function scoreUpdates(updates=[]){return updates.map(update=>'<section class="sm-practice-focus"><h3>Scores updated</h3><p>Updated '+esc(new Date(update.publishedAt).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',dateStyle:'medium',timeStyle:'short'}))+'. This report includes the changes below.</p>'+update.changes.map(row=>'<p><strong>Q'+esc(row.number)+' · '+esc(row.label)+'</strong><br>'+row.traits.map(trait=>esc(trait.trait)+': '+(trait.before==null?'Not assessed':esc(trait.before)+'/'+esc(trait.maximum))+' → '+esc(trait.after)+'/'+esc(trait.maximum)).join(' · ')+'</p>').join('')+'</section>').join('');}
   function createController(env,{getUserId=()=>env.currentUserId||''}={}){
-    const doc=env.document,OWNER='speaking-mock',memory=new Map(),uploads=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,flow,serverOffset=0;
+    const doc=env.document,OWNER='speaking-mock',memory=new Map(),uploads=new Map(),done=new Set(),urls=new Map(),promptFinished=new Set(),startCue=cues.create(env),imageViewer=images.create(env);let rsCue,check,checkTimer,disposePrep,flow,serverOffset=0;
     let host,catalog,a,owner='',serial=0,busy=false,ending=false,stream,recorder,capture,recordingPromise,prompt,played='',timer,poller,pollMode=null,pollBusy=false,pollUntil=0,pollFailures=0,nextPollAt=0,resultVersion=0,notice='',selected=null,reportFilter='all',reviewSignature='',reviewAudioTicket=0,reviewPlayback=null,reportSection='overview',reportProvider='azure',responsePane='feedback',context,analyser,quietSince=null,reportVisible=false,reportRefresh=null;
     let pauseRequest=null,playerVersion=0;
     const imageFeedback=new Map();
@@ -83,7 +83,9 @@
       try{const values=await Promise.all([api('/catalog'),api('/attempts')]);if(!valid(ticket))return;catalog=values[0];hub(values[1],options);}
       catch(error){if(valid(ticket))shell('<p role="alert">'+esc(error.message)+'</p><button class="portal-button" data-sm="reload">Retry</button>');}
     }
+    let historyPapers=new Map();
     function hub(history,options={}){
+      historyPapers=new Map(history.map(row=>[row.id,row.paperId]));
       a=null;imageFeedback.clear();release();stopPolling();env.PortalExamMode?.set(OWNER,false,host);
       shell('<div class="sm-hub"><h2>'+(options.history?'Saved speaking mocks':'Speaking mock test')+'</h2><p>A timed speaking paper with saved prompt recordings and one chance to record each answer.</p>'
         +(options.history?'':catalog.papers.filter(p=>!options.paperId||p.id===options.paperId).map(p=>'<article class="sm-paper"><h3>'+esc(p.title)+'</h3><p>'+esc(p.scope)+'</p><p>'+p.questionCount+' scored questions · about '+p.minutes+' minutes · unscored introduction</p><p>Use headphones and a working microphone. Questions play once. Review your saved responses and feedback after the test.</p><button class="portal-button primary" data-sm="start" data-paper="'+esc(p.id)+'">Start speaking mock</button></article>').join(''))
@@ -94,11 +96,18 @@
       try{const Context=env.AudioContext||env.webkitAudioContext;if(Context){context=new Context();await context.resume();const source=context.createMediaStreamSource(stream);analyser=context.createAnalyser();analyser.fftSize=256;source.connect(analyser);}}catch{analyser=null;}
     }
     function stopCheck(){
-      const previous=check;check=null;env.clearInterval(checkTimer);checkTimer=null;
+      const previous=check;check=null;disposePrep?.();disposePrep=null;env.clearInterval(checkTimer);checkTimer=null;
       if(previous){previous.audio?.pause();if(previous.recorder?.state==='recording')previous.recorder.stop();if(previous.url)env.URL.revokeObjectURL(previous.url);}
     }
+    function inputEnded(){
+      return stream?.active===false||stream?.getAudioTracks?.().some(track=>track.readyState==='ended');
+    }
+    function verified(){
+      return !!(check?.blob?.size&&check.played&&check.confirmed&&!busy&&!inputEnded());
+    }
     function checkControls(){
-      const ready=check?.blob?.size&&check.played&&check.confirmed;
+      const stop=doc.getElementById('sm-check-stop');if(stop)stop.disabled=check?.recorder?.state!=='recording';
+      const ready=verified();
       const begin=doc.getElementById('sm-check-begin');if(begin)begin.disabled=!ready||busy;
       const heard=doc.getElementById('sm-check-heard');if(heard)heard.disabled=!check?.played;
       const play=doc.getElementById('sm-check-play');if(play)play.disabled=!check?.blob?.size||check.recorder?.state==='recording';
@@ -106,22 +115,55 @@
     }
     function start(paperId,reattemptId,practiceSet){
       if(busy)return;const practice=practiceSet||(reattemptId?a?.practiceSet:null);release();check={paperId,reattemptId,practiceSet:practice,ticket:serial,confirmed:false,played:false};
-      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Before you begin</p><h1>Check your microphone and headphones</h1><p>Record a few words, play them through your headset, then confirm you can hear your voice clearly. The test starts after this check.</p><label class="sm-check-meter">Microphone level<meter id="sm-check-level" min="0" max="1" value="0"></meter></label><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label><div class="sm-check-actions"><button type="button" class="portal-button" id="sm-check-record" data-sm="check-record">Record a 10-second sample</button><button type="button" class="portal-button" id="sm-check-play" data-sm="check-play" disabled>Play my sample</button></div><p id="sm-check-status" role="status">Your sample stays on this device.</p><label class="sm-check-confirm"><input type="checkbox" id="sm-check-heard" disabled> I can hear my recorded voice clearly.</label><p id="sm-notice" role="status"></p><div class="sm-check-actions"><button type="button" class="portal-button" data-sm="'+(practice?'practice-sets':'reload')+'">Back</button><button type="button" class="portal-button primary" id="sm-check-begin" data-sm="check-begin" disabled>Begin '+(practice?'practice set':'speaking mock')+'</button></div></section>');
+      shell('<section class="sm-equipment"><p class="ipr-eyebrow">Before you begin</p><h1>Check your microphone and headphones</h1><p>Record a few words, play them through your headset, then confirm you can hear your voice clearly. The test starts after this check.</p><canvas id="sm-check-wave" width="360" height="44" aria-label="Live microphone waveform"></canvas><label class="sm-check-meter">Microphone level<meter id="sm-check-level" min="0" max="1" value="0"></meter></label><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label><div class="sm-check-actions"><button type="button" class="portal-button" id="sm-check-record" data-sm="check-record">Record sample</button><button type="button" class="portal-button" id="sm-check-stop" data-sm="check-stop" disabled>Stop recording</button><button type="button" class="portal-button" id="sm-check-play" data-sm="check-play" disabled>Play my sample</button></div><p id="sm-check-status" role="status">Your sample stays on this device.</p><label class="sm-check-confirm"><input type="checkbox" id="sm-check-heard" disabled> I can hear my recorded voice clearly.</label><p id="sm-notice" role="status"></p><div class="sm-check-actions"><button type="button" class="portal-button" data-sm="'+(practice?'practice-sets':'reload')+'">Back</button><button type="button" class="portal-button primary" id="sm-check-begin" data-sm="check-begin" disabled>Begin '+(practice?'practice set':'speaking mock')+'</button></div></section>');
+      const paper=catalog?.papers.find(row=>row.id===(paperId||historyPapers.get(reattemptId)||a?.paperId));
+      if(!practice&&paper&&env.IPTPrep?.mount){
+        const micElement=host.querySelector('.sm-equipment');
+        micElement.querySelectorAll('.ipr-eyebrow,h1,h1+p,.sm-check-actions:last-child').forEach(node=>node.remove());
+        const items=Object.fromEntries(paper.tasks.filter(task=>task.count).map(task=>[task.label,task.count]));
+        disposePrep=env.IPTPrep.mount(host,{
+          title:paper.title,sections:[{name:'Speaking',items,seconds:paper.minutes*60}],
+          mic:true,intro:true,micElement,isVerified:verified,isBusy:()=>busy||check?.recorder?.state==="recording",onStart:beginMock,
+          onCancel:()=>{if(!busy)open();}
+        });
+      }
       checkTimer=env.setInterval(()=>{
         if(!check)return;
-        if(analyser){const values=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(values);const level=Math.sqrt(values.reduce((sum,n)=>sum+((n-128)/128)**2,0)/values.length);const meter=doc.getElementById('sm-check-level');if(meter)meter.value=Math.min(1,level*5);}
+        if(inputEnded()){
+          if(!check.disconnected){
+            check.disconnected=true;check.confirmed=false;check.played=false;
+            const heard=doc.getElementById('sm-check-heard');if(heard)heard.checked=false;
+            message('Microphone disconnected. Reconnect it and record another sample.');
+            checkControls();
+          }
+          return;
+        }
+        if(analyser){const values=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(values);const level=Math.sqrt(values.reduce((sum,n)=>sum+((n-128)/128)**2,0)/values.length);const meter=doc.getElementById('sm-check-level');if(meter)meter.value=Math.min(1,level*5);
+          const canvas=doc.getElementById('sm-check-wave'),pen=canvas?.getContext?.('2d');
+          if(pen){
+            pen.clearRect(0,0,canvas.width,canvas.height);
+            pen.beginPath();pen.lineWidth=2;pen.strokeStyle='#106659';
+            values.forEach((v,i)=>pen.lineTo(i*canvas.width/(values.length-1),v*canvas.height/256));
+            pen.stroke();
+          }
+        }
         if(check.recorder?.state==='recording'&&localNow()-check.startedAt>=10000)check.recorder.stop();
       },100);
     }
     async function recordCheck(){
       if(!check||busy||check.recorder?.state==='recording')return;busy=true;const active=check;checkControls();
       try{
-        await microphone();if(check!==active||!valid(active.ticket))return;
-        active.audio?.pause();if(active.url)env.URL.revokeObjectURL(active.url);active.url=null;active.blob=null;active.played=false;active.confirmed=false;const heard=doc.getElementById('sm-check-heard');if(heard)heard.checked=false;
+        if(inputEnded()){
+          stream.getTracks().forEach(track=>track.stop());stream=null;analyser=null;
+          context?.close?.().catch(()=>{});context=null;
+        }
+        await microphone();if(check!==active||!valid(active.ticket)){release();return;}
+        active.disconnected=false;
+        active.audio?.pause();active.audio=null;if(active.url)env.URL.revokeObjectURL(active.url);active.url=null;active.blob=null;active.played=false;active.confirmed=false;const heard=doc.getElementById('sm-check-heard');if(heard)heard.checked=false;
         const type=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(value=>env.MediaRecorder.isTypeSupported?.(value));
         const recorded=new env.MediaRecorder(stream,type?{mimeType:type}:undefined),chunks=[];active.recorder=recorded;
         recorded.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
-        recorded.onstop=()=>{if(check!==active||!valid(active.ticket))return;active.blob=new env.Blob(chunks,{type:recorded.mimeType||type||'audio/webm'});if(active.blob.size)active.url=env.URL.createObjectURL(active.blob);doc.getElementById('sm-check-status').textContent=active.blob.size?'Sample recorded. Play it through your headset.':'No sample was captured. Check the microphone and record again.';checkControls();};
+        recorded.onstop=()=>{if(check!==active||active.recorder!==recorded||!valid(active.ticket))return;active.blob=new env.Blob(chunks,{type:recorded.mimeType||type||'audio/webm'});if(active.blob.size)active.url=env.URL.createObjectURL(active.blob);doc.getElementById('sm-check-status').textContent=active.blob.size?'Sample recorded. Play it through your headset.':'No sample was captured. Check the microphone and record again.';checkControls();};
         recorded.onerror=()=>{if(check===active){message('The sample could not be recorded. Check your microphone and try again.');if(recorded.state==='recording')recorded.stop();}};
         active.startedAt=localNow();recorded.start();doc.getElementById('sm-check-status').textContent='Speak clearly for 10 seconds…';message('');
       }catch(error){if(check===active)message(error.message||'Allow microphone access, then record the sample again.');}
@@ -136,13 +178,14 @@
       try{await audio.play();if(check===active){message('');doc.getElementById('sm-check-status').textContent='Playing your sample…';}}catch{if(check===active)message('Playback was blocked. Select Play my sample again.');}checkControls();
     }
     async function beginMock(){
-      if(busy||!check?.blob?.size||!check.played||!check.confirmed)return;
+      if(!verified())return false;
       const {paperId,reattemptId,practiceSet}=check;startCue.unlock();busy=true;checkControls();const ticket=serial;
-      try{const ready=await env.PortalExamMode.prepare(OWNER,host,{immediate:true});if(!ready||!valid(ticket))return;await microphone();if(!valid(ticket)){release();return;}
-        const id=env.crypto.randomUUID();a=await api(reattemptId?'/attempts/'+reattemptId+'/reattempt':'/attempts',reattemptId?{id}:practiceSet?{id,practiceSet:{type:practiceSet.type,count:practiceSet.count,...(practiceSet.setId?{setId:practiceSet.setId}:{})}}:{id,paperId});if(!valid(ticket))return;
+      try{const ready=await env.PortalExamMode.prepare(OWNER,host,{immediate:true});if(!ready||!valid(ticket))return false;await microphone();if(!valid(ticket)){release();return false;}
+        if(inputEnded())throw Error('Reconnect your microphone and record another sample.');
+        const id=check.requestId ||= env.crypto.randomUUID();a=await api(reattemptId?'/attempts/'+reattemptId+'/reattempt':'/attempts',reattemptId?{id}:practiceSet?{id,practiceSet:{type:practiceSet.type,count:practiceSet.count,...(practiceSet.setId?{setId:practiceSet.setId}:{})}}:{id,paperId});if(!valid(ticket))return;
         if(a.practiceSet)env.PortalQuestionNavigation?.rememberPracticeSet?.(a.id);
         stopCheck();stopPolling();selected=null;capture=null;recordingPromise=null;played='';await begin();
-      }catch(error){message(error.message||'Microphone access is required to start the speaking mock.');env.PortalExamMode?.set(OWNER,false,host);release();}
+      }catch(error){message(error.message||'Microphone access is required to start the speaking mock.');env.PortalExamMode?.set(OWNER,false,host);if(!check)release();return false;}
       finally{busy=false;checkControls();}
     }
     async function resume(id){
@@ -238,13 +281,13 @@
     }
     function renderExam(){
       const q=a.question;
-      shell('<div class="sm-exam'+(q.type==='di'&&a.paperId==='speaking-mock-6'?' sm-exam-fit-image':'')+'"><header class="sm-exam-header"><strong>IPT Brisbane · Speaking</strong><div><span class="sm-overall-clock"><small>Overall time remaining</small> <span id="sm-overall-time" role="timer"></span></span><span><small id="sm-clock-label">This question</small> <span id="sm-time"></span></span><span>Item '+(a.index+1)+' of '+a.totalItems+'</span><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label></div></header>'
+      shell('<div class="sm-exam'+(q.type==='di'&&a.paperId==='speaking-mock-6'?' sm-exam-fit-image':'')+'" data-sm-type="'+esc(q.type)+'" style="--exam-progress:'+Math.round(100*(a.index+1)/a.totalItems)+'%"><header class="sm-exam-header"><strong><img src="/assets/ipt-brisbane-logo.png" alt="IPT Brisbane" width="72"> '+esc(a.title||'Speaking')+'</strong><div><span class="sm-overall-clock"><small>Overall time remaining</small> <span id="sm-overall-time" role="timer"></span></span><span><small id="sm-clock-label">This question</small> <span id="sm-time"></span></span><span>Item '+(a.index+1)+' of '+a.totalItems+'</span><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label></div></header>'
         +'<main class="sm-exam-main"><p class="sm-instructions">'+esc(q.instruction)+'</p><div class="sm-question '+(q.type==='di'?'sm-visual':'')+'">'
         +'<div class="sm-stimulus">'+(q.type==='di'&&q.title?'<h2 class="sm-image-title">'+esc(q.title)+'</h2>':'')+(q.text?'<p class="sm-passage">'+esc(q.text)+'</p>':'')+(q.imageUrl?'<button type="button" class="sm-exam-image" data-sm="zoom-image" aria-label="Enlarge question image">'+images.image(q)+'</button><button type="button" class="portal-button sm-image-enlarge" data-sm="zoom-image">Enlarge image</button>'+images.legend(q):'')+'</div>'
         +'<div class="sm-controls">'+(q.audioUrl?'<section class="sm-audio-panel" aria-label="Prompt audio"><div>Status: <span id="sm-audio-status">Beginning shortly</span></div><div class="sm-bar"><span id="sm-audio-bar"></span></div>'+(a.reattemptOf?'<button type="button" class="portal-button" data-sm="skip-audio" id="sm-skip-audio">Skip audio</button>':'')+'</section>':'')
         +'<section class="sm-record-panel" aria-label="Recorded answer"><strong>Recorded Answer</strong><p>Current Status:</p><div id="sm-preparation-status" role="status"></div><div id="sm-record-status" role="status" aria-live="polite">Beginning shortly</div><div class="sm-bar"><span id="sm-record-bar"></span></div></section></div></div>'
         +'<p id="sm-time-warning" role="status" aria-live="polite"></p><p id="sm-microphone-warning" role="status"></p><p id="sm-notice" role="status">'+esc(notice)+'</p><button class="portal-button" data-sm="play" id="sm-play" hidden>Play remaining audio</button><button class="portal-button" data-sm="upload" id="sm-upload" hidden>Retry saving recording</button><button class="portal-button" data-sm="retry-recording" id="sm-retry-recording" hidden>Retry microphone</button></main>'
-        +'<footer class="sm-exam-footer"><span>'+esc(q.type==='intro'?'Personal Introduction · Not scored':labels[q.type])+'</span><div><button type="button" class="portal-button" data-sm="pause">Pause mock</button> <button type="button" class="sm-next" data-sm="next" id="sm-next">Next <span aria-hidden="true">➜</span></button></div></footer><dialog id="sm-image-dialog" class="sm-image-dialog" aria-label="Full-size question image"></dialog></div>');
+        +'<footer class="sm-exam-footer"><button type="button" class="portal-button" data-sm="pause">Save and Exit</button><span>'+esc(q.type==='intro'?'Personal Introduction · Not scored':labels[q.type])+'</span><button type="button" class="sm-next" data-sm="next" id="sm-next">Next <span aria-hidden="true">➜</span></button></footer><dialog id="sm-image-dialog" class="sm-image-dialog" aria-label="Full-size question image"></dialog></div>');
     }
     function beep(){try{if(!context)return;const tone=context.createOscillator(),gain=context.createGain();tone.frequency.value=1000;gain.gain.value=.07*volume;tone.connect(gain);gain.connect(context.destination);tone.start();tone.stop(context.currentTime+.12);}catch{}}
     async function playPrompt(){
@@ -671,7 +714,14 @@
     async function click(event){const button=event.target.closest('[data-sm]');if(!button||button.disabled)return;const data=button.dataset;
       if(data.sm==='practice-sets')return env.switchSection?.('practice-sets');
       if(data.sm==='start')return start(data.paper);
-      if(data.sm==='reattempt')return start(null,data.id);
+      if(data.sm==='reattempt'){
+        if(!catalog&&env.IPTPrep?.mount){
+          const ticket=serial;
+          try{catalog=await api('/catalog');}catch(error){if(valid(ticket))message(error.message);return;}
+          if(!valid(ticket))return;
+        }
+        return start(null,data.id);
+      }
       if(data.sm==='resume')return resume(data.id);
       if(data.sm==='pause')return pauseMock();
       if(data.sm==='unpause')return unpause();
@@ -700,9 +750,10 @@
       }
       if(data.sm==='filter'){reportSection='answers';reportFilter=Object.hasOwn(labels,data.type)&&data.type!=='intro'?data.type:'all';updateResults();return;}
       if(data.sm==='review-step'){const list=visibleAnswers(),position=list.findIndex(r=>r.index===selected),next=list[position+Number(data.step)];if(next)return review(next.index);return;}
+      if(data.sm==='check-stop'&&check?.recorder?.state==='recording')return check.recorder.stop();
       if(data.sm==='check-record')return recordCheck();
       if(data.sm==='check-play')return playCheck();
-      if(data.sm==='check-begin')return beginMock();
+      if(data.sm==='check-begin'&&!disposePrep)return beginMock();
       if(data.sm==='play'){if(flow?.ended&&a?.timing.playbackDriven)return finishPrompt();played='';return playPrompt();}
       if(data.sm==='skip-audio')return skipAudio();
       if(data.sm==='retry-recording')return retryRecording();

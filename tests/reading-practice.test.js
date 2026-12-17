@@ -1339,3 +1339,47 @@ test('Reading reports a failed save and ignores a delayed backup after the accou
  h.ctx.currentUserId='second';done(true);await pending;
  assert.equal(h.host.innerHTML,before);
 });
+
+test('Reading preparation uses composed questions and only starts the clock after Start Test and fullscreen',async()=>{
+  const h=client(),clock=clockFor(h);
+  let step,allow,cleaned=0;
+  h.ctx.window={
+    IPTPrep:{mount:(host,options)=>{step=options;return ()=>cleaned++;}},
+    PortalExamMode:{prepare:()=>new Promise(resolve=>allow=resolve),set(){}}
+  };
+  await h.ctx.ReadingPractice.open();
+  const starting=h.click({start:'reading-practice-mock-1'});
+  assert.equal(step.audio,false);
+  assert.equal(step.sections[0].seconds,23*60);
+  assert.equal(Object.values(step.sections[0].items).reduce((a,b)=>a+b),16);
+  assert.equal(allow,undefined);
+  clock.add(3600000);
+  step.onStart();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(cleaned,1);
+  assert.equal(snapshot(h).session,null);
+  clock.add(45000);
+  allow(true);
+  await starting;
+  assert.equal(snapshot(h).session.startedAt,clock.now);
+  assert.equal(snapshot(h).session.deadline,clock.now+23*60000);
+});
+
+test('Leaving integrated Reading preparation invalidates its pending launch',async()=>{
+  const h=client();
+  let step,protectedStarts=0;
+  h.ctx.passages=swtPassages;
+  h.ctx.window={
+    IPTPrep:{mount:(host,options)=>{step=options;return ()=>{};}},
+    PortalExamMode:{prepare:()=>{protectedStarts++;return true;},set(){}}
+  };
+  await h.ctx.ReadingPractice.open();
+  const starting=h.click({start:'practice-mock-1'});
+  assert.equal(step.audio,true);
+  assert.equal(step.sections[0].items['Highlight Incorrect Words'],2);
+  h.ctx.ReadingPractice.leave();
+  step.onStart();
+  await starting;
+  assert.equal(protectedStarts,0);
+  assert.equal(snapshot(h).session,null);
+});

@@ -1,0 +1,108 @@
+/* Only the active task shell. Protected fullscreen, dialogues and the
+   individual task engines continue to own focus, timers and scrolling. */
+@media (min-width:1024px) {
+  #fullMockPane .fm-shell:has(.fm-exam-header),
+  #speakingMockPane .sm-exam,
+  #readingPane .reading-exam-player,
+  #lab .exam:has([data-mock-pause]) {
+    --exam-ink: #153338;
+    --exam-teal: #006b63;
+    --exam-line: #d5e3e1;
+    --exam-edge: clamp(24px, 3vw, 58px);
+    --exam-track: linear-gradient(to right, #008775 var(--mock-progress, var(--exam-progress, 0%)), #daebe6 0);
+  }
+  #fullMockPane .fm-shell:has(.fm-exam-header) {
+    max-width: none;
+    & .fm-exam-title { margin-right:auto; line-height:1.35; }
+    & .fm-exam-title strong { color:#496164; font-size:15px; font-weight:500; }
+    & .fm-exam-title .fm-eyebrow { color:var(--exam-ink); font-size:17px; letter-spacing:0; }
+    & .fm-exam-header { gap:16px; }
+    & .fm-exam-meta { font-size:14px; gap:14px; }
+    & .fm-exam-meta .fm-badge {
+      display:inline; font:inherit; padding:0; color:var(--exam-teal);
+      border:0; background:transparent;
+    }
+    & .fm-exam-footer > div:last-child { flex:1; justify-content:space-between; }
+    & .fm-exam-footer > div:empty { display:none; }
+    & .fm-brand { width:68px; height:42px; object-fit:contain; }
+    & #fm-notice:empty { margin:0; }
+    & .fm-save-status { font-size:14px; }
+  }
+  #fullMockPane > .fm-shell[data-mock-layout] {
+    & .fm-prompt, & .fm-record-status { border-radius:5px; font-size:16px; background:#f4faf9; }
+    & .fm-instruction { font-size:16px; margin-bottom:16px; }
+    & #fm-question .fm-editor-label { border-radius:4px 4px 0 0; }
+    & #fm-text { border-radius:0 0 4px 4px; }
+    & #fm-word-count { text-align:right; font-size:14px; font-weight:600; }
+    &[data-mock-layout="sst"] #fm-text { height:clamp(145px,28dvh,320px); }
+    &[data-mock-layout="ra"] #fm-question .fm-passage,
+    &[data-mock-layout="rts"] #fm-question .fm-passage { font:18px/1.6 Arial,sans-serif; }
+    & .fm-choices label { border-radius:4px; cursor:pointer; }
+    & .fm-hiw button { line-height:1.6; border-radius:3px; }
+    & .fm-choices, & .fm-hiw, & .fm-cloze { font-size:17px; }
+    &[data-mock-layout="rl"] .fm-exam-body:has(#fm-image) {
+      display:grid; grid-template-columns:minmax(0,1fr) clamp(320px,29vw,420px);
+      gap:10px 24px; align-content:start;
+      & > * { grid-column:1/-1; }
+      & .fm-prompt { grid-column:2; grid-row:2; margin:0; }
+      & #fm-question { display:contents; }
+      & .fm-image-button { grid-column:1; grid-row:2/6; }
+      & #fm-image { max-height:52dvh; object-fit:contain; }
+      & #fm-record-status { grid-column:2; grid-row:3; }
+      & #fm-level { grid-column:2; grid-row:4; }
+      & .portal-button[data-fm="image"] { grid-column:1; justify-self:center; }
+    }
+  }
+  #speakingMockPane .sm-exam {
+    & .sm-exam-header strong { display:flex; align-items:center; gap:14px; color:var(--exam-ink); }
+    & .sm-exam-header img { width:68px; height:42px; object-fit:contain; }
+    & .sm-instructions { border:0; padding:0; font-weight:600; }
+    & .sm-controls :is(.sm-record-panel,.sm-audio-panel) {
+      border-radius:5px; border-color:var(--exam-line); background:#f4faf9;
+    }
+    &[data-sm-type="ra"] .sm-question {
+      display:flex; flex-direction:column; align-items:stretch; gap:16px;
+      & .sm-controls { order:-1; width:min(100%,520px); }
+      & .sm-passage { max-width:none; font:18px/1.6 Arial,sans-serif; margin:0; }
+    }
+  }
+  #readingPane .reading-exam-player {
+    & .reading-exam-section { background:#f4faf9; border-color:var(--exam-line); }
+    & .reading-exam-brand strong { color:var(--exam-ink); }
+    & .reading-exam-footer .reading-exam-next { background:var(--exam-teal); border-color:var(--exam-teal); }
+  }
+  #lab .exam:has([data-mock-pause]) {
+    & .exam-header > div:first-child { padding-left:82px; background:url('/assets/ipt-brisbane-logo.webp') left center/68px auto no-repeat; }
+    & .exam-header small, & .mock-volume { color:#496164; }
+    & .timer-wrap.warning { color:#a12714; }
+    & .exam-strip { background:#f4faf9; border-bottom:1px solid var(--exam-line); color:var(--exam-ink); }
+    & .exam-footer .primary { background:var(--exam-teal); color:white; }
+  }
+  #fullMockPane > .fm-shell .fm-exam-header,
+  #speakingMockPane .sm-exam .sm-exam-header,
+  #readingPane .reading-exam-player .reading-exam-header,
+  #lab .exam:has([data-mock-pause]) .exam-header {
+    background:white var(--exam-track) bottom/100% 4px no-repeat;
+    padding:9px var(--exam-edge) 13px;
+    color:var(--exam-ink); border:0; border-radius:0;
+    font-variant-numeric:tabular-nums;
+  }
+  #fullMockPane > .fm-shell .fm-exam-footer,
+  #speakingMockPane .sm-exam .sm-exam-footer,
+  #readingPane .reading-exam-player .reading-exam-footer,
+  #lab .exam:has([data-mock-pause]) .exam-footer {
+    padding:10px var(--exam-edge); background:white; border:0;
+    border-top:1px solid var(--exam-line); border-radius:0;
+    & button { border-radius:6px; min-height:40px; }
+  }
+  body[data-practice-desktop] :is(.speaking-exam-status,#lab .audio-panel) {
+    padding:12px 16px; background:#f4faf9; border:1px solid #c8dfdc; border-radius:5px;
+  }
+}
+@media (min-width:1024px) {
+  #readingPane .reading-exam-footer-row { width:100%; }
+  #readingPane .reading-exam-clock { grid-template-columns:auto auto auto; align-items:center; }
+  #lab .exam:has([data-mock-pause]) .exam-header .mock-volume { margin-left:14px; }
+  #lab .ipt-prep .primary { background:#006b63; color:white; }
+  #fullMockPane #fm-record-status[hidden] { display:none; }
+}

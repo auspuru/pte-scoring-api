@@ -1044,3 +1044,28 @@ test('V1.3 distinguishes pending verification from unavailable estimates and ret
    for(const task of tasks)assert.match(task.textContent,/^Rubric marks: 0 \/ [0-9]+$/);
  }
 });
+
+test('Writing preparation displays catalogue counts and defers server creation through fullscreen',async()=>{
+  const h=harness({portal:true});
+  const mock={id:'writing-special',title:'Writing Special',minutes:24,tasks:[
+    {type:'essay',label:'Write Essay',count:1},{type:'wfd',label:'Write from Dictation',count:3,shared:true}
+  ]};
+  let step,allow,cleaned=0;
+  h.context.window.IPTPrep={mount:(root,options)=>{step=options;return ()=>cleaned++;}};
+  h.context.window.PortalExamMode={prepare:()=>new Promise(resolve=>allow=resolve),set(){}};
+  h.hooks.setCatalog({mocks:[mock],spoken:[],dictation:[]});
+  h.context.reply=attempt(0);
+  await h.hooks.start(mock.id,{disabled:false});
+  assert.equal(step.audio,true);
+  assert.equal(step.mic,false);
+  assert.equal(step.sections[0].seconds,24*60);
+  assert.equal(step.sections[0].items['Write from Dictation'],3);
+  assert.equal(allow,undefined);
+  const starting=step.onStart();
+  assert.equal(h.requests.length,0);
+  allow(true);
+  await starting;
+  assert.equal(cleaned,1);
+  assert.equal(h.requests.filter(r=>r.url==='/api/writing-lab/attempts').length,1);
+  assert.match(h.nodes.get('lab').innerHTML,/--exam-progress:/);
+});

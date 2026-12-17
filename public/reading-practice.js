@@ -94,6 +94,7 @@
   let activeSince = 0, viewingQuestion = false, lastPersisted = 0, starting = false, speaker;
   let selectedParagraph = {}, examNotice = null;
   let startGeneration = 0;
+  let cancelPreparation = null;
   let libraryView = null, practiceReview = null, requestSerial = 0, focusedQuestion = '';
   let pendingPracticeSave = '';
   const practiceSkill=type=>['hcs','hiw'].includes(type)?'listening':'reading';
@@ -213,6 +214,7 @@
     activeSince = Date.now();
   }
   function reset() {
+    cancelPreparation?.();
     document.removeEventListener?.('visibilitychange', visibilityChanged);
     clearInterval(interval); interval = null; generation++; owner = ''; state = null; selectedWord = ''; activeSince = 0;
     lastSnapshot = null;
@@ -235,6 +237,7 @@
     } : null);
   }
   function leave() {
+    cancelPreparation?.();
     savingNavigation=null;requestSerial++;startGeneration++;starting=false;
     if(practiceReview)speaker?.cancel();
     else {recordTime();parkSession();if(!state?.session?.manualPause)cancelAudio();}
@@ -297,6 +300,7 @@
     return render();
   }
   async function open(request = {}) {
+    if (cancelPreparation) leave();
     const nextOwner = identity();
     if (!nextOwner) return;
     if (owner === nextOwner && state && bank) {
@@ -369,6 +373,33 @@
   }
   function questionList(set) { return set.questions.map(q => mock.strengthenFib({ ...q, uid: set.id + ':' + q.id, reasoning: set.reasoning[q.id] || {} }, 'practice-set:'+set.id+':'+q.id)); }
 
+  function prepareReading(title, plan, timed) {
+    const items = {};
+    for (const question of plan.questions) {
+      const label = taskLabels[question.type];
+      items[label] = (items[label] || 0) + 1;
+    }
+    const audio = plan.questions.some(mock.isAudio);
+    const stages = plan.stages?.map(stage => stage.name + ' (' + stage.minutes + ' min)').join(', ');
+    return new Promise(resolve => {
+      const finish = accepted => {
+        if (cancelPreparation !== cancel) return;
+        cancelPreparation = null;
+        cleanup();
+        resolve(accepted);
+      };
+      const cancel = () => finish(false);
+      const cleanup = window.IPTPrep.mount(host, {
+        title, mic:false, intro:false, audio,
+        volume:speaker?.getVolume(), onVolume:value=>speaker?.setVolume(value),
+        sections:[{name:audio?'Integrated Reading & Listening':'Reading', items, seconds:timed ? plan.minutes * 60 : undefined}],
+        timing:stages || (timed ? 'The countdown covers the whole section.' : 'Work at your own pace.'),
+        controls:'Fullscreen is required. Next locks your answer. Use Pause mock to save your position before leaving.',
+        onStart:()=>finish(true), onCancel:cancel
+      });
+      cancelPreparation = cancel;
+    });
+  }
   async function start(mode, practiceUid, skipAudio=false) {
     if (starting || !owner || identity() !== owner) return;
     const preset = bank.mockCatalogue?.find(item => item.id === mode);
@@ -411,12 +442,29 @@
       }
       const protection = typeof window !== 'undefined' ? window.PortalExamMode : null;
       const protectedMock = exam.isExam({mode}) && typeof protection?.prepare === 'function';
-      if (protectedMock && !await protection.prepare('reading',host)) return;
+      const name = catalogue?.readingMocks(bank).find(m=>m.id===mode)?.title || plan.name;
+      const prepare = exam.isExam({mode}) && typeof window !== 'undefined' && !!window.IPTPrep?.mount;
+      if (prepare) {
+        const accepted = await prepareReading(name, plan, timed);
+        if (ticket !== generation || startTicket !== startGeneration || startedOwner !== identity() || token !== authToken()) return;
+        if (!accepted) {
+          starting = false;
+          return typeof switchSection === 'function' ? switchSection('mock-tests') : home();
+        }
+        speaker?.unlock();
+      }
+      if (protectedMock && !await protection.prepare('reading',host,{immediate:prepare})) {
+        if (prepare && startTicket === startGeneration && ticket === generation) {
+          starting = false;
+          return typeof switchSection === 'function' ? switchSection('mock-tests') : home();
+        }
+        return;
+      }
       if (ticket !== generation || startTicket !== startGeneration || startedOwner !== identity() || token !== authToken()) return;
       const startedAt = Date.now();
       cancelAudio();
       const preparedQuestions = mock.prepareQuestions(plan.questions, startedAt + ':' + mode);
-      const session = { id: startedAt.toString(36) + '-' + Math.random().toString(36).slice(2,8), mode, name: catalogue?.readingMocks(bank).find(m=>m.id===mode)?.title || plan.name, formatVersion: bank.version, questions: preparedQuestions, index: 0, answers: {}, assessments: {}, audioStates: {}, times: {}, flags: [], startedAt, deadline: timed ? startedAt + plan.minutes * 60000 : null, done: false, checked: [] };
+      const session = { id: startedAt.toString(36) + '-' + Math.random().toString(36).slice(2,8), mode, name, formatVersion: bank.version, questions: preparedQuestions, index: 0, answers: {}, assessments: {}, audioStates: {}, times: {}, flags: [], startedAt, deadline: timed ? startedAt + plan.minutes * 60000 : null, done: false, checked: [] };
       if(protectedMock) session.integrity={protected:true,events:[]};
       timing.initialise(session, plan.stages, startedAt);
       if (state.session && !state.session.done) state.drafts = [state.session, ...(state.drafts || []).filter(s => s.id !== state.session.id)];
@@ -1016,6 +1064,7 @@
   }
   function editable() { if(practiceReview||expireSession())return false; const s=state?.session; return s&&!s.done&&!s.manualPause&&!s.checked.includes(s.questions[s.index].uid); }
   function change(e) {
+    if (cancelPreparation) return;
     if(!owner||identity()!==owner)return;
     if(e.target.hasAttribute?.('data-reading-library-timed')&&libraryView){libraryView.timed=e.target.checked;return;}
     if(e.target.hasAttribute?.('data-library-status')&&libraryView){libraryView.status=e.target.value;libraryView.page=0;refreshLibraryList();globalThis.PortalQuestionNavigation?.update({library:true,context:libraryView});return;}
@@ -1030,6 +1079,7 @@
     persist();
   }
   function input(e) {
+    if (cancelPreparation) return;
     if (owner && identity() === owner && e.target.hasAttribute?.('data-exam-volume')) { speaker?.setVolume(e.target.value); return; }
     if(owner&&identity()===owner&&libraryView&&e.target.dataset.librarySearch!==undefined){libraryView.query=e.target.value;libraryView.page=0;refreshLibraryList();globalThis.PortalQuestionNavigation?.update({library:true,context:libraryView});return;}
     if (!owner || identity()!==owner || !editable() || e.target.dataset.swtResponse===undefined) return;
@@ -1129,6 +1179,7 @@
     renderSession();host.querySelector('[data-action="exam-stay"]')?.focus();
   }
   async function click(e) {
+    if (cancelPreparation) return;
     if(savingNavigation&&savingNavigation.serial===requestSerial)return;
     if(!owner||identity()!==owner||!state)return;
     if(practiceReview){

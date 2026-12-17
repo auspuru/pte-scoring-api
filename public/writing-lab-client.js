@@ -332,19 +332,54 @@
     else location.assign('/index#/listening-mocks');
     return true;
   }
-  async function start(testId, button, serial=++navigationSerial,practiceSet,fromSetCatalogue=false) {
+  let cleanupPreparation = null;
+  function closePreparation() {
+    cleanupPreparation?.();
+    cleanupPreparation = null;
+  }
+  function preparePaper(mock, serial, begin) {
+    clearInterval(timer);
+    clearTimeout(saveTimer);
+    stopAudio();
+    shell.classList.remove('exam-mode');
+    attempt = null;
+    const listening = mock.id.startsWith('listening-mock-');
+    const current = () => serial === navigationSerial && workspaceVisible;
+    cleanupPreparation = window.IPTPrep.mount(root, {
+      title:mock.title, mic:false, intro:false, audio:mock.tasks.some(audioQuestion),
+      volume, onVolume:setVolume,
+      sections:[{
+        name:listening ? 'Listening' : 'Writing',
+        items:Object.fromEntries(mock.tasks.map(task=>[task.label,task.count])),
+        seconds:mock.minutes * 60
+      }],
+      timing:'Watch the question timer. Tasks with a shared timer use the remaining group time.',
+      controls:'Fullscreen is required. Next locks your answer. Use Pause mock to save your position before leaving.',
+      onStart:()=>current() && begin(),
+      onCancel:()=>{
+        if(!current())return;
+        closePreparation();
+        returnToPortal(listening?'listening-mocks':'writing-mocks');
+      }
+    });
+  }
+  async function start(testId, button, serial=++navigationSerial,practiceSet,fromSetCatalogue=false,prepared=false) {
     if(!username) { notify('Sign in from your workspace first. Your existing account works here.'); return; }
     if(openIntegratedListening(testId))return;
     const mock=practiceSet?{minutes:practiceSet.count*2}:[...catalog.mocks,...(catalog.listeningMocks||[])].find(m=>m.id===testId);
     const goBack=()=>{if(fromSetCatalogue&&serial===navigationSerial&&workspaceVisible)window.switchSection?.('practice-sets',{history:'replace'});};
-    if(mock && !await confirmAction(practiceSet?'Begin your practice set?':'Ready to begin?','Allow '+mock.minutes+' minutes. The timer continues if you leave. '+(practiceSet?'Next locks each answer and moves you forward. You cannot return to an earlier question.':'During the mock, Next locks each answer and you cannot return to an earlier question.'),practiceSet?'Begin practice set':'Begin '+mock.minutes+'-minute mock',practiceSet?'Cancel':undefined)) {goBack();return;}
+    if(mock && !practiceSet && !prepared && window.IPTPrep?.mount && mock.tasks?.length) {
+      return preparePaper(mock,serial,()=>start(testId,button,serial,null,false,true));
+    }
+    if(mock && !prepared && !await confirmAction(practiceSet?'Begin your practice set?':'Ready to begin?','Allow '+mock.minutes+' minutes. The timer continues if you leave. '+(practiceSet?'Next locks each answer and moves you forward. You cannot return to an earlier question.':'During the mock, Next locks each answer and you cannot return to an earlier question.'),practiceSet?'Begin practice set':'Begin '+mock.minutes+'-minute mock',practiceSet?'Cancel':undefined)) {goBack();return;}
     if (serial!==navigationSerial || !workspaceVisible) return;
     button.disabled=true;
     try {
-      if(mock && window.PortalExamMode?.prepare && !await window.PortalExamMode.prepare('writing',portalShell || root)) {button.disabled=false;goBack();return;}
+      if(mock && window.PortalExamMode?.prepare && !await window.PortalExamMode.prepare('writing',portalShell || root,{immediate:prepared})) {button.disabled=false;goBack();return;}
       if(serial!==navigationSerial || !workspaceVisible)return;
       const started=await api('/attempts',{id:crypto.randomUUID(),...(practiceSet?{practiceSet:{type:practiceSet.type,count:practiceSet.count,...(practiceSet.setId?{setId:practiceSet.setId}:{})}}:{testId}),...(!mock?{...practiceSettings(),...(studio?{responseClock:true}:{})}:{})});
       if (serial!==navigationSerial || !workspaceVisible) return;
+      closePreparation();
       setAttempt(started);
       if(started.practiceSet)window.PortalQuestionNavigation?.rememberPracticeSet?.(started.id);
       showAttempt();
@@ -484,7 +519,8 @@
     const label=isPractice(attempt)?[report.labels[q.type],questionTitle(q.type,attempt.testId,q.title)].filter(Boolean).join(' · '):report.labels[q.type];
     const volumeLabel=isPractice(attempt)?report.labels[q.type]+' audio volume':'Mock volume';
     const initialClock=responseClock()&&attempt.status==='ready'?'Starts after audio':practiceModeLabel(attempt)==='Untimed practice'&&!responseClock()?'Untimed':q.minutes+':00';
-    const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?(attempt.practiceSet.setId?esc(attempt.title):'Random practice set'):attempt.kind==='mock'?(attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock'):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
+    const progress=attempt.kind==='mock'?' style="--exam-progress:'+((attempt.index+1)*100/attempt.questions.length)+'%"':'';
+    const questionHTML='<section class="exam'+(attempt.kind==='hiw'?' listening-hiw-exam':'')+'"'+progress+'><header class="exam-header"><div><strong>IPT Brisbane · '+(attempt.practiceSet?(attempt.practiceSet.setId?esc(attempt.title):'Random practice set'):attempt.kind==='mock'?esc(attempt.title || (attempt.module==='listening'?'Listening sectional mock':'Writing sectional mock')):'Listening practice')+'</strong><small>'+esc(username)+'</small><label class="mock-volume">Volume <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="'+volume+'" aria-label="'+esc(volumeLabel)+'"></label></div><div class="timer-wrap"><span>'+(responseClock()?'RESPONSE TIME REMAINING':q.timeGroup==='listening'?'LISTENING TIME REMAINING':q.timeGroup?'DICTATION TIME REMAINING':'QUESTION TIME REMAINING')+'</span><strong id="timer">'+initialClock+'</strong></div></header><div class="exam-strip"><b>'+esc(label)+'</b><span>'+questionPosition()+'</span></div><div class="exam-main exam-main-'+esc(q.type)+'"><p class="instruction">'+instruction+'</p>'+
       (listening?'<div class="audio-panel"><h2>Audio recording</h2><div class="audio-meta"><span id="audio-status" role="status">Preparing audio…</span><span id="audio-time">0:00</span></div><progress id="audio-progress" value="0" max="100" aria-label="Recording progress"></progress><button id="audio-start" class="primary" disabled>'+(attempt.status==='ready'?'Play':'Play')+'</button> '+(canSkipAudio()&&!skippedAudio()?'<button type="button" id="audio-skip">Skip audio</button> ':'')+(supportedPractice()?'<button type="button" id="audio-replay">↻ Replay</button>':'')+'</div><details class="studio-notes"><summary>Notes</summary><label class="answer-label" for="notes">Notes</label><textarea id="notes" '+(attempt.status==='ready'?'disabled':'')+' class="notes-area" spellcheck="false" placeholder="Take notes while you listen…">'+esc(attempt.notes)+'</textarea></details>':'<div class="passage">'+esc(q.text)+'</div>')+
       (studio&&listening&&supportedPractice()?'<details class="studio-help"><summary>How to answer</summary><p>'+esc(studio.help[q.type])+'</p></details>':'')+(objective?listeningTasks.render(q,attempt.answers[attempt.index]):'')+'<label class="answer-label" for="answer" '+(objective?'hidden':'')+'>Your response</label><textarea id="answer" '+(objective?'hidden':'')+' spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" '+(attempt.status==='ready'?'disabled':'')+'>'+esc(attempt.answers[attempt.index])+'</textarea><div class="editor-tools" '+(objective?'hidden':'')+'><div class="clipboard"><button data-edit="cut">Cut</button><button data-edit="copy">Copy</button><button data-edit="paste">Paste</button></div><span>Words: <b id="word-count">'+count(attempt.answers[attempt.index])+'</b></span></div><p id="save-status" class="save-status">'+(attempt.status==='ready'?'Ready to begin':'Your current answer is saved on this device')+'</p></div><footer class="exam-footer">'+(attempt.kind==='mock'?'<button type="button" data-mock-pause>Pause mock</button> ':'')+'<button id="next" class="primary" '+(attempt.status==='ready'?'disabled':'')+'>'+(attempt.kind!=='mock'?'Check answer':attempt.index===attempt.questions.length-1?'Finish test':'Submit & next')+'</button></footer></section>';
     root.innerHTML=studio&&listeningWorkspace?studioWrap((attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory(),q.type,attempt.kind==='mock'):(attempt.kind==='mock'?'':practiceNavigation())+questionHTML+practiceHistory();
@@ -1253,6 +1289,7 @@
   async function handleRequest(request) {
     if (!catalog) { pendingRequest=request; return; }
     if (request.requestId && handledRequest === request.requestId) return;
+    closePreparation();
     handledRequest=request.requestId;
     const serial=++navigationSerial;
     workspaceVisible=true;
@@ -1292,6 +1329,7 @@
     return hub(tab);
   }
   async function suspend() {
+    closePreparation();
     setMockMode(false);
     navigationSerial++; pendingRequest=null; workspaceVisible=false; stopAudio(); writeDraft();
     try { await saveAnswer(false); } catch (_) {}
