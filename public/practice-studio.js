@@ -40,7 +40,7 @@
         'Answer the question with a clear position and a relevant idea.',
         'Organise your ideas into paragraphs and explain your reasons.',
         '19/26 · Content 4/6 or higher. Answer every part and develop a relevant reason.',
-        '23/26 · Content 5/6 or higher. Develop each part with specific reasoning or examples.'
+        '23/26 · Content 5/6 and coherence 5/6 or higher. Develop each part with specific reasoning or examples.'
       ],
       sst: [
         'Identify the main message of the recording.',
@@ -51,12 +51,25 @@
     };
     if (!Object.hasOwn(advice,task)) return '';
     const goals = [29,51,69,85];
-    return '<details class="ipt-writing-goals"><summary>Aim for at least this score on this task · '
-      + goals.map((goal,i)=>'<span style="display:inline-block">Band '+(5+i)+' · Writing '+goal+' → '+goal+'/90</span>').join(' · ')
-      + '</summary>'
-      + '<div class="ipt-writing-goals-body"><p>For your IELTS Academic band goal, aim for at least the corresponding IPT practice score on this task.</p>'
-      + goals.map((goal,i)=>'<p><strong>Band '+(5+i)+' · Writing '+goal+' → Aim for '+goal+'/90</strong><br>'+advice[task][i]+'</p>').join('')
-      + '<p>These are practice targets. Your full Writing score depends on all Writing tasks.</p></div></details>';
+    return '<div class="ipt-writing-goals" role="group" aria-label="IELTS Academic Writing bands and IPT practice targets">'
+      + '<div class="ipt-goal-row"><div class="ipt-goal-title">'
+      + '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>'
+      + '<span>Practice targets<small>Select a band</small></span></div>'
+      + goals.map((goal,i)=>'<button type="button" class="ipt-goal" aria-expanded="false" aria-label="Band '+(5+i)+', aim for at least '+goal+' out of 90 on this task. Practice guidance">'
+        + '<span>Band '+(5+i)+'</span><strong>'+goal+'<small>/90</small></strong></button>').join('')
+      + '</div>'
+      + advice[task].map((tip,i)=>'<div class="ipt-goal-tip" hidden><b>Writing '+goals[i]+'</b> · '+(i>=2?'Aim for ':'')+tip+'</div>').join('')
+      + '</div>';
+  }
+  function toggleGoal(button) {
+    const panel=button.closest('.ipt-writing-goals');
+    const tips=panel.querySelectorAll('.ipt-goal-tip');
+    const open=button.getAttribute('aria-expanded') !== 'true';
+    panel.querySelectorAll('.ipt-goal').forEach((item,i)=>{
+      const active=open && item===button;
+      item.setAttribute('aria-expanded',String(active));
+      tips[i].hidden=!active;
+    });
   }
   function feedbackScore({mark, estimate, status} = {}) {
     return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
@@ -75,6 +88,8 @@
       node.innerHTML = navigation(node.dataset.studioNavigation, node.dataset.studioActive);
     });
     doc.addEventListener?.('click', event => {
+      const goal = event.target.closest?.('button.ipt-goal');
+      if (goal?.classList?.contains('ipt-goal')) return toggleGoal(goal);
       const button = event.target.closest?.('button[data-studio-route]');
       if (!button || button.disabled || !routes.has(button.dataset.studioRoute)) return;
       const switcher = button.closest?.('.practice-studio-switcher');
@@ -83,6 +98,8 @@
     });
     doc.addEventListener?.('keydown', event => {
       if (event.key !== 'Escape') return;
+      const goal = event.target.closest?.('.ipt-writing-goals')?.querySelector?.('.ipt-goal[aria-expanded="true"]');
+      if (goal?.classList?.contains('ipt-goal')) { toggleGoal(goal); goal.focus(); return; }
       const switcher = event.target.closest?.('.practice-studio-switcher[open]');
       if (!switcher) return;
       switcher.open = false;

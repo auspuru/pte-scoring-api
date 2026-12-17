@@ -6,12 +6,25 @@ const report=require('../public/writing-lab-report');
 for(const [task,low,high] of [['swt','7/9','8/9'],['essay','19/26','23/26'],['sst','8/12','10/12']]){
  test(task+' explicitly labels individual Writing targets for bands 5 through 8',()=>{
    const html=studio.writingTargets(task);
-   for(const [i,n] of [29,51,69,85].entries()) assert.ok(html.includes('Band '+(5+i)+' · Writing '+n+' → Aim for '+n+'/90'));
-   const visible=html.split('</summary>')[0];
-   assert.match(visible,/Aim for at least this score on this task/);
-   for(const [i,n] of [29,51,69,85].entries()) assert.ok(visible.includes('Band '+(5+i)+' · Writing '+n+' → '+n+'/90'));
-   for(const mark of [low,high])assert.ok(html.includes(mark));
-   assert.match(html,/full Writing score depends/);
+   const {document}=require('linkedom').parseHTML('<html><body>'+html+'</body></html>');
+   studio.install({document});
+   const buttons=[...document.querySelectorAll('button.ipt-goal')];
+   const shown=()=>[...document.querySelectorAll('.ipt-goal-tip:not([hidden])')];
+   assert.equal(buttons.length,4);
+   assert.equal(shown().length,0);
+   for(const [i,n] of [29,51,69,85].entries()) {
+     const button=buttons[i];
+     assert.equal(button.querySelector('span').textContent,'Band '+(5+i));
+     assert.equal(button.querySelector('strong').textContent,n+'/90');
+     assert.equal(button.type,'button');
+     button.querySelector('strong').click();
+     assert.equal(shown().length,1);
+     assert.equal(button.getAttribute('aria-expanded'),'true');
+     assert(shown()[0].textContent.includes('Writing '+n));
+     if(i>1)assert(shown()[0].textContent.includes(i===2?low:high));
+   }
+   buttons[3].click();
+   assert.equal(shown().length,0);
  });
 }
 test('dictation has no Writing target panel and reviewed SST keeps its raw mark without fallback',()=>{

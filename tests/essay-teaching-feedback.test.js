@@ -68,7 +68,7 @@ test('Essay feedback shows the saved question, marks, corrections and response i
     assert.equal((html.match(/class="essay-score-table"/g)||[]).length,1);
     const {document}=parseHTML(html);
     const result=document.querySelector('.practice-results');
-    assert(result.children[2].matches('details.ipt-writing-goals'));
+    assert(result.children[2].matches('div.ipt-writing-goals'));
     assert.deepEqual([...result.children].filter(section=>!section.matches('.ipt-writing-goals')).slice(0,5).map(section=>section.querySelector('h3')?.textContent),['Original question','Scores','Score breakdown','Feedback','Your response']);
     assert.match(result.children[0].textContent,/The exact saved question/);
     assert.match(result.children[1].textContent,/21 \/ 26/);
