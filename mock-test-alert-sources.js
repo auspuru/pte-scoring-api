@@ -34,7 +34,7 @@ function snapshot(engine,a,record){
     const summary=writingReport.summarize(a.questions||[],a.results||[],a);
     base.pending=summary.byType.reduce((total,row)=>total+row.count-row.marked,0);
     const overallRequired=engine==='writing'&&require('./writing-mock-overall').eligible(a);
-    base.ready=summary.complete&&(!overallRequired||a.overallFeedback?.status==='complete');
+    base.ready=summary.complete&&(!a.writingV12Enabled||!!a.writingV12||!!a.writingV12Fallback||process.env.IPT_WRITING_V12==='0'||Date.now()>=a.writingV12Claim?.expiresAt)&&(!overallRequired||a.overallFeedback?.status==='complete');
     base.held=a.overallFeedback?.status==='unavailable';
   }else if(engine==='full'){
     const items=Object.values(a.assessment?.items||{});

@@ -163,8 +163,22 @@ function reviewedResults(attempt) {
     : attempt.kind === 'mock' ? attempt.results.map((result,index)=>report.needsReview(result,attempt.questions[index])?null:result) : attempt.results;
 }
 // Decorate only the response projection, never the durable assessment.
+function v12Mock(a) {
+  return a?.writingV12Enabled===true && a.kind==='mock' && a.module==='writing' && !a.practiceSet;
+}
+function v12View(a) {
+  if (!v12Mock(a) || a.status!=='submitted') return {};
+  if (a.writingV12) return {writingV12:a.writingV12};
+  if (a.writingV12Fallback || process.env.IPT_WRITING_V12==='0' ||
+      (a.writingV12Claim && Date.now()>=a.writingV12Claim.expiresAt)) return {writingV12Fallback:true};
+  return {writingV12Pending:true};
+}
+function summaryFor(a,results) {
+  return v12Mock(a) ? require('./public/writing-v12-report').summarize(a.questions,results,{...a,...v12View(a)})
+    : report.summarize(a.questions,results,a);
+}
 function coached(a,index,result) {
-  if (process.env.IPT_WRITING_COACH!=='1' || a.status!=='submitted' || !result ||
+  if ((!v12Mock(a) && process.env.IPT_WRITING_COACH!=='1') || a.status!=='submitted' || !result ||
       result.sstCoveragePending || (a.kind==='mock' && a.module==='listening')) return result;
   try {
     const cards=require('./writing-coach-cards').cardsFor(a.questions[index],a.answers[index],result);
@@ -175,16 +189,16 @@ function coached(a,index,result) {
   return result;
 }
 function present(a) {
-  const {assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
+  const {writingV12Claim,assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
   const results = a.status === 'submitted' ? (reviewedResults(a) || []).map((r,i)=>coached(a,i,r)) : a.questions.map(() => null);
-  const result = { ...visible, results, serverNow: Date.now(), report: a.status === 'submitted' ? report.summarize(a.questions, results, a) : null };
+  const result = { ...visible, ...v12View(a), results, serverNow: Date.now(), report: a.status === 'submitted' ? summaryFor(a,results) : null };
   const feedback = sstPracticeFeedback(a);
   if (feedback) {
     result.practiceFeedback = feedback;
     result.assessmentStatus = results[0] ? 'complete' : sstAssessmentStatus(a);
   }
   result.overallFeedback = overall.view(a);
-  result.impactFeedback = require('./mock-feedback').lab(a, result.report || undefined);
+  result.impactFeedback = result.writingV12 || result.writingV12Pending ? null : require('./mock-feedback').lab(a, result.report || undefined);
   result.questions = a.questions.map((q,i) => ({ id:q.id, type:q.type, title:q.title, minutes:q.minutes, timeGroup:q.timeGroup,
     ...(listeningScoring.TYPES.has(q.type) ? {maximum:listeningScoring.maximum(q)} : {}),
     ...(a.status === 'submitted' || i === a.index ? {prompt:q.prompt,choices:q.choices,passage:q.passage} : {}),
@@ -196,7 +210,7 @@ function present(a) {
       ...(q.type === 'sst' ? {sstIdeas:sstIdeas(q),sstHighlights:sstHighlights(q)} : {}) } : {}) }));
   return result;
 }
-function installWritingLab(app, { pool, directory, verifyToken, getAccount, callModel, historicalSstModel = callModel, essayGrader = null, swtGrader = null, mockGraders = null, readingPassage = null, loadReadingProgress = null, overallGrader = null, onMockError = async()=>{}, speakingAllowed = require('./speaking-access').allowed, now = Date.now }) {
+function installWritingLab(app, { pool, directory, verifyToken, getAccount, callModel, historicalSstModel = callModel, essayGrader = null, swtGrader = null, mockGraders = null, readingPassage = null, loadReadingProgress = null, overallGrader = null, evaluateWritingV12 = null, onMockError = async()=>{}, speakingAllowed = require('./speaking-access').allowed, now = Date.now }) {
   approvedAudio.install(app);
   const router = express.Router(), store = createStore(pool, directory), pending = new Map();
   randomPractice.install(app,{writingStore:store,verifyToken,getAccount,speakingAllowed,pool});
@@ -212,6 +226,43 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     model:process.env.CLAUDE_MODEL||'claude-haiku-4-5-20251001',
     score:(question,answer)=>scoring.grade(question,answer,historicalSstModel,{sstCoaching:false,sstVocabularyAccuracy:false}),
     onComplete:(uid,attempt)=>reviewer.ensure(uid,attempt)});
+  // Claim in the store before calling the examiner. A lost provider response
+  // falls back to the saved native result without automatic paid retries.
+  // Synthetic tests must explicitly inject a provider, even if the host has a key.
+  const examiner=evaluateWritingV12 || (process.env.OPENAI_API_KEY && !process.env.NODE_TEST_CONTEXT
+    ? a=>require('./writing-v12').evaluate(a) : null);
+  const v12Jobs=new Map();
+  function ensureV12(uid,a) {
+    if (!v12View(a).writingV12Pending || a.writingV12Claim || v12Jobs.has(a.id)) return;
+    const ready=value=>v12Mock(value) && value.status==='submitted' &&
+      value.questions.every((q,i)=>value.results[i] && !retryableResult(value.results[i],q,value));
+    if (!ready(a)) return;
+    const token=require('node:crypto').randomUUID();
+    const job=(async()=>{
+      const claimed=await store.update(uid,a.id,value=>{
+        if (!ready(value) || value.writingV12Claim || !v12View(value).writingV12Pending) return value;
+        return {...value,writingV12Claim:{token,expiresAt:Date.now()+600000}};
+      });
+      if (claimed?.writingV12Claim?.token!==token) return;
+      let score=null;
+      try {
+        const result=await examiner?.(structuredClone(claimed));
+        if (result?.version==='1.2' && Number.isInteger(result.score90) && result.score90>=10 && result.score90<=90 &&
+            Array.isArray(result.items) && result.items.length===claimed.questions.length &&
+            claimed.questions.every((_,i)=>result.items[i]?.index===i && Number.isFinite(result.items[i].quality90) &&
+              result.items[i].quality90>=0 && result.items[i].quality90<=90)) {
+          score={version:'1.2',score90:result.score90,items:result.items.map(({index,quality90})=>({index,quality90}))};
+        }
+      } catch { console.warn('[writing-v12] Examiner unavailable'); }
+      await store.update(uid,a.id,value=>{
+        if (value?.writingV12Claim?.token!==token) return value;
+        const {writingV12Claim,...saved}=value;
+        return score && ready(value) && v12View(value).writingV12Pending
+          ? {...saved,writingV12:score} : {...saved,writingV12Fallback:true};
+      });
+    })().catch(()=>console.warn('[writing-v12] Assessment storage unavailable')).finally(()=>v12Jobs.delete(a.id));
+    v12Jobs.set(a.id,job);
+  }
   // A submitted answer is immutable. Assess outside the answer-save transaction,
   // and share the same job with the results page to avoid duplicate model calls.
   const queue = [], failedAt = new Map();
@@ -293,9 +344,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             && updated.assessmentRecovery?.[index]?.status === 'complete') {
             console.info('[writing-lab] essay grade saved', JSON.stringify({attemptId:updated.id,question:index+1,scoresReady}));
           }
+          if(scoresReady)ensureV12(uid,updated);
           if(scoresReady)void reviewer.ensure(uid,updated).catch(()=>{});
           resolve(updated.results[index]);
-          if (scoresReady && shadow && updated.module==='writing' && updated.kind==='mock') {
+          if (scoresReady && !v12Mock(updated) && shadow && updated.module==='writing' && updated.kind==='mock') {
             try {
               const paper=allMocks.find(m=>m.id===updated.testId);
               if (paper && paper.questions.length===updated.questions.length &&
@@ -331,6 +383,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     return task;
   }
   function assessSubmitted(uid, a) {
+    ensureV12(uid,a);
     if(a.sstReassessment?.status==='queued')sstReassessment.run(uid,a.id).catch(()=>console.warn('[writing-sst-reassessment] Saved review needs attention.'));
     if(a.questions.every((q,i)=>a.results[i]&&!retryableResult(a.results[i],q,a)))reviewer.ensure(uid,a).catch(()=>console.warn('[writing-mock-overall] Saved feedback will recover automatically.'));
     a.questions.forEach((q, index) => {
@@ -410,8 +463,8 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     const entries = [];
     for (const a of all) {
       const current = a.responseClock!==true && a.status==='active' && a.deadline!=null && Date.now()>=a.deadline ? await store.update(req.labUser,a.id, value => saveSstPracticeFeedback(reconcile(value))) : a;
-      const summary = report.summarize(current.questions, reviewedResults(current), current);
-      entries.push({ id:current.id,testId:current.testId,title:current.title,kind:current.kind,module:current.module || 'writing',mode:current.mode || 'exam',...(current.timedPractice===true?{timedPractice:true}:{}),supported:current.mode==='practice',playCount:(current.playback||[]).reduce((n,p)=>n+(p?.plays||0),0),status:current.status,startedAt:current.startedAt,
+      const summary = summaryFor(current,reviewedResults(current));
+      entries.push({ ...v12View(current),id:current.id,testId:current.testId,title:current.title,kind:current.kind,module:current.module || 'writing',mode:current.mode || 'exam',...(current.timedPractice===true?{timedPractice:true}:{}),supported:current.mode==='practice',playCount:(current.playback||[]).reduce((n,p)=>n+(p?.plays||0),0),status:current.status,startedAt:current.startedAt,
         index:current.index, completed:current.completed.filter(Boolean).length,questions:current.questions.length,finishedAt:current.finishedAt,
         questionIds:current.questions.map(q=>q.id),
         total:summary.complete ? summary.total : null, maximum:summary.maximum, score90:summary.score90,
@@ -435,6 +488,8 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       if (existing) {if(config&&(!existing.practiceSet||existing.practiceSet.type!==config.type||existing.practiceSet.count!==config.count||existing.practiceSet.setId!==config.setId))throw bad('This attempt belongs to another practice set.',409);return saveSstPracticeFeedback(reconcile(existing));}
       return { id,testId:config?mock.id:testId,...(config?{practiceSet:mock.practiceSet}:{}),title:mock?.title || individual.title,module:mock?.module || (mock ? 'writing' : 'listening'),kind:mock ? 'mock' : individual.type,questions:q,index:0,
         mode:mock ? 'exam' : mode || 'exam',
+        ...(mock && !config && (mock.module||'writing')==='writing' && process.env.IPT_WRITING_V12!=='0' &&
+          ['swt','essay','sst','wfd'].every(type=>q.some(item=>item.type===type)) ? {writingV12Enabled:true,...(!examiner?{writingV12Fallback:true}:{})} : {}),
         ...(!mock&&mode==='practice'&&timedPractice===true?{timedPractice:true}:{}),
         ...(!mock&&responseClock===true?{responseClock:true}:{}),
         status:mock ? 'active' : 'ready',startedAt:Date.now(),deadline:mock ? Date.now()+q[0].minutes*60000 : null,
@@ -608,7 +663,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       }catch{console.warn('[writing-lab] Saved mock recovery will be checked again.');}}
     })().finally(()=>{recoveryTask=null;});return recoveryTask;
   }
-  const waitForJobs=async()=>{await Promise.allSettled([...pending.values()]);await reviewer.wait();};
+  const waitForJobs=async()=>{await Promise.allSettled([...pending.values()]);await Promise.allSettled([...v12Jobs.values()]);await reviewer.wait();};
   return { store, recover, waitForJobs, enqueueReadingMockSwt:readingMockSwt.enqueue, async start(){if(recoveryTimer)return;stopped=false;recoveryTimer=setInterval(()=>recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.')),15000);recoveryTimer.unref?.();await recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.'));}, async stop(){stopped=true;clearInterval(recoveryTimer);recoveryTimer=null;await recoveryTask?.catch(()=>{});await waitForJobs();} };
 }
 module.exports = { installWritingLab, advance, reconcile, present, predictionMocks, individualQuestions };

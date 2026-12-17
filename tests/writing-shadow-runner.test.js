@@ -143,3 +143,22 @@ test('private report separates held and interrupted calls, omits raw answers and
   assert.equal(summary.disagreements[69],1);
   assert.doesNotMatch(JSON.stringify(summary),/frequent trains|Original source/);
 });
+
+test('V1.2 requires a fresh enabled mock and returns only verified student-facing fields',async()=>{
+  const {evaluate}=require('../writing-v12');
+  const a=attempt();
+  let calls=0;
+  const review=items=>{calls++;return examine(items)};
+  assert.equal(await evaluate(a,review),null);
+  assert.equal(calls,0);
+  a.writingV12Enabled=true;
+  const result=await evaluate(a,review);
+  assert.equal(calls,2);
+  const expected=await compare(a,examine);
+  assert.deepEqual(result,{version:'1.2',score90:expected.v12.display,
+    items:expected.items.map(({index,quality90})=>({index,quality90}))});
+  assert.equal(await evaluate({...a,writingV12:result},review),null);
+  assert.equal(await evaluate({...a,writingV12Fallback:true},review),null);
+  assert.equal(calls,2);
+  assert.equal(await evaluate(a,()=>{throw Error('unavailable')}),null);
+});

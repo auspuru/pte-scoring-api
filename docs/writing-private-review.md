@@ -1,6 +1,12 @@
 # Writing comparison and revision coaching
 
-This branch is for development. Both features default to off. There is no switch to publish a shadow score. No migration, deployment, result backfill or change to the Full Mock scoring lock is included.
+## Writing sectional mocks from V1.2
+
+New complete Writing sectional mocks use two verified examiner passes by default. The server saves only the final V1.2 section estimate and continuous item qualities alongside the existing rubric results. Native results remain available for diagnosis. The client displays a pending state while the examiner is working. Missing credentials, inconsistent assessments or an expired ten-minute claim lead to an explicitly labelled native fallback. A claimed assessment is never automatically recharged. Assessments can require four additional model requests per eligible submission. Cost depends on actual tokens and provider pricing.
+
+Set IPT_WRITING_V12=0 to stop new V1.2 grading. Existing saved V1.2 scores remain readable. There is no backfill. New V1.2 mocks include coaching cards. The separate coaching and private comparison switches below govern other flows. Keep the private comparison disabled for ordinary releases.
+
+The 69 and 85 thresholds are evaluation targets. There is no guarantee of matching Pearson or automatic score adjustment based on a known result.
 
 ## Scope
 
@@ -43,4 +49,4 @@ The CLI reports complete, held, unfinished and invalid records. Unfinished inclu
 
 The JavaScript equations reproduced the archived Python calculations for 14 pairs using frozen traits, synthetic text to exercise form checks and the same assumed WFD fractions. Maximum numerical discrepancy was below 0.0000000001. This verifies calculation parity only. The original comparisons used related practice attempts, mostly assumed perfect dictation and one reconstructed result. Neither the live examiner nor the 69/85 decisions have independent Pearson validation.
 
-Before student-facing scoring, review fresh complete, source-matched attempts with known WFD credit. Separate practice tests and real exams, group repeated papers and inspect false-positive and false-negative rates at both thresholds.
+For ongoing validation, review fresh complete, source-matched attempts with known WFD credit. Separate practice tests and real exams, group repeated papers and inspect false-positive and false-negative rates at both thresholds.

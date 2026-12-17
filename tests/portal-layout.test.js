@@ -3,6 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {parseHTML}=require('linkedom'),layout=require('../public/portal-layout'),workspace=require('../public/portal-workspace');
 const preservation=require('../docs/portal-layout-preservation.json');
 const practiceFeedback=preservation.practiceFeedbackUpdates;
+const v12=require('../docs/writing-v12-pins.json');
 test('Layout preserves native scoring, feedback, report styles, original IPT logo and audited practice controller hashes',()=>{
  const files={
   ...preservation.files,
@@ -106,7 +107,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   'speaking-lab.js':'7043de032a350f25bfe661212315084b1a884e5a7c6477098ae54d947ab3463b',
   'speaking-mock-report.js':'39d6b1f79e0e344e904d3189d93d0ea4d2b04c8a5fc32ca59318329241cb8d29',
   'content/full-mock/scoring-lock.json':'6069af4fbd2c7ac0f2580efc4d9cd6863ab4eb09323bd11822eede3e71749ea6',
-  ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles))
+  ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -140,7 +141,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
 
 test('Writing workspace preserves audited functions through the SWT display and sample updates',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/index.js'),'utf8'),lock=require('../docs/portal-layout-preservation.json');
- const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions,...lock.individualPracticeTiming.writingFunctions};
+ const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions,...lock.individualPracticeTiming.writingFunctions,...v12.writingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^(?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^(?:async )?function /m.exec(source.slice(offset));
   const body=source.slice(match.index,next?offset+next.index:source.length).trim();
@@ -159,6 +160,7 @@ test('Listening workspace preserves native saving, grading, feedback, mock timer
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^  (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^  (?:async )?function /m.exec(source.slice(offset));
   let body=source.slice(match.index,next?offset+next.index:source.length).trim();
+  const originalBody=body;
   if (name==='reviewCard') {
    assert(body.includes('report.itemEstimate(q,r)'));
    assert(body.includes(',{swtItem:Number.isFinite(r.itemScore90)}'));
@@ -168,7 +170,7 @@ test('Listening workspace preserves native saving, grading, feedback, mock timer
     .replace("attempt.kind==='sst'?'Practice feedback ready':'Awaiting estimate'","'Awaiting estimate'");
   }
   if (name==='mockReviewCard') {
-   const itemEstimate = `    const swtEstimate=q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
+   const itemEstimate = `    const swtEstimate=!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
       ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
 `;
    assert(body.includes(itemEstimate));
@@ -178,6 +180,6 @@ test('Listening workspace preserves native saving, grading, feedback, mock timer
    assert(body.includes(teachingSample));
    body=body.replace(teachingSample,"(q.type==='wfd'?'Correct sentence':'Sample response')+'</summary><div class=\"response\">'+esc(q.sample||q.text||'')");
   }
-  assert.equal(crypto.createHash('sha256').update(body).digest('hex'),preservation.individualPracticeTiming.listeningFunctions[name]||practiceFeedback.listeningFunctions[name]||expected,name);
+  if(v12.labFunctions[name]) assert.equal(crypto.createHash('sha256').update(originalBody).digest('hex'),v12.labFunctions[name],name); else assert.equal(crypto.createHash('sha256').update(body).digest('hex'),preservation.individualPracticeTiming.listeningFunctions[name]||practiceFeedback.listeningFunctions[name]||expected,name);
  }
 });

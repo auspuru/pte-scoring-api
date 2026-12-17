@@ -6,6 +6,8 @@
   const inPortal = !!portalShell;
   if(!inPortal)document.body.id='writingLabScreen';
   const report = window.WritingLabReport;
+  const summarize = window.WritingV12Report?.summarize || report.summarize;
+  let displayedWriting = null;
   const listeningTasks = window.ListeningTasks;
   const studio = window.ListeningStudio;
   let listeningTimed=false, listeningHistory=[], studioSearch='', studioFilter='all';
@@ -913,7 +915,7 @@
   }
   function bindOverall() {
     clearTimeout(overallTimer);
-    if(attempt?.kind!=='mock' || attempt.status!=='submitted' || (report.summarize(attempt.questions,attempt.results,attempt).complete && (!writingOverview() || attempt.overallFeedback?.status==='complete')))return;
+    if(attempt?.kind!=='mock' || attempt.status!=='submitted' || (!displayedWriting?.writingV12Pending && summarize(attempt.questions,attempt.results,attempt).complete && (!writingOverview() || attempt.overallFeedback?.status==='complete')))return;
     if(overallPollId!==attempt.id){overallPollId=attempt.id;overallPollCount=0;}
     overallTimer=setTimeout(refreshOverall,overallPollCount<36?5000:30000);
   }
@@ -925,7 +927,11 @@
       const value=await api('/attempts/'+id);
       if(attempt?.id!==id || navigationSerial!==serial || token()!==ownerToken || !workspaceVisible)return;
       const validResults=Array.isArray(value.results)&&value.results.length===attempt.questions.length;
-      const changed=validResults&&JSON.stringify(attempt.results)!==JSON.stringify(value.results);
+      let changed=validResults&&JSON.stringify(attempt.results)!==JSON.stringify(value.results);
+      for(const field of ['writingV12','writingV12Pending','writingV12Enabled','writingV12Fallback']){
+        if(JSON.stringify(attempt[field])!==JSON.stringify(value[field])) changed=true;
+        attempt[field]=value[field];
+      }
       if(validResults)attempt.results=value.results;
       attempt.overallFeedback=value.overallFeedback;
       if(changed)renderResults();
@@ -945,7 +951,8 @@
   function scoreFeedbackHTML() {
     const layout=window.MockReportUI;
     if(!layout || attempt?.kind!=='mock' || attempt.status!=='submitted')return '';
-    attempt.impactFeedback=layout.impact.forLab(attempt,report.summarize(attempt.questions,attempt.results,attempt),report.needsReview,layout.contributionProfiles);
+    if(displayedWriting?.writingV12 || displayedWriting?.writingV12Pending)return '';
+    attempt.impactFeedback=layout.impact.forLab(attempt,summarize(attempt.questions,attempt.results,attempt),report.needsReview,layout.contributionProfiles);
     return layout.impactFeedback(attempt.impactFeedback);
   }
   function practiceRecording(q) {
@@ -959,7 +966,7 @@
   }
   function renderPracticeResults() {
     const q=attempt.questions[0],result=attempt.results[0],objective=!!listeningTasks?.isObjective(q);
-    const summary=report.summarize(attempt.questions,attempt.results,attempt);
+    const summary=summarize(attempt.questions,attempt.results,attempt);
     const status=attempt.assessmentStatus==='unavailable'?'Feedback estimate unavailable':!summary.complete?'Marking pending':result?.sstCoveragePending?'Detailed feedback pending':'';
     const heading=window.PracticeStudio.feedbackHeading({task:report.labels[q.type],number:bankNumber(q.type,attempt.testId),title:q.type==='wfd'?'':q.title});
     const original=originalListeningQuestion(q);
@@ -1001,8 +1008,14 @@
   function paintResults() {
     setMockMode(false);
     shell.classList.remove('exam-mode'); clearInterval(timer);
+    displayedWriting=null;
     if(studio&&isPractice(attempt)&&attempt.questions.length===1)return renderPracticeResults();
-    const summary=report.summarize(attempt.questions,attempt.results,attempt), scored=summary.complete;
+    const summary=summarize(attempt.questions,attempt.results,attempt), scored=summary.complete && summary.score90!=null;
+    displayedWriting=summary;
+    const granular=summary.writingV12 || summary.writingV12Pending;
+    const explanation=summary.writingV12 ? '<p class="muted">IPT Writing V1.2 · Task quality is shown out of 90. Your Writing estimate combines both assessments and exact dictation accuracy. Rubric marks explain individual traits.</p>' :
+      summary.writingV12Pending ? '<p role="status">Preparing your IPT Writing V1.2 estimate.</p>' :
+      summary.writingV12Fallback ? '<p class="muted">The V1.2 estimate was unavailable. This estimate uses your original rubric marks.</p>' : '';
     const sharedSstReview=attempt.kind==='sst' && window.SstFeedback?.render;
     const randomActions=attempt.practiceSet?'<button class="secondary" data-random-practice>Practice sets</button><button class="secondary" data-random-again>'+(attempt.practiceSet.setId?'Repeat this set':'New random set')+'</button>':null;
     const retry=practiceTypes.includes(attempt.kind) && attempt.questions.length===1 ? '<button class="primary" data-reattempt="'+esc(attempt.testId)+'">Reattempt this question</button>' : '';
@@ -1014,7 +1027,7 @@
       const analysis='<h2>Task overview</h2><div class="task-scores">'+summary.byType.map(group=>'<article class="task-score"><h3>'+esc(group.label)+'</h3><strong>'+(group.score90==null?'Pending':group.score90+' /90')+'</strong><p>'+group.count+' question'+(group.count===1?'':'s')+'</p></article>').join('')+'</div>';
       const feedback=attempt.questions.map((q,i)=>{if(q.type==='sst')return mockSstFeedback(q,i,'overview');const r=attempt.results[i];const advice=(r?.improvements||[])[0]||r?.feedback?.content||'';return advice?'<article class="review-card"><h3>'+esc(report.labels[q.type])+' · Question '+(i+1)+'</h3><p>'+esc(r.gated?'Review the task requirements and your saved response.':advice)+'</p><button class="secondary" data-mock-jump="review-'+i+'">Open your response</button></article>':'';}).join('');
       resultsHTML='<section class="results">'+layout.frame({key:'lab-'+attempt.id,title:attempt.title,actions:randomActions||'<button class="secondary" data-tab="history">My attempts</button>',
-        score:layout.hero({booklet:scored?{lab:attempt,labels:report.labels,feedback:layout.impact.forLab(attempt,summary,report.needsReview,layout.contributionProfiles)}:null,title:attempt.title,user:username,at:attempt.startedAt,count:attempt.questions.length,overall:scored?summary.score90:null,skills:[{name:skill,value:scored?summary.score90:null}],status:scored?'Completed':'Assessing'})+layout.contributions({section:skill.toLowerCase(),groups:summary.byType.map(group=>({...group,complete:group.marked===group.count&&!attempt.questions.some((q,index)=>q.type===group.type&&report.needsReview(attempt.results[index],q))}))}),
+        score:layout.hero({booklet:scored?{lab:attempt,labels:report.labels,feedback:granular?null:layout.impact.forLab(attempt,summary,report.needsReview,layout.contributionProfiles)}:null,title:attempt.title,user:username,at:attempt.startedAt,count:attempt.questions.length,overall:scored?summary.score90:null,skills:[{name:skill,value:scored?summary.score90:null}],status:scored?'Completed':'Assessing'})+explanation+(granular?'':layout.contributions({section:skill.toLowerCase(),groups:summary.byType.map(group=>({...group,complete:group.marked===group.count&&!attempt.questions.some((q,index)=>q.type===group.type&&report.needsReview(attempt.results[index],q))}))})),
         answers:taskFilters+attempt.questions.map(renderReviewCard).join(''),analysis,
         feedback:'<div id="score-impact-feedback">'+scoreFeedbackHTML()+'</div><div id="overall-feedback"></div>'+feedback+(feedback?'':'<p class="ipr-empty">Open an answer to review its saved feedback.</p>'),
         status:'<div id="scoring-status" class="scoring-status"></div>'})+'</section>';
@@ -1130,14 +1143,16 @@
       (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+(sharedHeading?details:'')+'</article>';
   }
   function renderReviewCard(q,i) {
-    return withCoaching(reviewBody(q,i),q,i);
+    const html=withCoaching(reviewBody(q,i),q,i);
+    const quality=displayedWriting?.itemQuality90?.[i];
+    return Number.isFinite(quality) ? html.replace('</header>','<strong>Task quality '+quality+'/90</strong></header>') : html;
   }
   function reviewBody(q,i) {
     if (q.type==='sst' && window.SstFeedback?.render) return sstReviewCard(q,i);
     if (attempt.kind !== 'mock' || q.type !== 'swt' || !window.SwtMockFeedback) return reviewCard(q,i);
     const r = attempt.results[i], answer = attempt.answers[i] || '', key = 'writing-' + i;
     const confirmed = !!r && !report.needsReview(r,q);
-    const estimate = confirmed && Number.isFinite(r.itemScore90) ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
+    const estimate = !displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && confirmed && Number.isFinite(r.itemScore90) ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
     const traits = window.SwtTraitReview?.render({ key, scores:r?.scores, maxima:r?.maxima, details:r?.feedback, pending:!confirmed, gated:r?.gated }) || '';
     const feedback = window.SwtMockFeedback.project(r || {}, { confirmed, answer, source:q.text || '', highlights:q.swtHighlights });
     return '<article class="review-card ipr-question-card" id="review-'+i+'" tabindex="-1" data-mock-question-type="swt"><header class="review-top"><div><p class="ipr-eyebrow">Question '+(i+1)+' · '+esc(report.labels.swt)+'</p><h2>'+esc(q.title)+'</h2></div>'+estimate+'</header>'+
@@ -1151,7 +1166,7 @@
     const content=objective&&listeningTasks.review?listeningTasks.review(q,attempt.answers[i])+(q.explanation?'<p>'+esc(q.explanation)+'</p>':''):'<h3>Your answer</h3><div class="response'+(q.type==='sst'?' sst-saved-summary" tabindex="0" role="region" aria-label="Saved summary':'')+'">'+esc(attempt.answers[i]||'No answer submitted.')+'</div><p class="muted">'+count(attempt.answers[i])+' words</p>';
     const criteria=r&&!objective?'<details><summary>Detailed feedback</summary><table class="trait-table"><thead><tr><th>Criterion</th><th>Feedback</th></tr></thead><tbody>'+Object.keys(r.maxima||{}).map(key=>'<tr><th>'+esc(labels[key]||key)+'</th><td>'+esc(r.gated?'Review the task requirements and your response.':r.feedback?.[key]||r.rationale?.[key]||'Compare your response with the sample answer.')+'</td></tr>').join('')+'</tbody></table>'+evidence+'</details>':'';
     const bullets=(heading,items)=>(items||[]).length?'<h3>'+heading+'</h3><ul>'+items.map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'';
-    const swtEstimate=q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
+    const swtEstimate=!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
       ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
     return '<article class="review-card ipr-question-card" id="review-'+i+'" tabindex="-1" data-mock-question-type="'+esc(q.type)+'"><header class="review-top"><div><p class="ipr-eyebrow">Question '+(i+1)+' · '+esc(report.labels[q.type])+'</p><h2>'+esc(q.title)+'</h2></div>'+swtEstimate+'</header>'+traits+(q.type==='sst'?mockSstFeedback(q,i,'answer'):'')+'<h3>Question</h3>'+question+content+(q.type==='wfd'&&listeningTasks?.wordDiff?listeningTasks.wordDiff(q.text,attempt.answers[i]):'')+(q.type==='wfd'&&Array.isArray(r?.wordFeedback)?'<h3>Sentence check</h3><div class="word-feedback">'+r.wordFeedback.map(word=>'<span class="'+(word.correct?'word-correct':'word-missed')+'">'+esc(word.word)+'</span>').join(' ')+'</div>':'')+(q.type==='sst'?'':q.type==='swt'&&window.SwtMockFeedback?window.SwtMockFeedback.render(window.SwtMockFeedback.project(r||{},{confirmed:!!r&&!report.needsReview(r,q),answer:attempt.answers[i]||'',source:q.text||''}),attempt.answers[i]||'','writing-'+i):(r?'<div class="feedback-box"><h3>Feedback</h3><p>'+esc(r.gated?'Review the task requirements and your saved response.':r.overallVerdict||r.overview||r.feedback?.content||'Review the saved feedback and compare your response with the reference.')+'</p></div>'+bullets('What worked well',r.strengths)+bullets('What to improve',r.improvements)+criteria+(r.errors?.length?'<h3>Corrections</h3><ul>'+r.errors.map(error=>'<li><strong>'+esc(error.phrase)+'</strong> → '+esc(error.correction)+'<p>'+esc(error.explanation)+'</p></li>').join('')+'</ul>':''):''))+'<details><summary>'+(audioQuestion(q)?'Transcript and key points':'Question and key points')+'</summary><div class="response">'+esc(q.text)+'</div>'+bullets('Key points',q.keyPoints)+'</details><details><summary>'+(q.type==='wfd'?'Correct sentence':q.teachingSample?'Plain-English sample':'Sample response')+'</summary><div class="response">'+esc(q.teachingSample||q.sample||q.text||'')+'</div></details></article>';
   }
@@ -1174,10 +1189,10 @@
     const r=attempt.results[i], listening=audioQuestion(q), dictation=q.type==='wfd';
     if(listeningTasks?.isObjective(q))return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><strong>'+(r?r.total+'/'+r.maximum+' points':'Awaiting assessment')+'</strong></div><p class="muted">'+esc(report.labels[q.type])+'</p>'+(listeningTasks.review?listeningTasks.review(q,attempt.answers[i]):'<h3>Your response</h3><div class="response">'+esc(listeningTasks.response(q,attempt.answers[i]))+'</div><h3>Correct answer</h3><div class="response sample">'+esc(listeningTasks.correct(q))+'</div>')+'<p>'+esc(q.explanation)+'</p><details><summary>Review recording and transcript</summary><audio controls src="'+esc(q.audioUrl)+'" preload="none"></audio><div class="response">'+esc(q.text)+'</div></details></article>';
     const structured = q.type==='essay' && !!r?.feedbackVersion && r.feedbackVersion===window.EssayFeedback?.VERSION;
-    return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><div><strong>'+(r?(retryableAssessment(i)?'Provisional ':'')+'Estimate '+report.itemEstimate(q,r)+'/90':attempt.kind==='sst'?'Practice feedback ready':'Awaiting estimate')+'</strong></div></div><p class="muted">'+report.labels[q.type]+' · '+count(attempt.answers[i])+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>'+((attempt.kind==='sst'&&q.type==='sst'&&q.sstIdeas?.length&&window.SstFeedback)?'':'<h3>Your response</h3><div class="response">'+esc(attempt.answers[i]||'No answer submitted.')+'</div>')+
+    return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><div><strong>'+(displayedWriting?.writingV12?'Task quality '+displayedWriting.itemQuality90[i]+'/90':displayedWriting?.writingV12Pending?'Estimate pending':r?(retryableAssessment(i)?'Provisional ':'')+'Estimate '+report.itemEstimate(q,r)+'/90':attempt.kind==='sst'?'Practice feedback ready':'Awaiting estimate')+'</strong></div></div><p class="muted">'+report.labels[q.type]+' · '+count(attempt.answers[i])+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>'+((attempt.kind==='sst'&&q.type==='sst'&&q.sstIdeas?.length&&window.SstFeedback)?'':'<h3>Your response</h3><div class="response">'+esc(attempt.answers[i]||'No answer submitted.')+'</div>')+
       sstPracticeFeedback(q,r)+
       (r? (r.gated&&!retryableAssessment(i)?'<div class="gate"><b>This response did not meet the scoring requirement.</b> '+esc(r.reasons.join(' '))+'</div>':'')+
-      (q.type==='swt' ? window.PteEstimateDisplay.render(report.score90(r.scores.content,r.maxima.content),report.itemEstimate(q,r),{swtItem:Number.isFinite(r.itemScore90)}) : '')+
+      (!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && q.type==='swt' ? window.PteEstimateDisplay.render(report.score90(r.scores.content,r.maxima.content),report.itemEstimate(q,r),{swtItem:Number.isFinite(r.itemScore90)}) : '')+
       (dictation&&listeningTasks?.wordDiff?listeningTasks.wordDiff(q.text,attempt.answers[i]):'')+
       (dictation&&r.wordFeedback?'<h3>Sentence check</h3><p class="muted">Green = correct · underlined = missing, misspelled or out of order</p><div class="word-feedback">'+(r.wordFeedback||[]).map(w=>'<span class="'+(w.correct?'word-correct':'word-missed')+'">'+esc(w.word)+'</span>').join(' ')+'</div>':'')+
       (q.type==='essay'
