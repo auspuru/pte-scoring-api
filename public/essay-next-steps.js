@@ -6,13 +6,36 @@
   const text=String(a.essayText||a.response||''),scores=a.diagnosticScores||a.scores||{};
   if(a.feedbackVersion && Array.isArray(a.feedbackIssues)){
    const formCard=typeof scores.form==='number' && scores.form<2 ? [{id:'form',title:'Meet the essay form requirement',why:a.feedback?.form || 'Check the form of your response.',source:'',exercise:'Revise to 200–300 words of connected prose, preserving the ideas needed to answer the question.',check:'The response meets the form guidance and still answers the question.',model:''}] : [];
-   return [...formCard,...a.feedbackIssues.filter(i=>i.priority!=='optional' && i.status==='open').sort((a,b)=>(a.priority==='major'?0:1)-(b.priority==='major'?0:1)).slice(0,2).map(i=>({id:i.id,issueId:i.id,title:'Practise: '+i.code.replace(/_/g,' '),why:i.explanation,source:i.evidence?.essayQuote&&text.includes(i.evidence.essayQuote)?i.evidence.essayQuote:'',exercise:i.suggestedChange,check:'Check this specific change against the question and preserve your original position.',model:''}))].slice(0,2);
+   const cards=[...formCard], seen=new Set();
+   const open=a.feedbackIssues.filter(i=>i?.priority!=='optional' && i?.status==='open')
+    .sort((x,y)=>(x.priority==='major'?0:1)-(y.priority==='major'?0:1));
+   for(const i of open){
+    const source=i.evidence?.essayQuote || '', prompt=i.evidence?.promptQuote || '';
+    if(source ? !text.includes(source) : !prompt || !String(a.questionText||'').includes(prompt)) continue;
+    const key=source || prompt;
+    if(seen.has(key) || !i.suggestedChange) continue;
+    seen.add(key);
+    const language=['grammar','spelling'].includes(i.trait);
+    cards.push({id:i.id,issueId:i.id,title:'Practise '+String(i.code||i.trait).replace(/_/g,' '),
+     why:i.explanation,source,prompt:source?'':prompt,
+     exercise:language?'Rewrite the quoted wording from memory. Then compare it with the correction.':i.suggestedChange,
+     check:language?'Read the full sentence again. Does the correction keep your intended meaning?':
+       prompt?'Can you point to the sentence that answers this part of the question?':'Does the revision clarify this point while preserving your position?',
+     model:language?i.suggestedChange:''});
+    if(cards.length===2) break;
+   }
+   return cards;
   }
   const errors=(a.errors||[]).filter(e=>e&&e.phrase&&text.includes(e.phrase)&&e.correction&&e.correction!==e.phrase);
   const missing=(a.promptCoverage||[]).find(c=>['missing','partial','not_addressed'].includes(c.status));
   const sentence=text.match(/[^.!?\n]+[.!?]?/g)?.map(s=>s.trim()).find(s=>s.split(/\s+/).length>=6)||text.trim().slice(0,350);
+  const example=id=>{
+   const field={vocabulary:'vocabularyExamples',range:'linguisticExamples',development:'developmentEvidence'}[id];
+   const quotes=a.scoringEvidence?.[field];
+   return Array.isArray(quotes) ? quotes.find(q=>typeof q==='string' && q.trim() && text.includes(q))||'' : sentence;
+  };
   const cards=[];
-  const add=(id,title,why,exercise,check,model='',source=sentence)=>cards.push({id,title,why,source,exercise,check,model});
+  const add=(id,title,why,exercise,check,model='',source=example(id))=>cards.push({id,title,why,source,exercise,check,model});
   const known=k=>typeof scores[k]==='number'&&Number.isFinite(scores[k]);
   if(known('form')&&scores.form<2)add('form','Meet the essay length requirement','Your form result needs attention before polishing the argument.','Check your word count. If under 200 words, develop one relevant paragraph with a reason and a concrete example. If over 300, remove repeated points and unnecessary introductions.','The revised essay is 200–300 words and still answers every required part.','', '');
   if(missing)add('coverage','Answer the missing part of the question','The reviewer found a prompt requirement that is not fully addressed: '+missing.requirement,'Write one sentence directly answering this requirement, one explaining why, and one giving a relevant situation. Then add them to the appropriate paragraph.','All three sentences address the quoted requirement without drifting to another topic.','',missing.evidence&&text.includes(missing.evidence)?missing.evidence:'');
@@ -31,6 +54,6 @@
   // One primary focus plus at most one supporting exercise.
   return unique.slice(0,2);
  }
- function render(a){if(a.feedbackVersion && !plan(a).length)return '';return '<section class="essay-next-steps" aria-label="Personalised essay next steps"><h3>Your next step — practise before another full essay</h3><p>Use these exercises to repair your answer. They are practice activities, not another score.</p>'+plan(a).map((c,i)=>'<article><h4>'+(i?'Then: ':'Start here: ')+esc(c.title)+'</h4><p>'+esc(c.why)+'</p>'+(c.source?'<p><strong>Your wording:</strong> “'+esc(c.source)+'”</p>':'')+'<p><strong>Do this:</strong> '+esc(c.exercise)+'</p><label>Your practice response<textarea rows="4" maxlength="2000" placeholder="Try the exercise in your own words"></textarea></label>'+(c.model?'<details><summary>Show a correction or simple demonstration after trying</summary><p>'+esc(c.model)+'</p></details>':'')+'<p><strong>Check your work:</strong> '+esc(c.check)+'</p></article>').join('')+'<p>Apply the change to your essay, then use “Revise this essay” or try a new question. Progress means using the skill independently; these exercises do not guarantee a score increase.</p></section>';}
+ function render(a){if(a.feedbackVersion && !plan(a).length)return '';return '<section class="essay-next-steps" aria-label="Personalised essay next steps"><h3>Your next step — practise before another full essay</h3><p>Use these exercises to repair your answer. They are practice activities, not another score.</p>'+plan(a).map((c,i)=>'<article><h4>'+(i?'Then: ':'Start here: ')+esc(c.title)+'</h4><p>'+esc(c.why)+'</p>'+(c.prompt?'<p><strong>Question wording</strong> “'+esc(c.prompt)+'”</p>':'')+(c.source?'<p><strong>Your wording:</strong> “'+esc(c.source)+'”</p>':'')+'<p><strong>Do this:</strong> '+esc(c.exercise)+'</p><label>Your practice response<textarea rows="4" maxlength="2000" placeholder="Try the exercise in your own words"></textarea></label>'+(c.model?'<details><summary>Show a correction or simple demonstration after trying</summary><p>'+esc(c.model)+'</p></details>':'')+'<p><strong>Check your work:</strong> '+esc(c.check)+'</p></article>').join('')+'<p>Apply the change to your essay, then use “Revise this essay” or try a new question. Progress means using the skill independently; these exercises do not guarantee a score increase.</p></section>';}
  return {plan,render};
 });

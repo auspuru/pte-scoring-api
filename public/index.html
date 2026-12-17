@@ -29,7 +29,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="index.css?v=sha256-09417fb846d2">
 <link rel="stylesheet" href="utility.css?v=1">
-<link rel="stylesheet" href="swt-trait-review.css?v=sha256-cb8139b890df">
+<link rel="stylesheet" href="swt-trait-review.css?v=sha256-fef7bf7d42a8">
 <link rel="stylesheet" href="swt-ui.css?v=sha256-93936bd5ddbe">
 <link rel="stylesheet" href="portal-workspace.css?v=20.4.13">
 <link rel="stylesheet" href="/writing-lab-portal.css?v=sha256-8ecf64ebe620">
@@ -62,12 +62,12 @@
 <script src="/portal-ux.js?v=sha256-c42ac81b9932" defer></script>
 <link rel="stylesheet" href="/vendor/tabulator-tables/6.7.1/tabulator.min.css">
 <link rel="stylesheet" href="/portal-ux.css?v=sha256-9c5eb526fc2a">
-<script src="/essay-feedback.js?v=sha256-c4ccbf8b132b" defer></script>
-<script src="/essay-next-steps.js?v=sha256-f99c9220aec6" defer></script>
+<script src="/essay-feedback.js?v=sha256-c354b0ac4110" defer></script>
+<script src="/essay-next-steps.js?v=sha256-1925646e2492" defer></script>
 <script src="/auth-boot.js?v=source-sha256-dd1f42b1337c" defer></script>
 <script src="/portal-accessibility.js?v=20260930-typing-latency" defer></script>
 <script src="swt-feedback.js?v=sha256-ddf39fbcae1d" defer></script>
-<script src="swt-highlight-guide.js?v=sha256-781927aaa708" defer></script>
+<script src="swt-highlight-guide.js?v=sha256-7d4afe22804f" defer></script>
 <script src="swt-trait-review.js?v=sha256-521b440049ca" defer></script>
 <script src="swt-feedback-review.js?v=sha256-196439a9a4fb" defer></script>
 <script src="essay-attempt-sync.js?v=sha256-e3503593cd90" defer></script>
@@ -95,20 +95,21 @@
 <link rel="stylesheet" href="/full-mock.css?v=sha256-8a02d943f74c">
 <link rel="stylesheet" href="/listening-studio.css?v=sha256-d2e3eecdfece">
 <script src="/listening-studio.js?v=sha256-022ede73cc64" defer></script>
-<script src="/listening-tasks.js?v=sha256-dca21462d7b9" defer></script>
+<script src="/listening-tasks.js?v=sha256-3081f5ceb863" defer></script>
 <script src="/writing-lab-report.js?v=sha256-1aea3df348c2" defer></script>
 <script src="/writing-v12-report.js?v=sha256-ebdc7545453f" defer></script>
 <script src="grading-request.js?v=20261006-one-submit1" defer></script>
 <script src="/mock-impact-feedback.js?v=sha256-0db0538a9d8d" defer></script>
-<script src="/swt-mock-feedback.js?v=sha256-2cdfc6915c64" defer></script>
-<script src="/sst-feedback.js?v=sha256-2ace9405de6b" defer></script>
+<script src="/swt-review-plans.js?v=sha256-4b9019729f60" defer></script>
+<script src="/swt-mock-feedback.js?v=sha256-026d8b3dda34" defer></script>
+<script src="/sst-feedback.js?v=sha256-54d0f7dd75d7" defer></script>
 <script src="/mock-booklet.js?v=sha256-185c857fd215" defer></script>
 <script src="/mock-report-ui.js?v=sha256-2227324e12e8" defer></script>
 <link rel="stylesheet" href="/essay-guidance.css?v=sha256-d59d30c8ba4a">
 <script src="/essay-guidance-data.js?v=sha256-95750f33bfcc" defer></script>
 <script src="/essay-guidance.js?v=sha256-d5e99fac567d" defer></script>
-<script src="/speaking-sample.js?v=sha256-bcd2545f445a" defer></script>
-<script src="index.min.js?v=source-sha256-193f75fbc0ee" defer></script>
+<script src="/speaking-sample.js?v=sha256-4f5cc1b7e4be" defer></script>
+<script src="index.min.js?v=source-sha256-7e1e5304d261" defer></script>
 <script src="/swt-new-question.js?v=sha256-b620ba5e8cbc" defer></script>
 <script src="/practice-writing-workspace.js?v=sha256-0e176a135c5d" defer></script>
 
@@ -127,7 +128,7 @@
 <link rel="stylesheet" href="/exam-results.css?v=20261001-passage-review">
 <link rel="stylesheet" href="/practice-studio.css?v=sha256-59544fd66514">
 <link rel="stylesheet" href="/portal-calm.css?v=sha256-f25548f6bb1f">
-<link rel="stylesheet" href="/sst-feedback.css?v=sha256-bf85d559083a">
+<link rel="stylesheet" href="/sst-feedback.css?v=sha256-4019172ce346">
 <link rel="stylesheet" href="/mock-report-ui.css?v=sha256-9a9c3fbe448b">
 <link rel="stylesheet" href="/portal-layout.css?v=sha256-d13b26143bd2">
 <link rel="stylesheet" href="/practice-writing-workspace.css?v=sha256-ad2c95aed7bf">
@@ -666,6 +667,7 @@
           <section class="card swt-result-passage sbs-col" aria-labelledby="swtSourceHeading">
             <h2 id="swtSourceHeading">Original passage</h2>
             <div class="annotated-text" id="annotatedPassage" tabindex="-1"></div>
+            <div id="swtReadingPlan"></div>
             <details class="swt-details" aria-labelledby="swtKeyPhrasesHeading">
               <summary id="swtKeyPhrasesHeading">Why these lines matter</summary>
               <div id="swtKeyPhrases"></div>

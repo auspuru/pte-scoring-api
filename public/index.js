@@ -12580,7 +12580,7 @@ function ensureSpeakingRuntimeLoaded() {
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
     loadDeferredScript('/speech-coach.js?v=sha256-7edad3d11e40','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-a19e77e70734', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-4d8294a421b2', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12606,13 +12606,13 @@ function loadMockSpeechFeedback() {
 }
 function ensureSpeakingMockRuntimeLoaded() {
   if(window.SpeakingMock)return Promise.resolve(window.SpeakingMock);
-  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=Promise.all([ensureSpeakingCueLoaded(),loadMockSpeechFeedback()]).then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-d1af3d34298e','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
+  if(!speakingMockRuntimeLoadPromise)speakingMockRuntimeLoadPromise=Promise.all([ensureSpeakingCueLoaded(),loadMockSpeechFeedback()]).then(()=>loadDeferredScript('/speaking-mock-client.js?v=sha256-83d65b9e069c','speaking mock')).then(()=>{if(!window.SpeakingMock)throw Error('Speaking mock did not load.');return window.SpeakingMock;}).catch(error=>{speakingMockRuntimeLoadPromise=null;throw error;});
   return speakingMockRuntimeLoadPromise;
 }
 let fullMockRuntimeLoadPromise = null;
 function ensureFullMockRuntimeLoaded() {
   if (window.FullMock) return Promise.resolve(window.FullMock);
-  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-33885d169763', 'full mock report'))
+  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-33c373d600fe', 'full mock report'))
     .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-961911c6c580', 'full mock'))
     .then(() => { if (!window.FullMock) throw Error('Full mock did not load.'); return window.FullMock; })
     .catch(error => { fullMockRuntimeLoadPromise = null; throw error; });
@@ -16234,6 +16234,8 @@ function renderSwtSourceEvidence(data, passage, submittedText){
     return;
   }
   renderAnnotatedPassage(passage);
+  const planHost = document.getElementById('swtReadingPlan');
+  if (planHost) planHost.innerHTML = window.SwtMockFeedback?.planSlot?.(passage.text) || '';
   renderSwtKeyPhrases(passage);
   renderOriginality(data, passage, submittedText);
   renderAboutPassage(passage);

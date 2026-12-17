@@ -339,32 +339,28 @@
   "0c3c84a53b0d6554f7680ff08583528830bbf79d07472a967a49f9709435c7fc": {
     "items": [
       {
-        "label": "Repeated hype and disappointment",
+        "label": "Past promises and results",
         "phrases": [
-          "repeated the cycle of hype and flop"
+          "education technology (edtech) has repeated the cycle of hype and flop",
+          "the brain-stretching potential of edtech has remained unproven"
         ],
-        "idea": "This line establishes the recurring gap between educational technology's promises and its results."
+        "idea": "Earlier excitement repeatedly faded, partly because the learning benefits remained unclear."
       },
       {
-        "label": "Educational benefits remain unproven",
+        "label": "What has changed",
         "phrases": [
-          "potential of edtech has remained unproven"
+          "schools around the world are using new software to \"personalize\" learning",
+          "This could help hundreds of millions of children stuck in dismal classes"
         ],
-        "idea": "This line identifies the lack of demonstrated learning benefits as another reason for disappointment."
+        "idea": "New software could tailor learning to individual pupils. The word “could” keeps the benefit conditional."
       },
       {
-        "label": "Software promises personalized learning",
+        "label": "When the technology can help",
         "phrases": [
-          "using new software to \"personalize\" learning"
+          "resist the temptation to revive harmful ideas about how children learn",
+          "edtech must be at the service of teaching, not the other way around"
         ],
-        "idea": "This line introduces the current effort to tailor education through software."
-      },
-      {
-        "label": "Teaching must guide technology",
-        "phrases": [
-          "edtech must be at the service of teaching"
-        ],
-        "idea": "This line states the condition that technology must support teaching to succeed."
+        "idea": "Teaching needs should guide software use. The author warns that reviving harmful teaching ideas could undermine the benefits."
       }
     ]
   },
@@ -1319,27 +1315,27 @@
   "4020348acd94864e314351bff630d581c17bae7ca9219a4071bc38cb95e585cb": {
     "items": [
       {
-        "label": "Central idea",
+        "label": "The challenge of powering flight",
         "phrases": [
-          "aircraft need large amounts of energy"
+          "aircraft need large amounts of energy while also keeping fuel systems light enough for efficient flight"
         ],
-        "idea": "Aircraft need a lot of energy without heavy fuel systems."
+        "idea": "Aircraft need substantial energy while keeping fuel systems light."
       },
       {
-        "label": "Key idea",
+        "label": "Potential benefit and storage costs",
         "phrases": [
-          "Hydrogen could reduce direct carbon dioxide emissions",
-          "requires new tanks, airport systems and safety procedures"
+          "Hydrogen could reduce direct carbon dioxide emissions in some aircraft",
+          "storing the fuel requires new tanks, airport systems and safety procedures"
         ],
-        "idea": "Hydrogen may cut direct carbon dioxide emissions in some aircraft, but it needs new infrastructure and safe handling."
+        "idea": "Hydrogen may cut direct emissions in some aircraft, but storage requires equipment and safety changes."
       },
       {
-        "label": "Key idea",
+        "label": "Conditions for wider use",
         "phrases": [
-          "clean production, technical reliability and evidence from full-scale testing",
-          "other low-carbon options"
+          "its value will depend on clean production, technical reliability and evidence from full-scale testing",
+          "demonstrations and prototypes are useful but not sufficient evidence on their own"
         ],
-        "idea": "Its value depends on clean production and reliable performance at realistic scale alongside other low-carbon options."
+        "idea": "Prototypes alone cannot show whether cleanly produced hydrogen will work reliably at scale."
       }
     ]
   },
@@ -1510,26 +1506,34 @@
       {
         "label": "Independent work is widespread",
         "phrases": [
-          "work independently, rather than in structured payroll jobs"
+          "Millions of people assemble various income streams and work independently"
         ],
-        "idea": "This establishes that many people earn their living outside traditional payroll jobs."
+        "idea": "The opening identifies people who earn money outside a regular payroll job."
       },
       {
-        "label": "Official statistics miss activity",
+        "label": "Why the survey matters",
         "phrases": [
-          "never been well measured in official statistics"
+          "never been well measured in official statistics",
+          "surveyed some 8,000 respondents across Europe and the United States"
         ],
-        "idea": "This explains why independent work remains poorly understood despite its scale."
+        "idea": "The survey helps fill a gap in official measures of independent work."
       },
       {
-        "label": "Motivation and income define groups",
+        "label": "What the survey found",
         "phrases": [
-          "free agents, who actively choose independent work",
-          "casual earners, who use independent work for supplemental income",
-          "reluctants, who make their primary living from independent work",
-          "the financially strapped, who do supplemental independent work out of necessity"
+          "20 to 30 percent of the working-age population - engage in some form of independent work"
         ],
-        "idea": "This classifies workers by whether independent work is chosen or necessary and provides primary or supplemental income."
+        "idea": "The estimate shows the scale of independent work in the two regions."
+      },
+      {
+        "label": "Income and motivation",
+        "phrases": [
+          "actively choose independent work and derive their primary income from it",
+          "supplemental income and do so by choice",
+          "make their primary living from independent work but would prefer traditional jobs",
+          "supplemental independent work out of necessity"
+        ],
+        "idea": "The four groups reflect two questions. Is this the main income or extra income? Does the worker prefer this arrangement or need it?"
       }
     ]
   },
@@ -1744,7 +1748,10 @@
         "label": "Retaining Income And Managing Growth",
         "phrases": [
           "communities retain a meaningful share of the income",
-          "growth is managed"
+          "growth is managed so that pressure on housing, infrastructure and natural areas",
+          "does not undermine the qualities that attract visitors",
+          "Planning, training and environmental protection",
+          "whether tourism produces durable development"
         ],
         "idea": "This line explains that tourism benefits communities most when income stays locally and growth protects local resources."
       }

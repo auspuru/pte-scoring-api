@@ -39,3 +39,15 @@
 .swt-submitted-sample{grid-column:1/-1}
 .swt-submitted-sample>summary{cursor:pointer;font-weight:700}
 .swt-submitted-sample[open]>.swt-submitted-text{margin-top:8px}
+
+.swt-reading-plan {
+  margin-block: 12px;
+  padding: 10px 16px;
+  background: #f3f8f6;
+  border-inline-start: 3px solid #297663;
+  color: #233e42;
+  line-height: 1.5;
+}
+.swt-reading-plan p { margin: 3px 0; }
+.swt-reading-plan strong { color: #17564c; margin-inline-end: 6px; }
+.swt-reading-plan small { display: block; margin-top: 6px; color: #476260; }

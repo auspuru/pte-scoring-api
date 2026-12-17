@@ -62,3 +62,8 @@
 #writingLabScreen .sst-mock-feedback:has(.sst-idea-feedback) {padding:0;background:transparent;border:0}
 #writingLabScreen .sst-mock-feedback .sst-idea-feedback h4 {margin:0;font-size:1.05rem}
 #writingLabScreen .sst-mock-feedback .sst-idea-feedback :is(p,li) {line-height:1.5}
+.sst-idea-feedback .sst-saved-summary [data-sst-evidence] {background:transparent;color:inherit}
+.sst-idea-feedback .sst-saved-summary [data-sst-evidence].sst-highlight-active {background:#c9efe6;color:var(--sst-ink);text-decoration:underline}
+.sst-idea-feedback [data-sst-row].sst-highlight-active {border-inline-start:3px solid #277668;padding-inline-start:.5rem}
+.sst-idea-feedback [data-sst-passage][aria-pressed="true"] {outline:2px solid #277668}
+.sst-idea-feedback .sst-transcript-text:has(.sst-highlight-active) mark:not(.sst-highlight-active) {background:transparent}

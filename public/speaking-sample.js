@@ -602,6 +602,66 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {showPitch,pitchExample,emphasisTargets,focusReview,phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  // Read only the saved alignment. A speech recogniser difference is not
+  // proof of a pronunciation error or an additional score deduction.
+  function phraseCheck(question,changes,transcript) {
+    if (!Array.isArray(changes) || !changes.length || !['ra','rs'].includes(question.type)) return '';
+    const reference=question.reference || question.text;
+    if (typeof reference!=='string') return '';
+    const tokens=text=>Array.from(text.matchAll(/[\p{L}\p{N}]+(?:['’‘][\p{L}]+)*/gu),
+      m=>({start:m.index,end:m.index+m[0].length,key:m[0].toLowerCase().replace(/[’‘]/g,"'")}));
+    const words=tokens(reference);
+    const spoken=tokens(transcript).filter(w=>question.type!=='rs'||!['um','uh','erm','hmm'].includes(w.key));
+    let index=0,first=-1,last=-1,heardAt=0,heardEnd=0;
+    const actual=[];
+    for (const change of changes) {
+      if (!['correct','replacement','omission','insertion'].includes(change?.kind)) return '';
+      if (change.kind!=='correct' && first<0) {
+        first=index;
+        heardAt=actual.length;
+        heardEnd=heardAt+(change.kind==='omission'?0:1);
+        last=index+(change.kind==='insertion'?0:1);
+      }
+      if (change.kind!=='insertion' && (!words[index] || words[index++].key!==change.expected)) return '';
+      if (change.kind!=='omission') actual.push(change.actual);
+    }
+    if (index!==words.length || !index || first<0 || !actual.length) return '';
+    // RS can omit leading and trailing filler from the stored comparison.
+    if (question.type==='ra' && actual.length!==spoken.length) return '';
+    const offset=spoken.findIndex((_,i)=>actual.every((word,j)=>typeof word==='string' && word===spoken[i+j]?.key));
+    if (offset<0) return '';
+    const heard=transcript.slice(spoken[offset+Math.max(0,heardAt-3)].start,
+      spoken[offset+Math.min(actual.length,heardEnd+3)-1].end);
+    const start=words[Math.max(0,first-3)].start, end=words[Math.min(index,last+3)-1].end;
+    const phrase=last===first?escapeHtml(reference.slice(start,end)):
+      escapeHtml(reference.slice(start,words[first].start))+'<mark>'+escapeHtml(reference.slice(words[first].start,words[first].end))+'</mark>'+
+      escapeHtml(reference.slice(words[first].end,end));
+    return '<h4>Practise this phrase</h4><p><strong>Reference</strong> '+phrase+'</p>'+
+      '<p><strong>Your transcript</strong> '+escapeHtml(heard)+'</p>'+
+      '<p>Check this part against your recording. If the transcript is accurate, repeat the phrase, then try the whole sentence.</p>';
+  }
+
+  function responseEvidence(question,content,transcript) {
+    if (!question || !Number.isFinite(content?.total) || content.score_provisional || content.needs_semantic_review ||
+        content.scoringMode==='local' || typeof transcript!=='string' || !transcript.trim()) return '';
+    const check=phraseCheck(question,content.changes,transcript);
+    if (check) return check;
+    const quote=typeof content.quote==='string'?content.quote.trim():'';
+    if (!quote) return '';
+    const start=transcript.indexOf(quote);
+    if (start<0) return '';
+    const left=transcript.slice(0,start).match(/(?:\S+\s+){1,5}$/)?.[0]||'';
+    const right=transcript.slice(start+quote.length).match(/^(?:\s+\S+){1,5}/)?.[0]||'';
+    const prompt={
+      di:'Compare the highlighted description with the image. Check the labels and the direction of any comparison.',
+      rl:'Check whether the highlighted words explain how this detail relates to the main point of the lecture.',
+      sgd:'Check who made this point and how it connects to another speaker’s view.',
+      rts:'Check whether these words make your purpose clear to the person you are addressing.'
+    }[question.type];
+    return '<h4>From your transcript</h4><blockquote>'+escapeHtml(left)+'<mark>'+escapeHtml(quote)+'</mark>'+escapeHtml(right)+'</blockquote>'+
+      '<p>'+escapeHtml(prompt||'Check the highlighted wording against your recording before revising it.')+'</p>';
+  }
+
+  return {responseEvidence,showPitch,pitchExample,emphasisTargets,focusReview,phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

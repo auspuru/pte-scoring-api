@@ -83,9 +83,17 @@
   }
   return html + esc(source.slice(cursor));
  }
+ function renderPlan(plan) {
+  if (!text(plan?.main) || !text(plan?.essential)) return '';
+  return '<aside class="swt-reading-plan" aria-label="Summary planning guide">'+
+   '<p><strong>Main idea</strong> '+esc(plan.main)+'</p>'+
+   '<p><strong>Connect these ideas</strong> '+esc(plan.essential)+'</p>'+
+   (text(plan.optional)?'<p><strong>Optional detail</strong> '+esc(plan.optional)+'</p>':'')+
+   '<small>Use the highlights as evidence. You can paraphrase and choose different supporting details.</small></aside>';
+ }
  function reviewLayout(review, submitted, corrected, details, highlights, notice='') {
   const passage='<section class="swt-submitted-passage"><h4>Passage</h4>'+(review.instruction?'<p>'+esc(review.instruction)+'</p>':'')+
-   '<div class="swt-submitted-text">'+highlightedPassage(review.passage||'The saved passage is unavailable.', highlights)+'</div></section>';
+   '<div class="swt-submitted-text">'+highlightedPassage(review.passage||'The saved passage is unavailable.', highlights)+'</div>'+planSlot(review.passage)+'</section>';
   const answers='<div class="swt-submitted-columns">'+
    answerCard('Your submitted summary',submitted)+answerCard('Corrected summary',corrected)+
    '<details class="swt-submitted-card swt-submitted-sample"><summary>'+(review.plainSample?'Plain-English sample':'Sample summary')+
@@ -167,5 +175,22 @@
   return reviewLayout(review,'<div class="swt-submitted-text">'+(annotated||'No summary submitted.')+'</div>',corrected,feedback,data.highlights);
  }
  function install(doc){if(!doc||doc.__swtMockFeedbackInstalled)return;doc.__swtMockFeedbackInstalled=true;doc.addEventListener('click',e=>{const button=e.target.closest?.('[data-swt-mock-fix]'),root=button?.closest('[data-swt-mock-feedback]');if(!root)return;const panel=root.querySelector('[data-swt-mock-correction="'+Number(button.dataset.swtMockFix)+'"]');if(!panel)return;panel.open=true;button.setAttribute('aria-expanded','true');panel.scrollIntoView?.({block:'nearest'});});}
- return {project,render,install};
+ let planId = 0;
+ async function findPlan(source, plans) {
+  if (!source || !plans || !globalThis.crypto?.subtle) return null;
+  const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+  const hash = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('');
+  return plans[hash] || null;
+ }
+ function planSlot(source) {
+  if (!source || typeof document === 'undefined' || !globalThis.SwtReviewPlans) return '';
+  const id = 'swt-review-plan-' + (++planId);
+  // Each render gets a fresh target so a late digest cannot overwrite another attempt.
+  findPlan(source, globalThis.SwtReviewPlans).then(plan => {
+   const host = document.getElementById(id);
+   if (host && plan) host.innerHTML = renderPlan(plan);
+  }).catch(() => {});
+  return '<div id="'+id+'"></div>';
+ }
+ return {project,render,renderPlan,findPlan,planSlot,install};
 });

@@ -1265,5 +1265,22 @@
       "public/writing-lab-client.js": "6e67eaf97dd71d2c786e46618070b803d380f3f9e0aa2079745054c63ca5bfed",
       "public/reading-review.js": "becfd23d25f1fdf26f374169302b8c44303b28e4fdbcb722f59be935a76a0607"
     }
+  },
+  "reviewEvidence": {
+    "scope": "Review evidence and display only. Grading, recording and saved scores are unchanged.",
+    "files": {
+      "public/full-mock-report.js": "33c373d600fe3c47da4e998a861a4507af1359938227ebd46ca72733120ac0e0",
+      "public/speaking-practice.js": "4d8294a421b2944ff790168080a7b7a3b69448add34d9dbf7acd564fb39b2862",
+      "public/speaking-mock-client.js": "83d65b9e069c659c483e8554fb65bf1d2b486c2eef8d28cd750bad6d596e8aca",
+      "public/essay-feedback.js": "c354b0ac4110934586ab9a40a285420321adb0a9b9bd905df5b5284ddfbdea05",
+      "public/swt-mock-feedback.js": "026d8b3dda34103a57794859cd978b6ba7ca6c8dfb722c2ef0e54b3cab0d66d7",
+      "public/swt-highlight-guide.js": "7d4afe22804fd38df83474abb0a66cb9382e74200e2e7383fe8f7a6650513c8c",
+      "public/swt-trait-review.css": "fef7bf7d42a88d14cb1e01efb5e28b11f8fa7cd8bb6daf9ef7fc8e58fc5a8968",
+      "public/speaking-sample.js": "4f5cc1b7e4beceb4523bd33c55860f5442281bb30c477259b8b1dfca754c3adf",
+      "public/swt-review-plans.js": "4b9019729f603caa52651cd92794278fa9fa529f7108b516a764e34324754dc4"
+    },
+    "speakingFunctions": {
+      "feedback": "0e8868f5bb04edd29230a6986c6c743aff080b2319df0858c5c6c0045847f3a8"
+    }
   }
 }

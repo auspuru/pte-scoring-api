@@ -108,6 +108,7 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   'speaking-mock-report.js':'7ca87c251a6124cdb69124d05e88264a57bf5a4fd29c9756643cc735d616aa4a',
   'content/full-mock/scoring-lock.json':'247f42be92025b93e34fe097039d4699eaa3dfc113d561f2ad2bd7ac4276f180',
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files,
+  ...preservation.reviewEvidence.files,
   // Shared full and sectional listening layout. The only client change removes the full-only layout guard.
   "public/full-mock-client.js":"961911c6c580050500000684aa60dcdf2d546758d228d6e8674e88f808f3d41e"
  };
@@ -133,7 +134,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
  const source=fs.readFileSync(path.join(__dirname,'../public/speaking-practice.js'),'utf8');
  const pins={...preservation.practiceWorkspaceUpdates.preservedFunctions,...practiceFeedback.speakingFunctions,
   ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions,...preservation.portalReleaseBaseline.speakingFunctions,
-  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions,...preservation.interactiveSpeechReview.speakingFunctions,...preservation.speakingPracticePace.speakingFunctions};
+  ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions,...preservation.interactiveSpeechReview.speakingFunctions,...preservation.speakingPracticePace.speakingFunctions,...preservation.reviewEvidence.speakingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^    (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);
   const offset=match.index+match[0].length,next=/^    (?:async )?function /m.exec(source.slice(offset));

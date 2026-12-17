@@ -67,6 +67,55 @@
     if (q.choices) return answer.map(index => (index + 1) + '. ' + (q.choices[index] || '')).join('\n');
     return answer.map((value, index) => (['dropdown','wordbank','lfi'].includes(q.type) ? 'Blank ' + (index + 1) + ': ' : '') + (String(value).trim() || '(blank)')).join('\n');
   }
+  // Compare only the sealed answer and its submitted-report key. Do not grade
+  // recovered drafts or infer a replacement mark from the comparison.
+  function objectiveFeedback(item) {
+    const {type, question:q, reference:ref, answer} = item;
+    if (item.status !== 'assessed' || !Array.isArray(answer)) return '';
+    const key = ref.answers;
+    const panel = (heading, rows) => '<section class="fm-answer-comparison"><h4>' + esc(heading) + '</h4>' + list(rows) + '</section>';
+    if (type === 'wfd') {
+      // The grader already supplies omissions and unmatched words in improvements.
+      return ref.text ? panel('Dictation in the original order', [ref.text]) : '';
+    }
+    if (!Array.isArray(key) || !key.length) return '';
+    if (['dropdown','wordbank','lfi'].includes(type)) {
+      return panel('Check each blank', key.map((expected, i) => {
+        const value = String(answer[i] ?? '');
+        const match = type === 'lfi'
+          ? value.trim().normalize('NFKC').toLowerCase() === expected.toLowerCase()
+          : value === expected;
+        const label = 'Blank ' + (i + 1) + ' · ';
+        if (match) return label + 'Correct — “' + value + '”';
+        return label + (value.trim() ? 'You wrote “' + value + '”' : 'Unanswered') + '. Expected “' + expected + '”.';
+      }));
+    }
+    if (type === 'reorder') {
+      return panel('Check neighbouring paragraphs', key.slice(0,-1).map((first,i) => {
+        const next = key[i+1], pos = answer.indexOf(first);
+        const pair = first + ' → ' + next;
+        if (pos < 0) return pair + ' · Missing from your order.';
+        if (answer[pos+1] === next) return pair + ' · Correct pair.';
+        return pair + ' · You placed ' + first + (pos === answer.length-1 ? ' last.' : ' before ' + answer[pos+1] + '.');
+      }));
+    }
+    if (!['mcma','mcsa','lmcma','lmcsa','hcs','smw','hiw'].includes(type)) return '';
+    const highlights = type === 'hiw';
+    const choices = highlights ? q.passage.split(/\s+/u) : q.choices;
+    const indices = [...new Set([...key,...answer])].sort((a,b)=>a-b);
+    if (!Array.isArray(choices) || !indices.every(i=>Number.isInteger(i) && typeof choices[i]==='string')) return '';
+    const spoken = highlights && ref.text ? ref.text.trim().split(/\s+/u) : [];
+    // A shifted transcript cannot identify a replacement at the same position.
+    const aligned = highlights && spoken.length === choices.length &&
+      choices.every((word,i)=>key.includes(i) || word===spoken[i]);
+    return panel(highlights ? 'Check your highlights' : 'Check your choices', indices.map(i => {
+      const selected = answer.includes(i), expected = key.includes(i);
+      const status = !expected ? 'Incorrect selection' : selected ? 'Correct selection' : 'Missed';
+      const label = (highlights ? 'Word ' : 'Option ') + (i+1) + ' · ' + status;
+      const replacement = aligned && expected && spoken[i]!==choices[i] ? ' — the transcript says “' + spoken[i] + '”' : '';
+      return label + ' — “' + choices[i] + '”' + replacement;
+    }));
+  }
   function imageFeedbackPanel(item, saved) {
     if (!item.feedback.imageFeedbackAvailable) return '';
     return '<section id="fm-image-feedback"><h4>Personalised image feedback</h4>'
@@ -132,7 +181,7 @@
     }
     return header + (sstReview ? '' : traitRow()) + '</header>'
       + (sstReview || question + '<section><h4>Your saved response</h4>' + (['ra','rs','di','rl','asq','sgd','rts'].includes(item.type) ? (recordings || '<p>No recording is available for this item.</p>') + (item.transcript ? '<h5>Automatic transcript</h5><p>Speech recognition can omit or replace words. Check this text against your recording.</p><div class="fm-review-text">' + esc(item.transcript) + '</div>' : '') : '<div class="fm-review-text">' + esc(answerText(item, item.answer)) + '</div>') + '</section>')
-      + recovered + imageFeedbackPanel(item, imageFeedback)
+      + recovered + imageFeedbackPanel(item, imageFeedback) + objectiveFeedback(item)
       + '<section>' + (sstReview ? '' : '<h4>Feedback</h4><p>' + esc(feedback.gated ? 'Review the task requirements and your response.' : feedbackText(feedback.overview)) + '</p>' + (feedback.criteria.length ? '<div class="fm-table-wrap"><table class="fm-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Feedback</th></tr></thead><tbody>' + feedback.criteria.map(row => '<tr><th scope="row">' + esc(row.label) + '</th><td>' + markLabel(row) + '</td><td>' + criterionFeedback(row, feedback.gated, playerId, item.type) + '</td></tr>').join('') + '</tbody></table></div>' : ''))
       + (feedback.strengths.length ? '<h5>Strengths</h5>' + list(feedback.strengths) : '') + (feedback.improvements.length ? '<h5>Improvement areas</h5>' + list(feedback.improvements) : '')
       + (feedback.coverage.length ? '<h5>Content feedback</h5>' + feedback.coverage.map(row => '<p><strong>' + esc(row.status) + ':</strong> ' + esc(row.point) + (row.evidence ? ' · “' + esc(row.evidence) + '”' : '') + '<br>' + esc(row.feedback) + '</p>').join('') : '')

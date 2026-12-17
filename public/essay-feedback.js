@@ -229,7 +229,24 @@ For revisionDecisions, assess current text independently first; previous issues 
     for (const i of spans) { const e=i.evidence; if(e.start<end) continue; out+=esc(essay.slice(end,e.start))+'<mark title="'+esc(i.explanation)+'">'+esc(essay.slice(e.start,e.end))+'</mark>';end=e.end; }
     return out+esc(essay.slice(end));
   }
+  // These are examples considered by the reader, not necessarily errors.
+  function criterionExamples(a, key, explanation, shown) {
+    const text = clean(a.essayText || a.response);
+    if (!text || a.scoreGate?.status && a.scoreGate.status !== 'valid') return '';
+    const fields = {coherence:'developmentEvidence',linguistic:'linguisticExamples',
+      grammar:'grammarExamples',vocabulary:'vocabularyExamples'};
+    const examples = key==='content'
+      ? (Array.isArray(a.promptCoverage) ? a.promptCoverage.filter(c=>c?.status==='addressed').map(c=>c.evidence) : [])
+      : a.scoringEvidence?.[fields[key]];
+    if (!Array.isArray(examples)) return '';
+    const quote = examples.map(clean).find(q=>q && text.includes(q) && !shown.has(q) && !String(explanation).includes(q));
+    if (!quote) return '';
+    shown.add(quote);
+    return '<p class="muted">From your essay <q>'+esc(quote)+'</q></p>';
+  }
+
   function renderScoreBreakdown(a) {
+    const shown = new Set();
     if (!a?.scores) return '';
     const rows=CRITERIA.filter(([key])=>Number.isFinite(a.scores[key]));
     if (!rows.length) return '';
@@ -237,22 +254,31 @@ For revisionDecisions, assess current text independently first; previous issues 
       ? '<p class="muted">Full Grammar marks follow this portal’s meaning-based practice rule. Minor errors can still need correction; 2/2 does not mean error-free writing.</p>' : '';
     return '<section class="essay-feedback-v3 essay-score-breakdown" aria-label="Essay score breakdown"><h3>Score breakdown</h3><p class="muted">Practice assessment using the portal’s 26-point rubric; not an official Pearson score.</p>'+
       '<div class="essay-score-table-wrap"><table class="essay-score-table"><caption class="sr-only">Marks and feedback for each essay criterion</caption><thead><tr><th scope="col">Criterion</th><th scope="col">Mark</th><th scope="col">Why this mark</th></tr></thead><tbody>'+
-      rows.map(([key,label,max])=>'<tr><th scope="row">'+esc(label)+'</th><td class="essay-trait-mark">'+esc(a.scores[key])+'/'+max+'</td><td>'+esc(a.feedback?.[key] || a.rationale?.[key] || 'No explanation was saved for this criterion.')+'</td></tr>').join('')+
+      rows.map(([key,label,max])=>{
+        const explanation = a.feedback?.[key] || a.rationale?.[key] || 'No explanation was saved for this criterion.';
+        return '<tr><th scope="row">'+esc(label)+'</th><td class="essay-trait-mark">'+esc(a.scores[key])+'/'+max+'</td><td>'+
+          esc(explanation)+criterionExamples(a,key,explanation,shown)+'</td></tr>';
+      }).join('')+
       '</tbody></table></div>'+grammarNote+'</section>';
   }
   function render(a, {includeLanguage = true, includeOptional = includeLanguage, includeScores = true} = {}) {
     if (a.feedbackVersion !== VERSION) return '';
-    const issues=(a.feedbackIssues||[]).filter(i=>i.priority!=='optional' && !['spelling','grammar'].includes(i.trait)).sort((a,b)=>({major:0,minor:1}[a.priority]??2)-({major:0,minor:1}[b.priority]??2));
+    const text=clean(a.essayText || a.response);
+    const matches=quote=>!!clean(quote) && text.includes(quote);
+    const current=i=>i?.evidence?.essayQuote ? matches(i.evidence.essayQuote) :
+      !!clean(i?.evidence?.promptQuote) && (!a.questionText || String(a.questionText).includes(i.evidence.promptQuote));
+    const issues=(a.feedbackIssues||[]).filter(i=>current(i) && i.priority!=='optional' && !['spelling','grammar'].includes(i.trait)).sort((a,b)=>({major:0,minor:1}[a.priority]??2)-({major:0,minor:1}[b.priority]??2));
     const item=i=>'<article class="essay-feedback-issue"><h4>'+esc(ISSUE_TITLES[i.code] || 'Review this point')+'</h4>'+(i.evidence.essayQuote?'<p><strong>Your wording:</strong> <q>'+esc(i.evidence.essayQuote)+'</q></p>':'<p><strong>Question requirement:</strong> '+esc(i.evidence.promptQuote)+'</p>')+'<p><strong>Why it matters:</strong> '+esc(i.explanation)+'</p><p><strong>What to change:</strong> '+esc(i.suggestedChange)+'</p>'+(i.affectsScore?'<p class="muted"><strong>Effect on the mark:</strong> '+esc(CRITERIA.find(([key])=>key===i.trait)?.[1] || i.trait)+': '+esc(i.scoreRationale)+' Marks are judged holistically; issues are not added as separate deductions.</p>':'<p class="muted">Correction without a score deduction.</p>')+'</article>';
-    const fixed=(a.revisionDecisions||[]).filter(d=>d.status==='resolved');
-    const language=[...(a.errors||[]),...(a.languageCorrections||[])].filter((e,index,all)=>all.findIndex(other=>other.type===e.type && other.phrase===e.phrase && other.correction===e.correction)===index);
+    const fixed=(a.revisionDecisions||[]).filter(d=>d.status==='resolved' && matches(d.evidence));
+    const language=[...(a.errors||[]),...(a.languageCorrections||[])].filter(e=>matches(e?.phrase)).filter((e,index,all)=>all.findIndex(other=>other.type===e.type && other.phrase===e.phrase && other.correction===e.correction)===index);
+    const optional=(a.optionalRefinements||[]).filter(i=>matches(i?.phrase));
     return (includeScores ? renderScoreBreakdown(a) : '')+'<section class="essay-feedback-v3" aria-label="Essay feedback"><h3>Overall assessment</h3><p>'+esc(a.overallVerdict||'Review the assessment below.')+'</p>'+
       (fixed.length?'<h3>What you fixed</h3><ul>'+fixed.map(d=>'<li>'+esc(d.reason)+' <q>'+esc(d.evidence)+'</q></li>').join('')+'</ul>':'')+
       ((a.strengths||[]).length?'<h3>What you did well</h3><ul>'+a.strengths.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
-      '<h3>Main corrections</h3>'+(issues.length?issues.slice(0,3).map(item).join(''):'<p>No substantial argument correction was identified. Your response is sufficient on the assessed requirements; review any language corrections below.</p>')+
+      '<h3>Main corrections</h3>'+(issues.length?issues.slice(0,3).map(item).join(''):'<p>No substantial argument correction is shown for this draft. Check the criterion feedback for any remaining limitations.</p>')+
       (issues.length>3?'<details><summary>More corrections ('+(issues.length-3)+')</summary>'+issues.slice(3).map(item).join('')+'</details>':'')+
       (includeLanguage && language.length?'<h3>Specific language corrections</h3><ul>'+language.map(e=>'<li><q>'+esc(e.phrase)+'</q> → '+esc(e.correction)+'<p>'+esc(e.explanation)+'</p></li>').join('')+'</ul>':'')+
-      (includeOptional && (a.optionalRefinements||[]).length ? '<details><summary>Optional polish</summary><ul>'+a.optionalRefinements.map(i=>'<li><q>'+esc(i.phrase)+'</q> → '+esc(i.correction)+'<p>'+esc(i.explanation)+'</p></li>').join('')+'</ul></details>' : '')+
+      (includeOptional && optional.length ? '<details><summary>Optional polish</summary><ul>'+optional.map(i=>'<li><q>'+esc(i.phrase)+'</q> → '+esc(i.correction)+'<p>'+esc(i.explanation)+'</p></li>').join('')+'</ul></details>' : '')+
       '<details><summary>See feedback passages in your essay</summary><div class="essay-feedback-source">'+highlight(a.essayText||a.response,issues)+'</div></details></section>';
   }
   return {VERSION,CODES,CRITERIA,GUIDANCE,requirements,context,enrichPrompt,normalize,apply,reconcileRevisions,scope,renderScoreBreakdown,render,highlight};
