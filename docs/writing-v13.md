@@ -14,3 +14,12 @@ Two independent Luna passes each evaluate traits and essay evidence in parallel.
 Up to four V1.3 examiner calls can run per process. The limit excludes native grading.
 Local dictation uses its own worker. Check [writing-v13] logs for review duration, usage and failures.
 Provider latency and queue time still affect total wait. Run node --test tests/writing-v13.test.js for a simulated review benchmark.
+
+## Standalone SWT practice
+
+The practice endpoint uses the existing Luna call to assess the submitted summary directly
+on a 10–90 scale. It asks for a specific coaching action and checks the quoted words against the
+submission. A failed form or zero content receives the minimum score. Unverified results do
+not display an item estimate. Content, form, grammar and vocabulary remain diagnostic marks.
+The item estimate does not predict a Reading or Writing section score. An earlier stored item
+estimate is shown as saved without rescoring. No dictation adjustment applies to a single SWT.

@@ -1026,7 +1026,7 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
  ...require('../content/full-mock/portal-enrolment-compatible-pins.json').map((pins,index)=>[
-  ['pre-Version 3D release','pre-Version 3C release','pre-Version 3B release','pre-Version 2B release','pre-provisional report release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
+  ['pre-SWT practice V1.3','pre-Version 3D release','pre-Version 3C release','pre-Version 3B release','pre-Version 2B release','pre-provisional report release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
  ]),
  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
   ['account language release','cached vocabulary release','first vocabulary release'][index],pins

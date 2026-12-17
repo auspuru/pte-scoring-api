@@ -4594,16 +4594,20 @@ async function judgeWrittenSummary(studentText, passageText, keyElements) {
   const prompt = buildJudgingPrompt(studentText, passageText, formatKeyElementsHint(keyElements))
     + '\nUse inclusive, 1-based student word numbers for all student spans. '
     + 'Numbered student words (data): ' + JSON.stringify(numberedWords);
-  const request = format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true});
+  const request = require('./swt-practice-v13').prepare(
+    format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
   const response = await openaiSummaryProvider.call(request, {timeoutMs:75000,task:'swt'});
-  return materialiseEvidence({
+  const grade = materialiseEvidence({
     ...format.response(response),
     source:'openai',
     scoring_protocol:POLICY_VERSION,
     verified_content_edit:null
   }, studentText, passageText);
+  grade.practice = require('./swt-practice-v13').verified(grade,studentText,grade.content_score);
+  if (!grade.practice) throw Error('Unverified SWT practice assessment');
+  return grade;
 }
 
 const legacySwtJudgmentService = createJudgmentService({
@@ -5134,7 +5138,9 @@ app.post('/api/grade', async (req, res) => {
       llmJudgment.ideas_partial = [];
       llmJudgment.ideas_missing = missing;
 
+      const practice = llmJudgment.practice;
       llmJudgment = applyScoringPolicy(llmJudgment, text, prompt);
+      llmJudgment.practice = practice;
       if (!llmJudgment.needs_semantic_review && llmJudgment.form_failure) {
         return sendFormFailure({ ...form, valid: false, score: 0, reason: llmJudgment.form_failure.reason }, true);
       }
@@ -5204,6 +5210,11 @@ app.post('/api/grade', async (req, res) => {
       band = 'Band 8';
     }
 
+    const practice = !scoreProvisional && llmJudgment?.practice;
+    if (practice) {
+      overallScore = contentGated ? 10 : practice.score;
+      band = rawToBandDynamic(pteToRaw(overallScore, maxRaw), maxRaw);
+    }
     const skillContributions = estimateSkillContributions(rawScore, contentScore, awardedGrammar, awardedVocabulary, swaps, llmJudgment, maxContent, maxRaw);
     const feedbackCard = buildFeedbackCard(contentVerdict, grammar, vocab, firstPerson, form, spelling, rawScore, contentScore, grammarScore, llmJudgment, maxContent, maxRaw, overallScore, band);
     const feedback = feedbackCard.summary_line;
@@ -5231,6 +5242,7 @@ app.post('/api/grade', async (req, res) => {
         vocabulary_max: 2
       },
       content_details: {
+        ...(practice ? {practice_quote:practice.quote,practice_action:practice.action} : {}),
         key_ideas_extracted: [
           ...(contentVerdict.ideas_captured || []),
           ...(contentVerdict.ideas_partial  || []),
@@ -5301,7 +5313,8 @@ app.post('/api/grade', async (req, res) => {
       first_person_details: firstPerson,
       skill_contributions: skillContributions,
       overall_score: overallScore,
-      item_score_90: overallScore,
+      item_score_90: practice ? overallScore : null,
+      practice_version: '1.3',
       source_identity: sourceIdentity,
       raw_score: rawScore,
       max_raw_score: maxRaw,                // fixed 9-point SWT ceiling
