@@ -108,8 +108,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   'speaking-mock-report.js':'7ca87c251a6124cdb69124d05e88264a57bf5a4fd29c9756643cc735d616aa4a',
   'content/full-mock/scoring-lock.json':'247f42be92025b93e34fe097039d4699eaa3dfc113d561f2ad2bd7ac4276f180',
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files,
-  // Desktop layout enabled on main in d5f17e9.
-  "public/full-mock-client.js":"13e9261a190cf3958a1617bb76912db2778dfc880697f3cfb333908de2990622"
+  // Shared full and sectional listening layout. The only client change removes the full-only layout guard.
+  "public/full-mock-client.js":"961911c6c580050500000684aa60dcdf2d546758d228d6e8674e88f808f3d41e"
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

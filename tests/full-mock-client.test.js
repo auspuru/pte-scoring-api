@@ -558,7 +558,9 @@ test('Integrated Listening player isolates requests and IndexedDB, starts the se
  let routed;h.env.switchSection=(route,options)=>{routed={route,options};};
  await h.click('[data-fm="legacy"]');assert.equal(routed.route,'listening-legacy-history');assert.equal(routed.options.labRequest.attemptId,'legacy-id');
  await h.resume();const state=await h.state();assert.equal(state.paperId,paper.id);assert.equal(state.index,1);assert(h.document.querySelector('.fm-transition').textContent.includes('OF 2'));
+ assert.equal(h.document.querySelector(".fm-shell").dataset.mockLayout,"section");
  await h.click('[data-fm="begin-section"]');assert(h.document.querySelector('.fm-exam-meta').textContent.includes('Question 1 of 34'));
+ assert.equal(h.document.querySelector(".fm-shell").dataset.mockLayout,"rs");
 });
 
 test('Listening history refreshes submitted scores read-only and stops once published', async () => {

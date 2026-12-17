@@ -128,7 +128,7 @@
       if (changed) render();
     }
     function desktopLayout(task) {
-      if (kind !== 'full' || !task) return '';
+      if (!task) return '';
       try {
         if (env.localStorage?.getItem('ipt.mock.desktop') === 'off') return '';
       } catch { /* Storage is optional. */ }

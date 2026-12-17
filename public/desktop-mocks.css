@@ -1,0 +1,169 @@
+/* Keep the exam guard in control of fullscreen, focus and scrolling. */
+@media (min-width: 1024px) {
+  :is(#mockTestsPane, #fullMockPane, #speakingMockPane, #writingLabScreen) {
+    --mock-accent: #106659;
+    --mock-rule: #c8dad8;
+    --mock-inset: clamp(22px, 2.4vw, 52px);
+  }
+  #mockTestsPane .mock-catalogue-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr));
+    gap: 14px;
+  }
+  #mockTestsPane .mock-catalogue-card {
+    border: 1px solid var(--mock-rule);
+    border-inline-start: 4px solid var(--mock-accent);
+    padding: 16px 19px;
+    box-shadow: none;
+  }
+  #mockTestsPane .mock-catalogue-card.writing { border-inline-start-color: #6756a5; }
+  #mockTestsPane .mock-catalogue-card.listening { border-inline-start-color: #247394; }
+  #mockTestsPane .mock-catalogue-card h3 { font-size: 18px; margin: 10px 0 5px; }
+  #mockTestsPane .mock-catalogue-card footer { border-top: 1px solid #e3ecea; padding-top: 10px; }
+  #mockTestsPane .mock-catalogue-card:focus-within { outline: 2px solid var(--mock-accent); }
+  #fullMockPane .fm-hub-header, #speakingMockPane .sm-hub > h2,
+  #mockTestsPane .catalogue-heading {
+    padding: 18px 24px;
+    border-inline-start: 5px solid var(--mock-accent);
+    background: #eaf5f1;
+    color: #173b38;
+    margin-block-end: 18px;
+  }
+  #speakingMockPane .sm-equipment, #fullMockPane .fm-shell[data-mock-layout="equipment"] {
+    box-sizing: border-box;
+    width: min(840px, 96%);
+    margin: 4vh auto;
+    padding: 24px 32px;
+    border-top: 4px solid var(--mock-accent);
+  }
+  #fullMockPane .fm-shell[data-mock-layout] .fm-exam-header {
+    background-color: #edf5f4;
+    padding-block: 10px;
+  }
+  #fullMockPane .fm-shell[data-mock-layout="swt"] .fm-passage,
+  #writingLabScreen .exam:has([data-mock-pause]) .passage {
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    box-sizing: border-box;
+    padding: 0;
+    margin: 0 0 14px;
+    border: 0;
+    font: 16px/1.42 Arial, sans-serif;
+    overflow-wrap: anywhere;
+    color: #19353c;
+  }
+  #writingLabScreen .exam:has([data-mock-pause]) {
+    background: white;
+    & .exam-header, & .exam-footer, & .exam-strip {
+      padding: 9px var(--mock-inset);
+      font-variant-numeric: tabular-nums;
+    }
+    & .exam-header { background: #164e48; color: white; }
+    & .exam-strip { background: #edf5f4; border-bottom: 3px solid var(--mock-accent); color: #19353c; }
+    & .exam-main { width: 100%; max-width: none; box-sizing: border-box; padding: 14px var(--mock-inset); }
+    & .instruction { font: italic 600 15px/1.45 Arial,sans-serif; margin-bottom: 12px; }
+    & .exam-main-swt #answer { height: 104px; min-height: 96px; }
+    & .exam-main-essay #answer { height: clamp(260px, 44dvh, 610px); }
+    & .editor-tools, & .exam-footer { background: #eff5f3; border-color: var(--mock-rule); }
+    & .primary { background: var(--mock-accent); color: white; }
+    & .save-status { margin: 6px 0; }
+  }
+  :is(#fullMockPane, #speakingMockPane, #writingLabScreen) {
+    & .ipr-heading, & .results-header {
+      padding-block: 16px;
+      border-top: 4px solid var(--mock-accent);
+      margin-block-end: 16px;
+    }
+    & .ipr-history-grid { gap: 14px; }
+    & :is(.ipr-history-card, .ipr-question-card, .ipr-panel) {
+      border: 1px solid var(--mock-rule);
+      border-radius: 10px;
+      padding: 18px 22px;
+      box-shadow: none;
+    }
+    & .ipr-tabs { border-bottom: 2px solid var(--mock-rule); padding-bottom: 8px; }
+    & .ipr-tabs [aria-selected="true"] { background: var(--mock-accent); color: white; }
+    & .ipr-skill-grid { gap: 16px; }
+  }
+}
+
+/* Desktop Speaking mock. The existing exam grid owns scrolling and both clocks. */
+@media (min-width: 1024px) {
+  #speakingMockPane > .sm-exam {
+    --sm-gutter: clamp(22px, 2.4vw, 52px);
+    --sm-accent: #106659;
+    --sm-rule: #c8dad8;
+    color: #19353c;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #speakingMockPane .sm-exam-header,
+  #speakingMockPane .sm-exam-footer {
+    box-sizing: border-box;
+    padding: 8px var(--sm-gutter);
+    background: #edf5f4;
+    border-color: var(--sm-rule);
+    font: 15px/1.4 Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #speakingMockPane .sm-exam-header > strong {
+    color: var(--sm-accent);
+    font-size: 17px;
+  }
+  #speakingMockPane .sm-exam-header > div { gap: 8px 16px; }
+  #speakingMockPane .sm-exam-header small { font-size: 13px; }
+  #speakingMockPane .sm-volume input { accent-color: var(--sm-accent); }
+  #speakingMockPane .sm-exam-main {
+    max-width: 1600px;
+    padding: clamp(14px, 2.4vh, 26px) var(--sm-gutter);
+  }
+  #speakingMockPane .sm-instructions {
+    max-width: none;
+    margin: 0 0 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--sm-rule);
+    color: inherit;
+    font: italic 16px/1.45 Arial, sans-serif;
+  }
+  #speakingMockPane .sm-question {
+    grid-template-columns: minmax(0, 1fr) clamp(284px, 25vw, 356px);
+    gap: clamp(20px, 2.4vw, 40px);
+    align-items: start;
+  }
+  #speakingMockPane .sm-stimulus,
+  #speakingMockPane .sm-controls { min-width: 0; overflow-wrap: anywhere; }
+  #speakingMockPane .sm-passage { max-width: 78ch; line-height: 1.55; }
+  #speakingMockPane .sm-visual .sm-image-title { margin-bottom: 8px; font-size: 18px; }
+  #speakingMockPane .sm-visual .sm-exam-image img {
+    max-height: clamp(190px, calc(100dvh - 320px), 66dvh);
+    object-fit: contain;
+  }
+  #speakingMockPane .sm-visual .sm-image-enlarge { margin-top: 8px; }
+  #speakingMockPane .sm-controls { gap: 14px; }
+  #speakingMockPane .sm-controls :is(.sm-audio-panel, .sm-record-panel) {
+    padding: 14px 16px;
+    min-height: 0;
+    font-size: 15px;
+    border: 1px solid #a7bfbe;
+    background: #f3f8f8;
+  }
+  #speakingMockPane .sm-record-panel > strong {
+    font-size: 16px;
+    color: var(--sm-accent);
+  }
+  #speakingMockPane .sm-record-panel p { margin: 12px 0 4px; }
+  #speakingMockPane .sm-bar { border-color: #90aaa8; background: #fff; }
+  #speakingMockPane .sm-bar > span { background: var(--sm-accent); }
+  #speakingMockPane .sm-next {
+    min-height: 42px;
+    background: var(--sm-accent);
+    border-color: var(--sm-accent);
+    color: #fff;
+    font-weight: 700;
+  }
+  #speakingMockPane .sm-next span { color: inherit; }
+  #speakingMockPane .sm-next:enabled:hover { background: #084f46; }
+  #speakingMockPane .sm-exam :focus-visible {
+    outline: 3px solid #135d9c;
+    outline-offset: 3px;
+  }
+}

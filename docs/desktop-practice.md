@@ -24,11 +24,11 @@ For desktop regression testing, verify real microphone capture, playback and wav
 
 ## Full mock desktop layout
 
-The full mock has a separate switch. On a local test origin between attempts run
+The full and listening mocks share a player switch. On a local test origin between attempts run
 `localStorage.setItem('ipt.mock.desktop', 'off')` and reload. Remove that key
 and reload to restore the default layout. The layout applies from 1024 CSS pixels to equipment
 setup, non-reading section introductions, personal introduction, speaking,
-writing and listening questions. Reading, standalone listening mocks, the
-submitted report and the exam guard keep their existing presentation.
+writing and listening questions. Reading questions and the
+exam guard keep their existing presentation. Desktop speaking and writing sectionals, mock selection and reports use desktop-mocks.css from 1024 CSS pixels. The player switch does not disable these independent styles.
 The progress bar uses the current question number and scored question count.
 The actual timer and submission controls remain under the full mock controller.
