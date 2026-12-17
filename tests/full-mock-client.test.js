@@ -605,3 +605,13 @@ test('Listening history refreshes submitted scores read-only and stops once publ
   await stale();
   assert.equal(reads.length,3);
 });
+
+test('Desktop layout requires opt-in and leaves reading questions alone', async t => {
+  for (const [type, enabled, expected] of [['swt',false,null],['di',true,'di'],['dropdown',true,null],['wfd',true,'wfd']]) {
+    const h = await fixture(t,type);
+    h.env.localStorage = storage();
+    if (enabled) h.env.localStorage.setItem('ipt.mock.desktop','on');
+    await h.resume();
+    assert.equal(h.document.querySelector('.fm-shell').getAttribute('data-mock-layout'),expected);
+  }
+});

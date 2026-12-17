@@ -3,6 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict'),express=req
 const puppeteer=require('puppeteer');
 const root=path.resolve(__dirname,'..');
 const {fixture:authFixture}=require('./helpers/auth-server');
+const desktopPractice = process.env.IPT_TEST_DESKTOP === '1';
+async function optInDesktopPractice(page) {
+ if(desktopPractice) await page.evaluateOnNewDocument(()=>localStorage.setItem('ipt.practice.desktop','all'));
+}
 async function essayGuideScreenshot(page,width,state){
  if(!process.env.CI)return;
  const fs=require('node:fs/promises');await fs.mkdir(path.join(root,'.cache'),{recursive:true});
@@ -281,8 +285,25 @@ async function fixture(t,width,reportUI=false,taskType='sst',seedHistory=false,{
  t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});
  t.after(async()=>{await browser.close();});
- const page=await browser.newPage();await page.setViewport({width,height:900});
+ const page=await browser.newPage();
+ await optInDesktopPractice(page);
+ await page.setViewport({width,height:900});
  await page.goto('http://127.0.0.1:'+server.address().port+'/spoken-text');
+ if(desktopPractice) {
+   // The listening fixture serves only the player. Supply the portal pane and
+   // assets used on an authenticated practice route for desktop cases.
+   await page.evaluate(type=>{
+     const pane=document.createElement('div');
+     pane.id='writingLabScreen';
+     const lab=document.getElementById('lab');
+     lab.before(pane);
+     pane.append(lab);
+     document.body.dataset.section=type==='sst'?'spoken-text':type==='wfd'?'dictation':'listening-'+type;
+   },taskType);
+   for(const url of ['/portal-ux.css','/desktop-practice.css','/desktop-media.css']) await page.addStyleTag({url});
+   for(const url of ['/portal-ux.js','/desktop-practice.js','/desktop-media.js']) await page.addScriptTag({url});
+   page.setDefaultTimeout(8000);
+ }
  await page.waitForSelector('#studio-search');if(taskType!=='sst'){await page.evaluate(type=>window.WritingLab.open({tab:type,requestId:'fixture-'+type}),taskType);await page.waitForSelector('#studio-search');}return {page,browser,attempts,historyReads:()=>historyReads,setFailSave:value=>failSave=value};
 }
 for(const width of [1363,390,320])test('NAV-05/06/08/11/12: Listening queue, draft, focus and dock at '+width+'px',async t=>{
@@ -335,7 +356,9 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  const f=await authFixture(t),name='swt-review-browser',password='Synthetic-pass-123';
  for(const username of [name,'swt-review-other'])assert.equal((await f.request('/api/test/seed-account',{username,password,email:username+'@example.test'})).body.success,true);
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());
- const page=await browser.newPage();await page.setViewport({width,height:900});let calls=0;const errors=[];
+ const page=await browser.newPage();
+ await optInDesktopPractice(page);
+ await page.setViewport({width,height:900});let calls=0;const errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))calls++;});
  const original='Trees cool cities and improves air quality.';
  const corrected='Trees cool cities and improve air quality.';
@@ -361,6 +384,11 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  assert.doesNotMatch(scoreText,/IPT V|item estimate|Task mark|[0-9] *\/ *9\b/);
  assert.equal(await page.$eval('#swtResultsScreen .results-hero',e=>e.nextElementSibling.id),'swtComparison');
  assert.equal(await page.$eval('.swt-reference',e=>e.open),false);
+ if(desktopPractice){
+  await page.waitForSelector('#swtComparison .swt-result-passage',{visible:true});
+  assert.equal(await page.$eval('#swtComparison',e=>e.querySelector('.swt-result-passage').getBoundingClientRect().right<=e.querySelector('.swt-review-source-stack').getBoundingClientRect().left),true);
+  assert.equal(await page.$('#swtReviewLanguage .swt-scored-corrections details:not([open])'),null);
+ }
  assert.equal(await page.$eval('#traitBreakdown',e=>e.textContent),'');
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original);
  assert.equal(await page.$eval('#swtResponseExamples',e=>e.scrollWidth<=e.clientWidth+1),true);
@@ -388,7 +416,9 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  assert.doesNotMatch(reportText,/6 *\/ *9\b|IPT V|3 points to gain/);
  assert.equal(reportText.split('Connect cooling to air quality.').length,2);
  await page.locator('[data-review-source]').click();
- assert.equal(await page.$eval('.swt-reference',e=>e.open),true);
+ if(desktopPractice){
+   assert.equal(await page.$eval('#annotatedPassage',el=>!!el.getClientRects().length && !!el.closest('#swtComparison')),true);
+ }else{ assert.equal(await page.$eval('.swt-reference',e=>e.open),true);}
  await show({score_provisional:true});assert.equal(await page.$eval('#heroScore',e=>e.textContent),'—');assert.equal(await page.$('[data-review-save]'),null);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:0,form:0,grammar:0,vocabulary:0},form_details:{reason:'Use one complete sentence.'}});assert.match(await page.$eval('#swtReviewForm',e=>e.textContent),/one complete sentence/);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:4,content_max:4,form:1,grammar:2,vocabulary:2},grammar_details:{grammar_annotations:[]},
@@ -752,7 +782,9 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  const data=(await f.request('/api/passages')).body,passage=(Array.isArray(data)?data:data.passages)[0];
  const original={text:'An original saved summary stays distinct from the current response.',timestamp:'2026-10-31T01:00:00Z',overall_score:79,trait_scores:{content:3,form:1,grammar:2,vocabulary:2}};
  await f.request('/api/sync/'+username,{history:{[passage.id]:[original]},scores:{[passage.id]:{...original,__text:original.text,__timestamp:original.timestamp}}},registration.body.token);
- const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();await page.setViewport({width,height:900});page.setDefaultTimeout(40000);const errors=[],grades=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
+ const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});t.after(()=>browser.close());const page=await browser.newPage();
+ await optInDesktopPractice(page);
+ await page.setViewport({width,height:900});page.setDefaultTimeout(40000);const errors=[],grades=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/(?:grade|score)(?:\/|$)/.test(new URL(r.url()).pathname))grades.push(r.url());});
  await page.setRequestInterception(true);
  page.on('request',request=>request.url().startsWith(f.base+'/')?request.continue():request.abort());
  try{await page.goto(f.base,{waitUntil:'domcontentloaded',timeout:45000});await page.locator('#loginUsername').fill(username);await page.locator('#loginPassword').fill(password);await page.locator('#loginSubmitBtn').click();await page.waitForFunction(()=>document.getElementById('appShell')?.style.display==='grid'&&document.getElementById('loadingVeil')?.classList.contains('hidden')&&passages.length>1);
@@ -779,7 +811,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  await page.locator(search).fill(String(passage.id));
  await page.locator('[data-swt-feedback="'+position+'"]').click();await page.waitForSelector('#swtResultsScreen.active .practice-feedback-heading',{visible:true});
  assert.equal(await page.$eval('#swtPane > [data-studio-navigation]',e=>e.getClientRects().length),0);
- assert.deepEqual(await page.$$eval('#swtResultsScreen > [data-swt-feedback-chrome]:first-child button',buttons=>buttons.map(b=>b.textContent.trim())),['Previous','Question list','Next','Reattempt']);
+ assert.deepEqual(await page.$$eval('#swtResultsScreen > [data-swt-feedback-chrome]:first-child button',buttons=>buttons.map(b=>b.textContent.trim())),['Previous','Question list','Next','Reattempt',...(desktopPractice ? ['Full screen'] : [])]);
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);
  assert.equal(await page.evaluate(()=>timerInterval),null);
  await page.locator('#swtResultsScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
@@ -904,6 +936,7 @@ test('Listening workspace: timed '+type+' supports drafts, history and fresh Nex
   await page.locator('[data-listening-feedback="saved-feedback-'+type+'"]').click();await page.waitForSelector('.practice-feedback-heading');
   assert.deepEqual(await page.$$eval('.results > :is(.practice-feedback-question,.practice-feedback-scores,.review-card)',nodes=>nodes.map(n=>n.querySelector('h3').textContent)),['Original question','Scores','Feedback']);
   assert.equal(await page.$('.results .practice-feedback-date, .results audio[autoplay]'),null);
+  if(desktopPractice) await page.waitForSelector(".practice-feedback-question [data-practice-wave] summary",{visible:true});
   assert.match(await page.$eval('.results',n=>n.textContent),/Exact older saved response|No answer submitted/);
   const reviewHeading=await page.$eval('.practice-feedback-heading',n=>n.textContent);
   assert.match(reviewHeading,/#8/);if(type==='wfd')assert.doesNotMatch(reviewHeading,/Saved feedback question/);else assert.match(reviewHeading,/Saved feedback question/);
@@ -1102,6 +1135,8 @@ test('Desktop Writing direct entry, history and draft recovery retain the select
  const browser=await puppeteer.launch({headless:true,...(process.env.FULL_MOCK_TEST_CHROME_PATH?{executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH}:{})});
  t.after(()=>browser.close());
  const page=await browser.newPage();
+ await optInDesktopPractice(page);
+
  await page.setViewport({width:1365,height:900});
  await page.setRequestInterception(true);
  const grades=[];

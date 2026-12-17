@@ -1,0 +1,58 @@
+body[data-practice-desktop] .practice-question-actions {
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+body[data-practice-desktop] button[data-practice-fullscreen] {
+  display:inline-flex; align-items:center; gap:8px;
+  color:var(--ipt-blue-700); background:var(--bg-card);
+  border:1px solid var(--ipt-line-strong); border-radius:8px;
+  font-size:14px; font-weight:600; line-height:1.3; padding:10px 14px; min-height:42px;
+  cursor:pointer; white-space:nowrap;
+}
+body[data-practice-desktop] [data-practice-fullscreen]::before {
+  content:'⛶'; font-size:18px;
+}
+body[data-practice-desktop] [data-practice-fullscreen]:is(:hover,[aria-pressed=true]) {
+  background:var(--bg-hover); border-color:var(--ipt-blue-600);
+}
+body[data-practice-desktop] .desktop-practice-corner {
+  position:fixed; right:24px; bottom:24px; z-index:50;
+  box-shadow:var(--ipt-glass-shadow);
+}
+body[data-practice-desktop][data-practice-focus] :is(.portal-layout-header,.topbar) { display:none!important }
+body[data-practice-desktop][data-practice-focus] :is(#portalContent,.practice-question-dock,.practice-question-toolbar) {
+  top:0!important; scroll-margin-top:80px;
+}
+body[data-practice-desktop][data-practice-focus] #portalContent > .pane { max-width:1480px!important; margin-inline:auto }
+body[data-practice-desktop]:fullscreen { height:100dvh!important; overflow:auto!important; background:var(--bg) }
+body[data-practice-desktop][data-practice-focus] [data-sst-fullscreen] { display:none!important }
+body[data-practice-desktop] :is(.practice-feedback-scores,.speaking-score-summary,#swtReadingEstimate .swt-writing-value) {
+  background-image:linear-gradient(to right,var(--ipt-blue-700),var(--ipt-blue-500));
+  background-repeat:no-repeat; background-position:left bottom; background-size:100% 3px;
+}
+@media(prefers-reduced-motion:no-preference) {
+  body[data-practice-desktop] :is(.practice-feedback-section,.speaking-result-card,.swt-scored-corrections) {
+    animation:ipt-feedback-enter 1.1s ease-out;
+  }
+  @keyframes ipt-feedback-enter { from {transform:translateY(6px);opacity:.85} to {transform:none;opacity:1} }
+}
+
+/* Leave room for the native sticky dock when the question controller moves focus. */
+body[data-practice-desktop] #writingLabScreen :is(.exam-strip,[data-question-heading]) {
+  scroll-margin-block-start: 190px;
+}
+body[data-practice-desktop] #writingLabScreen .practice-feedback-question audio {
+  display:block; width:100%; max-width:100%;
+}
+body[data-practice-desktop] .practice-feedback-outcome {
+  align-items:baseline;
+  color:var(--ink-soft);
+}
+body[data-practice-desktop] .practice-feedback-outcome > span:not([role]) {
+  order:-1; font-size:1.2rem; font-weight:700; color:var(--ink);
+}
+body[data-practice-desktop] :is(.practice-feedback-question,.practice-feedback-scores,.practice-feedback-section,.speaking-score-summary) {
+  border-radius:12px;
+  overflow-wrap:anywhere;
+}

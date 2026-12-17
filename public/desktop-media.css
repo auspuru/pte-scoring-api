@@ -1,0 +1,120 @@
+/* Decorative clocks read existing text. No duplicate controls or overlays on audio. */
+body[data-practice-desktop] [data-desktop-ring] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  --desktop-clock-ink: currentColor;
+}
+body[data-practice-desktop] [data-desktop-ring="low"] {
+  --desktop-clock-ink: #dc6738;
+}
+body[data-practice-desktop] [data-desktop-ring]::before {
+  content: "";
+  display: inline-block;
+  inline-size: clamp(20px, 1.25em, 36px);
+  aspect-ratio: 1;
+  vertical-align: middle;
+  margin-inline-end: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--desktop-clock-ink) var(--desktop-clock-fill), #aec8c659 0);
+  background: conic-gradient(var(--desktop-clock-ink) var(--desktop-clock-fill), color-mix(in srgb, currentColor 17%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, black 70%);
+  mask: radial-gradient(closest-side, transparent 66%, black 70%);
+  pointer-events: none;
+}
+body[data-practice-desktop] .speaking-exam-status #speaking-clock[data-desktop-ring] {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: clamp(23px, 2vw, 32px);
+}
+body[data-practice-desktop] :is(.speaking-exam-status, #lab .audio-panel) {
+  border: 1px solid #c6e1db;
+  border-radius: 16px;
+  background: linear-gradient(110deg,#f1faf6,#f5f9ff);
+  color: #153c43;
+  padding: 18px 22px;
+}
+body[data-practice-desktop] #lab .audio-panel .audio-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+body[data-practice-desktop] #lab .audio-panel #audio-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #185e5d;
+}
+body[data-practice-desktop] #lab #audio-progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin: 14px 0 18px;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #d7e8e7;
+  accent-color: #11766f;
+}
+body[data-practice-desktop] #lab #audio-progress::-webkit-progress-bar { background: #d7e8e7; }
+body[data-practice-desktop] #lab #audio-progress::-webkit-progress-value { background: linear-gradient(90deg,#166b75,#1f9482); }
+body[data-practice-desktop] #lab #audio-progress::-moz-progress-bar { background: linear-gradient(90deg,#166b75,#1f9482); }
+body[data-practice-desktop] :is(.speaking-exam-actions, #lab .audio-panel) button {
+  border-radius: 12px;
+  min-height: 42px;
+}
+body[data-practice-desktop] :is(.speaking-recording-card, #lab .review-card) audio[controls] {
+  max-width: 100%;
+  accent-color: #11766f;
+}
+
+/* Keep the original zoom button and recorder together during DI practice. */
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content:has(> .speaking-exam-panel) {
+  display: grid;
+  grid-template-columns: minmax(0, 56%) minmax(340px, 1fr);
+  gap: 8px 20px;
+  align-items: start;
+}
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content:has(> .speaking-exam-panel) > * {
+  grid-column: 1/-1;
+  margin-block: 0;
+  min-width: 0;
+}
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content:has(> .speaking-exam-panel) > .speaking-question-image {
+  grid-column: 1;
+}
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content > .speaking-exam-panel {
+  grid-column: 2;
+  padding: 12px;
+  max-width: 440px;
+  width: 100%;
+}
+body[data-practice-desktop="speaking-di"] #speakingPane .speaking-heading h2 {font-size: 20px; line-height: 1.2; margin: 0}
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content:has(> .speaking-exam-panel) .speaking-question-image .speaking-image {
+  width: 100%;
+  max-width: none;
+  height: clamp(230px,calc(100dvh - 450px),720px);
+  max-height: none;
+  object-fit: contain;
+}
+
+body[data-practice-desktop="speaking-di"] #speakingPane .practice-studio-content:has(> .speaking-exam-panel) {
+  & .speaking-heading { padding-bottom: 4px; }
+  & .portal-layout-help[open] {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 0;
+  }
+  & .portal-layout-help summary { flex: none; min-height: 0; padding: 4px 0; }
+  & .speaking-intro {
+    margin: 0;
+    max-width: none;
+    padding: 0;
+    font: italic 600 14px/1.45 Arial, sans-serif;
+  }
+  & .speaking-exam-note { margin: 0; padding-block: 0; font-size: 13px; line-height: 1.4; }
+  & .speaking-exam-actions { padding-block: 8px; }
+}

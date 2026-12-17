@@ -1,0 +1,171 @@
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen.active {
+  max-width: 1480px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen.active #swtComparison:has(> .swt-result-passage) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+}
+body[data-practice-desktop="swt"] #swtComparison > .swt-section-heading {
+  grid-column: 1/-1;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtComparison > .swt-result-passage {
+  min-width: 0;
+  padding: 0 22px 0 0;
+  margin: 0;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  border-inline-end: 1px solid var(--swt-border,#dae4df);
+  background: transparent;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtComparison > .swt-review-source-stack.swt-submitted-columns {
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 18px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtComparison .annotated-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.72;
+  max-height: none;
+}
+body[data-practice-desktop="swt"] #swtResultsScreen .swt-scored-corrections :is(details,li) {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+body[data-practice-desktop="swt"] #swtResultsScreen .swt-scored-corrections details[open] p {
+  margin: 6px 0 2px;
+}
+
+/* Tie the saved item estimate to the explanation without changing its value. */
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen .results-hero {
+  grid-template-columns: 168px minmax(0,1fr);
+  padding: 18px 22px;
+  gap: 10px 24px;
+  align-items: center;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtReadingEstimate {
+  background: var(--bg-hover);
+  color: var(--ink);
+  padding: 14px 8px;
+  align-self: center;
+  gap: 6px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value {
+  padding: 0 10px 9px;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value strong {
+  font-size: 30px!important;
+  color: var(--ink);
+}
+body[data-practice-desktop="swt"] #swtReadingEstimate small {color:var(--ink-soft)}
+
+/* Let the passage set its own height. Keep a single page scroll for zoom
+   and long passages, including access to notes and attempt history. */
+body[data-practice-desktop="swt"] #portalContent #swtPane:has(#swtPracticeScreen.active) {
+  overflow-y: auto !important;
+  overflow-anchor: none;
+  padding-block: 8px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtPracticeScreen.active {
+  height: auto;
+  grid-template-rows: auto auto auto auto !important;
+  row-gap: 6px;
+}
+body[data-practice-desktop="swt"] #swtPane #swtPracticeScreen #swtPracticeGrid {
+  grid-template-columns: minmax(0,1fr) !important;
+  height: auto;
+  gap: 8px;
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid > .card {
+  height: auto !important;
+  padding: 8px 14px !important;
+  overflow: visible;
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid > .passage-pane {
+  display: grid !important;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid .passage-meta {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body[data-practice-desktop="swt"] #swtPane #swtPracticeGrid #passageBody {
+  grid-column: 1/-1;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  white-space: normal;
+  font: 400 clamp(15px,1.1vw,17px)/1.4 Arial,sans-serif;
+  overflow-wrap: anywhere;
+  padding: 0;
+}
+body[data-practice-desktop="swt"] #swtPane #passageBody p {
+  margin: 0;
+  font: inherit !important;
+  line-height: 1.4 !important;
+  white-space: normal;
+}
+body[data-practice-desktop="swt"] #swtPane #passageBody p + p { margin-top: 5px; }
+body[data-practice-desktop="swt"] #swtPracticeGrid #summaryInput {
+  flex: none;
+  min-height: 94px;
+  height: 13vh;
+  padding: 9px 12px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+body[data-practice-desktop="swt"] #swtPracticeScreen :is(#swtPracticeNav,#swtQuestionNavigation) {
+  padding: 0 !important;
+  background: transparent;
+  border: none;
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid .swt-editor-label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid #writeTabPane:not(.hidden) {
+  display: grid !important;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+}
+body[data-practice-desktop="swt"] #swtPracticeGrid #writeTabPane[hidden] { display: none; }
+body[data-practice-desktop="swt"] #writeTabPane > :not(.word-meter,.swt-editor-status) {grid-column: 1/-1}
+/* Vocabulary actions should occupy one text line, not a toolbar row. */
+body[data-practice-desktop="swt"] #swtPane #swtPracticeGrid #passageBody button.practice-vocabulary-word {
+  display: inline !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font: inherit !important;
+  vertical-align: baseline;
+}
+body[data-practice-desktop="swt"] #swtReadHeading { scroll-margin-top: 320px; }
+/* Keep instructions with the text even when the toolbar receives focus. */
+body[data-practice-desktop="swt"] #swtPracticeScreen.active > .swt-heading {
+  grid-row: 2;
+  min-height: 0;
+  padding: 0;
+}
+body[data-practice-desktop="swt"] #swtPracticeScreen.active > .swt-heading h2,
+body[data-practice-desktop="swt"] #swtPracticeScreen.active #swtSummaryRequirements {
+  display: none !important;
+}
+body[data-practice-desktop="swt"] #swtPracticeScreen.active #swtModeDescription {
+  display: block !important;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+body[data-practice-desktop="swt"] #swtPracticeScreen.active :is(#swtPracticeNav,#swtQuestionNavigation) {
+  grid-row: 1;
+}
+body[data-practice-desktop="swt"] #swtPracticeScreen.active #swtPracticeGrid { grid-row: 3; }

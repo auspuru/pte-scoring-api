@@ -127,8 +127,16 @@
       attempt = value;
       if (changed) render();
     }
-    function shell(html) {
-      host.innerHTML = '<div class="fm-shell">' + html + '</div>'; host.onclick = click; host.oninput = input; host.onchange = input;
+    function desktopLayout(task) {
+      if (kind !== 'full' || !task) return '';
+      try {
+        if (env.localStorage.getItem('ipt.mock.desktop') !== 'on') return '';
+      } catch { return ''; }
+      const progress = Math.min(100, Math.max(0, (attempt?.index || 0) * 100 / (attempt?.scoredQuestionCount || 1)));
+      return ' data-mock-layout="' + esc(task) + '" style="--mock-progress:' + progress + '%"';
+    }
+    function shell(html, task) {
+      host.innerHTML = '<div class="fm-shell"' + desktopLayout(task) + '>' + html + '</div>'; host.onclick = click; host.oninput = input; host.onchange = input;
       host.ondragstart = dragStart; host.ondragover = event => event.preventDefault(); host.ondrop = drop;
       const detail = host.querySelector('#fm-review-detail');
       if (detail) env.SpeakingSample?.bindReplay?.(detail, {resolveAudio:resolveReviewAudio});
@@ -216,7 +224,7 @@
     }
     function setup(paperId) {
       clearSample(); setupPaper = paperId; micDetected = false; readingLevel = 0;
-      shell('<span class="fm-eyebrow">BEFORE YOU BEGIN</span><h1>Check your microphone and headphones</h1><p>Record a few words, play the sample, then confirm you can hear it clearly. The sample stays on your device.</p><label class="fm-meter">Microphone level<meter id="fm-level" min="0" max="1" value="0"></meter></label>' + volumeControl() + '<button type="button" class="portal-button" data-fm="sample" id="fm-sample-button">Record a 10-second sample</button><div id="fm-sample"></div><label class="fm-check"><input id="fm-heard" type="checkbox" disabled> I can hear my recorded voice clearly.</label><p id="fm-notice" role="status"></p><button type="button" class="portal-button" data-fm="reload" id="fm-check-back">Back</button> <button type="button" class="portal-button primary" data-fm="begin" id="fm-begin" disabled>Begin '+esc(mockLabel.toLowerCase())+'</button>');
+      shell('<span class="fm-eyebrow">BEFORE YOU BEGIN</span><h1>Check your microphone and headphones</h1><p>Record a few words, play the sample, then confirm you can hear it clearly. The sample stays on your device.</p><label class="fm-meter">Microphone level<meter id="fm-level" min="0" max="1" value="0"></meter></label>' + volumeControl() + '<button type="button" class="portal-button" data-fm="sample" id="fm-sample-button">Record a 10-second sample</button><div id="fm-sample"></div><label class="fm-check"><input id="fm-heard" type="checkbox" disabled> I can hear my recorded voice clearly.</label><p id="fm-notice" role="status"></p><button type="button" class="portal-button" data-fm="reload" id="fm-check-back">Back</button> <button type="button" class="portal-button primary" data-fm="begin" id="fm-begin" disabled>Begin '+esc(mockLabel.toLowerCase())+'</button>', 'equipment');
       host.querySelector('.fm-shell').insertAdjacentHTML('afterbegin', '<p class="fm-selected-paper"><strong>' + esc(paperTitles.get(paperId) || paperId) + '</strong></p>');
       env.clearInterval(timer); timer = env.setInterval(() => { meter(); const node = doc.getElementById('fm-level'); if (node) node.value = readingLevel; }, 100);
     }
@@ -465,7 +473,7 @@
         const part = attempt.transition, key = 'transition:' + part.id;
         if (rendering === key) return;
         stopCapture(); stopPrompt(); rendering = key;
-        shell('<section class="fm-transition" aria-labelledby="fm-part-title"><span class="fm-eyebrow">PART ' + part.part + ' OF '+(part.partCount||3)+'</span><h1 id="fm-part-title">' + esc(part.title) + '</h1><p>Read the instructions before you begin.</p><ul>' + part.details.map(text => '<li>' + esc(text) + '</li>').join('') + '</ul><p>You cannot return to a completed question or an earlier part.</p><p>Timing begins when you select Begin section.</p>' + volumeControl() + '<p id="fm-notice" role="status"></p><button type="button" class="portal-button primary" data-fm="begin-section">Begin section →</button></section>');
+        shell('<section class="fm-transition" aria-labelledby="fm-part-title"><span class="fm-eyebrow">PART ' + part.part + ' OF '+(part.partCount||3)+'</span><h1 id="fm-part-title">' + esc(part.title) + '</h1><p>Read the instructions before you begin.</p><ul>' + part.details.map(text => '<li>' + esc(text) + '</li>').join('') + '</ul><p>You cannot return to a completed question or an earlier part.</p><p>Timing begins when you select Begin section.</p>' + volumeControl() + '<p id="fm-notice" role="status"></p><button type="button" class="portal-button primary" data-fm="begin-section">Begin section →</button></section>', part.section === 'reading' ? null : 'section');
         return;
       }
       if (rendering === attempt.current.token) return;
@@ -473,7 +481,7 @@
       const q = attempt.question;
       shell((attempt.preview ? '<div class="fm-preview-tools"><button type="button" class="fm-text-button" data-fm="end">Finish test early</button></div>' : '') + '<header class="fm-exam-header"><div><span class="fm-eyebrow">IPT BRISBANE · '+mockLabel.toUpperCase()+'</span><strong>' + esc(q.type === 'intro' ? 'Personal Introduction · Not scored' : q.name) + '</strong></div><div class="fm-exam-meta"><span class="fm-badge">'+(kind==='listening'?'Listening Mock':'Full Mock')+'</span><span>' + (attempt.index === 0 ? 'Introduction' : 'Question ' + attempt.index + ' of '+attempt.scoredQuestionCount) + '</span><span class="fm-timer"><small id="fm-clock-label">Time remaining</small><strong id="fm-time" aria-label="Time remaining"></strong></span>' + volumeControl() + '</div></header><main class="fm-exam-body"><p class="fm-instruction">' + esc(q.instruction) + '</p>'
         + (q.audio ? '<section class="fm-prompt"><span id="fm-audio-status" role="status">Audio will play automatically.</span><button type="button" class="portal-button" data-fm="audio" id="fm-audio-resume" hidden>Resume remaining audio</button></section>' : '')
-        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>');
+        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip">Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>', ['dropdown','mcma','reorder','wordbank','mcsa'].includes(q.type) ? null : q.type);
       recoverDraft(rendering).catch(error => notice(error.message, true)); loadMedia(rendering); if (speech(q.type)) prepareSegment(rendering);
       doc.getElementById('fm-question')?.querySelector('textarea,input,select,button')?.focus({ preventScroll: true });
       host.scrollTop = 0; env.scrollTo?.({ top:0, left:0, behavior:'auto' });
