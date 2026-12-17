@@ -192,7 +192,7 @@ function coached(a,index,result) {
   return result;
 }
 function present(a) {
-  const {writingV12Claim,assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
+  const {verificationRecovery,writingV12Claim,assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
   const results = a.status === 'submitted' ? (reviewedResults(a) || []).map((r,i)=>coached(a,i,r)) : a.questions.map(() => null);
   const result = { ...visible, ...v12View(a), results, serverNow: Date.now(), report: a.status === 'submitted' ? summaryFor(a,results) : null };
   const feedback = sstPracticeFeedback(a);
@@ -672,6 +672,16 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       for(const row of rows){if(stopped)break;try{let a=row.data;
         if(a.responseClock!==true&&a.status==='active'&&a.deadline!=null&&now()>=a.deadline)a=await store.update(row.username,a.id,value=>reconcile(value,now()));
         if(a.kind==='sst'&&!a.practiceFeedback)a=await store.update(row.username,a.id,saveSstPracticeFeedback);
+        const repair=require('./writing-v13-recovery');
+        if(examiner && process.env.IPT_WRITING_V12!=='0' && !a.verificationRecovery &&
+           repair.matches(row.username,a.id) && !v12Jobs.has(a.id) &&
+           a.questions.every((q,i)=>a.results[i]&&!retryableResult(a.results[i],q,a))){
+          const job=repair.run({store,uid:row.username,id:a.id,examiner,now,project:present})
+            .then(outcome=>console.info('[writing-recovery-r1]',outcome))
+            .catch(()=>console.warn('[writing-recovery-r1] storage or projection held'))
+            .finally(()=>v12Jobs.delete(a.id));
+          v12Jobs.set(a.id,job);
+        }
         assessSubmitted(row.username,a);
       }catch{console.warn('[writing-lab] Saved mock recovery will be checked again.');}}
     })().finally(()=>{recoveryTask=null;});return recoveryTask;
