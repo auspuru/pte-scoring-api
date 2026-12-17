@@ -167,11 +167,14 @@ function v12Mock(a) {
   return a?.writingV12Enabled===true && a.kind==='mock' && a.module==='writing' && !a.practiceSet;
 }
 function v12View(a) {
-  if (!v12Mock(a) || a.status!=='submitted') return {};
-  if (a.writingV12) return {writingV12:a.writingV12};
+  if (!v12Mock(a)) return {};
+  // Never derive an existing attempt's scoring policy from today's switches.
+  const writingVersion=a.writingV12?.version ?? a.writingVersion ?? '1.2';
+  if (a.status!=='submitted') return {writingVersion};
+  if (a.writingV12) return {writingVersion,writingV12:a.writingV12};
   if (a.writingV12Fallback || process.env.IPT_WRITING_V12==='0' ||
-      (a.writingV12Claim && Date.now()>=a.writingV12Claim.expiresAt)) return {writingV12Fallback:true};
-  return {writingV12Pending:true};
+      (a.writingV12Claim && Date.now()>=a.writingV12Claim.expiresAt)) return {writingVersion,writingV12Fallback:true};
+  return {writingVersion,writingV12Pending:true};
 }
 function summaryFor(a,results) {
   return v12Mock(a) ? require('./public/writing-v12-report').summarize(a.questions,results,{...a,...v12View(a)})
@@ -244,18 +247,19 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         return {...value,writingV12Claim:{token,expiresAt:Date.now()+600000}};
       });
       if (claimed?.writingV12Claim?.token!==token) return;
+      const version=claimed.writingVersion ?? '1.2';
       let score=null;
       try {
         const result=await examiner?.(structuredClone(claimed));
-        if (result?.version==='1.2' && Number.isInteger(result.score90) && result.score90>=10 && result.score90<=90 &&
+        if (['1.2','1.3'].includes(version) && result?.version===version && Number.isInteger(result.score90) && result.score90>=10 && result.score90<=90 &&
             Array.isArray(result.items) && result.items.length===claimed.questions.length &&
             claimed.questions.every((_,i)=>result.items[i]?.index===i && Number.isFinite(result.items[i].quality90) &&
               result.items[i].quality90>=0 && result.items[i].quality90<=90)) {
-          score={version:'1.2',score90:result.score90,items:result.items.map(({index,quality90})=>({index,quality90}))};
+          score={version,score90:result.score90,items:result.items.map(({index,quality90})=>({index,quality90}))};
         }
       } catch { console.warn('[writing-v12] Examiner unavailable'); }
       await store.update(uid,a.id,value=>{
-        if (value?.writingV12Claim?.token!==token) return value;
+        if (value?.writingV12Claim?.token!==token || value.writingV12 || (value.writingVersion ?? '1.2')!==version) return value;
         const {writingV12Claim,...saved}=value;
         return score && ready(value) && v12View(value).writingV12Pending
           ? {...saved,writingV12:score} : {...saved,writingV12Fallback:true};
@@ -265,9 +269,16 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   }
   // A submitted answer is immutable. Assess outside the answer-save transaction,
   // and share the same job with the results page to avoid duplicate model calls.
-  const queue = [], failedAt = new Map();
+  // Deterministic dictation need not wait behind two slow provider calls.
+  // Keep both the durable receipt path and the shared queue bound.
+  const queue = [], dictations = [], failedAt = new Map();
+  let dictationRunning=false;
   let running = 0;
   function drain() {
+    if (!dictationRunning && dictations.length) {
+      dictationRunning=true;
+      dictations.shift()().finally(()=>{dictationRunning=false;drain();});
+    }
     while (running < 2 && queue.length) {
       const run = queue.shift(); running++;
       run().finally(() => { running--; drain(); });
@@ -278,12 +289,14 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     const key = uid + ':' + a.id + ':' + index;
     if (pending.has(key)) return pending.get(key);
     const task = new Promise((resolve, reject) => {
-      if (queue.length >= MAX_ASSESSMENT_QUEUE) {
-        console.warn('[writing-lab] assessment queue full', { queued: queue.length, limit: MAX_ASSESSMENT_QUEUE });
+      if (queue.length+dictations.length >= MAX_ASSESSMENT_QUEUE) {
+        console.warn('[writing-lab] assessment queue full', { queued: queue.length+dictations.length, limit: MAX_ASSESSMENT_QUEUE });
         reject(bad('Assessment queue full. Please retry shortly.', 503));
         return;
       }
-      queue.push(async () => {
+      const local=v12Mock(a) && a.writingVersion==='1.3' && a.questions[index].type==='wfd';
+      const jobs=local ? dictations : queue;
+      jobs.push(async () => {
         let receipt, assessmentStarted;
         try {
           // Reload after waiting in the queue: a review request may have saved it.
@@ -489,7 +502,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       return { id,testId:config?mock.id:testId,...(config?{practiceSet:mock.practiceSet}:{}),title:mock?.title || individual.title,module:mock?.module || (mock ? 'writing' : 'listening'),kind:mock ? 'mock' : individual.type,questions:q,index:0,
         mode:mock ? 'exam' : mode || 'exam',
         ...(mock && !config && (mock.module||'writing')==='writing' && process.env.IPT_WRITING_V12!=='0' &&
-          ['swt','essay','sst','wfd'].every(type=>q.some(item=>item.type===type)) ? {writingV12Enabled:true,...(!examiner?{writingV12Fallback:true}:{})} : {}),
+          ['swt','essay','sst','wfd'].every(type=>q.some(item=>item.type===type)) ? {writingV12Enabled:true,writingVersion:process.env.IPT_WRITING_V13==='0'?'1.2':'1.3',...(!examiner?{writingV12Fallback:true}:{})} : {}),
         ...(!mock&&mode==='practice'&&timedPractice===true?{timedPractice:true}:{}),
         ...(!mock&&responseClock===true?{responseClock:true}:{}),
         status:mock ? 'active' : 'ready',startedAt:Date.now(),deadline:mock ? Date.now()+q[0].minutes*60000 : null,

@@ -170,7 +170,7 @@ test('Listening workspace preserves native saving, grading, feedback, mock timer
     .replace("attempt.kind==='sst'?'Practice feedback ready':'Awaiting estimate'","'Awaiting estimate'");
   }
   if (name==='mockReviewCard') {
-   const itemEstimate = `    const swtEstimate=!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
+   const itemEstimate = `    const swtEstimate=!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && displayedWriting?.writingVersion!=='1.3' && q.type==='swt'&&Number.isFinite(r?.itemScore90)&&!report.needsReview(r,q)
       ? '<strong>SWT item estimate '+esc(report.itemEstimate(q,r))+'/90</strong>' : '';
 `;
    assert(body.includes(itemEstimate));

@@ -7,12 +7,15 @@
   function project(summary, attempt, questions = attempt?.questions) {
     if (attempt?.kind !== 'mock' || attempt.module !== 'writing' || attempt.status !== 'submitted' ||
         !summary.weighting?.fullProfile) return summary;
-    if (attempt.writingV12Fallback === true) return {...summary, writingV12Fallback:true};
+    const writingVersion = (attempt.writingV12?.version || attempt.writingVersion) === '1.3' ? '1.3' : '1.2';
+    if (writingVersion === '1.3' && attempt.writingV12Fallback === true) return {...summary,writingVersion,writingV12Fallback:true,score90:null,weighting:null,
+      byType:summary.byType.map(g=>({...g,score90:null}))};
+    if (attempt.writingV12Fallback === true) return {...summary, writingVersion, writingV12Fallback:true};
     const saved = attempt.writingV12;
     if (!saved && !attempt.writingV12Pending && !attempt.writingV12Enabled) return summary;
-    const pending = () => ({...summary, score90:null, writingV12Pending:true, weighting:null,
+    const pending = () => ({...summary, writingVersion, score90:null, writingV12Pending:true, weighting:null,
       byType:summary.byType.map(g=>({...g,score90:null}))});
-    if (!summary.complete || attempt.writingV12Pending || saved?.version !== '1.2' ||
+    if (!summary.complete || attempt.writingV12Pending || !['1.2','1.3'].includes(saved?.version) ||
         !Number.isInteger(saved.score90) || saved.score90 < 10 || saved.score90 > 90 ||
         !Array.isArray(saved.items) || saved.items.length !== questions.length) return pending();
     const quality = new Map();
@@ -27,7 +30,7 @@
         questions.reduce((sum,q,i)=>sum+(q.type===type ? quality.get(i) : 0),0)/count;
       return {type,label,marked,count,total,maximum,score90:Math.round(value)};
     });
-    return {...summary, score90:saved.score90, byType, weighting:null, writingV12:true,
+    return {...summary, writingVersion, score90:saved.score90, byType, weighting:null, writingV12:true,
       itemQuality90:questions.map((_,i)=>Math.round(quality.get(i)))};
   }
   function summarize(questions,results,attempt) {

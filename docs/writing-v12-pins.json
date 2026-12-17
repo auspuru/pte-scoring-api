@@ -1,23 +1,24 @@
 {
   "files": {
-    "writing-lab.js": "a84cb66c26ea0f24d907cd73ff1112e396e21c21217aa9cd84b011bf23377d64",
+    "writing-lab.js": "b472b4c4e9a04795afa27f687528b6a883cbb12c950408bd27b2ac8fff6e8915",
     "essay-feedback-handler.js": "36d8b75e6d732fcb7b7099876cf5624682c4eec239b8329676eb9cf208f60581",
     "mock-test-alert-sources.js": "80547e5b5138e5548120a2b0cfb9e9ac2645b5a0d235474767d13689af014c97",
-    "writing-v12.js": "8bebb344aa6e1dc89f91c965772f55834dfc758db4875d8466b00dad213a103b",
-    "public/writing-v12-report.js": "3e9b959a9cb0b2c3c2e26deeed491bf7116934f87ba771f17477ddb74b5363df",
-    "public/writing-lab-client.js": "7a1d238cf503a02acae6e85ff0b173249e59d64b22cd496423798e030d615c1e",
-    "public/student-progress.js": "0600dca0b7704011f57823dcf6335ae74a0af4cd84361b1cb5b6649e813c9c07"
+    "writing-v12.js": "80db3b6a93e6c252484974254c73cb9ada6ee82328fe40a6000787247518eb4d",
+    "public/writing-v12-report.js": "ebdc7545453f3fad9e19f47ff7429a221108cdf60117aa0a081d88a591f7e124",
+    "public/writing-lab-client.js": "a13a9a1bcbbb43eb20b4713b21fcca4da6b3ec93161efe5ab93d99fcea4572e9",
+    "public/student-progress.js": "56e74018fe8f31f9d9b5ff160a7b0b5f0693fe987df6fd3a3564f829b52d90bd"
   },
   "writingFunctions": {
+    "scoreSummary": "2db42d772def40ff713c1be0bbc97d5d3e030a30a4d3416ba5f9fcc30913950c",
     "submitPracticeEssay": "c22df0446a5b1063d648a341c85ba957b603353aa307a374d622d25be12b1e1e",
     "renderPracticeSample": "50497f31bea837395adc36e63c9f623222caacc89a45b636238cde7473f1517f",
     "resultsView": "544ee6030bc1344cd836d79127bb990704148c1f2e9ffa11a9ca40d690f52453",
     "showResults": "4321959629fd3d0a6fa629063a59d3bea180600ca34a3b5753071c7164012efb"
   },
   "labFunctions": {
-    "reviewCard": "957e88134233b227a20f1844942a19e21c78e3cd6cb209853889318d6336e386",
-    "mockReviewCard": "a5ce80e727fef9431c656167be7014d631a5dd422b0562e94a393bd23508438d",
+    "reviewCard": "6dc9292ed0b99adacaa6c412b7a0fe49d6a1b715f732f3da8a12e95c6a12b765",
+    "mockReviewCard": "cd5bc330473027110d467385ac467fea16d64b472403c90dedc2d9413b7d0245",
     "scoreFeedbackHTML": "9fea0b40f69c32867aedf73dfa8619c2d16b5ff9316c0fb0a8e44df578cb8a9f",
-    "refreshOverall": "9ecf074e9bba107c1f9f0586a95242ad4355aa5a1cfae73bd4ea90f69572ba02"
+    "refreshOverall": "274b7f4d16314f37847fe3e250fddb04b5659c288d117b24e8a1c2b1bcb42a66"
   }
 }
