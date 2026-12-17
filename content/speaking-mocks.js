@@ -156,8 +156,18 @@ function publicQuestion(q,reveal=false){
 }
 const catalogue=()=>papers.map(({questions,...paper})=>({...paper,tasks:Object.keys(bank.types).map(type=>({type,label:bank.types[type].name,count:questions.filter(q=>q.type===type).length}))}));
 function reattemptQuestions(original){
-  const current=papers.find(p=>p.id===original.paperId)||papers[0],images=current.questions.filter(q=>q.type==='di'),repeats=current.questions.filter(q=>q.type==='rs');let imageIndex=0,repeatIndex=0;
+  const selected=papers.find(p=>p.id===original.paperId);
+  const current=selected||papers[0],images=current.questions.filter(q=>q.type==='di'),repeats=current.questions.filter(q=>q.type==='rs');let imageIndex=0,repeatIndex=0;
   return original.questions.map(q=>{
+    // A repaired prompt can have a new immutable ID. Match the same script
+    // within this paper only, never an unrelated question in the same slot.
+    if(selected && !(q.type==='rs' && selected.contentVersion>=2) && ['rs','rl','sgd','rts','asq'].includes(q.type)){
+      const matches=selected.questions.filter(item=>item.type===q.type && item.audioSource && item.text===q.text);
+      const repaired=matches.find(item=>item.id===q.id) || (matches.length===1 && matches[0]);
+      if(repaired){
+        return structuredClone(repaired);
+      }
+    }
     if(q.type==='sgd'){
       const current=bank.questions.find(item=>item.id===q.id&&item.type==='sgd');
       return current?source(structuredClone(current),'speaking'):structuredClone(q);
