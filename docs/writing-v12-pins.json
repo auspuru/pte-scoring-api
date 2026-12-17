@@ -1,7 +1,8 @@
 {
   "files": {
-    "public/practice-writing-workspace.js": "696bb775e904cfd7bcd1f053a196b74e7e23a6ebb7123719da537903ff1fe3b1",
-    "public/swt-feedback-review.js": "0de9162a8298ee2728b756058004a91ad5904c22a2867f546ff4dee8ce8dadf1",
+    "public/practice-writing-workspace.css": "ad2c95aed7bfb7d6ed485f94406b8e2c22bf1da7e0abd3f6985cb968d77e33da",
+    "public/practice-writing-workspace.js": "0e176a135c5d2d46403edaf03125b750db1b31bdfcefa7a79b6590bd9046e5bd",
+    "public/swt-feedback-review.js": "196439a9a4fb407c2f1473e7e6b5a853877fd5b3169b04aa154b71ac392315bd",
     "writing-lab.js": "b472b4c4e9a04795afa27f687528b6a883cbb12c950408bd27b2ac8fff6e8915",
     "essay-feedback-handler.js": "36d8b75e6d732fcb7b7099876cf5624682c4eec239b8329676eb9cf208f60581",
     "mock-test-alert-sources.js": "80547e5b5138e5548120a2b0cfb9e9ac2645b5a0d235474767d13689af014c97",
@@ -15,7 +16,7 @@
     "submitPracticeEssay": "c22df0446a5b1063d648a341c85ba957b603353aa307a374d622d25be12b1e1e",
     "renderPracticeSample": "50497f31bea837395adc36e63c9f623222caacc89a45b636238cde7473f1517f",
     "resultsView": "544ee6030bc1344cd836d79127bb990704148c1f2e9ffa11a9ca40d690f52453",
-    "showResults": "cf167c387405c92e330c58a71d648e9cbe60945d527a0c2a78c06f8ba87b7477"
+    "showResults": "dd259f987ecd2e67c7a68a0917a2d3db7ef1a7c31f2f2079aa8f4d805786aa33"
   },
   "labFunctions": {
     "reviewCard": "6dc9292ed0b99adacaa6c412b7a0fe49d6a1b715f732f3da8a12e95c6a12b765",

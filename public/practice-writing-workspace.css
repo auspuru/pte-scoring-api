@@ -8,3 +8,37 @@
 #swtPracticeScreen .btn:hover,#essayQuestionNav .btn:hover{transform:none;transition-property:background-color,border-color,color}
 #swtPracticeScreen .btn-primary{background:var(--accent,#34655a)!important;border-color:var(--accent,#34655a)!important;color:#fff!important}
 #swtPane:has(> #swtResultsScreen.active) > [data-studio-navigation]{display:none}
+
+/* Standalone summary feedback */
+#swtPane #swtResultsScreen {max-width:1120px;margin-inline:auto}
+#swtPane #swtResultsScreen .results-hero {
+ display:grid;grid-template-columns:minmax(170px,22%) minmax(0,1fr);gap:20px 30px;
+ padding:24px;align-items:center;border:1px solid #cfdfda;border-radius:18px;
+ background:var(--surface,#fff);box-shadow:0 4px 18px #15382e0a
+}
+#swtResultsScreen #swtReadingEstimate {
+ grid-row:span 2;align-self:stretch;display:flex;flex-direction:column;justify-content:center;
+ align-items:center;gap:10px;padding:24px 12px;background:#164b45;color:white;border-radius:14px;
+ font-size:15px;font-weight:600;text-align:center
+}
+#swtReadingEstimate .swt-writing-value {font-size:24px;color:#c2e5da;line-height:1.1}
+#swtReadingEstimate .swt-writing-value strong {font-size:62px;letter-spacing:-.05em;color:white}
+#swtReadingEstimate small {font-size:13px;font-weight:400;color:#d5ede7}
+#swtPane #swtResultsScreen .results-hero-body .result-summary {max-width:74ch;line-height:1.6;margin:0}
+#swtPane #swtResultsScreen .results-hero-body .display {font-size:clamp(20px,2vw,26px);margin:5px 0 8px}
+#swtPane #swtResultsScreen .results-hero-actions {grid-column:2;flex-direction:row;justify-content:start}
+#swtResultsScreen .swt-reference>summary {cursor:pointer;font-weight:650;padding:8px}
+#swtResultsScreen .swt-reference .swt-result-passage {box-shadow:none;border:0;padding-inline:0}
+#swtPane #swtResultsScreen :is(.swt-compact-scores,.swt-review-section,[data-review-reason])[hidden] {display:none!important}
+#swtResultsScreen .swt-review-body p {max-width:80ch}
+@media(max-width:680px){
+ #swtPane #swtResultsScreen .results-hero {grid-template-columns:1fr;padding:14px;gap:14px}
+ #swtPane #swtResultsScreen .results-hero-actions {grid-column:1}
+ #swtResultsScreen #swtReadingEstimate {grid-row:auto;padding:16px}
+}
+#swtPane #swtResultsScreen.active {max-width:1120px}
+#swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value strong {font-size:60px!important;letter-spacing:-.04em}
+#swtPane #swtResultsScreen .practice-feedback-heading {background:transparent;box-shadow:none;padding:8px 0;border:none}
+#swtPane #swtResultsScreen .practice-feedback-heading h2 {display:none}
+#swtPane #swtResultsScreen .practice-feedback-heading p {color:var(--ink,#203f3c);font-weight:650;font-size:18px;margin:0}
+#swtPane #swtResultsScreen #sbsViewSummary .ann-fb-item.good:first-child {display:none}
