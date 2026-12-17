@@ -83,14 +83,14 @@
   }
   return html + esc(source.slice(cursor));
  }
- function reviewLayout(review, submitted, corrected, details, highlights) {
+ function reviewLayout(review, submitted, corrected, details, highlights, notice='') {
   const passage='<section class="swt-submitted-passage"><h4>Passage</h4>'+(review.instruction?'<p>'+esc(review.instruction)+'</p>':'')+
    '<div class="swt-submitted-text">'+highlightedPassage(review.passage||'The saved passage is unavailable.', highlights)+'</div></section>';
   const answers='<div class="swt-submitted-columns">'+
    answerCard('Your submitted summary',submitted)+answerCard('Corrected summary',corrected)+
    '<details class="swt-submitted-card swt-submitted-sample"><summary>'+(review.plainSample?'Plain-English sample':'Sample summary')+
    '</summary><div class="swt-submitted-text">'+esc(review.sample||'No sample summary is available.')+'</div></details>'+'</div>';
-  return '<div class="swt-submitted-review" data-swt-mock-feedback>'+passage+(review.traits||'')+answers+details+'</div>';
+  return '<div class="swt-submitted-review" data-swt-mock-feedback>'+passage+(review.traits||'')+notice+answers+details+'</div>';
  }
  function render(value,answer='',key='swt',review=null){
   const data=value?.version===1?value:{version:1,status:'pending'},pending=data.status!=='complete';
@@ -105,6 +105,17 @@
     '<p>A corrected summary is not available yet.</p>',pendingDetails,data.highlights):pendingDetails;
   }
   const c=data.content||{},form=data.form||{},count=words(answer);
+  // Older gated reports retain the reason even when the diagnostic form score is absent.
+  if(count>75 && form.valid!==true && text(form.reason).includes('A written summary must contain 5–75 words.')){
+   const excess=count-75,cut=excess+(excess===1?' word':' words');
+   const notice='<section class="swt-mock-section"'+(review?'':' data-swt-mock-feedback')+'>'+
+    '<h4>Zero marks for this question — word limit exceeded</h4><div>'+
+    '<p>Your summary has <strong>'+count+' words</strong>. That is '+cut+' over the 75-word limit.</p>'+
+    '<p>Because the summary did not meet the form requirement, content, grammar and vocabulary were not assessed.</p>'+
+    '<p><strong>Cut at least '+cut+'.</strong> Remove repeated points or optional examples and keep one complete sentence of 5–75 words.</p></div></section>';
+   return review?reviewLayout(review,'<div class="swt-submitted-text">'+esc(answer)+'</div>',
+    '<p>No corrected summary was generated because the response exceeded 75 words.</p>','',data.highlights,notice):notice;
+  }
   const language=(Array.isArray(data.language)?data.language:[]).filter(issue=>
    issue?.required===true&&quote(answer,issue.phrase)&&typeof issue.fix==='string');
   const budget=c.wordBudget;
