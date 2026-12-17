@@ -8,7 +8,7 @@
     "mock-test-alert-sources.js": "80547e5b5138e5548120a2b0cfb9e9ac2645b5a0d235474767d13689af014c97",
     "writing-v12.js": "80db3b6a93e6c252484974254c73cb9ada6ee82328fe40a6000787247518eb4d",
     "public/writing-v12-report.js": "ebdc7545453f3fad9e19f47ff7429a221108cdf60117aa0a081d88a591f7e124",
-    "public/writing-lab-client.js": "a13a9a1bcbbb43eb20b4713b21fcca4da6b3ec93161efe5ab93d99fcea4572e9",
+    "public/writing-lab-client.js": "c70458511056d3e4b2614694f380e6985282289c99295baa9205809e35f0ea03",
     "public/student-progress.js": "9ccab96ad72affbaf007fbc5e7c8cf3199e9e97a77da84356be4c580f2964b98"
   },
   "writingFunctions": {
