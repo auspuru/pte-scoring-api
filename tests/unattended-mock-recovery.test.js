@@ -109,6 +109,23 @@ test('Available-mark policy is exactly pinned and its legacy adapter projects to
  // that the historical adapter is exactly the previously deployed revision.
  assert.equal(sha(source),require('../content/full-mock/scoring-lock.json').snapshot.files['full-mock/adapters.js'].sha256);
  const project=(from,to='')=>{assert(source.includes(from),'Expected available-marks projection');source=source.replace(from,to);};
+ // Undo the later intonation calibration, evidence and acoustic retry changes
+ // before comparing the exact PronScore adapter with its own historical pin.
+ project(', intonationPolicy, backgroundAssessment=false', ', backgroundAssessment=false');
+ project("              ...(compositeDelivery&&intonationPolicy?{intonationPolicy}:{}),\n");
+ project(`            const aggregatePolicy=require('./intonation-aggregate');
+            const effective=compositeDelivery?require('../speaking-intonation').effectiveRaw(raw[key],intonationPolicy):trait.raw;
+            const adjusted=compositeDelivery&&!raw[key].manualOverride
+              ?aggregatePolicy.responseRaw(key,effective,intonationPolicy,raw.deliveryEvidence?.intonationShadow,q.type,content.total)
+              :effective;
+            if(adjusted!==trait.raw)trait.adjustedRaw=adjusted;
+            trait.score=compositeDelivery&&aggregatePolicy.isHolistic(intonationPolicy)
+              ?aggregatePolicy.midpoint(key,adjusted):adjusted/20;`, '            trait.score=trait.raw/20;');
+ project(`        if (raw?.voiceReview) stages.delivery.voiceReview=raw.voiceReview;
+        if (raw?.deliveryEvidence?.intonationShadow) stages.delivery.intonationShadow = raw.deliveryEvidence.intonationShadow;
+`);
+ project("if (stages.delivery?.failureCode === 'ACOUSTIC_RETRY' || requireCompleteResult ||\n            completionPolicy", 'if (requireCompleteResult || completionPolicy');
+ assert.equal(sha(source),require('../content/full-mock/pronunciation-composite-compatible-pins.json').currentFiles['full-mock/adapters.js']);
  // Project the current PronScore policy back to the exact Accuracy-based adapter.
  project("      const compositeDelivery=bandPolicy===require('../speaking-delivery').PRONSCORE_PROSODY_VERSION;\n");
  project("require('../speaking-delivery').prosodyPolicy(bandPolicy)", "bandPolicy===require('../speaking-delivery').PRACTICE_PROSODY_VERSION");

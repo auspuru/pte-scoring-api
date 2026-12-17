@@ -86,7 +86,8 @@ test('Recording-based practice persists and reopens the capped café score witho
       deliveryCalls++;
       assert.equal(bandPolicy,PRONSCORE_PROSODY_VERSION);
       return {deliveryProvider:'azure-speech-pronunciation',deliveryVersion:bandPolicy,
-        pronunciation:{score:4,raw:96,pronScore:96},fluency:{score:5,raw:95,measure:'prosody'},
+        // 95 stays in band 4 under both Azure and holistic pronunciation scoring (5 starts at 95.5 in holistic).
+        pronunciation:{score:4,raw:95,pronScore:95},fluency:{score:5,raw:95,measure:'prosody'},
         deliveryEvidence:{sufficient:true}};
     }
   });
