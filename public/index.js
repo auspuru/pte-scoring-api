@@ -16191,9 +16191,10 @@ function showResults(data, passage, spellData, submittedText){
     const total = data.raw_score ?? (complete ? display.raw : null);
     const hasMarks = Number.isFinite(total) && total>=0 && total<=9 &&
       (data.max_raw_score==null || data.max_raw_score===9);
-    const caption = assessmentIncomplete ? 'Provisional task marks' : 'Task marks';
+    const caption = assessmentIncomplete ? 'Provisional raw score' : 'Your raw score';
     readingEstimateEl.innerHTML = '<span>Writing performance</span>' + (verified
-      ? '<div class="swt-writing-value"><strong>'+item+'</strong><span>/90</span></div><small>For this summary</small>'
+      ? '<div class="swt-writing-value"><strong>'+item+'</strong><span>/90</span></div>'
+        + (hasMarks ? '<small><strong>Your raw score '+fmtNum(total)+'/9</strong></small>' : '<small>For this summary</small>')
       : hasMarks
         ? '<div class="swt-writing-value"><strong>'+fmtNum(total)+'</strong><span>/9</span></div><small>'+caption+' · /90 estimate needs review</small>'
         : '<p>Assessment incomplete</p>');
