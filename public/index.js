@@ -12580,7 +12580,7 @@ function ensureSpeakingRuntimeLoaded() {
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
     loadDeferredScript('/speech-coach.js?v=sha256-7edad3d11e40','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-4d8294a421b2', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-86881315f2b0', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;

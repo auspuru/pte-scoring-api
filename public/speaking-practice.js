@@ -1160,8 +1160,30 @@
         intonation='<small><strong>'+label+'</strong></small>';
       }
       const pitchRange=attempt.recording&&(hasScore(fluency)||pitchScored)?'<small role="status"><strong id="speaking-pitch-feedback">Checking pitch variation…</strong></small>':'';
-      return card('Content',content,'content',contentStatus)
-        +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus)
+      function comment(mark,...candidates){
+        if(!hasScore(mark))return '';
+        const line=candidates.find(text=>typeof text==='string'&&text.trim()&&text!==mark.descriptor);
+        return line?'<small class="speaking-score-comment">'+esc(line.trim())+'</small>':'';
+      }
+      const type=attempt.question.type;
+      const scripted=type==='ra'||type==='rs';
+      const full=result?.total!=null&&result.total===result.maximum;
+      const image=type==='di'?result?.coaching:null;
+      const contentComment=comment(content,
+        image&&(full?image.strength?.why:image.nextTry),
+        scripted&&result?.overview,
+        full?result?.strengths?.[0]:result?.improvements?.[0],
+        type!=='di'&&result?.overview,
+        full?'You earned full credit for content.':type==='di'?'Check that your description matches the main features of the image.':'Check your response against the prompt.');
+      const cue=pronunciation?.words?.find(item=>item?.word&&!result?.scriptedContentEvidence?.miscues?.some(
+        miscue=>miscue.word?.toLowerCase()===item.word.toLowerCase()))?.word;
+      const pronunciationComment=comment(pronunciation,
+        cue&&!retryBlocked(attempt)&&result?.deliveryEvidence?.sufficient!==false&&!result?.deliveryEvidence?.fluencyCoverageHold&&
+          'Replay “'+cue+'” and practise it in the same phrase.',
+        pronunciation?.reason,pronunciation?.coaching,pronunciation?.nextStep,
+        'Replay one phrase and listen for clear word endings.');
+      return card('Content',content,'content',contentStatus,contentComment)
+        +card('Pronunciation',pronunciation?{maximum:5,...pronunciation}:null,'pronunciation',deliveryStatus,pronunciationComment)
         +card(prosodyFluency?'Fluency':'Oral fluency',fluency?{maximum:5,...fluency}:null,'fluency',deliveryStatus,(prosodyFluency?intonation:'')+pitchRange)
         +(result?.deliveryScale===90&&!prosodyFluency?card('Prosody',prosody,'prosody',deliveryStatus,intonation):'');
     }

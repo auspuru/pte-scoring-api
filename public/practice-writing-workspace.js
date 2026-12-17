@@ -266,10 +266,12 @@
   if(!reference){
     reference=doc.createElement('details');
     reference.className='swt-reference card';
-    reference.innerHTML='<summary>Read the original passage</summary>';
+    reference.innerHTML='<summary>Key phrases and source wording</summary>';
   }
   reference.open=false;
-  reference.append(source,sourceTips,sourceWording);
+  reference.append(sourceTips,sourceWording);
+  // The passage belongs with the answer, even without desktop enhancements.
+  comparison.insertBefore(source,comparison.querySelector(':scope > .swt-review-source-stack'));
   heading.after(overview,comparison,guidance,reference,legacyNav);
   overview.setAttribute('aria-label','Writing performance');
   overview.querySelector('.eyebrow').textContent='Why you got this score';

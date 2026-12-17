@@ -113,7 +113,7 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  await service.store.update('fixture',id,()=>({id,questionId:q.id,questionSnapshot:structuredClone(q),practiceMode:'timed',status:'submitted',revision:1,startedAt:Date.now(),transcript:text,transcription:text,recording,
   result:{total:null,maximum:6,contentPolicyVersion:academy.VERSION,contentStatus:'unavailable',scoringMode:'unavailable',score_provisional:true,
    pronunciation:{score:4,maximum:5,raw:88},fluency:{score:4,maximum:5,raw:90},deliveryVersion:delivery.VERSION}}));
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('di');</script></body></html>`));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/review-visuals.css"><script src="/review-visuals.js" defer></script></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('di');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));let browser;
  t.after(async()=>{await browser?.close();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
  browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||'/usr/bin/chromium'});
@@ -162,6 +162,26 @@ for(const width of [1365,390])test('Speaking practice DI content retry preserves
  await fs.mkdir(path.join(root,'.cache'),{recursive:true});await page.screenshot({path:path.join(root,'.cache','practice-speaking-di-retry-'+width+'.png')});
  valid=true;await page.locator('.speaking-content-fallback [data-speaking-action="submit"]').click();
  await page.waitForFunction(()=>document.getElementById('speakingPane').textContent.includes('Content review completed'));
+ if(width>=1000){
+  await page.waitForFunction(()=>document.querySelectorAll('#speaking-score-cards [data-review-arc]').length===3,{timeout:4000});
+  assert.deepEqual(await page.$$eval('#speaking-score-cards .speaking-score-comment',nodes=>nodes.map(n=>n.offsetHeight>0&&!!n.textContent.trim())),[true,true]);
+  for(const viewport of [1365,1000]){
+   await page.setViewport({width:viewport,height:768});
+   const bounds=await page.evaluate(()=>{
+    const box=selector=>document.querySelector(selector).getBoundingClientRect();
+    const question=box('.practice-feedback-question'),answer=box('.speaking-recording-card');
+    return {scores:box('.speaking-score-summary').bottom, question:question.top,
+      paired:question.right<=answer.left && Math.abs(question.top-answer.top)<2};
+   });
+   assert.ok(bounds.scores<=bounds.question && bounds.scores<600 && bounds.paired);
+  }
+  await page.$eval('.speaking-score-summary',node=>node.scrollIntoView({block:'center'}));
+  await page.waitForFunction(()=>document.querySelectorAll('#speaking-score-cards [data-score-visible]').length===3,{timeout:4000});
+  if(process.env.REVIEW_OUTPUT){
+   await new Promise(resolve=>setTimeout(resolve,2600));
+   await page.screenshot({path:path.join(process.env.REVIEW_OUTPUT,'speaking-review.png')});
+  }
+ }
  assert.equal(calls,3);assert.equal(uploads,0);assert.deepEqual(errors,[]);
  const saved=await service.store.get('fixture',id);assert.equal(saved.result.total,3);assert.equal(saved.result.pronunciation.score,4);assert.equal(saved.result.fluency.score,4);assert.equal(saved.transcript,text);assert.deepEqual(saved.recording,recording);
 });
@@ -206,7 +226,7 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
      deliveryProvider:'azure-speech-pronunciation',recordingHash:hash,prosodyLocale:'en-US',deliveryEvidence:{sufficient:true},
      pronunciation:{score:4,raw:91,prosody:73.1,monotone:fixture.monotone},fluency:{score:4,raw:93,...(fixture.current?{measure:'prosody',monotone:fixture.monotone}:{})}}}}}));
  }
- app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/speech-review.css"></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speech-review.js"></script><script src="/speech-coach.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
+ app.get('/',(_,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/practice-studio.css"><link rel="stylesheet" href="/speaking-practice.css"><link rel="stylesheet" href="/speech-review.css"><link rel="stylesheet" href="/review-visuals.css"><script src="/review-visuals.js" defer></script></head><body><main id="speakingPane"></main><script>window.currentUserId='fixture';sessionStorage.setItem('pte_session_token','fixture');</script><script src="/practice-catalogue.js"></script><script src="/practice-studio.js"></script><script src="/speaking-start-cue.js"></script><script src="/speaking-images.js"></script><script src="/speaking-sample.js"></script><script src="/mock-speech-feedback.js"></script><script src="/speech-review.js"></script><script src="/speech-coach.js"></script><script src="/speaking-practice.js"></script><script>SpeakingPractice.open('ra');</script></body></html>`));
  app.use(express.static(path.join(root,'public'),{index:false}));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(async()=>{await browser?.close();service.stopPracticeAssessments();await service.waitForAssessments();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});});
@@ -221,8 +241,16 @@ for(const width of [1365,390])test('Read Aloud feedback measures saved pitch in 
  await page.goto('http://127.0.0.1:'+server.address().port);
  for(const {id,label,current,semitones} of cases){
   await page.locator('#speaking-library-list [data-speaking-feedback="'+id+'"]').click();
-  const expected=semitones==='varied'?/^Pitch variation: about [1-9]\d*\.\d semitones · Practice target 5–10 semitones/:semitones===0?/^Pitch variation: about 0\.0 semitones · Practice target 5–10 semitones/:/^Pitch variation unavailable$/;
+  const expected=semitones==='varied'?/^Pitch variation: about [1-9]\d*\.\d semitones · Practice target 5–10 semitones/:semitones===0?/^Pitch variation: about 0\.0 semitones · Practice target 5–10 semitones/:/^We could not measure your pitch\. Replay the recording and check that your voice is clear\.$/;
   await page.waitForFunction(pattern=>new RegExp(pattern).test(document.getElementById('speaking-pitch-feedback')?.textContent||''),{},expected.source);
+  if(width>=1000){
+   await page.waitForFunction(n=>document.querySelectorAll('#speaking-score-cards [data-review-arc]').length===n,{timeout:4000},current?3:4);
+  assert.deepEqual(await page.$$eval('#speaking-score-cards .speaking-score-comment',nodes=>nodes.map(n=>n.offsetHeight>0&&!!n.textContent.trim())),[true,true]);
+   if(current&&process.env.REVIEW_OUTPUT){
+    await new Promise(resolve=>setTimeout(resolve,2600));
+    await page.screenshot({path:path.join(process.env.REVIEW_OUTPUT,'speaking-ra.png')});
+   }
+  }
   const sample="#speaking-reference-player";
   await page.waitForSelector(sample,{visible:true});
   assert.equal(await page.$$eval(sample,els=>els.length),1);

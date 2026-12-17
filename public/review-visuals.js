@@ -11,15 +11,24 @@
     '.ipr-overall',
     '.ipr-traits .ipr-trait:not(.ipr-trait-pending)'
   ].join(',');
-  const desktop = matchMedia('(min-width: 1024px)');
   const pending = new Set();
   let frame;
+  // A long prompt or saved scroll position must not consume the animation.
+  const visible = typeof IntersectionObserver === 'function' && new IntersectionObserver(entries => {
+    for (const {target, isIntersecting, intersectionRatio} of entries) {
+      if (!isIntersecting || intersectionRatio < 0.5) continue;
+      visible.unobserve(target);
+      if (target.hasAttribute('data-review-arc')) target.setAttribute('data-score-visible','');
+    }
+  }, {threshold:0.5});
   function decorate(node) {
     const value = node.querySelector('strong');
     const unit = node.querySelector('small:not(.ipr-trait-detail)');
     const label = value && unit ? value.textContent + unit.textContent : node.textContent;
     const match = label.trim().match(/^(?:Task mark\s*)?(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
     if (!match || +match[2] <= 0 || +match[1] > +match[2]) {
+      if (visible) visible.unobserve(node);
+      node.removeAttribute('data-score-visible');
       node.removeAttribute('data-review-arc');
       node.style.removeProperty('--review-fill');
       return;
@@ -28,6 +37,9 @@
     if (node.style.getPropertyValue('--review-fill') === fill) return;
     node.style.setProperty('--review-fill', fill);
     node.setAttribute('data-review-arc', '');
+    node.removeAttribute('data-score-visible');
+    if (visible) visible.observe(node);
+    else node.setAttribute('data-score-visible','');
   }
   function collect(root) {
     if (root.nodeType !== 1) return;
@@ -45,16 +57,15 @@
       const score = parent?.closest(targets);
       if (score) pending.add(score);
       for (const node of record.addedNodes) collect(node);
+      if (visible) for (const node of record.removedNodes) {
+        if (node.nodeType!==1 || node.isConnected) continue;
+        visible.unobserve(node);
+        for (const score of node.querySelectorAll('[data-review-arc]')) visible.unobserve(score);
+      }
     }
     if (pending.size && !frame) frame = requestAnimationFrame(flush);
   });
-  function start() {
-    observer.disconnect();
-    if (!desktop.matches) return;
-    collect(document.body);
-    flush();
-    observer.observe(document.body, {subtree:true, childList:true, characterData:true});
-  }
-  desktop.addEventListener('change', start);
-  start();
+  collect(document.body);
+  flush();
+  observer.observe(document.body, {subtree:true, childList:true, characterData:true});
 })();
