@@ -944,7 +944,7 @@ const PgStorage = {
         feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
         skill_contributions: scoreData?.skill_contributions || null,
         scoring_version: scoreData?.scoring_version || 'unknown',
-        ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, scoring_model: scoreData.scoring_model } : {})
+        ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
       });
       if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
       let total = 0, count = 0;
@@ -1141,7 +1141,7 @@ const JsonStorage = {
       feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
       skill_contributions: scoreData?.skill_contributions || null,
       scoring_version: scoreData?.scoring_version || 'unknown',
-      ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, scoring_model: scoreData.scoring_model } : {})
+      ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
     });
     if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
     
@@ -5090,7 +5090,7 @@ app.post('/api/grade', async (req, res) => {
         vocabulary_details: { score: 0, notes: ['Form invalid'], safe_swaps: [], dangerous_swaps: [], meaning_changed: false, method: 'invalid' },
         skill_contributions: { reading: { estimate: 10, note: 'Form invalid' }, writing: { estimate: 10, note: 'Form invalid' } },
         paraphrase_analysis: { quality: 0, safeSwapCount: 0, dangerousSwapCount: 0 },
-        overall_score: 10, raw_score: 0, max_raw_score: ffMaxRaw, total_ideas: ffMaxContent, band: 'Band 5',
+        overall_score: 1, practice_version: '1.3', practice_percent: 0, raw_score: 0, max_raw_score: ffMaxRaw, total_ideas: ffMaxContent, band: 'Band 5',
         score_gate: { status: 'zero_form', reason: form.reason }, score_provisional: false,
         form_gate_triggered: true, form_reason: form.reason, word_count: form.wc,
         feedback: formFailCard.summary_line,
@@ -5098,7 +5098,7 @@ app.post('/api/grade', async (req, res) => {
         improvement_tips: formFailCard.improvements.map(i => `${i.icon} ${i.action}`).join(' • '),
         first_person_detected: false, first_person_problematic: false,
         method_detected: 'invalid', llm_used: usedModel, penalties_applied: [{ type: 'form_fail', impact: 'all_zero', detail: form.reason }],
-        scoring_version: POLICY_VERSION, source_identity: sourceIdentity, item_score_90: 10, mode: usedModel ? 'openai' : 'local'
+        scoring_version: POLICY_VERSION, source_identity: sourceIdentity, item_score_90: 1, mode: usedModel ? 'openai' : 'local'
       });
     };
     if (!form.valid) return sendFormFailure(form);
@@ -5212,7 +5212,7 @@ app.post('/api/grade', async (req, res) => {
 
     const practice = !scoreProvisional && llmJudgment?.practice;
     if (practice) {
-      overallScore = contentGated ? 10 : practice.score;
+      overallScore = contentGated ? 1 : practice.score;
       band = rawToBandDynamic(pteToRaw(overallScore, maxRaw), maxRaw);
     }
     const skillContributions = estimateSkillContributions(rawScore, contentScore, awardedGrammar, awardedVocabulary, swaps, llmJudgment, maxContent, maxRaw);
@@ -5315,6 +5315,7 @@ app.post('/api/grade', async (req, res) => {
       overall_score: overallScore,
       item_score_90: practice ? overallScore : null,
       practice_version: '1.3',
+      practice_percent: practice ? (contentGated ? 0 : practice.percent) : null,
       source_identity: sourceIdentity,
       raw_score: rawScore,
       max_raw_score: maxRaw,                // fixed 9-point SWT ceiling

@@ -1,5 +1,17 @@
 [
   {
+    "previousDigest": "e3b56f8a6cddfaf5c5e8cdd539dd53bd8f35e04e91f17a7117f3fb7378af7028",
+    "previousFiles": {
+      "server.js": {
+        "sha256": "feca0b89b65cacff9199688fb964b33df2400796c62234639f64b8ff4eb35e95",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "server.js": "f5fd6847204ae740012a4ba9853afc32cc0127bef677acd7521557f1f9ba36f4"
+    }
+  },
+  {
     "previousDigest": "ad8341daafe7228a74aeab82aa382fde9668a5c844dab5c4a52c1ef5d521a3bf",
     "previousFiles": {
       "server.js": {
