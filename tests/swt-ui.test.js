@@ -168,6 +168,21 @@ test('A saved result hides mismatched passage evidence and restores it for a mat
     .map(name => functionSource(name)).join('\n'), context);
   const data = { trait_scores: { content: 3, form: 1, grammar: 2, vocabulary: 2 }, item_score_90: 79 };
 
+  const review = { ...data, practice_version:'1.4', item_score_90:null, practiceStandard:{status:'review'} };
+  const card = () => get('swtReadingEstimate').textContent;
+  context.showResults(review, passage, null, answer);
+  assert.match(card(), /8\/9Task marks/);
+  assert.equal(get('swtRetryAssessmentBtn').style.display,'inline-flex');
+  assert.equal(get('swtRetryAssessmentBtn').hidden,false);
+  context.showResults({...review, raw_score:0, max_raw_score:9}, passage, null, answer);
+  assert.match(card(), /0\/9Task marks/);
+  context.showResults({...review, trait_scores:{form:1}}, passage, null, answer);
+  assert.match(card(), /Assessment incomplete/);
+  context.showResults({...review, score_provisional:true}, passage, null, answer);
+  assert.match(card(), /8\/9Provisional task marks/);
+  context.showResults({...review, practiceStandard:{status:'ready',display:84}}, passage, null, answer);
+  assert.match(card(), /84\/90/);
+  assert.equal(get('swtRetryAssessmentBtn').hidden,true);
   context.showResults({ ...data, source_identity: { passage_sha256: 'new' } }, passage, null, answer);
   assert.equal(get('annotatedPassage').textContent, passage.text);
   assert.ok(get('swtGuidanceBody').querySelector('[data-review-source]'));

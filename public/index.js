@@ -16067,7 +16067,7 @@ async function saveAttempt(pid, text, data, spellData){
 
   const summaries = LocalStore.get(getPteStorageKey('summaries')) || {};
   if (!summaries[pid] || String(summaries[pid].text || '').trim() === text.trim()) {
-    summaries[pid] = { text, timestamp: ts, score: data.overall_score || 0 };
+    summaries[pid] = { text, timestamp: ts, score: data.overall_score ?? null };
   }
   set('summaries', summaries);
 
@@ -16081,7 +16081,7 @@ async function saveAttempt(pid, text, data, spellData){
     ...data,
     text, timestamp: ts,
     spellData: spellData || null,
-    overall_score: data.overall_score || 0, band: data.band || 'Band 5',
+    overall_score: data.overall_score ?? null, band: data.band ?? null,
     trait_scores: data.trait_scores || {}, word_count: data.word_count || 0,
     content_details: data.content_details || {},
     scoring_version: data.scoring_version || 'unknown'
@@ -16114,7 +16114,10 @@ function showResults(data, passage, spellData, submittedText){
     passage = { id:passage.id, title:passage.title, text:'', sampleVersionMismatch:true };
   }
   const assessmentIncomplete = data.ai_feedback_degraded || data.score_provisional;
-  const retryAllowed = !!(assessmentIncomplete && !sourceUnavailable);
+  const review = data.practiceStandard?.status === 'review';
+  const item = data.item_score_90 ?? (data.practiceStandard?.status === 'ready' ? data.practiceStandard.display : null);
+  const verified = !assessmentIncomplete && !review && Number.isInteger(item) && item>=1 && item<=90;
+  const retryAllowed = !verified && !sourceUnavailable && !!submittedText?.trim() && !!passage.text;
   swtResultPassage = passage;
   swtResultSubmission = { passageId: passage.id, text: submittedText || '',
     passageText: passage.text, passageHash: savedHash || passage.passageHash, retryAllowed,
@@ -16181,11 +16184,19 @@ function showResults(data, passage, spellData, submittedText){
     heroTraitChipsEl.after(readingEstimateEl);
   }
   if (readingEstimateEl) {
-    const item = data.item_score_90;
-    const verified = !assessmentIncomplete && Number.isInteger(item) && item>=1 && item<=90;
+    // History may retain the awarded traits without the raw total.
+    const complete = Object.entries({content:4, form:1, grammar:2, vocabulary:2}).every(([key,max]) =>
+      Number.isFinite(traits[key]) && traits[key]>=0 && traits[key]<=max &&
+      (traits[key+'_max']==null || traits[key+'_max']===max));
+    const total = data.raw_score ?? (complete ? display.raw : null);
+    const hasMarks = Number.isFinite(total) && total>=0 && total<=9 &&
+      (data.max_raw_score==null || data.max_raw_score===9);
+    const caption = assessmentIncomplete ? 'Provisional task marks' : 'Task marks';
     readingEstimateEl.innerHTML = '<span>Writing performance</span>' + (verified
       ? '<div class="swt-writing-value"><strong>'+item+'</strong><span>/90</span></div><small>For this summary</small>'
-      : '<p>'+(assessmentIncomplete?'Assessment incomplete':'Score unavailable')+'</p>');
+      : hasMarks
+        ? '<div class="swt-writing-value"><strong>'+fmtNum(total)+'</strong><span>/9</span></div><small>'+caption+' · /90 estimate needs review</small>'
+        : '<p>Assessment incomplete</p>');
   }
 
   renderSwtSourceEvidence(data, passage, submittedText);
@@ -16220,13 +16231,13 @@ function showResults(data, passage, spellData, submittedText){
 function showSwtRetryStatus(available, message){
   const notice = document.getElementById('aiDegradedNotice');
   if (notice) {
-    notice.style.display = message ? '' : 'none';
+    notice.style.display = message ? 'block' : 'none';
     notice.textContent = message;
   }
   const button = document.getElementById('swtRetryAssessmentBtn');
   if (button) {
     button.hidden = !available;
-    button.style.display = available ? '' : 'none';
+    button.style.display = available ? 'inline-flex' : 'none';
   }
 }
 
