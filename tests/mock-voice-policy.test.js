@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { verify, accents } = require('../scripts/mock-voice-policy');
+const { verify, accents, checkRecording, checkSamples } = require('../scripts/mock-voice-policy');
 const inventory = require('../scripts/mock-audio-inventory');
 const hash = value => createHash('sha256').update(String(value)).digest('hex');
 const voices = Object.entries(accents).flatMap(([accent,names])=>names.map(name=>({accent,name})));
@@ -15,7 +15,14 @@ const entry = (i, voice=voices[i%12]) => ({
 test('active Speaking and Full Mock prompts match pinned legacy bytes or reviewed approvals',()=>{
   const baseline = require('../content/mock-voice-baseline.json');
   assert.equal(hash(JSON.stringify(baseline)),'ab7cbbee32c296c03984917b535e65f5e1164b4bb6066a25dec677f3f7c7a4ed');
-  verify(inventory(),baseline,require('../content/mock-voice-approvals.json'));
+  const files = new Map();
+  const rows = inventory((row,file)=>files.set(row,file));
+  const approvals = require('../content/mock-voice-approvals.json');
+  verify(rows,baseline,approvals);
+  const reviewed = new Set(approvals.map(row=>row.sha256));
+  for (const row of rows) {
+    if (reviewed.has(row.sha256)) checkRecording(files.get(row),row.paper+'/'+row.slot);
+  }
 });
 test('repairs require approved OpenAI voice, matching script, review and exact audio',()=>{
   const row = {...entry(0),reason:'distortion'};
@@ -44,4 +51,15 @@ test('discussion requires distinct approved speakers and narrator',()=>{
   verify([row],[],[row]);
   assert.throws(()=>verify([],[],[{...row,narrator:'unknown'}]));
   assert.throws(()=>verify([],[],[{...row,voices:voices.slice(0,3)}]));
+});
+
+test('decoded samples reject full scale, overflows, silence and invalid data',()=>{
+  for (const value of [1,-1,1.02,0,NaN,Infinity]) {
+    const sample = Buffer.alloc(4);
+    sample.writeFloatLE(value);
+    assert.throws(()=>checkSamples(sample,'example'));
+  }
+  const sample = Buffer.alloc(4);
+  sample.writeFloatLE(-0.85);
+  checkSamples(sample,'example');
 });

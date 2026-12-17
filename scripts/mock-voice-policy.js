@@ -77,4 +77,19 @@ function verify(active, baseline, approvals) {
     }
   }
 }
-module.exports = { verify, accents };
+function checkSamples(samples, id) {
+  assert(samples.length && samples.length % 4 === 0, id+' empty or truncated audio');
+  let peak = 0;
+  for (let i=0; i<samples.length; i+=4) {
+    peak = Math.max(peak, Math.abs(samples.readFloatLE(i)));
+  }
+  assert(Number.isFinite(peak) && peak > 0 && peak < 1, id+' silent, invalid or clipped audio');
+}
+
+function checkRecording(file, id) {
+  const samples = require('node:child_process').execFileSync('ffmpeg', [
+    '-nostdin','-v','error','-xerror','-i',file,'-map','0:a:0','-f','f32le','pipe:1'
+  ], { maxBuffer: 128 * 1024 * 1024, timeout: 60000 });
+  checkSamples(samples, id);
+}
+module.exports = { verify, accents, checkRecording, checkSamples };

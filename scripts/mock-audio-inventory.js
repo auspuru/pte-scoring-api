@@ -24,7 +24,7 @@ function sectionalFile(q) {
   return path.join(root, 'content', source.folder + '-audio', source.id + '.mp3');
 }
 
-module.exports = function mockAudioInventory() {
+module.exports = function mockAudioInventory(inspect) {
   const rows = [];
   function addPaper(paper, full) {
     const counts = new Map();
@@ -36,8 +36,10 @@ module.exports = function mockAudioInventory() {
       const file = full ? path.resolve(root, item.audio.path) : sectionalFile(q);
       const bytes = fs.readFileSync(file);
       if (!bytes.length || !q.text?.trim()) throw Error('Empty Speaking prompt: ' + q.id);
-      rows.push({ paper: paper.id, slot: q.type + '-' + ordinal, type: q.type,
-        sha256: hash(bytes), textSha256: hash(q.text) });
+      const row = { paper: paper.id, slot: q.type + '-' + ordinal, type: q.type,
+        sha256: hash(bytes), textSha256: hash(q.text) };
+      if (inspect) inspect(row, file);
+      rows.push(row);
     }
   }
   for (const paper of sectional.papers) addPaper(paper, false);
