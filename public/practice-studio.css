@@ -542,3 +542,6 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
   .ipt-goal-tip:not([hidden]) { animation:ipt-goal-in 160ms cubic-bezier(.23,1,.32,1) }
   @keyframes ipt-goal-in { from {opacity:0;transform:translateY(-3px)} }
 }
+/* Keep each band label on one line inside the Listening player's button theme. */
+.ipt-writing-goals .ipt-goal-row button.ipt-goal { padding:5px 2px !important; min-width:0; }
+.ipt-writing-goals .ipt-goal-row button.ipt-goal > span { white-space:nowrap; font:550 12px/1.25 system-ui,sans-serif }
