@@ -27,8 +27,8 @@ for(const [task,low,high] of [['swt','7/9','8/9'],['essay','19/26','23/26'],['ss
    assert.equal(shown().length,0);
  });
 }
-test('dictation has no Writing target panel and reviewed SST keeps its raw mark without fallback',()=>{
- assert.equal(studio.writingTargets('wfd'),'');
+test('reviewed SST keeps its raw mark without fallback',()=>{
+ assert.equal(studio.writingTargets('hiw'),'');
  const s=report.summarize([{type:'sst'}],[{total:9,maximum:12,practiceStandard:{status:'review'}}],{kind:'sst'});
  assert.equal(s.total,9);
  assert.equal(s.score90,null);
@@ -41,4 +41,25 @@ test('Band 8 essay minimum is visible and inclusive for confirmed practice marks
     assert.equal(html.includes('Band 8 essay minimum met'), mark>=23 && mark<=26);
   }
   for(const type of ['sst','swt','wfd'])assert(!studio.writingTargets(type,23).includes('23/26'));
+});
+test('SWT and SST show inclusive task floors before and after practice',()=>{
+ for(const [task,max,low,high] of [['swt',9,7,8],['sst',12,8,10]]){
+   const panel=studio.writingTargets(task);
+   for(const n of [low,high])assert(panel.includes(n+'/'+max+' min'));
+   assert(!panel.includes('minimum met'));
+   assert(studio.writingTargets(task,low).includes('Band 7 '+task.toUpperCase()+' minimum met'));
+   assert(studio.writingTargets(task,high).includes('Band 8 '+task.toUpperCase()+' minimum met'));
+ }
+});
+test('WFD uses percentage guidance before submission and rounds required correct words up after grading',()=>{
+ const panel=studio.writingTargets('wfd');
+ assert(panel.includes('75% min')&&panel.includes('90% min'));
+ for(let max=1;max<=40;max++){
+   for(let correct=0;correct<=max;correct++){
+     const html=studio.writingTargets('wfd',correct,max);
+     assert(html.includes(Math.ceil(90*max/100)+'/'+max+' min'));
+     assert.equal(html.includes('Band 8 WFD minimum met'),correct*100>=90*max);
+     assert.equal(html.includes('minimum met'),correct*100>=75*max);
+   }
+ }
 });

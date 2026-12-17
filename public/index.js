@@ -12622,7 +12622,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-660bc5c4da47', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-238618e1ceff', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -16141,7 +16141,11 @@ function showResults(data, passage, spellData, submittedText){
   if (estimateEl) {
     estimateEl.textContent = display.secondary;
     const body = document.querySelector?.('#swtResultsScreen .results-hero-body');
-    if (body && !body.querySelector('.ipt-writing-goals')) body.insertAdjacentHTML('beforeend', window.PracticeStudio?.writingTargets?.('swt') || '');
+    if (body) {
+      body.querySelector('.ipt-writing-goals')?.remove();
+      const confirmed = rawMax===9 && !data.score_provisional && !data.ai_feedback_degraded;
+      body.insertAdjacentHTML('beforeend', window.PracticeStudio?.writingTargets?.('swt',confirmed ? rawScore : null) || '');
+    }
   }
   const scoreLabel = document.getElementById('swtScoreLabel');
   if (scoreLabel) scoreLabel.textContent = display.label;
