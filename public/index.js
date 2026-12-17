@@ -12622,7 +12622,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-17ca7e79d935', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-660bc5c4da47', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12637,7 +12637,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-9ccab96ad72a', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-7e0da4003492', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -14185,6 +14185,7 @@ function writeView() {
           </div>
         </div>
 
+        ${window.PracticeStudio?.writingTargets?.('essay') || ''}
         <div class="practice-textarea-container" style="position: relative; border-radius: 12px; border: 1px solid var(--line-soft); background: var(--bg); box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 16px; transition: border-color 0.2s;">
           <textarea class="practice-essay-area" id="practiceEssayInput" aria-label="Your essay response" aria-describedby="practiceDraftStatus practiceWordCount practiceTemplateOverlapGuidance" placeholder="Write your response here..." style="width: 100%; border: none; background: transparent; padding: 20px 24px; font-family: var(--sans); font-size: 16px; color: var(--ink); line-height: 1.8; min-height: 340px; resize: vertical; box-sizing: border-box;">${escapeHtml(practiceState.essayText)}</textarea>
         </div>
@@ -14936,8 +14937,11 @@ function resultsView() {
     ? '<p class="annotated-text">'+escapeHtml(a.questionText)+'</p>' : '');
   const scores = window.PracticeStudio.feedbackScore({
     mark: hasMark && !pending ? a.scores.total+' / '+PRACTICE_MAX_TOTAL : null,
-    status: pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
-  });
+    estimate: hasMark && !pending && a.practiceQuality?.version === '1.4'
+      && Number.isInteger(a.practiceQuality.score) && a.practiceQuality.score >= 10 && a.practiceQuality.score <= 90
+      ? a.practiceQuality.score+' / 90' : null,
+    status: a.practiceStandard?.status === 'review' ? 'Practice estimate unavailable — check your task feedback.' : pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
+  }) + (window.PracticeStudio?.writingTargets?.('essay') || '');
 
   // Form check banner
   let formBanner = '';
@@ -15692,6 +15696,10 @@ function loadPassage(id){
   const num = String(id).padStart(2,'0');
   const navCurrentEl = document.getElementById('navCurrent');
   if (navCurrentEl) navCurrentEl.textContent = num;
+  const swtInput = document.getElementById('summaryInput');
+  if (swtInput && !swtInput.parentElement?.querySelector('.ipt-writing-goals')) {
+    swtInput.insertAdjacentHTML('beforebegin', window.PracticeStudio?.writingTargets?.('swt') || '');
+  }
   const pasNumEl = document.getElementById('pasNum');
   if (pasNumEl) pasNumEl.textContent = num;
 
@@ -16130,7 +16138,11 @@ function showResults(data, passage, spellData, submittedText){
   const maxEl = document.getElementById('swtRawMax');
   if (maxEl) maxEl.textContent = '/ ' + rawMax;
   const estimateEl = document.getElementById('swtEstimate');
-  if (estimateEl) estimateEl.textContent = display.secondary;
+  if (estimateEl) {
+    estimateEl.textContent = display.secondary;
+    const body = document.querySelector?.('#swtResultsScreen .results-hero-body');
+    if (body && !body.querySelector('.ipt-writing-goals')) body.insertAdjacentHTML('beforeend', window.PracticeStudio?.writingTargets?.('swt') || '');
+  }
   const scoreLabel = document.getElementById('swtScoreLabel');
   if (scoreLabel) scoreLabel.textContent = display.label;
 

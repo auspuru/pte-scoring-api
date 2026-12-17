@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "d4a151783a625f3a9dd80eb92f58a1fdfc7dcd94",
+  "baseCommit": "82067074d7e9c97c9ad387bbb6afa6db594a6bd7",
   "checkedAt": "2026-12-17",
-  "scope": "Pin 4D high-band eligibility for new speaking responses. Preserve earlier scoring policies on saved attempts.",
+  "scope": "Record Reading preparation and standalone Writing practice changes. Preserve frozen mock scores, grading and report calculations.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -236,11 +236,11 @@
         "version": null
       },
       "public/reading-practice.js": {
-        "sha256": "73d6cc2d236a947a2b55436b3097de60ee8b880937a733991aea5010f53cec5f",
+        "sha256": "abc2ff3576b1b43368ef517eb5295e8a074d7561cfc5c414e29cc032d90659a6",
         "version": null
       },
       "public/writing-lab-report.js": {
-        "sha256": "1aea3df348c26c8c9f8fc7448d7040d68e5b96be3e93b1d8bf4915ab0bbbc3ab",
+        "sha256": "e54c07f55f203b120a55e84d0ce9d1eae193024088a6a35c7ca7119dbbc23901",
         "version": null
       },
       "requirements-intonation.txt": {
@@ -256,7 +256,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "f5fd6847204ae740012a4ba9853afc32cc0127bef677acd7521557f1f9ba36f4",
+        "sha256": "29a040b2cf90d618dae6460c53219ba5342bf02fea0ace601d94295205ebad9d",
         "version": null
       },
       "situation-content-policy-developed.js": {

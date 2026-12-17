@@ -1,5 +1,34 @@
 [
   {
+    "previousDigest": "e5ceda57dd8e3250e00c015b5aaf36df14f8ca3d30c89afc71d130a2da4c8b86",
+    "previousFiles": {
+      "public/writing-lab-report.js": {
+        "sha256": "1aea3df348c26c8c9f8fc7448d7040d68e5b96be3e93b1d8bf4915ab0bbbc3ab",
+        "version": null
+      },
+      "server.js": {
+        "sha256": "f5fd6847204ae740012a4ba9853afc32cc0127bef677acd7521557f1f9ba36f4",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "public/writing-lab-report.js": "e54c07f55f203b120a55e84d0ce9d1eae193024088a6a35c7ca7119dbbc23901",
+      "server.js": "29a040b2cf90d618dae6460c53219ba5342bf02fea0ace601d94295205ebad9d"
+    }
+  },
+  {
+    "previousDigest": "33cab14c5d22c90a8ad9ba279a916f44e3b4f97a53343da418a9c5c5b3813dc2",
+    "previousFiles": {
+      "public/reading-practice.js": {
+        "sha256": "73d6cc2d236a947a2b55436b3097de60ee8b880937a733991aea5010f53cec5f",
+        "version": null
+      }
+    },
+    "currentFiles": {
+      "public/reading-practice.js": "abc2ff3576b1b43368ef517eb5295e8a074d7561cfc5c414e29cc032d90659a6"
+    }
+  },
+  {
     "previousDigest": "d96cbddd3c7148b28fa4f61cbb9a45897ae889c3c88baa28421021194f81a149",
     "previousFiles": {
       "full-mock/intonation-aggregate.js": {

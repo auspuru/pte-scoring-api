@@ -26,6 +26,38 @@
     return '<section class="practice-feedback-question"><h3>Original question</h3>'
       + (content || '<p>The original question is unavailable for this saved attempt.</p>') + '</section>';
   }
+  // Pearson's July 2025 Writing concordance supplies the skill thresholds.
+  // Per-task targets and rubric advice are IPT coaching guidance.
+  function writingTargets(task) {
+    const advice = {
+      swt: [
+        'Write one complete sentence that states the main idea.',
+        'Connect the main idea to a relevant detail in your own wording.',
+        '7/9 · Content 3/4 or higher. Connect the main idea to essential support.',
+        '8/9 · Content 4/4. Preserve the key relationships and qualifications concisely.'
+      ],
+      essay: [
+        'Answer the question with a clear position and a relevant idea.',
+        'Organise your ideas into paragraphs and explain your reasons.',
+        '19/26 · Content 4/6 or higher. Answer every part and develop a relevant reason.',
+        '23/26 · Content 5/6 or higher. Develop each part with specific reasoning or examples.'
+      ],
+      sst: [
+        'Identify the main message of the recording.',
+        'Summarise the main message and a relevant supporting detail.',
+        '8/12 · Content 3/4 or higher. Connect the main message to accurate support.',
+        '10/12 · Content 4/4. Convey the essential links, conclusion and scope accurately.'
+      ]
+    };
+    if (!Object.hasOwn(advice,task)) return '';
+    const goals = [29,51,69,85];
+    return '<details class="ipt-writing-goals"><summary>Aim for at least this score on this task · '
+      + goals.map((goal,i)=>'<span style="display:inline-block">Band '+(5+i)+' · Writing '+goal+' → '+goal+'/90</span>').join(' · ')
+      + '</summary>'
+      + '<div class="ipt-writing-goals-body"><p>For your IELTS Academic band goal, aim for at least the corresponding IPT practice score on this task.</p>'
+      + goals.map((goal,i)=>'<p><strong>Band '+(5+i)+' · Writing '+goal+' → Aim for '+goal+'/90</strong><br>'+advice[task][i]+'</p>').join('')
+      + '<p>These are practice targets. Your full Writing score depends on all Writing tasks.</p></div></details>';
+  }
   function feedbackScore({mark, estimate, status} = {}) {
     return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
       + (mark != null && mark !== '' ? '<strong>Task mark '+esc(mark)+'</strong>' : '')
@@ -107,6 +139,10 @@
     const stamp=a=>{const value=when(a),n=typeof value==='number'?value:Date.parse(value);return Number.isFinite(n)?n:-Infinity;};
     const latest=attempts.reduce((best,a)=>stamp(a)>stamp(best)?a:best),traits=latest.trait_scores;
     const parts=['content','form','grammar','vocabulary'].map(k=>traits?.[k]);
+    const practice = kind==='swt' && latest.practice_version==='1.4' ? latest.item_score_90
+      : kind==='essay' && latest.practiceQuality?.version==='1.4' ? latest.practiceQuality.score : undefined;
+    if (!latest.score_provisional && !latest.ai_feedback_degraded && Number.isInteger(practice) && practice>0 && practice<=90)
+      return 'Latest score: '+practice+' / 90 estimate';
     const native=kind==='swt'&&parts.every(Number.isFinite);
     const total=kind==='essay'?latest.scores?.total:native?parts.reduce((n,x)=>n+x,0):latest.overall_score;
     const maximum=kind==='essay'?26:native?9:90;
@@ -235,5 +271,5 @@
     const newControl = task ? '<button type="button" class="practice-timed-switch" role="switch" aria-checked="false" data-library-new-only>New only</button>' : '';
     return '<section class="practice-question-library '+esc(className)+'"'+(task?' data-practice-library-task="'+esc(task)+'"':'')+'><header class="practice-library-heading"><div><p class="practice-library-eyebrow">'+esc(skill)+' practice</p><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div><span class="practice-library-count" role="status">'+esc(total)+' questions</span></header>'+(options||newControl?'<div class="practice-library-options">'+options+newControl+'</div>':'')+'<div class="practice-library-filters"><label>Find a question<input type="search" '+(searchId?'id="'+esc(searchId)+'" ':'')+searchAttrs+' value="'+esc(search)+'" placeholder="'+esc(searchPlaceholder)+'"></label><label>Show<select '+(filterId?'id="'+esc(filterId)+'" ':'')+filterAttrs+'>'+filters.map(([value,label])=>'<option value="'+esc(value)+'" '+(value===filter?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="practice-library-rows '+esc(rowsClass)+'" '+(rowsId?'id="'+esc(rowsId)+'" ':'')+rowsAttrs+'>'+rows+'</div>'+(extras?'<div class="practice-library-extras">'+extras+'</div>':'')+'</section>';
   }
-  return { navigation, heading, feedbackHeading, feedbackQuestion, feedbackScore, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, essayAttempts, latestWritingScore };
+  return { writingTargets, navigation, heading, feedbackHeading, feedbackQuestion, feedbackScore, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, essayAttempts, latestWritingScore };
 });

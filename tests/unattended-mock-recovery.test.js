@@ -510,6 +510,13 @@ function quietRecording(recording) {
  assert.equal(sha(source),baseline.files['full-mock/adapters.js'].sha256);
  assert.equal(sha(read('server.js')),require('../content/full-mock/scoring-lock.json').snapshot.files['server.js'].sha256);
  source=read('public/writing-lab-report.js');
+ // Verify the V1.4 report, then project just the standalone SST changes.
+ assert.equal(sha(source),require('../docs/writing-v14-pins.json').files['public/writing-lab-report.js']);
+ project("    if (result?.practiceStandard?.status === 'review') return null;\n");
+ project("    if (question?.type === 'sst' && result?.sstV14?.version === '1.4' && Number.isFinite(result.sstV14.quality90)) return result.sstV14.quality90;\n");
+ project("['swt','sst'].includes(questions[0].type)", "questions[0].type === 'swt'");
+ source=source.replaceAll('singleSummary','singleSwtItem');
+ assert.equal(sha(source),'1aea3df348c26c8c9f8fc7448d7040d68e5b96be3e93b1d8bf4915ab0bbbc3ab');
  project(`  function itemEstimate(question, result) {
     if (question?.type === 'swt' && Number.isFinite(result?.itemScore90)) return result.itemScore90;
     return score90(result?.total, result?.maximum);

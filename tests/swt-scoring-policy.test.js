@@ -54,6 +54,7 @@ function functionSource(name) {
 async function grade(fixture, semanticJudgment, { passageId, getPassage } = {}) {
   let route;
   const context = {
+    require: require('node:module').createRequire(path.resolve('server.js')),
     ...policy, swtSourceIdentity: policy.sourceIdentity, swtItemScore90: policy.itemScore90,
     annotationEvidence: require('../swt-feedback-evidence').annotationEvidence,
     SwtForm: require('../swt-form-policy'), SWT_SCORING_CRITERIA: policy.SCORING_CRITERIA,
@@ -137,6 +138,10 @@ test('An optional geothermal wording correction stays out of current student fee
       synthesis: { quality: 'partial', evidence: 'locals have been utilizing geothermal energy for centuries in various ways',
         explanation: 'The local-use detail makes the summary less focused.' }
     });
+    raw.practice = require('../swt-practice-v14').verified({
+      practice_percent:88,practice_excerpt:raw.summary_assessment.main_idea_evidence,
+      practice_action:'Keep the heat-to-steam explanation.'
+    },c.text,3);
     raw.grammar_annotations = c === cases[0] ? [annotation('which used to', 'which is used to')] : [];
     const result = await grade({ summary: c.text, passage: c.p.text }, raw);
     assert.equal(result.trait_scores.grammar, 2);
@@ -458,11 +463,16 @@ test('Standalone practice uses the verified direct estimate independently of raw
   assert.equal(verified(raw,'Unrelated answer',3),null);
   assert.equal(verified({...raw,practice_percent:101},fixture.summary,3),null);
   const scores=[];
-  for(const practice_percent of [74,75]){
+  const conflict=await grade(fixture,judgment(fixture,{practice:verified(raw,fixture.summary,4)}));
+  assert.equal(conflict.practiceStandard.status,'review');
+  assert.equal(conflict.overall_score,null);
+  assert.equal(conflict.raw_score,9);
+  for(const practice_percent of [94,96]){
     const practice=verified({...raw,practice_percent},fixture.summary,4);
     const result=await grade(fixture,judgment(fixture,{practice}));
     assert.equal(result.practice_percent,practice_percent);
-    assert.equal(result.item_score_90,practice_percent===74?67:68);
+    assert.equal(result.practice_version,'1.4');
+    assert.equal(result.item_score_90,practice_percent===94?85:86);
     assert.equal(result.overall_score,result.item_score_90);
     assert.equal(result.content_details.practice_quote,quote);
     scores.push(result.raw_score);
@@ -479,6 +489,7 @@ test('Standalone Luna request carries direct scoring and grounded advice in one 
    const input=JSON.parse(init.body);calls++;
    assert.equal(input.model,provider.LUNA_MODEL);
    assert.match(input.input[0].content,/Do not convert rubric totals/);
+   assert.match(input.input[0].content,/standalone SWT V1.4/);
    assert.ok(input.tools[0].parameters.required.includes('practice_excerpt'));
    return {ok:true,json:async()=>({status:'completed',output:[{type:'function_call',name:input.tools[0].name,
      status:'completed',arguments:JSON.stringify({...raw,practice_percent:74,practice_excerpt:quote,practice_action:'Explain the link.'})}]})};

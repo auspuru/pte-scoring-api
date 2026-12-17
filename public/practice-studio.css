@@ -498,3 +498,17 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
     position: static !important;
   }
 }
+
+/* A compact disclosure leaves the response and timer available during practice. */
+details.ipt-writing-goals {
+  box-sizing:border-box; width:100%; min-width:0; margin:4px 0 8px;
+  text-align:left; color:var(--ink,#183849); font:normal 14px/1.45 system-ui,sans-serif;
+  grid-column:1/-1; flex:none; overflow-wrap:anywhere;
+}
+details.ipt-writing-goals > summary {
+  cursor:pointer; font-weight:650; padding:6px 10px; border-radius:8px;
+  background:#e4f3ee; color:#164d41; white-space:normal;
+}
+details.ipt-writing-goals > summary:focus-visible { outline:3px solid #277668; outline-offset:2px }
+.ipt-writing-goals-body { padding:0 10px; max-height:min(36vh,290px); overflow:auto }
+.ipt-writing-goals-body p { margin:8px 0; font-size:14px; line-height:1.45 }
