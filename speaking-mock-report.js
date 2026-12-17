@@ -170,7 +170,10 @@ function providerReport(a,provider,{provisional=false}={}){
   const ratio=(complete||available)&&weightTotal>0?byType.reduce((n,g)=>n+g.weight*g.total/g.maximum,0)/weightTotal:null;
   const offset=complete&&provider==='azure'?intonation.adjustment(included
     .filter(row=>row.status==='scored'&&!row.manualTraits?.length)
-    .map(row=>a.responses[row.index].azure?.deliveryEvidence?.intonationShadow),a.assessmentProfile?.intonationPolicy,ratio===null?undefined:10+80*ratio):0;
+    .map(row=>a.responses[row.index].azure?.deliveryEvidence?.intonationShadow),a.assessmentProfile?.intonationPolicy,ratio===null?undefined:10+80*ratio,
+      included.map(row=>({type:row.type,score:row.content,
+        review:row.status==='scored'&&!row.manualTraits?.length?
+          a.responses[row.index].azure?.deliveryEvidence?.intonationShadow:null}))):0;
   const scoringProvider=a.assessmentProfile?.fluencyPolicy===fluency.QUICK_RECOVERY_VERSION?'openai-pearson':provider==='gpt'?'openai':'azure';
   return {status:complete?'assessed':available?'provisional':'pending',version:VERSION,scope:'task-weighted-speaking',provider:scoringProvider,
     overallScore:ratio!==null?Math.min(available?89:90,Math.max(10,Math.round(10+80*ratio+offset))):null,maximum:90,performancePercent:ratio!==null?100*ratio:null,...(complete&&ratio===null?{unavailable:true}:{}),

@@ -1,5 +1,27 @@
 [
   {
+    "previousDigest": "fcfdd43e1218a9579993dc500d3f2f7f58b2c37e0a52f1f49e3d5cd976616bbb",
+    "previousFiles": {
+      "full-mock/aggregation.js": {
+        "sha256": "202284b5717c2c0e1e9f772c5bf98daa093dec2b5b0da21ea1dba8cf036bd6f9",
+        "version": "full-mock-aggregation-2026-10-29.1"
+      },
+      "full-mock/intonation-aggregate.js": {
+        "sha256": "8505e6c25cfc37066c745fbc0065fa9b6b9738bd8ee9185842002333b7d148dc",
+        "version": "holistic-delivery-v7-3c"
+      },
+      "speaking-intonation.js": {
+        "sha256": "fe711d14265bcde9e3e71f14dead5e7cff29946dcf38fb7bbe31d747b7d1884b",
+        "version": "holistic-delivery-v7-3c"
+      }
+    },
+    "currentFiles": {
+      "full-mock/aggregation.js": "96ebca2eddd99c871e5bc4c5d3528f4282dcf04880d8d51f7a17cf626c228c47",
+      "full-mock/intonation-aggregate.js": "dc8c282dc3666838d4876499870b29280d0ac01cc6c530f0b21e3979e3a9c7d9",
+      "speaking-intonation.js": "0a7491d7078484c27d2ecad4d853703f1c46d704562cf6a077e7c1dee5cb62cd"
+    }
+  },
+  {
     "previousDigest": "bae989b783a700fa96a3e5b0d02f756be24da416523d323d5275543aaa2b4db5",
     "previousFiles": {
       "full-mock/intonation-aggregate.js": {

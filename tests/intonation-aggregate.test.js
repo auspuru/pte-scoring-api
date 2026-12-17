@@ -44,3 +44,26 @@ test('Listening uses only integrated pitch observations and respects the two-ans
   rows[0].valid=false;
   assert.equal(offsets('listening').sgd,0);
 });
+
+test('3D applies the frozen complete-mock formula once and keeps saved policies unchanged',()=>{
+  const {V3C}=require('../full-mock/intonation-aggregate');
+  const rows=[{type:'ra',score:50},{type:'rs',score:2},...['di','rl','sgd','rts'].map((type,i)=>({
+    type,score:5,review:{version:VERSION,holistic:{calibration:{type,accuracy:94,placed:i?10:11,breaks:i?23:25}}}
+  }))];
+  const score=(base,items=rows,policy=VERSION)=>Math.round(base+adjustment([],policy,base,items));
+  assert.equal(score(74),85);
+  assert.equal(score(83),90);
+  assert.equal(score(55),55);
+  assert.equal(score(74,rows,V3C),74);
+  assert.equal(score(74,rows.slice(1)),74);
+  assert.equal(score(74,rows.filter(row=>['rs','rl','sgd'].includes(row.type))),74);
+  for(const patch of [{accuracy:null},{accuracy:85},{placed:26},{type:'rs'},{breaks:NaN}]){
+    const copy=structuredClone(rows);
+    for(const r of copy.slice(2))Object.assign(r.review.holistic.calibration,patch);
+    assert.equal(score(74,copy),74);
+  }
+  const stale=structuredClone(rows);
+  stale[3].review.version=V3C;
+  assert.equal(score(74,stale),74);
+  assert.equal(score(74,[...rows,{type:'rs',score:0}]),74);
+});

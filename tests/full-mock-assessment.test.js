@@ -1026,7 +1026,7 @@ test('Reading account storage upgrade finishes the exact prior snapshot without 
 const kokoroPracticePins=require('../content/full-mock/kokoro-practice-compatible-pins.json');
 const savedPracticeReleases=[
  ...require('../content/full-mock/portal-enrolment-compatible-pins.json').map((pins,index)=>[
-  ['pre-Version 3C release','pre-Version 3B release','pre-Version 2B release','pre-provisional report release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
+  ['pre-Version 3D release','pre-Version 3C release','pre-Version 3B release','pre-Version 2B release','pre-provisional report release','pre-phrase drills release','pre-transcript emphasis release','pre-intonation shadow release','pre-listening review release','welcome email release','paid enrolment release','pre-enrolment release','speaking sample release'][index],pins
  ]),
  ...require('../content/full-mock/reading-vocabulary-timing-compatible-pins.json').map((pins,index)=>[
   ['account language release','cached vocabulary release','first vocabulary release'][index],pins
@@ -1198,8 +1198,8 @@ test('Full Mock 4 accepts the pre-enrolment release and rejects altered sources'
   assert.throws(validate, {status:409});
 });
 
-for(const moduleName of ['full','listening'])for(const previousVersion of ['holistic-delivery-v2','holistic-delivery-v3','holistic-delivery-v5-2b','holistic-delivery-v6-3b']){
-test(moduleName+' active '+previousVersion+' mock can finish under 3C without changing the saved policy',async t=>{
+for(const moduleName of ['full','listening'])for(const previousVersion of ['holistic-delivery-v2','holistic-delivery-v3','holistic-delivery-v5-2b','holistic-delivery-v6-3b','holistic-delivery-v7-3c']){
+test(moduleName+' active '+previousVersion+' mock can finish under 3D without changing the saved policy',async t=>{
   const selected=moduleName==='full'?paper:require('../listening-mock/papers').registeredPapers()[0];
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'active-holistic-'));
   const store=createStore({directory:dir}),id=randomUUID(),policies=[];
@@ -1210,7 +1210,7 @@ test(moduleName+' active '+previousVersion+' mock can finish under 3C without ch
   const prior=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(current,
     require('../content/full-mock/portal-enrolment-compatible-pins.json').find(pin=>pin.previousFiles['full-mock/intonation-aggregate.js']?.version===previousVersion));
   const version=s=>s.scoringSources.files['full-mock/intonation-aggregate.js'].version;
-  assert.equal(version(current),'holistic-delivery-v7-3c');
+  assert.equal(version(current),'holistic-delivery-v8-3d');
   assert.equal(version(prior),previousVersion);
   await store.create('alice',id,selected,(key,at)=>session.create(key,selected,at,
     {preview:true,assessmentSnapshot:prior,allQuestions:true}),1000);

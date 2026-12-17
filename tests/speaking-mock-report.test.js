@@ -257,3 +257,29 @@ test('2B applies the rounded upper adjustment once in the submitted report',()=>
   }
   for(let i=0;i<2;i++)assert.equal(report.summarize(a).azure.overallScore,88);
 });
+
+test('3D uses native content once in both mock reports and skips incomplete calibration',()=>{
+  const a=attempt(),version=require('../full-mock/intonation-aggregate').VERSION;
+  a.assessmentProfile={intonationPolicy:version};
+  const items={};
+  const rows=a.questions.flatMap(({type},i)=>{
+    if(type==='intro')return [];
+    const intonationShadow={version,holistic:{calibration:{type,accuracy:95,placed:5,breaks:10}}};
+    a.responses[i].azure.deliveryEvidence={intonationShadow};
+    items[i]={stages:{delivery:{status:'complete',intonationShadow}}};
+    return [{id:i,type,valid:true,result:{scores:{content:a.responses[i].content.total}}}];
+  });
+  const {deliveryOffsets}=require('../full-mock/aggregation');
+  const config=require('../full-mock/profiles').SNAPSHOT;
+  const state={assessment:{items,snapshot:{scoringSources:{files:{'full-mock/intonation-aggregate.js':{version}}}}}};
+  const fractions=Object.fromEntries(rows.map(r=>[r.type,.875]));
+  const offset=()=>deliveryOffsets(rows,state,config,80,config.profiles.speaking,fractions).di;
+  for(let i=0;i<2;i++){
+    assert.equal(report.summarize(a).azure.overallScore,90);
+    assert.equal(offset(),10/80);
+  }
+  const di=rows.find(r=>r.type==='di');
+  delete items[di.id].stages.delivery.intonationShadow.holistic.calibration;
+  assert.equal(report.summarize(a).azure.overallScore,80);
+  assert.equal(offset(),0);
+});

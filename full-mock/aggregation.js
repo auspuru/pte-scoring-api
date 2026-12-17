@@ -88,7 +88,12 @@ function deliveryOffsets(rows,state,configured,scale,profile,fractions) {
   const offset = intonation.adjustment(rows.filter(row => types.includes(row.type) && row.valid && row.result.scores.content > 0 &&
     state.assessment.items[row.id].stages?.delivery?.status === 'complete')
     .map(row => state.assessment.items[row.id].stages.delivery.intonationShadow),
-    snapshot?.scoringSources?.files?.['full-mock/intonation-aggregate.js']?.version,base);
+    snapshot?.scoringSources?.files?.['full-mock/intonation-aggregate.js']?.version,base,
+    types.length===6?rows.filter(row=>types.includes(row.type)&&!row.excluded).map(row=>{
+      const stage=state.assessment.items[row.id]?.stages?.delivery;
+      return {type:row.type,score:row.valid?row.result.scores.content:null,
+        review:stage?.status==='complete'?stage.intonationShadow:null};
+    }):undefined);
   // Apply the speaking correction once, in proportion to each profile's
   // integrated speaking weights. Keep native totals and raw fractions intact.
   return Object.fromEntries(types.map(type => [type,offset/scale]));

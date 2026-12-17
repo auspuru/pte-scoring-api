@@ -1,6 +1,12 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v7-3c`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v8-3d`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+
+## Version 3D
+
+Keep 3C response scoring. Apply the experimental adjustment once to the rounded speaking baseline in complete mocks covering all six task types. Exclude omitted responses. Include zero Repeat Sentence marks. Missing extended delivery evidence disables the adjustment. Listening and single practice questions retain 3C behaviour.
+
+Use percentages R (Repeat Sentence content), C (extended response content), A (mean phoneme accuracy across extended responses) and H (total matched pauses divided by total detected boundaries across extended responses). Multiply five linear ramps from zero to one over baseline 55–65, R 40–55, C 60–75, A 85–90 and H 20–40. Multiply the result by the value of `15 + (R-70)/3 + 0.4*(H-50)` clipped to 0–15. Add to the rounded baseline, round and cap at 90. This is an experimental practice estimate based on limited samples.
 
 ## Version 3C
 

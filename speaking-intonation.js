@@ -2,8 +2,8 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION='holistic-delivery-v7-3c';
-const {isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
+const VERSION='holistic-delivery-v8-3d';
+const {V3C,isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
 const connectors = new Set('and but because whereas while although however therefore then which yet so'.split(' '));
@@ -492,6 +492,7 @@ function internalPauses(words,profile,text,coach){
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
     const current=isHolistic(policy);
+    const singleReward=policy===VERSION||policy===V3C;
     const useIdeas=(usesPhonemes(policy)||policy==='holistic-delivery-v3')&&Object.hasOwn(ideaTasks,question?.type);
     let profile;
     if(current&&!timeLeft())throw pendingAnalysis();
@@ -509,7 +510,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
         // Retry only the local analysis, retaining the Azure response.
         profile=await run(...args);
       }
-      if(policy===VERSION)profile=deliveryTargets(words,profile,question.type);
+      if(singleReward)profile=deliveryTargets(words,profile,question.type);
       if(!current||!profile||!Object.hasOwn(profile,'replaySpan'))return profile;
       return {...profile,span:profile.replaySpan??profile.span};
     },current);
@@ -543,7 +544,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     review.version=policy;
     if(useIdeas&&profile?.ideas&&review.holistic){
       idea=ideaCredit(profile.ideas);
-      if(policy!==VERSION)extra+=idea;
+      if(!singleReward)extra+=idea;
       coachIdea(question.type,profile.ideas,result.voiceReview,review);
     }
     if(usesPhonemes(policy)){
@@ -556,7 +557,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       }
       if(question.type==='ra')review.readingGap=readingGap(question.text,words);
     }
-    if(policy===VERSION&&review.holistic){
+    if(singleReward&&review.holistic){
       const h=review.holistic;
       const source=['ra','rs'].includes(question.type)?question.text:text;
       penalty=internalPauses(words,profile,source,result.voiceReview);

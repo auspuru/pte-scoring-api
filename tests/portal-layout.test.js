@@ -105,8 +105,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...preservation.intonationShadow.files,
   'speaking-mock.js':'5f77540e5af37a17774eeec6187fc807fa17152b99b5d0d55c8e557ab89d7803',
   'speaking-lab.js':'7043de032a350f25bfe661212315084b1a884e5a7c6477098ae54d947ab3463b',
-  'speaking-mock-report.js':'39d6b1f79e0e344e904d3189d93d0ea4d2b04c8a5fc32ca59318329241cb8d29',
-  'content/full-mock/scoring-lock.json':'2d4a8b950864c99fb785c6734b4cc4dc9b851eac39ded43f13463e6c1bf0ff1f',
+  'speaking-mock-report.js':'7ca87c251a6124cdb69124d05e88264a57bf5a4fd29c9756643cc735d616aa4a',
+  'content/full-mock/scoring-lock.json':'1dffc36b6569d176b51edf8d1ee151f1691c726ec22345bf0619b1e45deb72da',
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files
  };
  for(const [file,hash] of Object.entries(files)){
