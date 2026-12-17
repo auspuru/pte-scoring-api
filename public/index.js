@@ -1542,10 +1542,17 @@ function openStudyPlanSettings() {
   setTimeout(() => document.getElementById('studyTargetScore')?.focus(), 0);
 }
 
+function swtHistoryEstimate(attempt) {
+  const score = attempt?.overall_score;
+  if (attempt?.practiceStandard?.status === 'review' || attempt?.score_provisional ||
+      attempt?.ai_feedback_degraded || !Number.isFinite(score) || score < 0 || score > 90) return null;
+  return score;
+}
+
 function todayPlanWeakArea() {
   const candidates = [];
   const swt = Object.values(LocalStore.get(getPteStorageKey('history')) || {}).flat().filter(Boolean)
-    .map(a => Number(a.overall_score)).filter(Number.isFinite);
+    .map(swtHistoryEstimate).filter(Number.isFinite);
   if (swt.length >= 2) candidates.push({ label: 'Summarise Written Text', route: 'swt', score: swt.reduce((a,b)=>a+b,0) / swt.length / 90 });
 
   const essays = getPracticeHistory().filter(a => Number.isFinite(a?.scores?.total));
@@ -13323,7 +13330,7 @@ function updateDashboard() {
     if (Array.isArray(list)) {
       totalSwtAttempts += list.length;
       list.forEach(att => {
-        if (typeof att.overall_score === 'number') {
+        if (swtHistoryEstimate(att) !== null) {
           swtScoresSum += att.overall_score;
           swtScoresCount++;
         }
@@ -13452,23 +13459,17 @@ function renderDashboardRecentSwt() {
   const container = document.getElementById('dashRecentSwt');
   if (!container) return;
 
-  const swtHistory = LocalStore.get(getPteStorageKey('history')) || {};
+  const swtHistory = localAccountProgress().history || {};
   const allAttempts = [];
-
-  Object.keys(swtHistory).forEach(pid => {
-    const list = swtHistory[pid];
-    if (Array.isArray(list)) {
-      list.forEach(att => {
-        allAttempts.push({
-          ...att,
-          passageId: pid
-        });
-      });
-    }
-  });
-
-  // Sort by timestamp descending
-  allAttempts.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  for (const [passageId, attempts] of Object.entries(swtHistory)) {
+    if (!Array.isArray(attempts)) continue;
+    attempts.forEach((attempt, attemptIndex) => {
+      if (!attempt) return;
+      const time = Number(attempt.timestamp) || Date.parse(attempt.timestamp) || 0;
+      allAttempts.push({ ...attempt, passageId, attemptIndex, time });
+    });
+  }
+  allAttempts.sort((a, b) => b.time - a.time);
 
   const recent = allAttempts.slice(0, 3);
   if (recent.length === 0) {
@@ -13479,21 +13480,29 @@ function renderDashboardRecentSwt() {
   container.innerHTML = recent.map(h => {
     const passage = passages.find(p => String(p.id) === String(h.passageId));
     const title = passage ? passage.title : `Passage ${h.passageId}`;
-    const date = h.timestamp ? new Date(h.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
-    const scoreColor = h.overall_score >= 79 ? 'var(--accent)' : h.overall_score >= 58 ? '#b45309' : 'var(--ink-soft)';
+    const date = h.time ? new Date(h.time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
+    const score = swtHistoryEstimate(h);
+    const scoreColor = score >= 79 ? 'var(--accent)' : score >= 58 ? '#b45309' : 'var(--ink-soft)';
+    const badge = score != null ? score + '/90' : h.practiceStandard?.status === 'review' ? 'Needs review' : 'Pending';
     
     return `
-      <button type="button" class="dash-list-item" data-passage-id="${escapeHtml(h.passageId)}" onclick="jumpToResultsPassage(Number(this.dataset.passageId))">
+      <button type="button" class="dash-list-item" data-passage-id="${escapeHtml(h.passageId)}">
         <div class="item-main">
           <div class="item-title">${escapeHtml(title)}</div>
           <div class="item-date">Completed on ${date}</div>
         </div>
         <div class="item-badge" style="background: ${scoreColor}20; color: ${scoreColor}">
-          ${h.overall_score}/90
+          ${badge}
         </div>
       </button>
     `;
   }).join('');
+  container.querySelectorAll('[data-passage-id]').forEach((button, index) => {
+    const { passageId, timestamp, attemptIndex, text } = recent[index];
+    button.addEventListener('click', () => reviewSavedPractice({
+      engine:'swt', passageId, timestamp, attemptIndex, responseText:text
+    }));
+  });
 }
 
 // Theme Toggle
@@ -15474,6 +15483,10 @@ async function jumpToPassage(target) {
   if (select1) select1.value = target;
 }
 
+function hasSwtFeedback(result) {
+  return Number.isFinite(result?.overall_score) || result?.practiceStandard?.status === 'review';
+}
+
 function jumpToResultsPassage(target) {
   if (target < 1 || target > passages.length) return;
   const select2 = document.getElementById('resPassageSelect');
@@ -15484,7 +15497,7 @@ function jumpToResultsPassage(target) {
   if (!p) return;
   
   switchSection('swt');
-  if (p && scores[p.id] && typeof scores[p.id].overall_score === 'number') {
+  if (hasSwtFeedback(scores[p.id])) {
     currentPassageId = target;
     updateResultsNav();
     showResults(scores[p.id], p, scores[p.id].__spellData || null, scores[p.id].__text || '');
@@ -15740,7 +15753,7 @@ function loadPassage(id){
   const scores = LocalStore.get(getPteStorageKey('scores')) || {};
   const prevAnswerBtn = document.getElementById('prevAnswerBtn');
   if (prevAnswerBtn) {
-    prevAnswerBtn.style.display = (scores[p.id] && typeof scores[p.id].overall_score === 'number') ? 'inline-flex' : 'none';
+    prevAnswerBtn.style.display = hasSwtFeedback(scores[p.id]) ? 'inline-flex' : 'none';
   }
 
   switchWriteTab('write');
@@ -16058,7 +16071,9 @@ function retrySwtAssessment(){
 }
 
 async function saveAttempt(pid, text, data, spellData){
-  const ts = new Date().toISOString();
+  // Account sync identifies a submission by timestamp and response text.
+  const ts = data.saved && typeof data.saved_at === 'string' && Number.isFinite(Date.parse(data.saved_at))
+    ? data.saved_at : new Date().toISOString();
   let durable=true;
   const set=(suffix,value)=>{if(LocalStore.set(getPteStorageKey(suffix),value)===false)durable=false;};
   
@@ -16076,7 +16091,7 @@ async function saveAttempt(pid, text, data, spellData){
   set('scores', scores);
 
   const h = LocalStore.get(getPteStorageKey('history')) || {};
-  if(!h[pid]) h[pid] = [];
+  h[pid] = (h[pid] || []).filter(a => a && (a.timestamp !== ts || a.text !== text));
   h[pid].unshift({
     ...data,
     text, timestamp: ts,
@@ -16166,8 +16181,10 @@ function showResults(data, passage, spellData, submittedText){
     rubricNotice.textContent = sourceUnavailable ? 'The passage used for this result is unavailable. Your saved summary and feedback are still here.' : '';
   }
   document.querySelectorAll('#swtResultsScreen details').forEach(detail => { detail.open = false; });
-  showSwtRetryStatus(retryAllowed, retryAllowed
-    ? 'The full assessment could not be completed. Your summary is still available. Retry the assessment to receive a confirmed score.' : '');
+  const retryMessage = review && !assessmentIncomplete
+    ? 'Retry the assessment to check the writing estimate. Your summary is still available.'
+    : 'The full assessment could not be completed. Your summary is still available. Retry the assessment to receive a confirmed score.';
+  showSwtRetryStatus(retryAllowed, retryAllowed ? retryMessage : '');
 
   const heroTraitChipsEl = document.getElementById('heroTraitChips');
   if (heroTraitChipsEl) {
@@ -16904,7 +16921,7 @@ function navResultsPassage(delta){
   const scores = localAccountProgress().scores || {};
   const p = swtPassageAt(target);
   if(!p) return;
-  if(scores[p.id] && typeof scores[p.id].overall_score === 'number'){
+  if(hasSwtFeedback(scores[p.id])){
     currentPassageId = target;
     updateResultsNav();
     showResults(scores[p.id], p, scores[p.id].__spellData || null, scores[p.id].__text || '');
@@ -17453,7 +17470,7 @@ function renderDashboardCharts(metricType) {
       const list = swtHistory[pid];
       if (Array.isArray(list)) {
         list.forEach(att => {
-          if (att.timestamp && typeof att.overall_score === 'number') {
+          if (att.timestamp && swtHistoryEstimate(att) !== null) {
             const passage = passages.find(p => String(p.id) === String(pid));
             swtAttempts.push({
               title: passage ? passage.title : `Passage ${pid}`,

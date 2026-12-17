@@ -140,7 +140,7 @@ test('Answer deltas preserve concurrent answers and fit the unload keepalive bud
 const serverSource = fs.readFileSync(require.resolve('../server'), 'utf8');
 function backend() {
   let data = { users: {}, global: { totalAttempts: 0 } };
-  const context = { serialAccountMutation:require('../account-security').createSerialQueue(), AccountProgress: P, canonicalUserId: essaySync.canonicalUserId, mergeDeleted: essaySync.mergeDeleted, mergeHistory: essaySync.mergeHistory,
+  const context = { serialAccountMutation:require('../account-security').createSerialQueue(), SwtHistory: require('../swt-practice-history'), AccountProgress: P, canonicalUserId: essaySync.canonicalUserId, mergeDeleted: essaySync.mergeDeleted, mergeHistory: essaySync.mergeHistory,
     fs: { readFile: async () => JSON.stringify(data) }, STORAGE_FILE: 'test-only', safeWriteJSON: async (_, value) => { await Promise.resolve(); data = clone(value); } };
   vm.createContext(context);
   const start = serverSource.indexOf('const JsonStorage = {'), end = serverSource.indexOf('const StorageAPI =', start);
@@ -520,4 +520,47 @@ test('Local-only Reading records migrate on login and stay isolated when the acc
   browser.ctx.currentUserId = 'other'; browser.ctx.sessionToken = 'other-token'; browser.ctx.essays = []; browser.ctx.userProfile = { vocabProgress: {}, practiceHistory: [], templates: {} };
   await browser.ctx.refreshPracticeHistory({ force: true }); await browser.ctx.ReadingPractice.open();
   assert.equal(browser.ctx.localAccountProgress().readingProgress.session, null); assert.doesNotMatch(browser.host.innerHTML, /Continue session/);
+});
+
+test('Reviewed SWT attempts count once after grade and browser sync, without reducing the average', async () => {
+  const store = backend();
+  const pid = 910108;
+  const response = 'The survey measured the extent of independent work.';
+  const reviewed = { practice_version:'1.4', practiceStandard:{status:'review',display:null},
+    raw_score:8, overall_score:null, item_score_90:null, band:null,
+    trait_scores:{content:3,form:1,grammar:2,vocabulary:2} };
+  await store.saveProgress('student', pid, 'Earlier summary.', {overall_score:79});
+  const receipt = await store.saveProgress('student', pid, response, reviewed);
+  const expected = {totalAttempts:2,averageScore:79};
+  assert.deepEqual(clone(receipt.userStats), expected);
+  const saved = await store.getUserData('student');
+  assert.equal(saved.scores[pid].__text, response);
+  assert.equal(saved.scores[pid].__timestamp, receipt.timestamp);
+  assert.equal(saved.history[pid][0].raw_score, 8);
+  assert.equal(saved.summaries[pid].score, null);
+  assert.equal(saved.history[pid][0].band, null);
+
+  const local = {};
+  const ctx = {attempted:new Set(),getPteStorageKey:key=>key,queueSync(){},
+    LocalStore:{get:key=>local[key],set:(key,value)=>{local[key]=value;}}};
+  const script = fs.readFileSync(require.resolve('../public/index.js'), 'utf8');
+  vm.runInNewContext(script.slice(script.indexOf('async function saveAttempt('),script.indexOf('function loadPreviousAnswer(')),ctx);
+  const data = {...reviewed,saved:true,saved_at:receipt.timestamp};
+  await ctx.saveAttempt(pid,response,data,null);
+  await ctx.saveAttempt(pid,response,data,null);
+  assert.equal(local.history[pid].length,1);
+  assert.equal(local.history[pid][0].timestamp,receipt.timestamp);
+  const synced = await store.setUserData('student',clone(local));
+  assert.equal(synced.attemptCount,2);
+  assert.deepEqual(clone(synced.stats),expected);
+  assert.equal((await store.getUserData('student')).history[pid].length,2);
+  assert.equal((await store.getUserData('other')).history[pid],undefined);
+
+  const draft = {text:'A new draft in progress.',timestamp:new Date(Date.now()+1000).toISOString()};
+  await store.setUserData('student',{summaries:{[pid]:draft}});
+  await store.saveProgress('student',pid,response,{overall_score:77});
+  const retried = await store.getUserData('student');
+  assert.deepEqual(clone(retried.summaries[pid]),draft);
+  assert.equal(retried.scores[pid].overall_score,77);
+  assert.deepEqual(clone(retried.stats),{totalAttempts:3,averageScore:78});
 });

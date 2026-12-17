@@ -103,3 +103,41 @@ test('PostgreSQL real-server account, reset and private-media acceptance',{timeo
  const connection=new URL(base);connection.searchParams.set('options','-c search_path='+schema);
  const f=await fixture(t,{databaseUrl:connection.toString(),afterStop:async()=>{await pool.query('DROP SCHEMA '+schema+' CASCADE');await pool.end();}});await acceptance(t,f);
 });
+
+test('PostgreSQL SWT saves and sync retain reviewed marks without a zero or duplicate attempt',async t=>{
+ const assert=require('node:assert/strict');
+ const base=testDatabaseUrl(process.env.FULL_MOCK_TEST_DATABASE_URL);
+ const schema='swt_history_'+randomUUID().replaceAll('-','');
+ const pool=new Pool({connectionString:base});
+ await pool.query('CREATE SCHEMA '+schema);
+ const connection=new URL(base);
+ connection.searchParams.set('options','-c search_path='+schema);
+ const f=await fixture(t,{databaseUrl:connection.toString(),afterStop:async()=>{
+  try{await pool.query('DROP SCHEMA '+schema+' CASCADE');}finally{await pool.end();}
+ }});
+ const username='swt-history-test';
+ const registration=await f.request('/api/test/seed-account',{username,email:'swt@example.test',password:'Synthetic-pass-123'});
+ const token=registration.body.token;
+ assert.ok(token);
+ const passageId=910108,summary='The survey measured the extent of independent work.';
+ const save=async (text,scoreData)=>{
+  const response=await f.request('/api/progress/'+username,{passageId,summary:text,scoreData},token);
+  assert.equal(response.status,200);
+  return response.body;
+ };
+ await save('Earlier response.',{overall_score:79,item_score_90:79});
+ const grade={raw_score:8,overall_score:null,item_score_90:null,practice_version:'1.4',practiceStandard:{status:'review'}};
+ const {timestamp,userStats}=await save(summary,grade);
+ const expected={totalAttempts:2,averageScore:79};
+ assert.deepEqual(userStats,expected);
+ assert.ok(Number.isFinite(Date.parse(timestamp)));
+ const sync=await f.request('/api/sync/'+username,{history:{[passageId]:[{...grade,text:summary,timestamp}]}},token);
+ assert.equal(sync.status,200);
+ assert.deepEqual(sync.body.stats,expected);
+ const {data}= (await f.request('/api/sync/'+username,undefined,token)).body;
+ assert.equal(data.history[passageId].length,2);
+ assert.equal(data.history[passageId][0].raw_score,8);
+ assert.equal(data.history[passageId][0].overall_score,null);
+ assert.equal(data.scores[passageId].__timestamp,timestamp);
+ assert.deepEqual(data.stats,expected);
+});

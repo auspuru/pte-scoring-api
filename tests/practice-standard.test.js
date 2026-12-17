@@ -51,3 +51,42 @@ test('Full-credit summaries earn 90 only with corroborating evidence within four
   }
   assert.equal(place('essay',86,26,6,true,true,'fully developed').display,86);
 });
+
+test('Independent work: accurate assembly preserves survey links and the four-point review limit',()=>{
+  const p={quote:'up to 162 million people',initialContent:3};
+  const a={main_idea_accurate:true,relationships_clear:true,material_meaning_change:false,
+    main_idea_evidence:'Millions of people work independently',supporting_evidence:[p.quote],
+    conclusion_status:'captured',missing_dependencies:[],synthesis:{quality:'assembly'},
+    relationship_explanation:'The survey establishes scale although the four categories are only named.'};
+  const score=(score,changes={},raw=8)=>swt({...p,score},{sentence_complete:true,summary_assessment:{...a,...changes}},raw,3).display;
+  assert.equal(score(64,{relationships_clear:false}),null);
+  assert.equal(score(70),null);
+  assert.equal(score(71),75);
+  assert.equal(score(79),79);
+  assert.equal(score(81),81);
+  assert.equal(score(71,{},7),71);
+  assert.equal(score(64,{relationships_clear:false,missing_dependencies:[{effect:'missing central mechanism'}]}),64);
+});
+
+test('Accurate assembly calibration respects cohesion, missing evidence and adjacent raw marks',()=>{
+  const assessment = {main_idea_accurate:true,relationships_clear:true,material_meaning_change:false,
+    main_idea_span:[1,5],supporting_spans:[[6,12]],conclusion_status:'clearly_implied',missing_dependencies:[],
+    synthesis_quality:'assembly',relationship_explanation:'The mechanism accounts for the result.'};
+  const check=(score, changes={}, cohesion='adequate', raw=8)=>swt({score,quote:'the result',initialContent:3},
+    {sentence_complete:true,cohesion,summary_assessment:{...assessment,...changes}},raw,3);
+  for(let estimate=1;estimate<=90;estimate++){
+    const display=check(estimate).display;
+    if(estimate<71||estimate>88) assert.equal(display,null);
+    else {
+      assert.ok(display>=75 && display<=84);
+      assert.ok(Math.abs(display-estimate)<=4);
+    }
+  }
+  assert.equal(check(74,{},'weak').display,null);
+  assert.equal(check(74,{supporting_spans:[]}).display,null);
+  assert.equal(check(74,{synthesis_quality:'partial'}).display,74);
+  assert.equal(check(74,{conclusion_status:'missing'}).display,74);
+  assert.equal(check(74,{},'strong',7.5).display,74);
+  assert.equal(check(64,{material_meaning_change:true}).display,64);
+  assert.equal(check(74,{missing_dependencies:[{effect:'the result'}]}).display,74);
+});

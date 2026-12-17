@@ -20,6 +20,7 @@ const SwtForm = require('./swt-form-policy');
 const { annotationEvidence } = require('./swt-feedback-evidence');
 const { canonicalUserId, mergeDeleted, mergeHistory } = require('./essay-attempt-sync');
 const AccountProgress = require('./public/account-progress');
+const SwtHistory = require('./swt-practice-history');
 const { createJudgmentService } = require('./swt-judgment-service');
 const { createResponseExamplesProvider, createResponseExamplesService, createResponseExamplesHandler } = require('./swt-response-examples');
 const { studentPassage, fallbackSample } = require('./swt-reference');
@@ -270,6 +271,7 @@ app.use('/api',async(req,res,next)=>{
     if(sessionUser&&AccountSecurity.sessionPayload(payload)?.version!==(account.sessionVersion||0))return res.status(401).set('Cache-Control','no-store').json({error:'Your session has ended. Please sign in again.'});
     const accessDenied=PortalAccess.denial(account);
     if(accessDenied)return res.status(403).set('Cache-Control','no-store').json(accessDenied);
+    req.practiceUserId = uid;
     next();
   }catch{res.status(503).json({error:'Account verification is temporarily unavailable.'});}
 });
@@ -929,35 +931,14 @@ const PgStorage = {
       );
       const { rows } = await client.query('SELECT data FROM user_data WHERE username = $1 FOR UPDATE', [userId]);
       const u = rows[0]?.data || { attempted: [], summaries: {}, scores: {}, history: {}, stats: { totalAttempts: 0, averageScore: 0 } };
-      if (!u.attempted) u.attempted = [];
-      if (!u.attempted.includes(passageId)) u.attempted.push(passageId);
-      if (!u.summaries) u.summaries = {};
-      const timestamp = new Date().toISOString();
-      u.summaries[passageId] = { text: summary, timestamp, score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0 };
-      if (!u.scores) u.scores = {};
-      u.scores[passageId] = scoreData;
-      if (!u.history) u.history = {};
-      if (!u.history[passageId]) u.history[passageId] = [];
-      u.history[passageId].unshift({
-        text: summary, timestamp,
-        overall_score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0, band: scoreData?.practiceStandard?.status === 'review' ? null : scoreData?.band || 'Band 5',
-        trait_scores: scoreData?.trait_scores || {}, word_count: scoreData?.word_count || 0,
-        feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
-        skill_contributions: scoreData?.skill_contributions || null,
-        scoring_version: scoreData?.scoring_version || 'unknown',
-        ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, practiceStandard: scoreData.practiceStandard, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
-      });
-      if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
-      let total = 0, count = 0;
-      Object.values(u.history).forEach(arr => { if (Array.isArray(arr)) arr.forEach(a => { total += (a.overall_score || 0); count++; }); });
-      u.stats = { totalAttempts: count, averageScore: count > 0 ? Math.round(total / count) : 0 };
+      const timestamp = SwtHistory.record(u, passageId, summary, scoreData);
       await client.query(
         `UPDATE user_data SET data = $2::jsonb, updated_at = NOW() WHERE username = $1`,
         [userId, JSON.stringify(u)]
       );
       await client.query(`UPDATE global_stats SET total_attempts = total_attempts + 1 WHERE id = 1`);
       await client.query('COMMIT');
-      return { success: true, userStats: u.stats };
+      return { success: true, userStats: u.stats, timestamp };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => {});
       throw e;
@@ -1052,18 +1033,14 @@ const PgStorage = {
           practiceHistory: mergedPracticeHistory,
           practiceHistoryDeleted: deleted
         };
-        let total = 0, count = Number(existing.stats?.totalAttempts || 0);
-        if (!readFields || readFields.includes('history')) {
-          count = 0;
-          Object.values(u.history).forEach(arr => { if (Array.isArray(arr)) arr.forEach(a => { total += (a.overall_score || 0); count++; }); });
-          u.stats = { totalAttempts: count, averageScore: count > 0 ? Math.round(total / count) : 0 };
-        } else u.stats = existing.stats || { totalAttempts: 0, averageScore: 0 };
+        u.stats = !readFields || readFields.includes('history')
+          ? SwtHistory.stats(u.history) : existing.stats || { totalAttempts: 0, averageScore: 0 };
         const patch = postgresProgressPatch(incoming, u, existing);
         perf.mergeMs = (perf.mergeMs || 0) + (Date.now() - phase);
 
         const finish = () => {
           phase = Date.now();
-          let result = { success: true, stats: u.stats, passageCount: u.attempted.length, attemptCount: count,
+          let result = { success: true, stats: u.stats, passageCount: u.attempted.length, attemptCount: u.stats.totalAttempts,
             practiceHistory: u.practiceHistory, practiceHistoryDeleted: u.practiceHistoryDeleted, progress: AccountProgress.mergeProgress(u, {}) };
           if (options.compact) result = compactSyncPushResponse(incoming, result);
           perf.responseBuildMs = (perf.responseBuildMs || 0) + (Date.now() - phase);
@@ -1120,40 +1097,10 @@ const JsonStorage = {
     if (!data.users[userId]) data.users[userId] = { attempted: [], summaries: {}, scores: {}, history: {}, stats: { totalAttempts: 0, averageScore: 0 } };
     const u = data.users[userId];
     
-    // Update attempted
-    if (!u.attempted) u.attempted = [];
-    if (!u.attempted.includes(passageId)) u.attempted.push(passageId);
-    
-    // Update summaries (latest only)
-    if (!u.summaries) u.summaries = {};
-    u.summaries[passageId] = { text: summary, timestamp: new Date().toISOString(), score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0 };
-    
-    // Update scores
-    if (!u.scores) u.scores = {};
-    u.scores[passageId] = scoreData;
-    
-    // Update history (newest first, max 10 per passage)
-    if (!u.history) u.history = {};
-    if (!u.history[passageId]) u.history[passageId] = [];
-    u.history[passageId].unshift({
-      text: summary, timestamp: new Date().toISOString(),
-      overall_score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0, band: scoreData?.practiceStandard?.status === 'review' ? null : scoreData?.band || 'Band 5',
-      trait_scores: scoreData?.trait_scores || {}, word_count: scoreData?.word_count || 0,
-      feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
-      skill_contributions: scoreData?.skill_contributions || null,
-      scoring_version: scoreData?.scoring_version || 'unknown',
-      ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, practiceStandard: scoreData.practiceStandard, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
-    });
-    if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
-    
-    // Update stats
-    let total = 0, count = 0;
-    Object.values(u.history).forEach(arr => { if (Array.isArray(arr)) arr.forEach(a => { total += (a.overall_score || 0); count++; }); });
-    u.stats = { totalAttempts: count, averageScore: count > 0 ? Math.round(total / count) : 0 };
-    
+    const timestamp = SwtHistory.record(u, passageId, summary, scoreData);
     data.global.totalAttempts++;
     await this.writeData(data);
-    return { success: true, userStats: u.stats };
+    return { success: true, userStats: u.stats, timestamp };
   },
   
   async getUserData(userId) {
@@ -1197,13 +1144,9 @@ const JsonStorage = {
     u.practiceHistoryDeleted = deleted;
     u.email = userData.email !== undefined ? userData.email : (u.email || '');
     
-    // Recalculate stats
-    let total = 0, count = 0;
-    Object.values(u.history).forEach(arr => { if (Array.isArray(arr)) arr.forEach(a => { total += (a.overall_score || 0); count++; }); });
-    u.stats = { totalAttempts: count, averageScore: count > 0 ? Math.round(total / count) : 0 };
-    
+    u.stats = SwtHistory.stats(u.history);
     await this.writeData(data);
-    return { success: true, stats: u.stats, passageCount: u.attempted.length, attemptCount: count,
+    return { success: true, stats: u.stats, passageCount: u.attempted.length, attemptCount: u.stats.totalAttempts,
       practiceHistory: u.practiceHistory, practiceHistoryDeleted: u.practiceHistoryDeleted, progress: AccountProgress.mergeProgress(u, {}) };
   },
   
@@ -5003,14 +4946,13 @@ function buildFeedbackCard(contentVerdict, grammar, vocab, firstPerson, form, sp
   return { verdict, strengths, improvements, method_coaching: methodCoaching, summary_line };
 }
 
-function buildPenaltiesList(form, contentScore, vocab, spelling, contentMax) {
+function buildPenaltiesList(form, contentScore, vocab, spelling, useDiagnosticCaps) {
   const arr = [];
-  const cMax = SWT_CONTENT_MAX;
   if (form.overflow_penalty) arr.push({ type: 'word_count_overflow', impact: -form.overflow_penalty, detail: form.warning });
   if (contentScore === 0) arr.push({ type: 'content_gate', impact: 'all_zero', detail: 'Central message missing' });
-  else if (contentScore === 1) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_38', detail: 'Very limited relevant content' });
-  else if (contentScore === 2) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_65', detail: 'Partial central message/support' });
-  else if (contentScore === 3) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_79', detail: 'Strong but incomplete content' });
+  else if (useDiagnosticCaps && contentScore === 1) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_38', detail: 'Very limited relevant content' });
+  else if (useDiagnosticCaps && contentScore === 2) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_65', detail: 'Partial central message/support' });
+  else if (useDiagnosticCaps && contentScore === 3) arr.push({ type: 'content_gate', impact: 'cap_at_PTE_79', detail: 'Strong but incomplete content' });
   if (spelling.count > 0) arr.push({ type: 'spelling_feedback', impact: 'reported_separately', detail: `${spelling.count} spelling error(s)` });
   if (vocab.meaning_changed) arr.push({ type: 'meaning_reversed', impact: 'reflected_in_vocabulary_trait', detail: 'Word choice changes or obscures passage meaning' });
   if (vocab.inappropriate_count > 0) arr.push({ type: 'inappropriate_word_choice', impact: 'reflected_in_vocabulary_trait', detail: `${vocab.inappropriate_count} occurrence(s)` });
@@ -5041,6 +4983,9 @@ function swtReviewAnnotations(annotations, text, labelOptional = false) {
 async function gradePracticeSwt(req, res) {
   try {
     let { text, type, prompt, keyPoints, userId } = req.body;
+    if (userId && (!req.practiceUserId || canonicalUserId(userId) !== canonicalUserId(req.practiceUserId))) {
+      return res.status(403).json({ error: 'Your account changed. Reopen the passage before submitting.' });
+    }
     const passageId = req.body.passageId;
     if (!text || !type || typeof prompt !== 'string' || !prompt.trim()) return res.status(400).json({ error: 'Missing fields' });
     // H1 (v19.17): hard length cap BEFORE any Claude call. The form gate rejects
@@ -5340,7 +5285,7 @@ async function gradePracticeSwt(req, res) {
         missing: contentVerdict.ideas_missing || []
       },
       method_detected: vocab.method,
-      penalties_applied: buildPenaltiesList(form, contentScore, vocab, spelling, maxContent),
+      penalties_applied: buildPenaltiesList(form, contentScore, vocab, spelling, !practice),
       llm_used: !!llmJudgment,
       scoring_version: POLICY_VERSION,
       scoring_criteria: SWT_SCORING_CRITERIA,
@@ -5364,8 +5309,11 @@ async function gradePracticeSwt(req, res) {
     };
 
     if (userId && req.body.passageId) {
-      try { await StorageAPI.saveProgress(userId, req.body.passageId, text, result); result.saved = true; }
-      catch (e) { result.saved = false; if (DEBUG) console.error('[grade] saveProgress FAILED — user', userId, 'passage', req.body.passageId, '—', e.message); }
+      try {
+        const receipt = await StorageAPI.saveProgress(req.practiceUserId, req.body.passageId, text, result);
+        result.saved = true;
+        result.saved_at = receipt.timestamp;
+      } catch (e) { result.saved = false; if (DEBUG) console.error('[grade] saveProgress FAILED — user', userId, 'passage', req.body.passageId, '—', e.message); }
     } else {
       result.saved = false;
       if (DEBUG) console.error('[grade] NOT saving at grade-time — userId:', userId || '(MISSING)', 'passageId:', req.body.passageId || '(MISSING)', '— note: the sync endpoint is the primary save path, so this alone does not mean data is lost.');

@@ -31,6 +31,18 @@ causal explanation could be added. Apply that same judgment to the percentage an
 If only refinement is possible, name what worked in practice_action and label any suggestion optional.`;
   // Illustrative anchors belong to standalone practice only. Raw traits remain independent.
   result.system = "\nCheck the direction of the main relationship first. Distinguish a reversed outcome from omitted evidence for a correctly stated outcome. Accept the qualitative comparison if it conveys the source’s reasoning without exact quantities. Do not call an omitted illustration a meaning change. An accurate integrated summary with essential support and clear language typically merits about 96 percent. A fluent response that correctly gives the mechanism but reverses the main outcome typically merits about 45 percent. A grammatical list of related terms without the mechanism typically merits about 30 percent. These are illustrative anchors, not ceilings. Adjust for actual meaning and language. Cite the closest words before alleging a gap.";
+  result.system += `
+For standalone practice, distinguish accurate clause assembly from a disconnected list.
+If the writer clearly connects a problem to an investigation and its finding, credit that
+relationship even if a final list names categories without defining each one. When the
+distinctions are secondary and the main links are clear, keep relationships_clear true.
+Explain the optional improvement without marking an essential dependency missing. If classification is the central claim,
+check that the basis of the distinction is actually conveyed.
+When a fluent, accurate summary preserves the main links but only joins source clauses,
+use synthesis_quality "assembly" and typically award 84–88 for practice_percent.
+Credit effective integration even when the writer keeps useful source phrases. Judge the
+language and meaning directly. Do not apply this anchor to missing central links, reversed
+findings or fragments. Explain the connection in plain language. Keep word numbers in the span fields only.`;
   return result;
 }
 

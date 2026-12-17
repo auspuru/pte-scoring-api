@@ -6,7 +6,7 @@ const text = value => typeof value === 'string' && !!value.trim();
 function review(reason='Response evidence needs review before an estimate can be shown.') {
   return {status:'review',display:null,earned_standard:null,reason};
 }
-function place(task,estimate,raw,content,core,developed,reason) {
+function place(task,estimate,raw,content,core,developed,reason,accurateAssembly=false) {
   const [max,cap,low,cLow,high,cHigh] = floors[task];
   if (!Number.isInteger(estimate) || estimate<1 || estimate>90 ||
       !Number.isInteger(content) || content<1 || content>cap ||
@@ -20,7 +20,10 @@ function place(task,estimate,raw,content,core,developed,reason) {
   // last four points for any summary. Never inspect authorship or a sample key.
   const completeSummary = (task==='swt'||task==='sst') && minimum===85 &&
     raw===max && content===cap && estimate>=86;
-  const display = completeSummary ? 90 : Math.max(minimum,Math.min(maximum,estimate));
+  // Accurate assembly is in the upper part of the 69–84 practice band.
+  // Compare the final adjustment to the original estimate exactly once.
+  const lowerBound = task==='swt' && minimum===69 && accurateAssembly ? 75 : minimum;
+  const display = completeSummary ? 90 : Math.max(lowerBound,Math.min(maximum,estimate));
   if (Math.abs(display-estimate)>4) return review('The estimate and the supported standard differ by more than four points. '+reason);
   return {status:'ready',display,earned_standard:minimum===1?'below 69':minimum,reason};
 }
@@ -34,9 +37,18 @@ function swt(practice,grade,raw,content) {
     !a.material_meaning_change && a.conclusion_status!=='incorrect' &&
     (text(a.main_idea_evidence) || a.main_idea_span?.length===2) &&
     (a.supporting_evidence?.some(text) || a.supporting_spans?.some(s=>s?.length===2) || false);
-  const developed=core && (a.synthesis?.quality ?? a.synthesis_quality)==='effective' && !a.missing_dependencies.length &&
+  const synthesis=a.synthesis?.quality ?? a.synthesis_quality;
+  const complete=!a.missing_dependencies.length &&
     ['captured','clearly_implied','not_applicable'].includes(a.conclusion_status);
-  return place('swt',practice.score,raw,content,core,developed,a.relationship_explanation);
+  const developed=core && complete && synthesis==='effective';
+  // Full language marks with assembly as the only limitation. A conflicting
+  // relationship or cohesion judgment needs review, not an automatic uplift.
+  const assemblyOnly=raw===8 && content===3 && synthesis==='assembly' && complete &&
+    grade.sentence_complete && a.main_idea_accurate && !a.material_meaning_change;
+  if (assemblyOnly && (!core || grade.cohesion==='weak')) {
+    return review('Check the evidence for the main relationship. '+a.relationship_explanation);
+  }
+  return place('swt',practice.score,raw,content,core,developed,a.relationship_explanation,assemblyOnly);
 }
 function essay(result) {
   if (!result.practiceQuality || result.scoreGate?.status!=='valid' || !result.scores.content || !result.scores.form) return result;

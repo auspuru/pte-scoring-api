@@ -6,24 +6,26 @@
     "public/speaking-practice.js": "08795f26c975f57ff3c2d8025d1ae3d03866b5f24eb0c40f98151d52c24c711d",
     "public/speaking-mock-client.js": "d89bacf9c8e2c84989614a642e7eabbd2a5c92a53260633669a2dd37e27fb7c6",
     "public/swt-feedback.js": "c91bcba6bb37b7986c312e6931d824511e1edad85ea44835741cfddd13c8f896",
-    "content/full-mock/scoring-lock.json": "d032b4ba496ddefab939376bb939e0cd630b45b678444f5cfdc5a9f366029ed1",
+    "content/full-mock/scoring-lock.json": "6d93373d422dd0fee34264cd172a842809c9826eec425d2f4be1c3cdd3c30323",
     "public/practice-writing-workspace.js": "2f851f1b2dfc8ad3b1e650adcebbcd9b1955b7bfadc73d735e9b169622cb02b3",
     "essay-feedback-handler.js": "80a4f6d21411ea08e21bfea7efa7723fcb62ea8695beaf27f6d72aa7447a379d",
     "public/full-mock-client.js": "937501f0d4b34506364c01e2647b7b9c96f9eae8289c0f42767495379e6f3cdc",
     "public/practice-studio.js": "001adcd088e13ce4bbf4cd82b4ee428a5282745fb2da71e419ad2fb677a6ac29",
     "public/student-progress.js": "7e0da4003492249682b6bd95a1917d605f56d804cb22e33d63d41f00e84d3d4c",
     "sst-v14.js": "8a9fce409a8bf32ead3e7970d015fdc8847865bea8ab29a8f433b7baa465e6ea",
-    "swt-practice-v14.js": "795f75fe4017ca535db0819ac53f3f6ab8d2aff3e64f3d15a39ee45898b8f77a",
+    "swt-practice-v14.js": "de1f0e77c7f468cc4592a81fd5d4ae3496f1d1c08dde1486060f9854ad3081ae",
     "essay-practice-quality.js": "a4fea0fadd32edaf507e9a68eba0e535bdc21ea8dbb6241c0a20a2978a53400b",
     "public/writing-lab-report.js": "e54c07f55f203b120a55e84d0ce9d1eae193024088a6a35c7ca7119dbbc23901",
-    "practice-standard.js": "8c07f45351b24702dc73b7f5f29148b9db1eca7353242239d68f7b9f8e52a1c6",
-    "public/practice-studio.css": "546e44462bbe6a9974bd5a0a40cdfddc1cc505cbe34fc305902e1d0eb2522dea"
+    "practice-standard.js": "042295854fded0d0de985b560f49dc4d428cd8faa4379872d8a23d9e13405176",
+    "public/practice-studio.css": "546e44462bbe6a9974bd5a0a40cdfddc1cc505cbe34fc305902e1d0eb2522dea",
+    "swt-practice-history.js": "359801052e0929667666ed33547cf909f985503d22ad4c1d400ead2e712f84b4"
   },
   "writingFunctions": {
     "resultsView": "eeb023e4cac384d75ca3308f2008a5e8939ef7fbd9f0810220a3db51250c307c",
-    "showResults": "937e41f5a98d3382ce18cb26496be935a6851ea65fa788cf2020b444aec9b729",
-    "loadPassage": "037820f7fb6519dbc4b544881c6bdc950932c4b79b258f28f206796da86d7eb9",
-    "writeView": "95e7b5247f5968e95a7d3f4130f33362218053e4373a97f8fa577acad522ef44"
+    "showResults": "6aecfae219e6a2546ca2eea11fd4fe74e016a34f7f8b9a33f897d0a74bd185fb",
+    "loadPassage": "e4d314b55aefa2ade70f2faa4ea5fc8e380d6f6b34a51f8dc29d00880ade0a46",
+    "writeView": "95e7b5247f5968e95a7d3f4130f33362218053e4373a97f8fa577acad522ef44",
+    "saveAttempt": "e9bbfe428bdf090cc07ae1e2e978aa1129b092db30e60ab54443150e5d4a4335"
   },
   "speakingFunctions": {
     "scoreCards": "50cff4d8e00b225d494fb65f8b8e12d64ad793afb733167e79c5c7acd289da57"

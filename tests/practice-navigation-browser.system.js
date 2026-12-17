@@ -379,9 +379,10 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  await show({practice_version:"1.3",item_score_90:67,overall_score:67});
  const scoreText=await page.$eval("#swtResultsScreen .results-hero",e=>e.innerText);
  assert.match(scoreText,/67\s*\/90/);
- assert.doesNotMatch(scoreText,/Reading estimate|Task mark|8 \/ 9/i);
+ assert.doesNotMatch(scoreText,/Reading estimate|Task mark/i);
  await page.waitForFunction(expected=>document.querySelector('#swtResponseExamples .annotated-text')?.textContent===expected,{},corrected);
- assert.doesNotMatch(scoreText,/IPT V|item estimate|Task mark|[0-9] *\/ *9\b/);
+ assert.doesNotMatch(scoreText,/IPT V|item estimate|Task mark/);
+ assert.match(scoreText,/Your raw score 8\/9\b/);
  assert.equal(await page.$eval('#swtResultsScreen .results-hero',e=>e.nextElementSibling.id),'swtComparison');
  assert.equal(await page.$eval('.swt-reference',e=>e.open),false);
  if(desktopPractice){
@@ -413,11 +414,20 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  const reportText=await page.$eval('#swtResultsScreen',e=>e.innerText);
  assert.match(reportText,/20\s*\/90/);
  assert.match(reportText,/grammar and word choice/);
- assert.doesNotMatch(reportText,/6 *\/ *9\b|IPT V|3 points to gain/);
+ assert.match(reportText,/Your raw score 6\/9\b/);
+ assert.doesNotMatch(reportText,/IPT V|3 points to gain/);
  assert.equal(reportText.split('Connect cooling to air quality.').length,2);
  await page.locator('[data-review-source]').click();
  assert.equal(await page.$eval('#annotatedPassage',el=>!!el.getClientRects().length && !!el.closest('#swtComparison')),true);
 
+ const linked={practice_version:'1.4',raw_score:8,trait_scores:{content:3,form:1,grammar:2,vocabulary:2},
+  grammar_details:{grammar_annotations:[]},content_details:{summary_assessment:{relationships_clear:true,synthesis:{quality:'assembly'}}}};
+ await show({...linked,overall_score:null,item_score_90:null,practiceStandard:{status:'review',display:null}});
+ await page.waitForSelector('#swtRetryAssessmentBtn',{visible:true});
+ assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/8\s*\/9\b[\s\S]*estimate needs review/);
+ await show({...linked,overall_score:79,item_score_90:79,practiceStandard:{status:'ready',display:79}});
+ assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/79\s*\/90[\s\S]*Your raw score 8\/9\b/);
+ assert.equal(await page.$eval('#swtRetryAssessmentBtn',e=>e.hidden),true);
  await show({score_provisional:true});assert.equal(await page.$eval('#heroScore',e=>e.textContent),'—');assert.equal(await page.$('[data-review-save]'),null);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:0,form:0,grammar:0,vocabulary:0},form_details:{reason:'Use one complete sentence.'}});assert.match(await page.$eval('#swtReviewForm',e=>e.textContent),/one complete sentence/);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:4,content_max:4,form:1,grammar:2,vocabulary:2},grammar_details:{grammar_annotations:[]},

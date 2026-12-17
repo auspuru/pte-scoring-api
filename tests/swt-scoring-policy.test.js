@@ -74,12 +74,11 @@ async function grade(fixture, semanticJudgment, { passageId, getPassage } = {}) 
     stripHtml: text => text,
     checkKeyPoint: () => ({ present: true }),
     estimateSkillContributions: () => ({}),
-    buildFeedbackCard: () => ({ summary_line: '', improvements: [] }),
     generateVocabSuggestions: () => []
   };
   vm.createContext(context);
   const functions = ['clampNumber', 'roundToTenth', 'countKeyElements', 'coverageToContentScore',
-    'validateForm', 'checkGrammar', 'grammarScoreFromJudgment', 'scoreVocabulary',
+    'validateForm', 'buildFeedbackCard', 'checkGrammar', 'grammarScoreFromJudgment', 'scoreVocabulary',
     'rawToPTEDynamic', 'rawToBandDynamic', 'pteToRaw', 'buildPenaltiesList',
     'detectStrongLocalContradiction', 'judgeContentLocal', 'swtReviewAnnotations'];
   vm.runInContext(functions.map(functionSource).join('\n'), context);
@@ -490,6 +489,7 @@ test('Standalone Luna request carries direct scoring and grounded advice in one 
    assert.equal(input.model,provider.LUNA_MODEL);
    assert.match(input.input[0].content,/Do not convert rubric totals/);
    assert.match(input.input[0].content,/standalone SWT V1.4/);
+   assert.match(input.instructions, /"assembly".*84–88 for practice_percent/);
    assert.ok(input.tools[0].parameters.required.includes('practice_excerpt'));
    return {ok:true,json:async()=>({status:'completed',output:[{type:'function_call',name:input.tools[0].name,
      status:'completed',arguments:JSON.stringify({...raw,practice_percent:74,practice_excerpt:quote,practice_action:'Explain the link.'})}]})};
@@ -508,4 +508,70 @@ test('Practice percentage scales once across the entire 1–90 display range',()
  const grade=n=>verified({practice_percent:n,practice_excerpt:'Some words',practice_action:'Keep this connection.'},'Some words here.',3);
  for(const [n,expected] of [[0,1],[1,1],[5,5],[50,45],[73.8,66],[74,67],[75,68],[90,81],[100,90]])assert.equal(grade(n).score,expected);
  for(const n of [-1,101,NaN,Infinity,null,'74'])assert.equal(grade(n),null);
+});
+
+test('Independent work: the verified survey finding reaches the same score in grading and feedback', async () => {
+  const passage = require('../content/user-swt-predictions-part1').find(p => p.id === 910108);
+  const summary = 'Millions of people work independently, rather than in structured payroll jobs, and it has never been well measured in official statistics; moreover, to better understand the independent workforce the McKinsey Global Institute surveyed some 8,000 respondents across Europe and the United States and found that up to 162 million people engage in some form of independent work; furthermore, independent workers largely fit into four segments: free agents, casual earners, reluctants, and the financially strapped.';
+  const fixture = { summary, passage: passage.text };
+  const { materialiseEvidence } = require('../swt-judgment-service');
+  const { verified } = require('../swt-practice-v14');
+  const { presentation } = require('../public/swt-feedback');
+  const quote = 'up to 162 million people';
+  const action = 'Keep the survey finding and condense the four labels into the reasons people work independently.';
+  const raw = judgment(fixture, { content_score: 3, source: 'openai', scoring_protocol: policy.POLICY_VERSION,
+    summary_assessment: {
+      main_idea_span: [1,21], main_idea_accurate: true, supporting_spans: [[23,57]],
+      relationships_clear: true, material_meaning_change: false, missing_dependencies: [],
+      conclusion_status: 'captured', synthesis_quality: 'assembly', synthesis_span: [59,74],
+      relationship_explanation: 'The survey shows how widespread the work is. The final clause repeats the list of labels.'
+    } });
+  for (const [percent, expected] of [[71,null],[78,null],[79,75],[84,76],[88,79],[90,81]]) {
+    const assessment = materialiseEvidence(raw, summary, passage.text);
+    assessment.practice = verified({practice_percent:percent, practice_excerpt:quote, practice_action:action}, summary, 3);
+    const result = await grade(fixture, assessment, {passageId:passage.id, getPassage:async () => passage});
+    assert.equal(result.word_count, 74);
+    assert.equal(result.score_provisional, false);
+    assert.equal(result.trait_scores.content, 3);
+    assert.equal(result.raw_score, 8);
+    assert.equal(result.content_details.summary_assessment.synthesis.quality, 'assembly');
+    assert.equal(result.content_details.practice_action, action);
+    assert.equal(result.practiceStandard.status, expected == null ? 'review' : 'ready');
+    assert.equal(result.practiceStandard.display, expected);
+    assert.equal(result.item_score_90, expected);
+    assert.equal(result.overall_score, expected);
+    assert.equal(result.feedback_card.verdict.pte, expected);
+    assert.equal(presentation(result).score, expected);
+    assert.equal(result.penalties_applied.some(p => p.type === 'content_gate'), false);
+    if (expected == null) {
+      assert.equal(result.practice_percent, null);
+      assert.equal(result.band, null);
+    } else {
+      assert.equal(Math.round(result.practice_percent * 0.9), expected);
+    }
+  }
+});
+
+test('An SWT save belongs to the signed-in learner and returns the recorded timestamp', async t => {
+  const f = await require('./helpers/auth-server').fixture(t);
+  const username = 'summary-test';
+  const registration = await f.request('/api/test/seed-account', {
+    username, email:'summary@example.test', password:'Synthetic-pass-123'
+  });
+  const token = registration.body.token;
+  assert.ok(token);
+  const { passages } = (await f.request('/api/passages')).body;
+  const passage = passages.find(p => p.id === 910108) || passages[0];
+  const payload = { type:'swt', passageId:passage.id, prompt:passage.text,
+    text:'Researchers surveyed workers to estimate how many people earn income independently.' };
+  const submit = userId => f.request('/api/grade', {...payload,userId}, token);
+  assert.equal((await submit('other-user')).status, 403);
+  const response = await submit(username);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.saved, true);
+  assert.ok(Number.isFinite(Date.parse(response.body.saved_at)));
+  const profile = (await f.request('/api/sync/'+username,undefined,token)).body.data;
+  assert.equal(profile.stats.totalAttempts, 1);
+  assert.equal(profile.history[passage.id][0].timestamp, response.body.saved_at);
+  assert.equal(profile.history[passage.id][0].text, payload.text);
 });

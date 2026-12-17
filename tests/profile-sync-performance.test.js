@@ -30,7 +30,7 @@ function database(initial, conflict) {
     }
     throw Error('Unexpected query: ' + sql);
   };
-  const ctx = { AccountProgress: P, canonicalUserId: sync.canonicalUserId, mergeDeleted: sync.mergeDeleted,
+  const ctx = { SwtHistory: require('../swt-practice-history'), AccountProgress: P, canonicalUserId: sync.canonicalUserId, mergeDeleted: sync.mergeDeleted,
     mergeHistory: sync.mergeHistory, console: { info() {} }, pgPool: { query,
       connect: async () => ({ query, release: () => released++ }) } };
   vm.createContext(ctx);
@@ -109,4 +109,19 @@ test('conditional reads omit unchanged JSON and expose a changed revision on the
   await db.store.setUserData('student', { essayDraft: { essayText: 'Changed', updatedAt: 20 } }, { compact: true });
   const changed = await db.store.getUserData('student', { conditional: true, version: first.version });
   assert.equal(changed.version, '2'); assert.equal(changed.data.essayDraft.essayText, 'Changed');
+});
+
+test('Postgres sync counts reviews and provisional attempts but averages only confirmed SWT estimates', async () => {
+  for (const compact of [true,false]) {
+    const db = database(profile());
+    const history = {2:[
+      {timestamp:2,overall_score:null,practiceStandard:{status:'review'}},
+      {timestamp:3,overall_score:50,score_provisional:true}
+    ]};
+    const result = await db.store.setUserData('student',{history},{compact});
+    assert.equal(result.attemptCount,3);
+    assert.deepEqual(db.data().stats,{totalAttempts:3,averageScore:78});
+    await db.store.setUserData('student',{history:{3:[{timestamp:4,overall_score:0}]}},{compact});
+    assert.deepEqual(db.data().stats,{totalAttempts:4,averageScore:39});
+  }
 });

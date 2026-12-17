@@ -37,6 +37,8 @@ test('Standalone direction anchors leave Content and the verified percentage ind
   const request = practice.prepare(format.request('A passage', 'test', {checkSentence:true}));
   assert.match(request.system, /reversed outcome/);
   assert.match(request.system, /qualitative comparison/);
+  assert.match(request.system, /"assembly".*84–88 for practice_percent/);
+  assert.match(request.system, /missing central links/);
   assert.equal(format.request('A passage','test').system,undefined);
   const answer = 'This answer expresses the comparison.';
   for (const content of [3,4]) {
