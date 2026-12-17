@@ -2,8 +2,8 @@
    The task controllers retain ownership of drafts, scoring, audio and navigation. */
 (() => {
   'use strict';
-  let setting;
-  try { setting = localStorage.getItem('ipt.practice.desktop'); } catch { return; }
+  let setting = 'all';
+  try { setting = localStorage.getItem('ipt.practice.desktop') ?? 'all'; } catch { /* Storage is optional. */ }
   if (!setting || !window.PracticeCatalogue) return;
   const selected = new Set(setting.split(',').map(s => s.trim()));
   const panes = new Map();

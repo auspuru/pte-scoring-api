@@ -21,9 +21,6 @@ test('Desktop practice opens and returns from all 16 non-reading tasks without g
     if (r.method()==='POST' && /\/(grade|score|submit)(\/|$)/.test(url.pathname)) grades.push(url.pathname);
     return url.origin===f.base ? r.continue() : r.abort();
   });
-  await page.evaluateOnNewDocument(()=>{
-    localStorage.setItem('ipt.practice.desktop','all');
-  });
   await page.goto(f.base,{waitUntil:'domcontentloaded'});
   await page.locator('#loginUsername').fill(username);
   await page.locator('#loginPassword').fill(password);
@@ -95,7 +92,7 @@ test('Desktop practice opens and returns from all 16 non-reading tasks without g
   assert.deepEqual(grades,[]);
 });
 
-test('Desktop rollout is opt-in and late fullscreen cannot reopen a dismissed practice session',async t=>{
+test('Desktop rollout supports opt-out and late fullscreen cannot reopen a dismissed practice session',async t=>{
   const browser=await puppeteer.launch({headless:true,executablePath:process.env.FULL_MOCK_TEST_CHROME_PATH||undefined});
   t.after(()=>browser.close());
   const page=await browser.newPage();
@@ -105,6 +102,7 @@ test('Desktop rollout is opt-in and late fullscreen cannot reopen a dismissed pr
   await page.goto('http://localhost/');
   await page.evaluate(groups=>{window.PracticeCatalogue={groups};},groups);
   const install=()=>page.addScriptTag({path:require.resolve('../public/desktop-practice.js')});
+  await page.evaluate(()=>localStorage.setItem('ipt.practice.desktop','off'));
   await install();
   assert.equal(await page.$('[data-practice-desktop]'),null);
   await page.evaluate(()=>{

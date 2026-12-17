@@ -130,8 +130,8 @@
     function desktopLayout(task) {
       if (kind !== 'full' || !task) return '';
       try {
-        if (env.localStorage.getItem('ipt.mock.desktop') !== 'on') return '';
-      } catch { return ''; }
+        if (env.localStorage?.getItem('ipt.mock.desktop') === 'off') return '';
+      } catch { /* Storage is optional. */ }
       const progress = Math.min(100, Math.max(0, (attempt?.index || 0) * 100 / (attempt?.scoredQuestionCount || 1)));
       return ' data-mock-layout="' + esc(task) + '" style="--mock-progress:' + progress + '%"';
     }

@@ -1,16 +1,16 @@
-# Desktop practice pilot
+# Desktop practice layouts
 
-This is off by default. Use a local test account and finish any open attempt before reloading. In the browser console on the test origin, run:
-
-```js
-localStorage.setItem('ipt.practice.desktop', 'all')
-location.reload()
-```
-
-For a smaller trial replace `all` with comma-separated catalogue routes such as `swt,speaking-di,dictation`. This setting persists across users of the same browser profile and origin. To disable it between attempts:
+This is on by default. Use a local test account and finish any open attempt before reloading. In the browser console on the test origin, run:
 
 ```js
 localStorage.removeItem('ipt.practice.desktop')
+location.reload()
+```
+
+To limit the layout, set `ipt.practice.desktop` to comma-separated catalogue routes such as `swt,speaking-di,dictation`. This setting persists across users of the same browser profile and origin. To disable it between attempts:
+
+```js
+localStorage.setItem('ipt.practice.desktop', 'off')
 location.reload()
 ```
 
@@ -20,13 +20,13 @@ The pilot targets individual speaking, writing and listening practice at 1024 CS
 
 Run `node --test tests/desktop-practice.system.js` for task navigation, scope and fullscreen fallback checks. Set `IPT_TEST_DESKTOP=1` for enhanced-layout cases in the practice navigation browser suite. Use desktop name filters when testing desktop only.
 
-Before wider rollout, verify real microphone capture, playback and waveform seeking, older saved results, and fullscreen exit on supported browsers. Compare scores and saved answers before and after toggling the pilot. Keep the pilot disabled if any task loses its existing controls or feedback.
+For desktop regression testing, verify real microphone capture, playback and waveform seeking, older saved results, and fullscreen exit on supported browsers. Compare scores and saved answers before and after toggling the pilot. Keep the pilot disabled if any task loses its existing controls or feedback.
 
 ## Full mock desktop layout
 
 The full mock has a separate switch. On a local test origin between attempts run
-`localStorage.setItem('ipt.mock.desktop', 'on')` and reload. Remove that key
-and reload to disable. The layout applies from 1024 CSS pixels to equipment
+`localStorage.setItem('ipt.mock.desktop', 'off')` and reload. Remove that key
+and reload to restore the default layout. The layout applies from 1024 CSS pixels to equipment
 setup, non-reading section introductions, personal introduction, speaking,
 writing and listening questions. Reading, standalone listening mocks, the
 submitted report and the exam guard keep their existing presentation.

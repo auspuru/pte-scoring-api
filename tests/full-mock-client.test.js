@@ -606,11 +606,11 @@ test('Listening history refreshes submitted scores read-only and stops once publ
   assert.equal(reads.length,3);
 });
 
-test('Desktop layout requires opt-in and leaves reading questions alone', async t => {
-  for (const [type, enabled, expected] of [['swt',false,null],['di',true,'di'],['dropdown',true,null],['wfd',true,'wfd']]) {
+test('Desktop layout defaults on, supports opt-out and leaves reading questions alone', async t => {
+  for (const [type, enabled, expected] of [['swt',false,null],['swt',true,'swt'],['di',true,'di'],['dropdown',true,null],['wfd',true,'wfd']]) {
     const h = await fixture(t,type);
     h.env.localStorage = storage();
-    if (enabled) h.env.localStorage.setItem('ipt.mock.desktop','on');
+    if (!enabled) h.env.localStorage.setItem('ipt.mock.desktop','off');
     await h.resume();
     assert.equal(h.document.querySelector('.fm-shell').getAttribute('data-mock-layout'),expected);
   }
