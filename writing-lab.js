@@ -162,9 +162,21 @@ function reviewedResults(attempt) {
     })
     : attempt.kind === 'mock' ? attempt.results.map((result,index)=>report.needsReview(result,attempt.questions[index])?null:result) : attempt.results;
 }
+// Decorate only the response projection, never the durable assessment.
+function coached(a,index,result) {
+  if (process.env.IPT_WRITING_COACH!=='1' || a.status!=='submitted' || !result ||
+      result.sstCoveragePending || (a.kind==='mock' && a.module==='listening')) return result;
+  try {
+    const cards=require('./writing-coach-cards').cardsFor(a.questions[index],a.answers[index],result);
+    if (cards.length) return {...result,coachCards:cards};
+  } catch {
+    console.warn('[writing-coach] Feedback held, returning saved result');
+  }
+  return result;
+}
 function present(a) {
   const {assessmentRecovery,sstReassessment,sstReassessmentHistory,...visible}=a;
-  const results = a.status === 'submitted' ? reviewedResults(a) : a.questions.map(() => null);
+  const results = a.status === 'submitted' ? (reviewedResults(a) || []).map((r,i)=>coached(a,i,r)) : a.questions.map(() => null);
   const result = { ...visible, results, serverNow: Date.now(), report: a.status === 'submitted' ? report.summarize(a.questions, results, a) : null };
   const feedback = sstPracticeFeedback(a);
   if (feedback) {
@@ -188,6 +200,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   approvedAudio.install(app);
   const router = express.Router(), store = createStore(pool, directory), pending = new Map();
   randomPractice.install(app,{writingStore:store,verifyToken,getAccount,speakingAllowed,pool});
+  const shadow = require('./writing-shadow-runner').configuredRunner(directory);
   const reviewer = overall.createReviewer({ store, callModel:overallGrader, now });
   const retryableSwt = (result,question) => !!(swtGrader && question?.type === 'swt' && result
     && (result.score_provisional === true || result.needs_semantic_review === true));
@@ -282,6 +295,15 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           }
           if(scoresReady)void reviewer.ensure(uid,updated).catch(()=>{});
           resolve(updated.results[index]);
+          if (scoresReady && shadow && updated.module==='writing' && updated.kind==='mock') {
+            try {
+              const paper=allMocks.find(m=>m.id===updated.testId);
+              if (paper && paper.questions.length===updated.questions.length &&
+                  paper.questions.every((q,i)=>q.type===updated.questions[i].type && q.id===updated.questions[i].id))
+                shadow.enqueue(uid,updated);
+            }
+            catch { console.warn('[writing-shadow] Submission held'); }
+          }
         } catch (error) {
           if (a.kind === 'sst' && receipt) {
             const failure = require('./mock-recovery-policy').failure(error);
@@ -358,6 +380,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         const questions=m.questions.filter(q=>q.type===type);
         return questions.length ? [{type,label,count:questions.length,minutes:questions[0].minutes,shared:!!questions[0].timeGroup}] : [];
       }) })) })));
+  router.get('/coaching', (_req,res) => res.set('Cache-Control','no-store').json({enabled:process.env.IPT_WRITING_COACH==='1'}));
   router.get('/session', route(async(req,res) => { res.set('Cache-Control','no-store'); res.json({ username:await identify(req) }); }));
   router.use(async(req,res,next) => {
     try {
@@ -525,7 +548,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     const index=Number(req.params.index);
     if(a.status !== 'submitted') throw bad('Finish the attempt before viewing scores.',409);
     if(!Number.isInteger(index) || !a.questions[index]) throw bad('Question not found.',404);
-    if(a.results[index] && (a.results[index].sstCoveragePending || !retryableResult(a.results[index],a.questions[index],a))) return res.json(reviewedResults(a)[index]);
+    if(a.results[index] && (a.results[index].sstCoveragePending || !retryableResult(a.results[index],a.questions[index],a))) return res.json(coached(a,index,reviewedResults(a)[index]));
     if (a.kind === 'sst') {
       // Older clients assign any successful response directly to the result card.
       // Keep its feedback fields and leave the overall mark absent.
@@ -543,8 +566,25 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     }
     const result=await assess(req.labUser,a,index);
     if(persistent(a)&&retryableResult(result,a.questions[index],a))throw bad('Assessment is continuing in the background.',503);
-    res.json(result);
+    res.json(coached(a,index,result));
   }));
+  // Draft checks are voluntary, private and never published to practice history.
+  const draftsInFlight=new Set();
+  router.post('/attempts/:id/rewrite/:index',
+    rateLimit({windowMs:600000,max:8,keyGenerator:req=>req.labUser,standardHeaders:true,legacyHeaders:false}),
+    route(async(req,res)=>{
+      if(process.env.IPT_WRITING_COACH!=='1')throw bad('Draft checks are disabled.',404);
+      const uid=req.labUser;
+      if(draftsInFlight.has(uid))throw bad('A draft check is already running.',409);
+      draftsInFlight.add(uid);
+      try {
+        const a=await store.get(uid,req.params.id);
+        const graders=a?.kind==='mock' && mockGraders ? {...mockGraders,callModel} : {callModel,swtGrader,essayGrader};
+        const submitted=a?.status==='submitted' ? {...a,results:reviewedResults(a)} : null;
+        const draft=await require('./writing-rewrite').reviewDraft(submitted,Number(req.params.index),req.body?.draft,graders);
+        res.set('Cache-Control','no-store').json(draft);
+      } finally { draftsInFlight.delete(uid); }
+    }));
   router.post('/attempts/:id/overall-feedback', route(async(req,res) => {
     const a = await store.get(req.labUser,req.params.id);
     if (!a) throw bad('Attempt not found.',404);

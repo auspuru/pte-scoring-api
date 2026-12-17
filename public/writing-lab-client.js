@@ -388,6 +388,57 @@
     window.PortalQuestionNavigation?.update({question:testId,feedback:true,context:practiceContext});
     window.PracticeStudio.focusQuestion(root);
   }
+  // Keep only the immediate practice comparison, in memory for this session.
+  let previousPractice = null;
+  function coaching(q,i) {
+    if(attempt.status!=='submitted' || (attempt.kind==='mock' && attempt.module==='listening') ||
+       !['swt','essay','sst','wfd'].includes(q.type)) return '';
+    const r=attempt.results[i], answer=attempt.answers[i]||'';
+    const labels={strength:'Keep doing this',issue:'Correction',development:'Develop this idea',optional:'Optional refinement'};
+    const cards=Array.isArray(r?.coachCards) && !report.needsReview(r,q) ? r.coachCards : [];
+    const notes=cards.filter(c=>c && Object.hasOwn(labels,c.kind) && typeof c.why==='string' && c.why.trim()
+      && (!c.quote || answer.includes(c.quote))).map(c=>{
+      const line=(label,value)=>typeof value==='string' && value.trim()?'<p><b>'+label+'</b> '+esc(value)+'</p>':'';
+      return '<section class="lab-coach-note"><h4>'+labels[c.kind]+'</h4>'+
+        (c.quote?'<blockquote>'+esc(c.quote)+'</blockquote>':'')+line('Source',c.source)+
+        '<p>'+esc(c.why)+'</p>'+line('Suggested change',c.revision)+line('Try this',c.drill)+'</section>';
+    }).join('');
+    const prior=previousPractice;
+    const comparison=notes && prior && prior.user===username && prior.next===attempt.id && prior.testId===attempt.testId &&
+      attempt.kind===q.type && i===0 ? '<details open><summary>Compare your attempts</summary>'+
+      '<h4>Previous response</h4><div class="response">'+esc(prior.answer)+'</div>'+
+      '<h4>Latest response</h4><div class="response">'+esc(answer)+'</div></details>' : '';
+    if(!notes&&!comparison)return '';
+    return '<section class="lab-coach">'+comparison+(notes?'<h3>Coaching for your response</h3>'+notes+
+      '<details><summary>Practise a rewrite</summary><p>Check a new version without changing your saved result. Drafts are not saved to history.</p>'+
+      '<div class="response">'+esc(answer)+'</div><label>Your rewrite<textarea data-coach-draft="'+esc(attempt.id)+'-'+i+'" rows="5" autocomplete="off">'+esc(answer)+'</textarea></label>'+
+      '<button type="button" class="secondary" data-check-draft="'+i+'">Check my rewrite</button><div role="status" data-draft-feedback></div></details>':'')+'</section>';
+  }
+  async function checkDraft(button) {
+    const id=attempt?.id, index=Number(button.dataset.checkDraft);
+    const box=button.closest('details'), editor=box.querySelector('textarea');
+    const draft=editor.value, status=box.querySelector('[data-draft-feedback]');
+    if(!draft.trim() || draft.trim()===(attempt.answers[index]||'').trim()){
+      status.textContent='Edit your answer before checking it.';return;
+    }
+    status.textContent='Checking the revised response…';
+    button.disabled=true;
+    try {
+      const result=await api('/attempts/'+encodeURIComponent(id)+'/rewrite/'+index,{draft});
+      if(attempt?.id!==id || !button.isConnected)return;
+      if(editor.value!==draft){status.textContent='Your text changed. Check the latest version.';return;}
+      const change=result.changes.map(x=>x.trait+' '+x.from+' → '+x.to);
+      const tips=result.cards.flatMap(c=>[c.quote?'“'+c.quote+'”':'',c.why,c.revision,c.drill]).filter(Boolean);
+      status.textContent=['Original '+result.before+'/'+result.maximum+' · Practice rewrite '+result.after+'/'+result.maximum,
+        ...change,...tips].join('\n');
+      editor.oninput=()=>{status.textContent='';};
+    } catch(error) {status.textContent=error.message;}
+    finally {button.disabled=false;}
+  }
+  function withCoaching(html,q,i) {
+    const notes=coaching(q,i);
+    return notes ? html.replace(/<\/article>\s*$/,()=>notes+'</article>') : html;
+  }
   async function reattempt(testId,button,serial=++navigationSerial) {
     if(!username || !testId) return;
     if(openIntegratedListening(testId))return;
@@ -395,9 +446,12 @@
     button.disabled=true;
     try {
       writeDraft();stopAudio();await saveAnswer(false);await saving;if(saveConflict||serial!==navigationSerial||!workspaceVisible){button.disabled=false;return;}
+      const prior=attempt?.status==='submitted' && attempt.testId===testId && attempt.questions.length===1
+        ? {user:username,testId,answer:attempt.answers[0]||''} : null;
       // A new UUID keeps the completed attempt and its feedback in My attempts.
       const value=await api('/attempts',{id:crypto.randomUUID(),testId,...(studio?{...practiceSettings(),responseClock:true}:{})});
       if(serial!==navigationSerial || !workspaceVisible) return;
+      previousPractice=prior ? {...prior,next:value.id} : null;
       setAttempt(value);
       showAttempt();
     } catch(e) { if(serial===navigationSerial && workspaceVisible) {notify(e.message);button.disabled=false;} }
@@ -919,14 +973,32 @@
     const outcome=result?.improvements?.[0]||attempt.completed[0]?.reason;
     const card=q.type==='sst'?sstReviewCard(q,0,true):'<article class="review-card" id="review-0"><h3>Feedback</h3>'+(outcome?'<p>'+esc(outcome)+'</p>':'')+detail+'<h3>Your response</h3><div class="response">'+esc(answer||'No answer submitted.')+'</div><h3>Correct answer</h3><div class="response sample">'+esc(reference||'Reference answer unavailable.')+'</div>'+transcript+'</article>';
     const retry=!summary.complete&&q.type!=='sst'?'<button class="secondary" id="retry-practice-mark">Retry assessment</button>':'';
-    const content='<section class="results">'+heading+original+scores+card+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
+    const content='<section class="results">'+heading+original+scores+withCoaching(card,q,0)+'<p id="scoring-status" class="scoring-status" role="status"></p>'+retry+'</section>';
     setListeningStyle(true);setRegionLabel(attempt.kind,true);
     root.innerHTML=studioWrap(practiceNavigation()+content+practiceHistory(),q.type);
     questionChanged();
     document.getElementById('retry-practice-mark')?.addEventListener('click',scoreRemaining);
     if(!summary.complete||result?.sstCoveragePending)watchPracticeAssessment();
   }
+  // Score polling may repaint a completed item while another item is pending.
   function renderResults() {
+    const drafts=new Map();
+    for(const el of root.querySelectorAll?.('[data-coach-draft]')||[]) {
+      drafts.set(el.dataset.coachDraft,{element:el,
+        focused:document.activeElement===el,start:el.selectionStart,end:el.selectionEnd});
+    }
+    paintResults();
+    if(!drafts.size)return;
+    for(const el of root.querySelectorAll('[data-coach-draft]')) {
+      const saved=drafts.get(el.dataset.coachDraft);
+      if(!saved)continue;
+      // Move the original controls so pending requests keep their target.
+      const editor=saved.element;
+      el.closest('details').replaceWith(editor.closest('details'));
+      if(saved.focused){editor.focus({preventScroll:true});editor.setSelectionRange(saved.start,saved.end);}
+    }
+  }
+  function paintResults() {
     setMockMode(false);
     shell.classList.remove('exam-mode'); clearInterval(timer);
     if(studio&&isPractice(attempt)&&attempt.questions.length===1)return renderPracticeResults();
@@ -1058,6 +1130,9 @@
       (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+(sharedHeading?details:'')+'</article>';
   }
   function renderReviewCard(q,i) {
+    return withCoaching(reviewBody(q,i),q,i);
+  }
+  function reviewBody(q,i) {
     if (q.type==='sst' && window.SstFeedback?.render) return sstReviewCard(q,i);
     if (attempt.kind !== 'mock' || q.type !== 'swt' || !window.SwtMockFeedback) return reviewCard(q,i);
     const r = attempt.results[i], answer = attempt.answers[i] || '', key = 'writing-' + i;
@@ -1221,7 +1296,7 @@
     },
     leave:suspend,
     reset() {
-      suspend();clearInterval(timer);clearTimeout(saveTimer);clearTimeout(overallTimer);catalog=null;username=null;attempt=null;emptyFeedback=null;listeningTimed=false;listeningHistory=[];historyLoaded=false;historyRead=null;historyScope='';practiceContext=null;focusedQuestion='';studioSearch='';studioFilter='all';requestedView='mocks';view='mocks';handledRequest=null;pendingRequest=null;setRegionLabel(null);
+      suspend();clearInterval(timer);clearTimeout(saveTimer);clearTimeout(overallTimer);catalog=null;username=null;attempt=null;previousPractice=null;emptyFeedback=null;listeningTimed=false;listeningHistory=[];historyLoaded=false;historyRead=null;historyScope='';practiceContext=null;focusedQuestion='';studioSearch='';studioFilter='all';requestedView='mocks';view='mocks';handledRequest=null;pendingRequest=null;setRegionLabel(null);
       shell.classList.remove('exam-mode');
       if(inPortal) root.innerHTML='<p class="loading" role="status">Open a Writing or Listening task to begin.</p>';
     }
@@ -1234,6 +1309,7 @@
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.disabled)return;
+    if(b.dataset.checkDraft!==undefined)return checkDraft(b);
     if(b.dataset.mockPause!==undefined)return pauseMock(b);
     if(b.dataset.mockUnpause!==undefined)return unpauseMock(b);
     if(b.dataset.listeningType){studioSearch='';studioFilter='all';writeDraft();await saveAnswer(false);if(saveConflict)return;stopAudio();return returnToPortal(b.dataset.listeningRoute);}

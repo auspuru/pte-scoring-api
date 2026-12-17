@@ -34,7 +34,8 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
         durableEssay:true,totalTimeoutMs:PRACTICE_ESSAY_TIMEOUT_MS});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
-      res.json(essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || ''));
+      const output=essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || '');
+      res.json(require('./practice-writing-coach').withEssayCoach(question,essay,output));
     } catch(error) {
       onError(error);
       if(['ESSAY_ASSESSMENT_TIMEOUT','ESSAY_CALL_BUDGET'].includes(error.code)) return res.status(503).json({code:error.code,retryable:false,error:'The assessment took too long to verify. Your writing is safe; please try again shortly.'});
