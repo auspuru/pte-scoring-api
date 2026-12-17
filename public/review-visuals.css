@@ -1,0 +1,169 @@
+@property --review-progress {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ipt-review-fill {
+  from { --review-progress: 0deg; }
+  to { --review-progress: var(--review-fill); }
+}
+@media screen and (min-width:1024px) {
+  body [data-review-arc] {
+    --ring: 86px;
+    position: relative;
+    box-sizing: border-box;
+    font-variant-numeric: tabular-nums;
+  }
+  body [data-review-arc]::before {
+    content: "";
+    width: var(--ring);
+    height: var(--ring);
+    display: block;
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(#087c69 var(--review-fill), #dcece8 0);
+    mask: radial-gradient(closest-side,transparent calc(100% - 6px),black calc(100% - 5px));
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%,-50%);
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    @supports (animation-timeline: auto) {
+      body [data-review-arc]::before {
+        background: conic-gradient(#087c69 var(--review-progress), #dcece8 0);
+        animation: ipt-review-fill 2.4s cubic-bezier(.25,.7,.2,1) both;
+      }
+    }
+  }
+  body #swtPane #swtResultsScreen .results-hero {
+    grid-template-columns: 176px minmax(0,1fr) !important;
+    padding: 18px 26px !important;
+    gap: 6px 24px !important;
+    background: linear-gradient(100deg,#edf8f4,white 65%) !important;
+    border:1px solid #c6dfd9;
+    box-shadow:none;
+  }
+  body #swtPane #swtResultsScreen #swtReadingEstimate {
+    display:grid; justify-items:center; align-content:center; gap:5px;
+    background:transparent!important; color:#184c43!important;
+    padding:0 10px!important; border-right:1px solid #caddd7; border-radius:0;
+    grid-row:1 / span 2;
+  }
+  body #swtPane #swtResultsScreen #swtReadingEstimate small { color:#43635f }
+  body #swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value[data-review-arc],
+  body #speaking-score-cards .speaking-metric-value[data-review-arc],
+  body .sm-review-score-strip strong[data-review-arc],
+  body .sst-score-strip dd[data-review-arc] {
+    display:inline-flex; align-items:baseline; justify-content:center;
+    width:var(--ring);height:var(--ring);padding:0;margin:4px auto;
+    line-height:var(--ring);color:#17473f;font-size:15px;
+  }
+  body #swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value[data-review-arc] {
+    --ring:104px; align-items:center; gap:2px; flex-wrap:nowrap; background-image:none!important;
+  }
+  body #swtPane #swtResultsScreen #swtReadingEstimate .swt-writing-value strong {
+    font-size:28px!important;color:#113e36!important;line-height:1!important;
+  }
+  body #speaking-score-cards .speaking-metric-value[data-review-arc] {
+    --ring:100px; align-items:center; gap:2px; flex-wrap:nowrap; background-image:none!important;
+  }
+  body #speaking-score-cards .speaking-metric-value[data-review-arc] strong {font-size:22px}
+  body #speaking-score-cards .speaking-metric-value[data-review-arc] span {font-size:13px}
+  #speaking-score-cards .speaking-metric:has([data-review-arc]) {
+    background:linear-gradient(140deg,#f0faf6,white);
+    text-align:center; align-items:center; border:1px solid #cfe4dd;
+  }
+  body .ipr-score-heading .ipr-overall[data-review-arc] {
+    --ring:144px; width:148px;min-height:148px;background:transparent;
+    color:#113e36;gap:2px;padding:20px;
+  }
+  body .ipr-overall[data-review-arc] :is(span,small){color:#395e57;font-size:12px;line-height:1.2}
+  body .ipr-overall[data-review-arc] strong{font-size:30px;line-height:1.1}
+  body .ipr-score-report .ipr-score-heading {background:linear-gradient(110deg,#f0f9f6,#fff);padding:16px 24px;border-radius:14px}
+  body .ipr-traits .ipr-trait[data-review-arc],
+  body .practice-feedback-outcome strong[data-review-arc] {
+    --ring:38px; padding-inline-start:54px;min-height:48px;align-content:center;
+  }
+  body .ipr-trait[data-review-arc]::before, body .practice-feedback-outcome strong[data-review-arc]::before {left:27px}
+  body :is(.practice-results,.results) .practice-feedback-scores:has([data-review-arc]) {
+    display:flex;align-items:center;gap:20px;background:#edf8f4;border:1px solid #c6dfd9;
+    padding:14px 20px;border-radius:14px;box-shadow:none;
+  }
+  body .practice-feedback-scores:has([data-review-arc]) h3 {margin:0}
+  body .practice-feedback-outcome strong[data-review-arc] {display:flex;align-items:center;color:#14493e;font-size:19px}
+  body #swtPane #swtResultsScreen #swtComparison:has(> .swt-result-passage) {
+    display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+    align-items:start;gap:16px 24px;padding:22px;
+  }
+  body #swtPane #swtResultsScreen #swtComparison > .swt-section-heading {grid-column:1/-1}
+  body #swtPane #swtResultsScreen #swtComparison > .swt-result-passage {
+    border:0;box-shadow:none;border-right:1px solid #d4e5e0;padding:0 22px 0 0;
+  }
+  body #swtPane #swtComparison .annotated-text {font:16px/1.55 system-ui!important;max-height:none;overflow:visible}
+  body #swtPane #swtComparison .sbs-toggle {padding:4px;background:#eaf4f0;border-radius:10px}
+  body .swt-submitted-review .swt-submitted-columns {gap:16px}
+  body .swt-submitted-review .swt-submitted-card {border:1px solid #cfe4dd;background:#f7fbf9;padding:18px}
+  body .ipr-question-card .review-top, body .ipr-question-card > header:first-child {
+    background:#eef7f4;color:#173d36;border-bottom:1px solid #c7ddd6;padding:16px 20px;
+  }
+  body #swtPane #swtResultsScreen #swtComparison > .practice-feedback-question {
+    box-shadow:none!important; padding:0 20px 0 0!important; border-radius:0;
+  }
+  body #swtPane #swtResultsScreen #swtComparison .annotated-text {
+    line-height:1.55!important; white-space:pre-line;
+  }
+  body #swtPane #swtResultsScreen #swtComparison .sbs-toggle [aria-selected="true"] {
+    color:#fff!important;background:#155f53!important;
+  }
+  body :is(.practice-results,.results) > .practice-feedback-question,
+  body .speaking-result-card, body .practice-results .essay-score-breakdown {
+    border:1px solid #d1e3dd;border-radius:14px;box-shadow:none;
+    padding:18px 22px;
+  }
+  body :is(.practice-results,.results) > .practice-feedback-question :is(h2,h3),
+  body .speaking-result-card h3,body .practice-results .essay-score-breakdown h3 {
+    color:#14584e;font-size:18px;letter-spacing:-.02em;
+  }
+  body .practice-results .essay-score-table th {background:#eaf5f1;color:#164b45}
+  body .practice-results .essay-score-table td {padding:12px 14px}
+  body .ipr-score-report {border:1px solid #c9e1da;border-radius:18px;box-shadow:none}
+  body .ipr-skill-grid .ipr-skill {padding-block:12px;border-radius:14px;background:#f7faf9}
+  /* Keep existing timed controls and recorder nodes in place. */
+  #fullMockPane .fm-shell[data-mock-layout] .fm-exam-header,
+  #writingLabScreen .exam:has([data-mock-pause]) .exam-header,
+  #speakingMockPane .sm-exam-header {
+    background:#fff;border-bottom:1px solid #b9dad2;padding-block:9px;
+  }
+  #fullMockPane .fm-shell[data-mock-layout] .fm-exam-header .fm-timer,
+  #speakingMockPane .sm-exam-header .sm-timer {
+    font-variant-numeric:tabular-nums;color:#114f46;
+  }
+  #fullMockPane .fm-shell[data-mock-layout] .fm-instruction {
+    font:italic 600 15px/1.45 Arial,sans-serif;margin-block:0 12px;
+  }
+  #fullMockPane .fm-shell[data-mock-layout] .fm-record-status,
+  #speakingMockPane .sm-exam .sm-record-panel {
+    background:#f3f9f7; border:1px solid #b8d7ce; border-radius:10px;
+    color:#124e45;
+  }
+  #fullMockPane .fm-shell[data-mock-layout] .fm-exam-footer,
+  #speakingMockPane .sm-exam .sm-exam-footer,
+  #writingLabScreen .exam:has([data-mock-pause]) .exam-footer {
+    background:white;border-top:1px solid #c8ded8;box-shadow:none;
+  }
+}
+@property --review-skill {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@keyframes ipt-skill-fill {
+  from { --review-skill: 0%; }
+  to { --review-skill: var(--ipr-fill); }
+}
+@media screen and (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+  body .ipr-skill .ipr-ring {
+    background:conic-gradient(var(--ipr-color) var(--review-skill),#edf1f5 0);
+    animation:ipt-skill-fill 2.4s ease-out both;
+  }
+}
