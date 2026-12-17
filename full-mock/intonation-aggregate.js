@@ -1,8 +1,9 @@
 'use strict';
-const VERSION='holistic-delivery-v8-3d';
+const VERSION='holistic-delivery-v9-4d';
+const V3D='holistic-delivery-v8-3d';
 const V3C='holistic-delivery-v7-3c';
 const V3B='holistic-delivery-v6-3b';
-const usesCap=policy=>policy===VERSION||policy===V3C||policy===V3B;
+const usesCap=policy=>policy===VERSION||policy===V3D||policy===V3C||policy===V3B;
 const PREVIOUS='holistic-delivery-v5-2b';
 const usesPhonemes=policy=>usesCap(policy)||policy===PREVIOUS;
 const isHolistic=policy=>usesPhonemes(policy)||policy==='holistic-delivery-v3'||policy==='holistic-delivery-v2';
@@ -85,8 +86,8 @@ function calibrate(reviews,policy) {
 // emphasis so a short phrase cannot outweigh an entire long answer.
 // Complete speaking mocks only. Inputs are native content marks and saved
 // word measurements, never the combined task totals shown in a report.
-function mockCredit(rows,base){
-  if(!Array.isArray(rows)||base<=55||base>=90)return 0;
+function mockCredit(rows,base,policy){
+  if(!Array.isArray(rows)||base<=55||(policy===V3D&&base>=90))return 0;
   const seen=new Set();
   let repeat=0,rs=0,content=0,n=0,accuracy=0,placed=0,breaks=0;
   for(const {type,score,review} of rows){
@@ -101,7 +102,7 @@ function mockCredit(rows,base){
     }
     if(score>6)return 0;
     const c=review?.holistic?.calibration;
-    if(review?.version!==VERSION||c?.type!==type||!validScore(c.accuracy)||
+    if(review?.version!==policy||c?.type!==type||!validScore(c.accuracy)||
        !count(c.breaks)||!count(c.placed)||c.placed>c.breaks)return 0;
     content+=score;
     n++;
@@ -114,7 +115,24 @@ function mockCredit(rows,base){
   const ramp=(value,start,width)=>Math.max(0,Math.min(1,(value-start)/width));
   const weight=ramp(base,55,10)*ramp(R,40,15)*ramp(C,60,15)*ramp(A,85,5)*ramp(H,20,20);
   const amount=Math.max(0,Math.min(15,15+(R-70)/3+.4*(H-50)));
-  return Math.min(90,Math.round(base+amount*weight))-base;
+  const candidate=Math.min(90,Math.round(base+amount*weight));
+  if(policy===V3D||candidate<76)return candidate-base;
+
+  // Pool word counts across extended answers, as in the calibration replay.
+  // Missing emphasis evidence cannot earn a vote. The other two still count.
+  let hits=0,targets=0,complete=true;
+  for(const {type,review} of rows){
+    if(!extended.has(type))continue;
+    if(!count(review.hits)||!count(review.targets)||review.hits>review.targets){
+      complete=false;
+      break;
+    }
+    hits+=review.hits;
+    targets+=review.targets;
+  }
+  const emphasis=complete&&targets>0&&100*hits>=70*targets;
+  const votes=Number(accuracy+1e-9>=93*n)+Number(H>=30)+Number(emphasis);
+  return (votes>=2?candidate:Math.min(base,75))-base;
 }
 function adjustment(reviews,policy,base,rows){
   const calibration=calibrate(reviews,policy);
@@ -125,7 +143,7 @@ function adjustment(reviews,policy,base,rows){
   const low=Object.values(calibration.flags).filter(Boolean).length>=3?
     calibration.strength*Math.min(2,Math.max(0,(60-first)*.25)):0;
   const prior=Math.max(10,Math.min(90,Math.round(first+high-low)));
-  return offset+prior-first+(policy===VERSION?mockCredit(rows,prior):0);
+  return offset+prior-first+(policy===VERSION||policy===V3D?mockCredit(rows,prior,policy):0);
 }
 function firstPass(reviews,policy,calibration){
   if(!isHolistic(policy))return 0;
@@ -158,4 +176,4 @@ function responseRaw(name,raw,policy,review,type,content){
      !validScore(raw) || midpoint(name,raw)<=2)return raw;
   return cutoffs.pronunciation[2]-.1;
 }
-module.exports={VERSION,V3C,V3B,PREVIOUS,usesPhonemes,responseRaw,isHolistic,midpoint,adjustment,calibrate};
+module.exports={VERSION,V3D,V3C,V3B,PREVIOUS,usesPhonemes,responseRaw,isHolistic,midpoint,adjustment,calibrate};

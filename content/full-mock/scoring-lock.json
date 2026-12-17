@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "5aaacfb2f32999f9ed72c6ba959aa52904c71a3e",
+  "baseCommit": "d4a151783a625f3a9dd80eb92f58a1fdfc7dcd94",
   "checkedAt": "2026-12-17",
-  "scope": "Standalone SWT practice percentage only. Preserve full mock scoring.",
+  "scope": "Pin 4D high-band eligibility for new speaking responses. Preserve earlier scoring policies on saved attempts.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -160,8 +160,8 @@
         "version": null
       },
       "full-mock/intonation-aggregate.js": {
-        "sha256": "dc8c282dc3666838d4876499870b29280d0ac01cc6c530f0b21e3979e3a9c7d9",
-        "version": "holistic-delivery-v8-3d"
+        "sha256": "e6b7aa97f5f6fcd758d5515bb1b9dbcafb037c71bf82fc8d4933937432418352",
+        "version": "holistic-delivery-v9-4d"
       },
       "full-mock/paper.js": {
         "sha256": "0c172feefc2d7e447338ef10c11fc23405a53b9c65508550fe665ccdfc1fd8df",
@@ -276,8 +276,8 @@
         "version": "contextual-fluency-v4"
       },
       "speaking-intonation.js": {
-        "sha256": "0a7491d7078484c27d2ecad4d853703f1c46d704562cf6a077e7c1dee5cb62cd",
-        "version": "holistic-delivery-v8-3d"
+        "sha256": "f9be80d8e9a5bad9ef449294543aa84a7a0d5c715e11e61c15310b402e861529",
+        "version": "holistic-delivery-v9-4d"
       },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",

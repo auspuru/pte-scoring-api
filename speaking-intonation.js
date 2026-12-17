@@ -2,8 +2,8 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION='holistic-delivery-v8-3d';
-const {V3C,isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
+const VERSION='holistic-delivery-v9-4d';
+const {V3D,V3C,isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
 const connectors = new Set('and but because whereas while although however therefore then which yet so'.split(' '));
@@ -492,7 +492,7 @@ function internalPauses(words,profile,text,coach){
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
     const current=isHolistic(policy);
-    const singleReward=policy===VERSION||policy===V3C;
+    const singleReward=policy===VERSION||policy===V3D||policy===V3C;
     const useIdeas=(usesPhonemes(policy)||policy==='holistic-delivery-v3')&&Object.hasOwn(ideaTasks,question?.type);
     let profile;
     if(current&&!timeLeft())throw pendingAnalysis();

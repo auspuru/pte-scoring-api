@@ -106,8 +106,10 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   'speaking-mock.js':'5f77540e5af37a17774eeec6187fc807fa17152b99b5d0d55c8e557ab89d7803',
   'speaking-lab.js':'7043de032a350f25bfe661212315084b1a884e5a7c6477098ae54d947ab3463b',
   'speaking-mock-report.js':'7ca87c251a6124cdb69124d05e88264a57bf5a4fd29c9756643cc735d616aa4a',
-  'content/full-mock/scoring-lock.json':'bacc68d2bf082021b317ba3ecc6fe5ca464ad6e9c08a4d1b377ebeebba78344e',
-  ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files
+  'content/full-mock/scoring-lock.json':'247f42be92025b93e34fe097039d4699eaa3dfc113d561f2ad2bd7ac4276f180',
+  ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files,
+  // Desktop layout enabled on main in d5f17e9.
+  "public/full-mock-client.js":"13e9261a190cf3958a1617bb76912db2778dfc880697f3cfb333908de2990622"
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');

@@ -1,6 +1,10 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v8-3d`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v9-4d`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+
+## Version 4D
+
+For complete six-task reports with valid 3D evidence, retain candidate scores through 75. At 76 or higher require two of mean extended accuracy at least 93%, matched boundaries at least 30%, and pooled emphasis hits over targets at least 70%. On failure remove the mock credit and cap the pre-credit score at 75. Missing or invalid emphasis counts cannot earn that vote. Incomplete delivery calibration retains the previous no-credit fallback. This implements the experimental 4B rule. Frozen 3D attempts retain their original credit.
 
 ## Version 3D
 

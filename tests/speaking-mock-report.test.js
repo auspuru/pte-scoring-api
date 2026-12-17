@@ -278,6 +278,9 @@ test('3D uses native content once in both mock reports and skips incomplete cali
     assert.equal(report.summarize(a).azure.overallScore,90);
     assert.equal(offset(),10/80);
   }
+  for(const item of Object.values(items))item.stages.delivery.intonationShadow.holistic.calibration.accuracy=92;
+  assert.equal(report.summarize(a).azure.overallScore,75);
+  assert.equal(offset(),-5/80);
   const di=rows.find(r=>r.type==='di');
   delete items[di.id].stages.delivery.intonationShadow.holistic.calibration;
   assert.equal(report.summarize(a).azure.overallScore,80);

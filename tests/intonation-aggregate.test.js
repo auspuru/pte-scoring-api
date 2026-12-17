@@ -67,3 +67,24 @@ test('3D applies the frozen complete-mock formula once and keeps saved policies 
   assert.equal(score(74,stale),74);
   assert.equal(score(74,[...rows,{type:'rs',score:0}]),74);
 });
+
+test('4D gates only rounded scores above 75 and preserves frozen 3D',()=>{
+  const {V3D}=require('../full-mock/intonation-aggregate');
+  function score(base,accuracy,placed,hits,version=VERSION,content=5){
+    const rows=[{type:'ra',score:48},{type:'rs',score:3},...['di','rl','sgd','rts'].map(type=>({
+      type,score:content,review:{version,hits,targets:10,holistic:{calibration:{type,accuracy,placed,breaks:10}}}
+    }))];
+    return Math.round(base+adjustment([],version,base,rows));
+  }
+  assert.equal(score(60,92,5,6),68);
+  assert.equal(score(72,92,5,6),72);
+  assert.equal(score(72,92,5,6,V3D),87);
+  assert.equal(score(77,92,5,6),75);
+  assert.equal(score(90,92,5,6),75);
+  assert.equal(score(75,92,3,6,VERSION,3),75);
+  assert.equal(score(76,92,3,6,VERSION,3),75);
+  assert.equal(score(76,93,3,6,VERSION,3),76);
+  assert.equal(score(76,92,3,7,VERSION,3),76);
+  assert.equal(score(76,93,2,7,VERSION,3),76);
+  assert.equal(score(76,92,3,11,VERSION,3),75);
+});
