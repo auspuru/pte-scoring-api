@@ -50,8 +50,8 @@ function model(data,writing,speaking=[]){
  const mocks=[
   ...completedReading.filter(a=>!a.practiceUid).map(a=>({id:a.id,engine:'reading',title:a.name||'Reading mock',at:a.startedAt,pending:!!a.pending,
     score:!a.pending&&Number.isFinite(a.percent)?Math.round(a.percent):null,unit:'%',detail:'Accuracy',estimate90:null,nativeTotal:null,nativeMaximum:null})),
-  ...writingMocks.map(a=>({id:a.id,engine:'writing',title:a.title,at:a.startedAt,pending:a.total==null,
-    score:a.weighting?.profile==='writing'?(Number.isFinite(a.score90)?a.score90:null):(Number.isFinite(a.total)?a.total:null),unit:a.weighting?.profile==='writing'?'/90':(Number.isFinite(a.maximum)?'/'+a.maximum:''),detail:a.weighting?.profile==='writing'?'Weighted Writing practice estimate · provisional':'Native practice marks',estimate90:a.weighting?.profile==='writing'?null:(Number.isFinite(a.score90)?a.score90:null),
+  ...writingMocks.map(a=>({id:a.id,engine:'writing',title:a.title,at:a.startedAt,pending:a.total==null||!!a.writingV12Pending,
+    score:(a.writingV12||a.writingV12Pending||a.weighting?.profile==='writing')?(Number.isFinite(a.score90)?a.score90:null):(Number.isFinite(a.total)?a.total:null),unit:(a.writingV12||a.writingV12Pending||a.weighting?.profile==='writing')?'/90':(Number.isFinite(a.maximum)?'/'+a.maximum:''),detail:a.writingV12Pending?'Preparing Writing V1.2':a.writingV12?'IPT Writing V1.2 estimate':a.writingV12Fallback?'Original rubric estimate':a.weighting?.profile==='writing'?'Weighted Writing practice estimate · provisional':'Native practice marks',estimate90:(a.writingV12||a.writingV12Pending||a.weighting?.profile==='writing')?null:(Number.isFinite(a.score90)?a.score90:null),
     nativeTotal:a.total,nativeMaximum:a.maximum}))
  ].sort((a,b)=>stamp(b.at)-stamp(a.at));
 

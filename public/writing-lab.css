@@ -7,3 +7,10 @@
 #writingLabScreen button,#writingLabScreen input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),#writingLabScreen select{min-height:44px}
 
 .mock-volume{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px}.mock-volume input{width:90px;min-width:60px}
+
+#lab .lab-coach{margin-top:1rem;overflow-wrap:anywhere}
+#lab .lab-coach-note{background:#f3f8fa;color:#19374b;border-left:4px solid #287e8a;padding:1rem;margin:.75rem 0;border-radius:.3rem}
+#lab .lab-coach-note h4,#lab .lab-coach-note p{margin:.35rem 0}
+#lab .lab-coach-note blockquote{margin:.75rem 0;padding:.5rem .8rem;background:white;white-space:pre-wrap}
+#lab .lab-coach textarea{display:block;width:100%;min-height:8rem;margin-top:.5rem;font:inherit;resize:vertical}
+#lab .lab-coach [data-draft-feedback]{white-space:pre-line;line-height:1.6;margin:.6rem 0}

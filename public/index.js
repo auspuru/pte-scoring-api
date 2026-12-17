@@ -12622,7 +12622,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-6e67eaf97dd7', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-7a1d238cf503', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12637,7 +12637,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-14baa73b25fd', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-0600dca0b770', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -14727,6 +14727,7 @@ async function submitPracticeEssay() {
     const result = EssayScoring.normalizeResult(data, essay);
     const attempt = {
       ...result,
+      ...(Array.isArray(data.coachCards) ? {coachCards:data.coachCards} : {}),
       id: result.attemptId || submissionId,
       date: Date.now(), questionId, questionTitle, questionText: question, essayText: essay, sampleBand,
       ...(elapsedMsAtSubmit !== null ? { elapsedMs: elapsedMsAtSubmit } : {})
@@ -14873,6 +14874,58 @@ function renderPracticeSample(a) {
   `;
 }
 
+// Project existing SWT findings locally. The feature check sends no answer or grade.
+function swtCoachCards(data,answer) {
+  if(!answer || data.score_provisional || data.ai_feedback_degraded)return [];
+  const cards=[];
+  for (const trait of ['grammar','vocabulary']) {
+    const notes=data[trait+'_details']?.[trait+'_annotations'];
+    if(!Array.isArray(notes))continue;
+    for(const n of notes){
+      if(!n?.phrase || !answer.includes(n.phrase) || !n.fix || !n.rationale || n.phrase===n.fix)continue;
+      const issue=n.affects_score===true && data.trait_scores?.[trait]<2;
+      cards.push({kind:issue?'issue':'optional',quote:n.phrase,source:'',why:n.rationale,revision:n.fix,
+        drill:trait==='grammar'?'Rewrite this clause, keeping its meaning and correcting the structure.':'Use the suggested expression in a second sentence about the passage.'});
+    }
+  }
+  const content=data.content_details;
+  if(content?.notes && content.summary_assessment?.next_step && data.trait_scores?.content<4)
+    cards.unshift({kind:'development',quote:'',source:'',why:content.notes,revision:content.summary_assessment.next_step,
+      drill:'Read your summary alone. Can a reader tell how the supporting idea relates to the main point?'});
+  if(data.trait_scores?.form===0 && content?.notes)return [{kind:'issue',quote:'',source:'',why:content.notes,
+    revision:'Write one sentence of 5–75 words.',drill:'Check sentence boundaries and length before resubmitting.'}];
+  if(data.raw_score===9)cards.unshift({kind:'strength',quote:'',source:'',why:'All four traits received full credit.',revision:'',
+    drill:'Cover the passage and explain the relationship you conveyed in your summary.'});
+  return cards;
+}
+
+async function mountSwtCoach(host,submission,data,passage,answer){
+  try {
+    const cards=swtCoachCards(data,answer);
+    if(!cards.length)return;
+    const response=await fetch(API_URL+'/api/writing-lab/coaching',{cache:'no-store'});
+    if(!response.ok || !(await response.json()).enabled || submission!==swtResultSubmission ||
+        submission.ownerId!==canonicalClientUserId(currentUserId) || submission.token!==sessionToken)return;
+    host.insertAdjacentHTML('beforeend',practiceCoachHtml(cards,answer,passage.text));
+  } catch { /* Optional coaching cannot invalidate a saved assessment. */ }
+}
+
+function practiceCoachHtml(cards, answer, source) {
+  if (!Array.isArray(cards)) return '';
+  const seen = new Set();
+  const labels = new Map([['issue','Correction'],['optional','Optional refinement'],['strength','Strength'],['development','Development']]);
+  const sections = [];
+  for (const c of cards.slice(0,3)) {
+    if (!c || !labels.has(c.kind) || ![c.quote,c.source,c.why,c.revision,c.drill].every(v=>typeof v==='string')
+        || !c.drill || seen.has(c.drill) || (c.quote && !answer?.includes(c.quote)) || (c.source && !source?.includes(c.source))) continue;
+    seen.add(c.drill);
+    const row = (label, value) => value ? '<p><strong>'+label+'</strong> '+escapeHtml(value)+'</p>' : '';
+    sections.push('<details><summary>'+labels.get(c.kind)+' · '+escapeHtml(c.drill)+'</summary>'+
+      row('Your words',c.quote)+row('Source',c.source)+row('Why',c.why)+row('Suggested revision',c.revision)+'</details>');
+  }
+  return sections.length ? '<section class="practice-feedback-section" data-practice-coach><h3>Try this next</h3>'+sections.join('')+'</section>' : '';
+}
+
 function resultsView() {
   const a = practiceState.currentAttempt;
   if (!a) return welcomeView();
@@ -14977,6 +15030,7 @@ function resultsView() {
         ${structuredFeedback ? window.EssayFeedback.render(a,{includeLanguage:false,includeScores:false}) : legacyOverall + summaryRow}
         ${grammarSection}
         ${optionalSection}
+        ${!pending && a.coachCards ? practiceCoachHtml(a.coachCards,a.essayText,a.questionText) : ''}
         ${window.EssayNextSteps?.render(a) || ''}
       </section>
       <section class="practice-feedback-section">
@@ -16126,6 +16180,13 @@ function showResults(data, passage, spellData, submittedText){
   renderAnnotatedSubmission(data, passage, spellData, submittedText);
   renderTraitBreakdown(data, traits);
   renderSwtFeedbackReview(data, passage, submittedText);
+  const coachHost = document.getElementById('swtResultsScreen')?.querySelector?.('.results-hero');
+  if (coachHost) {
+    coachHost.querySelector('[data-practice-coach]')?.remove();
+    if (!assessmentIncomplete && !sourceUnavailable && typeof mountSwtCoach==='function') {
+      void mountSwtCoach(coachHost,swtResultSubmission,data,passage,submittedText);
+    }
+  }
 
   const sampleEl = document.getElementById('sampleAnswerText');
   const sampleNotes = document.getElementById('sampleAnswerNotes');
