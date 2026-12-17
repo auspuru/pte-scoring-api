@@ -3,6 +3,7 @@ const {randomUUID} = require('node:crypto');
 const feedback = require('./public/essay-feedback');
 const {enabledFor} = require('./essay-feedback-rollout');
 const essayPolicy = require('./public/essay-scoring');
+const {withPracticeQuality} = require('./essay-practice-quality');
 const {essayResultForClient} = require('./essay-grading');
 const PRACTICE_ESSAY_TIMEOUT_MS = 180000;
 function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env,onError=()=>{}}) {
@@ -34,7 +35,7 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
         durableEssay:true,totalTimeoutMs:PRACTICE_ESSAY_TIMEOUT_MS});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
-      const output=essayResultForClient(feedback.scope(result,{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || '');
+      const output=essayResultForClient(feedback.scope(require('./practice-standard').essay(withPracticeQuality(result)),{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || '');
       res.json(require('./practice-writing-coach').withEssayCoach(question,essay,output));
     } catch(error) {
       onError(error);

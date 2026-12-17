@@ -99,7 +99,9 @@
     const raw = (!feedback.formValid || content === 0) ? 0 : ['content', 'form', 'grammar', 'vocabulary'].reduce((n, k) => n + (Number(t[k]) || 0), 0);
     const caps = [15, 38, 65, 79, 90];
     const rawEstimate = raw > 0 ? Math.round(10 + (raw / 9) * 80) : 10;
+    const directOnly = data.practice_version === '1.4';
     const estimate = Number.isFinite(data.item_score_90) ? data.item_score_90
+      : directOnly ? null
       : feedback.formValid ? Math.min(rawEstimate, caps[Math.floor(content)]) : 10;
     const fullEligible = !feedback.provisional && !synthesisNeedsWork && (contentDetails.full_content_eligible === true
       || (contentDetails.full_content_eligible == null && feedback.full
@@ -113,12 +115,13 @@
     else if (feedback.contentFull && synthesisNeedsWork) headline = 'Full Content marks';
     else if (assessment.synthesis?.quality === 'fragments') headline = 'Connect the separate phrases into one clear claim';
     else if (content <= 1) headline = 'Incomplete summary — limited content';
+    else if (directOnly && content >= 3 && synthesisNeedsWork) headline = 'Review how the main ideas connect';
     else if (synthesisNeedsWork) headline = 'Improve how you combine and rephrase the ideas';
     else if (content <= 2) headline = 'Incomplete summary — key ideas or connections missing';
     else if (content < 4) headline = 'Mostly complete — strengthen the missing connection';
     return { headline, score: feedback.provisional ? null : estimate, max: 90,
       label: 'PTE estimate', raw, estimate,
-      secondary: feedback.provisional ? 'Assessment incomplete — submit again for a confirmed result.'
+      secondary: data.practiceStandard?.status === 'review' ? 'Practice estimate unavailable — check your task feedback.' : feedback.provisional ? 'Assessment incomplete — submit again for a confirmed result.'
         : feedback.degraded && data.mode === 'local' ? 'Local practice estimate; AI-only semantic annotations were unavailable.'
         : 'Practice estimate, not an official PTE score.' };
   }

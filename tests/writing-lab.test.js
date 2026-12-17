@@ -131,7 +131,7 @@ test('SST practice keeps a saved fallback pending and recovers automatically fro
       }
       if (outcomeUncertain) throw Object.assign(new Error('Provider timed out'), { name: 'APIConnectionTimeoutError' });
       if (!available) return null;
-      return { scores: { content: 2, form: 2, grammar: 1, vocabulary: 1, spelling: 2 },
+      return { sstQuality:{meaning:54,links:45,clarity:90}, scores: { content: 2, form: 2, grammar: 1, vocabulary: 1, spelling: 2 },
         formInvalid: false, formReason: '', feedback, strengths: [], improvements: ['Link the main ideas.'], errors: [] };
     } });
   const server = app.listen(0, '127.0.0.1');
@@ -188,7 +188,11 @@ test('SST practice keeps a saved fallback pending and recovers automatically fro
   const reopened = await get(suffix);
   assert.equal(reopened.answers[0], answer);
   assert.deepEqual(reopened.results[0], result);
-  assert.equal((await get('')).find(a => a.id === id).score90, 70);
+  assert.equal(result.sstV14.version,'1.4');
+  assert.notEqual(result.itemScore90,70);
+  const savedHistory = (await get('')).find(a => a.id === id);
+  assert.equal(savedHistory.practiceVersion,'1.4');
+  assert.equal(savedHistory.score90, result.itemScore90);
   assert.equal((await post(suffix + '/score/0')).status, 200);
   assert.equal(calls, 3);
 

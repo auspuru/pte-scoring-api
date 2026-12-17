@@ -134,7 +134,7 @@ async function saveSstPracticeFeedback(attempt) {
   attempt.practiceFeedback = feedback;
   if (!attempt.results[0] && !feedback.form.score) {
     const question = attempt.questions[0], answer = attempt.answers[0] || '';
-    const result = await scoring.grade(question, answer);
+    const result = await require('./sst-v14').assess(await scoring.grade(question, answer));
     // Publish confirmed Form marks immediately. Nonempty reviewed responses
     // can still receive semantic coaching in the existing assessment worker.
     attempt.results[0] = { ...result, assessmentType:'SST practice form check',
@@ -333,8 +333,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
               result = await scoring.gradeUnifiedSwt(question,current.answers[index],graders.swtGrader,{durableSwt:durable});
             } else if (current.kind === 'sst') {
               assessmentStarted = performance.now();
-              result = await scoring.grade(question,current.answers[index],(prompt,options)=>callModel(prompt,{...options,sstPractice:true}),
-                {propagateProviderErrors:true,durableSst:true});
+              result = await require('./sst-v14').grade(question,current.answers[index],callModel);
               if (current.results[index]?.sstCoveragePending) {
                 const { sstCoveragePending, ...confirmed } = current.results[index];
                 result = { ...confirmed, ...(result.sstCoverage ? {sstCoverage:result.sstCoverage} : {}) };
@@ -481,6 +480,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         index:current.index, completed:current.completed.filter(Boolean).length,questions:current.questions.length,finishedAt:current.finishedAt,
         questionIds:current.questions.map(q=>q.id),
         total:summary.complete ? summary.total : null, maximum:summary.maximum, score90:summary.score90,
+        ...(current.kind==='sst' && current.results?.[0]?.sstV14?.version==='1.4' ? {practiceVersion:'1.4'} : {}),
         ...(current.kind==='sst' && current.status==='submitted' ? { assessmentStatus: summary.complete ? 'complete' : sstAssessmentStatus(current) } : {}),
         byType:summary.byType, weighting:summary.weighting || null, integrity:current.integrity || null,...(current.practiceSet?{practiceSet:current.practiceSet}:{}) });
     }

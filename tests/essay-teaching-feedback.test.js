@@ -75,6 +75,11 @@ test('Essay feedback shows the saved question, marks, corrections and response i
     assert(html.indexOf('Score breakdown')<html.indexOf('Grammar corrections'));
     assert.doesNotMatch(html,/<details[^>]*><summary>Score breakdown/);
   }
+  attempt.practiceQuality={version:'1.4',score:81};
+  assert.match(vm.runInContext('resultsView()',sandbox),/Practice estimate 81 [/] 90/);
+  attempt.score_provisional=true;
+  assert.doesNotMatch(vm.runInContext('resultsView()',sandbox),/Practice estimate 81/);
+  delete attempt.score_provisional;
   attempt.questionText='';
   assert.match(vm.runInContext('resultsView()',sandbox),/The original question is unavailable/);
 });

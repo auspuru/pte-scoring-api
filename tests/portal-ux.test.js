@@ -40,7 +40,9 @@ test('The reviewed practice controllers retain token ordering and the exact capt
   ...preservation.readAloudSamples.files,
   ...preservation.directPracticeEntry.files,
   ...preservation.speakingPracticePace.files,
-  ...preservation.intonationShadow.files};
+  ...preservation.intonationShadow.files,
+  ...require('../docs/writing-v14-pins.json').files,
+  'public/reading-practice.js':require('../content/full-mock/scoring-lock.json').snapshot.files['public/reading-practice.js'].sha256};
  for(const file of ['public/speaking-practice.js','public/reading-practice.js']){
   const source=fs.readFileSync(path.join(root,file),'utf8');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'),pins[file],file);

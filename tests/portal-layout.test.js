@@ -3,6 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {parseHTML}=require('linkedom'),layout=require('../public/portal-layout'),workspace=require('../public/portal-workspace');
 const preservation=require('../docs/portal-layout-preservation.json');
 const practiceFeedback=preservation.practiceFeedbackUpdates;
+const split=require('../docs/writing-v14-pins.json');
 const v12=require('../docs/writing-v12-pins.json');
 test('Layout preserves native scoring, feedback, report styles, original IPT logo and audited practice controller hashes',()=>{
  const files={
@@ -110,7 +111,8 @@ test('Layout preserves native scoring, feedback, report styles, original IPT log
   ...Object.assign({},...require("../content/full-mock/portal-enrolment-compatible-pins.json").toReversed().map(pin=>pin.currentFiles)),...v12.files,
   ...preservation.reviewEvidence.files,
   // Shared full and sectional listening layout. The only client change removes the full-only layout guard.
-  "public/full-mock-client.js":"961911c6c580050500000684aa60dcdf2d546758d228d6e8674e88f808f3d41e"
+  "public/full-mock-client.js":"961911c6c580050500000684aa60dcdf2d546758d228d6e8674e88f808f3d41e",
+  ...split.files
  };
  for(const [file,hash] of Object.entries(files)){
   const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..',file))).digest('hex');
@@ -135,6 +137,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
  const pins={...preservation.practiceWorkspaceUpdates.preservedFunctions,...practiceFeedback.speakingFunctions,
   ...preservation.singleReviewAzureUpdate.speakingFunctions,...preservation.speakingReplayUpdate.speakingFunctions,...preservation.speakingRecordingReliability.speakingFunctions,...preservation.strictAzureDelivery.speakingFunctions,...preservation.practiceProsodyFeedback.speakingFunctions,...preservation.readOnlyPracticeFeedback.speakingFunctions,...preservation.practiceScorePrivacy.speakingFunctions,...preservation.portalReleaseBaseline.speakingFunctions,
   ...preservation.kokoroPracticePlayback.speakingFunctions,...preservation.pronunciationCompositeFeedback.speakingFunctions,...preservation.speakingPitchAndSpelling.speakingFunctions,...preservation.interactiveSpeechReview.speakingFunctions,...preservation.speakingPracticePace.speakingFunctions,...preservation.reviewEvidence.speakingFunctions};
+ Object.assign(pins,split.speakingFunctions);
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^    (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);
   const offset=match.index+match[0].length,next=/^    (?:async )?function /m.exec(source.slice(offset));
@@ -144,7 +147,7 @@ test('Speaking practice pins the reviewed grading, upload and feedback functions
 
 test('Writing workspace preserves audited functions through the SWT display and sample updates',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/index.js'),'utf8'),lock=require('../docs/portal-layout-preservation.json');
- const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions,...lock.individualPracticeTiming.writingFunctions,...v12.writingFunctions};
+ const pins={...lock.practiceWritingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.writingFunctions,...practiceFeedback.writingFunctions,...lock.individualPracticeTiming.writingFunctions,...v12.writingFunctions,...split.writingFunctions};
  for(const [name,expected] of Object.entries(pins)){
   const match=new RegExp('^(?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^(?:async )?function /m.exec(source.slice(offset));
   const body=source.slice(match.index,next?offset+next.index:source.length).trim();

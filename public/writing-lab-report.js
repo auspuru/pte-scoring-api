@@ -17,7 +17,9 @@
     return Math.round(10 + 80 * total / maximum);
   }
   function itemEstimate(question, result) {
+    if (result?.practiceStandard?.status === 'review') return null;
     if (question?.type === 'swt' && Number.isFinite(result?.itemScore90)) return result.itemScore90;
+    if (question?.type === 'sst' && result?.sstV14?.version === '1.4' && Number.isFinite(result.sstV14.quality90)) return result.sstV14.quality90;
     return score90(result?.total, result?.maximum);
   }
   function minutesFor(questions) {
@@ -25,7 +27,7 @@
   }
   function summarize(questions, results = [], attempt = {}) {
     const weighted = isWritingMock(attempt);
-    const singleSwtItem = attempt.kind !== 'mock' && questions.length === 1 && questions[0].type === 'swt';
+    const singleSummary = attempt.kind !== 'mock' && questions.length === 1 && ['swt','sst'].includes(questions[0].type);
     const groups = {};
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i], r = results[i], maximum = maximumFor(q);
@@ -34,7 +36,7 @@
       if (r && r.maximum === maximum && score90(r.total, maximum) !== null && (attempt.kind!=='mock' || !needsReview(r,q))) { group.marked++; group.total += r.total; }
     }
     const byType = Object.values(groups).map(g => ({ ...g,
-      score90: g.marked !== g.count ? null : singleSwtItem ? itemEstimate(questions[0], results[0]) : score90(g.total, g.maximum)
+      score90: g.marked !== g.count ? null : singleSummary ? itemEstimate(questions[0], results[0]) : score90(g.total, g.maximum)
     }));
     const total = byType.reduce((sum, g) => sum + g.total, 0), maximum = byType.reduce((sum, g) => sum + g.maximum, 0);
     let complete = questions.length > 0 && byType.every(g => g.marked === g.count);
@@ -57,7 +59,7 @@
           weightTotal, fullProfile:supported && missingTypes.length === 0, missingTypes,
           performancePercent:complete ? ratio * 100 : null, calibration:'uncalibrated', conversion:'round(10 + 80 × weighted ratio)' } };
     }
-    const estimate = singleSwtItem ? byType[0].score90 : score90(total, maximum);
+    const estimate = singleSummary ? byType[0].score90 : score90(total, maximum);
     return { complete, total, maximum, score90: complete ? estimate : null, byType };
   }
   return { labels, tokens, maximumFor, score90, itemEstimate, minutesFor, summarize, WRITING_WEIGHTS, WEIGHTING_VERSION, isWritingMock, needsReview };

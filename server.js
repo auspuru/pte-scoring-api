@@ -932,19 +932,19 @@ const PgStorage = {
       if (!u.attempted.includes(passageId)) u.attempted.push(passageId);
       if (!u.summaries) u.summaries = {};
       const timestamp = new Date().toISOString();
-      u.summaries[passageId] = { text: summary, timestamp, score: scoreData?.overall_score || 0 };
+      u.summaries[passageId] = { text: summary, timestamp, score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0 };
       if (!u.scores) u.scores = {};
       u.scores[passageId] = scoreData;
       if (!u.history) u.history = {};
       if (!u.history[passageId]) u.history[passageId] = [];
       u.history[passageId].unshift({
         text: summary, timestamp,
-        overall_score: scoreData?.overall_score || 0, band: scoreData?.band || 'Band 5',
+        overall_score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0, band: scoreData?.practiceStandard?.status === 'review' ? null : scoreData?.band || 'Band 5',
         trait_scores: scoreData?.trait_scores || {}, word_count: scoreData?.word_count || 0,
         feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
         skill_contributions: scoreData?.skill_contributions || null,
         scoring_version: scoreData?.scoring_version || 'unknown',
-        ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
+        ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, practiceStandard: scoreData.practiceStandard, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
       });
       if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
       let total = 0, count = 0;
@@ -1125,7 +1125,7 @@ const JsonStorage = {
     
     // Update summaries (latest only)
     if (!u.summaries) u.summaries = {};
-    u.summaries[passageId] = { text: summary, timestamp: new Date().toISOString(), score: scoreData?.overall_score || 0 };
+    u.summaries[passageId] = { text: summary, timestamp: new Date().toISOString(), score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0 };
     
     // Update scores
     if (!u.scores) u.scores = {};
@@ -1136,12 +1136,12 @@ const JsonStorage = {
     if (!u.history[passageId]) u.history[passageId] = [];
     u.history[passageId].unshift({
       text: summary, timestamp: new Date().toISOString(),
-      overall_score: scoreData?.overall_score || 0, band: scoreData?.band || 'Band 5',
+      overall_score: scoreData?.practiceStandard?.status === "review" ? null : scoreData?.overall_score || 0, band: scoreData?.practiceStandard?.status === 'review' ? null : scoreData?.band || 'Band 5',
       trait_scores: scoreData?.trait_scores || {}, word_count: scoreData?.word_count || 0,
       feedback: scoreData?.feedback || '', content_details: scoreData?.content_details || {},
       skill_contributions: scoreData?.skill_contributions || null,
       scoring_version: scoreData?.scoring_version || 'unknown',
-      ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
+      ...(scoreData?.source_identity ? { source_identity: scoreData.source_identity, practiceStandard: scoreData.practiceStandard, item_score_90: scoreData.item_score_90, practice_version: scoreData.practice_version, practice_percent: scoreData.practice_percent, score_provisional: scoreData.score_provisional, scoring_model: scoreData.scoring_model } : {})
     });
     if (u.history[passageId].length > 10) u.history[passageId] = u.history[passageId].slice(0, 10);
     
@@ -4594,7 +4594,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements) {
   const prompt = buildJudgingPrompt(studentText, passageText, formatKeyElementsHint(keyElements))
     + '\nUse inclusive, 1-based student word numbers for all student spans. '
     + 'Numbered student words (data): ' + JSON.stringify(numberedWords);
-  const request = require('./swt-practice-v13').prepare(
+  const request = require('./swt-practice-v14').prepare(
     format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
@@ -4605,7 +4605,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements) {
     scoring_protocol:POLICY_VERSION,
     verified_content_edit:null
   }, studentText, passageText);
-  grade.practice = require('./swt-practice-v13').verified(grade,studentText,grade.content_score);
+  grade.practice = require('./swt-practice-v14').verified(grade,studentText,grade.content_score);
   if (!grade.practice) throw Error('Unverified SWT practice assessment');
   return grade;
 }
@@ -5090,7 +5090,7 @@ app.post('/api/grade', async (req, res) => {
         vocabulary_details: { score: 0, notes: ['Form invalid'], safe_swaps: [], dangerous_swaps: [], meaning_changed: false, method: 'invalid' },
         skill_contributions: { reading: { estimate: 10, note: 'Form invalid' }, writing: { estimate: 10, note: 'Form invalid' } },
         paraphrase_analysis: { quality: 0, safeSwapCount: 0, dangerousSwapCount: 0 },
-        overall_score: 1, practice_version: '1.3', practice_percent: 0, raw_score: 0, max_raw_score: ffMaxRaw, total_ideas: ffMaxContent, band: 'Band 5',
+        overall_score: 1, practice_version: require('./swt-practice-v14').VERSION, practice_percent: 0, raw_score: 0, max_raw_score: ffMaxRaw, total_ideas: ffMaxContent, band: 'Band 5',
         score_gate: { status: 'zero_form', reason: form.reason }, score_provisional: false,
         form_gate_triggered: true, form_reason: form.reason, word_count: form.wc,
         feedback: formFailCard.summary_line,
@@ -5138,7 +5138,7 @@ app.post('/api/grade', async (req, res) => {
       llmJudgment.ideas_partial = [];
       llmJudgment.ideas_missing = missing;
 
-      const practice = llmJudgment.practice;
+      const practice = llmJudgment.practice && {...llmJudgment.practice, initialContent:llmJudgment.content_score};
       llmJudgment = applyScoringPolicy(llmJudgment, text, prompt);
       llmJudgment.practice = practice;
       if (!llmJudgment.needs_semantic_review && llmJudgment.form_failure) {
@@ -5211,12 +5211,19 @@ app.post('/api/grade', async (req, res) => {
     }
 
     const practice = !scoreProvisional && llmJudgment?.practice;
+    const practiceStandard = !contentGated && practice
+      ? require('./practice-standard').swt(practice, llmJudgment, rawScore, contentScore) : null;
     if (practice) {
-      overallScore = contentGated ? 1 : practice.score;
+      overallScore = contentGated ? 1 : practiceStandard.display;
       band = rawToBandDynamic(pteToRaw(overallScore, maxRaw), maxRaw);
     }
     const skillContributions = estimateSkillContributions(rawScore, contentScore, awardedGrammar, awardedVocabulary, swaps, llmJudgment, maxContent, maxRaw);
     const feedbackCard = buildFeedbackCard(contentVerdict, grammar, vocab, firstPerson, form, spelling, rawScore, contentScore, grammarScore, llmJudgment, maxContent, maxRaw, overallScore, band);
+    if (practiceStandard?.status === 'review') {
+      band = null;
+      feedbackCard.verdict = {...feedbackCard.verdict, tier:'review', headline:practiceStandard.reason, pte:null, band:null};
+      feedbackCard.summary_line = practiceStandard.reason;
+    }
     const feedback = feedbackCard.summary_line;
     const improvementTips = feedbackCard.improvements.map(i => `${i.icon} ${i.action}`).join(' • ');
 
@@ -5314,8 +5321,10 @@ app.post('/api/grade', async (req, res) => {
       skill_contributions: skillContributions,
       overall_score: overallScore,
       item_score_90: practice ? overallScore : null,
-      practice_version: '1.3',
-      practice_percent: practice ? (contentGated ? 0 : practice.percent) : null,
+      practice_version: require('./swt-practice-v14').VERSION,
+      ...(practiceStandard ? {practiceStandard} : {}),
+      practice_percent: practice ? (contentGated ? 0 : overallScore === null ? null :
+        overallScore === practice.score ? practice.percent : overallScore * 100 / 90) : null,
       source_identity: sourceIdentity,
       raw_score: rawScore,
       max_raw_score: maxRaw,                // fixed 9-point SWT ceiling
@@ -6707,7 +6716,7 @@ async function writingContentModel(prompt, { sstPractice = false, timeoutMs, sig
 }
 const scoreSpokenSummaryFor = content => async (prompt, {sstPractice = false, timeoutMs, signal} = {}) => {
   try {
-    const result = await content.writing(prompt,{timeoutMs,signal});
+    const result = await content.writing(prompt,{timeoutMs,signal,sstPractice});
     return {...result,scoringProvider:content.configuration.provider,scoringModel:content.configuration.model};
   } catch (error) {
     if (error.code === 'MOCK_CONTENT_UNAVAILABLE') error.code = 'invalid_api_key';
@@ -6821,7 +6830,10 @@ const writingLab = require('./writing-lab').installWritingLab(app, {
   readingPassage:id=>PassageAPI.getById(id),
   loadReadingProgress:async uid=>(await StorageAPI.getUserData(uid))?.readingProgress,
   overallGrader:mockContent.overall,
-  callModel: scoreSpokenSummary,
+  callModel: scoreSpokenSummaryFor({
+    configuration:mockContent.configuration,
+    writing:require("./sst-v14").practiceTransport(openaiSummaryProvider,mockContent.writing)
+  }),
   historicalSstModel: writingContentModel
 });
 mockTestAlerts=require('./mock-test-alerts').createMockTestAlerts({pool:pgPool,directory:path.join(DATA_DIR,'mock-alerts'),delivery:speakingAlerts,enabled:mockAlertsEnabled,

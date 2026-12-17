@@ -27,6 +27,10 @@ test('The real grading route negotiates the sample contract separately from the 
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
  async function post(contract){const r=await fetch('http://127.0.0.1:'+server.address().port+'/grade',{method:'POST',headers:{'content-type':'application/json','x-essay-scoring-version':P.VERSION,...(contract?{'x-essay-sample-contract':contract}:{})},body:JSON.stringify({question:example.questionText,essay:example.essayText,includeSample:false,attemptId:'same-attempt'})});assert.equal(r.status,200);return r.json();}
  const old=await post(),current=await post(P.SAMPLE_CONTRACT_VERSION);
+ const verified=P.normalizeResult(current,example.essayText);
+ assert.equal(verified.practiceQuality.version,"1.4");
+ assert.equal(verified.practiceQuality.score,86);
+ assert.equal(verified.scores.total,24);
  assert.equal(old.sampleStatus,'unavailable');assert.equal(current.sampleStatus,'not-requested');
  assert.deepEqual(cachedClient(old,example.essayText).scores,P.normalizeResult(current,example.essayText).scores);assert.equal(calls,2);
 });
