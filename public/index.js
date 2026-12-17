@@ -12613,7 +12613,7 @@ let fullMockRuntimeLoadPromise = null;
 function ensureFullMockRuntimeLoaded() {
   if (window.FullMock) return Promise.resolve(window.FullMock);
   if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-33885d169763', 'full mock report'))
-    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-13e9261a190c', 'full mock'))
+    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-961911c6c580', 'full mock'))
     .then(() => { if (!window.FullMock) throw Error('Full mock did not load.'); return window.FullMock; })
     .catch(error => { fullMockRuntimeLoadPromise = null; throw error; });
   return fullMockRuntimeLoadPromise;
