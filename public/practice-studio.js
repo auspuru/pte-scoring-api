@@ -28,7 +28,7 @@
   }
   // Pearson's July 2025 Writing concordance supplies the skill thresholds.
   // Per-task targets and rubric advice are IPT coaching guidance.
-  function writingTargets(task) {
+  function writingTargets(task, essayMark) {
     const advice = {
       swt: [
         'Write one complete sentence that states the main idea.',
@@ -51,14 +51,26 @@
     };
     if (!Object.hasOwn(advice,task)) return '';
     const goals = [29,51,69,85];
+    const minimum = task==='essay' ? [null,null,19,23] : [];
+    const confirmed = task==='essay' && Number.isInteger(essayMark) && essayMark>=0 && essayMark<=26;
+    const reached = confirmed && essayMark>=minimum[3];
     return '<div class="ipt-writing-goals" role="group" aria-label="IELTS Academic Writing bands and IPT practice targets">'
       + '<div class="ipt-goal-row"><div class="ipt-goal-title">'
       + '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>'
       + '<span>Practice targets<small>Select a band</small></span></div>'
-      + goals.map((goal,i)=>'<button type="button" class="ipt-goal" aria-expanded="false" aria-label="Band '+(5+i)+', aim for at least '+goal+' out of 90 on this task. Practice guidance">'
-        + '<span>Band '+(5+i)+'</span><strong>'+goal+'<small>/90</small></strong></button>').join('')
+      + goals.map((goal,i)=>{
+        const threshold=minimum[i];
+        const label=threshold ? ', essay minimum '+threshold+' out of 26' : '';
+        return '<button type="button" class="ipt-goal" aria-expanded="false" aria-label="Band '+(5+i)+', Writing target '+goal+' out of 90'+label+'. Practice guidance">'
+          + '<span>Band '+(5+i)+'</span><strong>'+goal+'<small>/90</small></strong>'
+          + (threshold ? '<span class="ipt-min">'+threshold+'/26 min</span>' : '')+'</button>';
+      }).join('')
       + '</div>'
-      + advice[task].map((tip,i)=>'<div class="ipt-goal-tip" hidden><b>Writing '+goals[i]+'</b> · '+(i>=2?'Aim for ':'')+tip+'</div>').join('')
+      + (reached ? '<div class="ipt-min-met">Band 8 essay minimum met · '+essayMark+'/26</div>' : '')
+      + advice[task].map((tip,i)=>{
+        const goalText=minimum[i] ? 'Minimum '+tip.replace(' · ','. ') : (i>=2?'Aim for ':'')+tip;
+        return '<div class="ipt-goal-tip" hidden><b>Writing '+goals[i]+'</b> · '+goalText+'</div>';
+      }).join('')
       + '</div>';
   }
   function toggleGoal(button) {

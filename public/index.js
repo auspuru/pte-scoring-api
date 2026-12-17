@@ -14941,7 +14941,7 @@ function resultsView() {
       && Number.isInteger(a.practiceQuality.score) && a.practiceQuality.score >= 10 && a.practiceQuality.score <= 90
       ? a.practiceQuality.score+' / 90' : null,
     status: a.practiceStandard?.status === 'review' ? 'Practice estimate unavailable — check your task feedback.' : pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
-  }) + (window.PracticeStudio?.writingTargets?.('essay') || '');
+  }) + (window.PracticeStudio?.writingTargets?.('essay',hasMark && !pending ? a.scores.total : null) || '');
 
   // Form check banner
   let formBanner = '';

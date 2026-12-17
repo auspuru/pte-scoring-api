@@ -33,3 +33,12 @@ test('dictation has no Writing target panel and reviewed SST keeps its raw mark 
  assert.equal(s.total,9);
  assert.equal(s.score90,null);
 });
+test('Band 8 essay minimum is visible and inclusive for confirmed practice marks',()=>{
+  for(const mark of [null,undefined,22,23,24,25,26,27]){
+    const html=studio.writingTargets('essay',mark);
+    assert.match(html,/23\/26 min<\/span>/);
+    assert.match(html,/Minimum 23\/26/);
+    assert.equal(html.includes('Band 8 essay minimum met'), mark>=23 && mark<=26);
+  }
+  for(const type of ['sst','swt','wfd'])assert(!studio.writingTargets(type,23).includes('23/26'));
+});
