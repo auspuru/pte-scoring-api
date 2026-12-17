@@ -72,7 +72,7 @@ function harness({ audioReadyState = 4, protectedMode = false, portal = false, s
       if(context.replyOnce) {context.reply=null;context.replyOnce=false;}
       return {ok:true,json:async()=>value}; }
   };
-  context.window={PracticeStudio:require('../public/practice-studio'),MockReportUI:require('../public/mock-report-ui'),WritingLabReport:report,PteEstimateDisplay:{render:(reading,writing)=>'<div class="test-estimate">'+writing+'<small> / 90</small></div>'},parent:{postMessage(){}},events:{},addEventListener(name,fn){listen(this.events,name,fn);},scrollTo(){}};
+  context.window={WritingV12Report:require('../public/writing-v12-report'),PracticeStudio:require('../public/practice-studio'),MockReportUI:require('../public/mock-report-ui'),WritingLabReport:report,PteEstimateDisplay:{render:(reading,writing)=>'<div class="test-estimate">'+writing+'<small> / 90</small></div>'},parent:{postMessage(){}},events:{},addEventListener(name,fn){listen(this.events,name,fn);},scrollTo(){}};
   if(studioMode){context.window.ListeningStudio=require('../public/listening-studio');context.window.ListeningTasks=require('../public/listening-tasks');}
   const recovery = require('../public/grading-request');
   context.window.GradingRequest = { request: (url, options, extra) => recovery.request(url, options,
@@ -1024,4 +1024,23 @@ for(const type of ['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw'])test('Ti
  h.context.reply={...a,status:'active',deadline:750000,serverNow:153000};h.context.replyOnce=true;h.setNow(153000);for(const task of [...h.intervals.values()])if(task.ms===200)await task.fn();await flush();assert.equal(h.recordings[0].plays,1);assert.equal(h.hooks.current().status,'active');assert.equal(h.hooks.current().deadline,750000);
  const deadline=h.hooks.current().deadline;h.nodes.get('answer').value='Saved response';h.recordings[0].currentTime=2;await h.hooks.suspend();assert(h.recordings[0].paused);
  await h.hooks.handleRequest({tab:type,testId:q.id,requestId:'resume-audio-'+type});assert.equal(h.hooks.current().deadline,deadline);assert.equal(h.recordings[0].currentTime,2);assert.equal(h.recordings[0].plays,1);assert.equal(h.nodes.get('answer').value,'Saved response');
+});
+
+test('V1.3 distinguishes pending verification from unavailable estimates and retains task marks',()=>{
+ const h=harness(),a=attempt();
+ Object.assign(a,{status:'submitted',module:'writing',writingVersion:'1.3',writingV12Pending:true,
+   questions:structuredClone(bank.mocks[0].questions)});
+ a.answers=a.questions.map(()=>'');
+ a.results=a.questions.map(q=>({total:0,maximum:report.maximumFor(q),feedback:{content:'Saved assessment.'}}));
+ h.hooks.set(a);
+ for(const failed of [false,true]){
+   a.writingV12Pending=!failed;
+   a.writingV12Fallback=failed;
+   h.hooks.renderResults();
+   const doc=require('linkedom').parseHTML(h.nodes.get('lab').innerHTML).document;
+   assert.equal(doc.querySelector('.ipr-overall strong').textContent,failed?'Unavailable':'Pending');
+   const tasks=[...doc.querySelectorAll('.task-score strong')];
+   assert.equal(tasks.length,4);
+   for(const task of tasks)assert.match(task.textContent,/^Rubric marks: 0 \/ [0-9]+$/);
+ }
 });
