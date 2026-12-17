@@ -138,3 +138,21 @@ test('Submitted passages highlight only exact, unambiguous source phrases',()=>{
  assert.match(html,/Trees <mark>cool streets &lt;in summer&gt;<\/mark>/);
  assert.equal((html.match(/<mark>/g)||[]).length,1);
 });
+
+test('Saved SWT word-limit failure explains the zero before the answer and replaces empty feedback',()=>{
+ const response=n=>'word '.repeat(n-1)+'end.';
+ const saved=swt.project({gated:true,total:0,scores:{form:0},reasons:['A written summary must contain 5–75 words.']},{confirmed:true,answer:response(79)});
+ const html=swt.render(saved,response(79),'item',{passage:source,sample:'Example.'});
+ assert.match(html,/Zero marks for this question/);
+ assert.ok(html.indexOf('Zero marks')<html.indexOf('Your submitted summary'));
+ assert.match(html,/79 words/);
+ assert.match(html,/Cut at least 4 words/);
+ assert.match(html,/content, grammar and vocabulary were not assessed/);
+ assert.match(html,/No corrected summary was generated/);
+ assert.ok(html.includes(response(79)) && html.includes('Example.'));
+ assert.doesNotMatch(html,/No checked revision|Review the saved feedback|No marked language/);
+ assert.match(swt.render(saved,response(76)),/Cut at least 1 word\./);
+ assert.doesNotMatch(swt.render(saved,response(75)),/Zero marks/);
+ for(const value of [{...saved,status:'pending'},{...saved,form:{valid:null}},{...saved,form:{...saved.form,valid:true}}])
+  assert.doesNotMatch(swt.render(value,response(79)),/Zero marks/);
+});
