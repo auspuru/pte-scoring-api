@@ -637,7 +637,9 @@
             const intonation=doc.createElement('p');
             intonation.className='sm-muted';intonation.setAttribute('role','status');
             intonation.textContent='Checking pitch variation…';slot.appendChild(intonation);
-            void env.MockSpeechFeedback.show(recording.blob,intonation);
+            const voiceReview=!response.contentGated&&!response.exclusion&&response.content?.total>0?response.providers?.azure?.fluency?.voiceReview:null;
+            if(imageSample?.showPitch)void imageSample.showPitch(env.MockSpeechFeedback,recording.blob,intonation,{voiceReview,type:q.type});
+            else void env.MockSpeechFeedback.show(recording.blob,intonation);
           }
         }}
       }catch(error){if(valid(ticket)&&a?.id===id&&selected===index&&audioTicket===reviewAudioTicket){const slot=doc.getElementById('sm-review-audio');if(slot)slot.innerHTML='<p class="sm-muted">Your recording could not load. Select this question again to retry.</p>';}}})():null;

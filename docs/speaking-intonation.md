@@ -1,6 +1,14 @@
 # Holistic speech delivery
 
-New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v6-3b`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+New practice attempts, Speaking Mock profiles, Full Mock snapshots and the recorded contributions in Listening use `holistic-delivery-v7-3c`. Saved attempts keep their original policy. The six covered tasks are Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Summarise Group Discussion and Respond to a Situation. Written and objective listening items retain their rubrics. No additional provider or audio model request is needed.
+
+## Version 3C
+
+Keep the 3B content rules, weights and clarity checks. Use only the strongest positive adjustment for pitch, phrasing or task emphasis, capped at eight raw points with consistent phrasing and four otherwise. Exclude routine greetings and closings from open-response prominence targets. Suppress rewards for repeated disruptive pauses, missed boundaries, weak or repetitive delivery, insufficient emphasis, missing pitch or a span of ten or more. A negative adjustment takes precedence. A wide span alone cannot identify an exaggerated word for coaching.
+
+Require at least two distinct measured silences of 300 ms or longer inside linked phrases, excluding detected boundaries. At rates of 3, 5, 7 and 10 per 100 words, reduce raw fluency by 2, 4, 6 and 8 points respectively. Use the larger deduction if a delivery penalty already applies. A repeated break can remove bonus eligibility for both traits. The deduction itself applies only to fluency.
+
+The earlier component rules below remain applicable to saved attempts. For 3C the combination rules above take precedence.
 
 ## Task-specific emphasis
 

@@ -490,7 +490,16 @@
         if(words&&transcript){
           const home=words.parentElement, wasOpen=words.open;
           transcript.hidden=false;
-          transcript.append(words);
+          // Keep the detailed waveform controls accessible without displaying
+          // two copies of the recording transcript on initial review.
+          const tools=doc.createElement('details');
+          const label=doc.createElement('summary');
+          label.textContent='Word timings and pronunciation practice';
+          tools.className='wr-tools';
+          tools.append(label);
+          for(const node of transcript.querySelectorAll('.sr-key,.sr-words,.sr-focus'))tools.append(node);
+          tools.hidden=!tools.querySelector('.sr-words')?.childElementCount;
+          transcript.append(words,tools);
           words.open=true;
           restoreWords=()=>{words.open=wasOpen;home.append(words);};
         }
@@ -756,7 +765,10 @@
       if(feedback&&playbackBlob){
         if(env.MockSpeechFeedback){
           feedback.textContent='Checking pitch variation…';
-          void env.MockSpeechFeedback.show(playbackBlob,feedback,{compact:true});
+          const delivery=savedDelivery(attempt.result);
+          const voiceReview=attempt.result?.total>0&&!attempt.result.contentGate?delivery.fluency?.voiceReview:null;
+          if(imageSample?.showPitch)void imageSample.showPitch(env.MockSpeechFeedback,playbackBlob,feedback,{compact:true,voiceReview,type:attempt.question.type});
+          else void env.MockSpeechFeedback.show(playbackBlob,feedback,{compact:true});
         }else feedback.textContent='Pitch variation unavailable';
       }
     }

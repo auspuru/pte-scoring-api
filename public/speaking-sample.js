@@ -370,6 +370,7 @@
     const clips=Array.isArray(review?.clips)?review.clips:[];
     const groups=[];
     for(const [key,[title,fix,exercise]] of Object.entries(fixes)){
+      if(type==='rs'&&key==='pause')continue;
       const ranges=[];
       const matches=c=>c.cue===key||c.pause===key||c.tone===key||
         (key==='repeat'&&c.repeat===true)||(key==='repair'&&c.repair===true);
@@ -481,6 +482,65 @@
     }
     return {...review,clips,pitch};
   }
+  // A wide overall range alone cannot locate a mistake. Use the timed
+  // observation for the phrase and offer a practice example, not a verdict.
+  function wordSteps(review,playerId,type,pitchOnly){
+    const clips=review.clips;
+    const steps=[];
+    const boundary=i=>i<0||i>=clips.length-1||/[.!?]$/.test(clips[i].word)||
+      clips[i+1].start-clips[i].end>.65;
+    for(const key of ['swing','sound','repair','repeat','restart','flat','suggest','check','pause']){
+      if(type==='rs'&&key==='pause')continue;
+      if(pitchOnly&&key!==pitchOnly)continue;
+      const match=c=>c.tone===key||c.cue===key||c.pause===key||c[key]===true;
+      const i=clips.findIndex((c,j)=>match(c)&&(!['pause','check'].includes(key)||j+1<clips.length));
+      if(i<0)continue;
+      let left=i,right=i;
+      while(left>0&&left>i-2&&!boundary(left-1))left--;
+      while(right<i+4&&!boundary(right))right++;
+      if(['pause','check'].includes(key)&&right===i)right++;
+      const phrase=clips.slice(left,right+1);
+      const eligible=c=>!lightWords.has(cleanWord(c.word))&&!framing.has(cleanWord(c.word))&&
+        !c.repeat&&!c.repair&&!['sound','restart'].includes(c.cue)&&cleanWord(c.word).length>1;
+      const anchor=phrase.find(c=>eligible(c)&&c.cue==='suggest')||
+        phrase.find(c=>eligible(c)&&c.cue==='stress')||phrase.find(eligible);
+      const lift=anchor?'“'+anchor.word+'”':'one important word';
+      const word=clips[i].word;
+      let action=fixes[key][1];
+      if(key==='swing')action='Your voice went up and down quickly here. Say the phrase again in your normal speaking voice. Give '+lift+' a little more time and keep the other words steady.';
+      if(key==='flat')action='These words sounded level. Lift your voice slightly on '+lift+', then let it settle. Keep the rest of the phrase relaxed.';
+      if(key==='sound')action='Listen to “'+word+'”. Say it slowly, then put it back into this phrase. Check that you can hear the ending.';
+      if(key==='suggest')action='Try saying “'+word+'” a little more slowly. '+(ideaHints.get(type)?.[2]||'Keep the words around it light.');
+      if(key==='pause')action='If the thought ends after “'+word+'”, take a short breath there. Otherwise keep going.';
+      if(key==='check'&&clips[i+1])action='If “'+word+' '+clips[i+1].word+'” belongs together, say both words in one go. Then repeat the phrase.';
+      if(pitchOnly)return 'Listen to “'+phrase.map(c=>c.word).join(' ')+'”. '+action;
+      const text=phrase.map(c=>match(c)?'<mark>'+escapeHtml(c.word)+'</mark>':escapeHtml(c.word)).join(' ');
+      const link=safePlayerId(playerId)?replayLink(playerId,clips[left].start,clips[right].end,'▶ Hear phrase'):'';
+      steps.push('<li><div><strong>'+text+'</strong> '+link+'</div>'+escapeHtml(action)+'</li>');
+      if(steps.length===3)break;
+    }
+    return steps.length?'<div class="wr-steps"><strong>Try this on your next recording</strong><ol>'+steps.join('')+'</ol></div>':'';
+  }
+  async function showPitch(engine,blob,target,{compact=false,voiceReview,type}={}){
+    if(!engine.review)return engine.show(blob,target,{compact});
+    const result=await engine.review(blob);
+    if(!target.isConnected)return;
+    const span=result?.semitones;
+    if(!Number.isFinite(span)){
+      target.textContent='We could not measure your pitch. Replay the recording and check that your voice is clear.';
+      return;
+    }
+    const example=pitchExample(voiceReview,span,type);
+    const fallback=span>10?'Your voice covered a wide range. Replay one sentence. If several words sound equally strong, say it again with a smaller rise on just one key word.':
+      span<5?'Your voice stayed fairly level. Say one sentence twice. On the second try, lift your voice slightly on the most important word.':
+      'Your voice is within the practice range. Replay one sentence and check whether you can hear the main point without reading along.';
+    target.textContent='Pitch variation: about '+span.toFixed(1)+' semitones · Practice target 5–10 semitones. '+(example||fallback);
+  }
+  function pitchExample(review,semitones,type){
+    if(!Number.isFinite(semitones)||!Array.isArray(review?.clips))return '';
+    const tone=semitones>10?'swing':semitones<5?'flat':null;
+    return tone?wordSteps(focusReview(review,type),null,type,tone):'';
+  }
   function voiceReview(review,playerId,type) {
     if(!review)return '';
     review=focusReview(review,type);
@@ -514,7 +574,7 @@
       '<span><b style="background:'+styles[k][0]+'">'+(markers[k]||'')+'</b>'+escapeHtml(styles[k][1])+'</span>').join('');
     return advice+drillCards(review,playerId,type)+practicePlan(review,type,review.clips)+
       '<details class="wr-review"><summary>Review your words and pauses</summary>'+
-      '<div class="wr-legend">'+legend+'</div><div class="wr-passage">'+transcript+'</div>'+
+      wordSteps(review,playerId,type)+'<div class="wr-legend">'+legend+'</div><div class="wr-passage">'+transcript+'</div>'+
       (playable?'<div class="wr-hint">Select a word to replay it in your recording.</div>':'')+
       '</details></section>';
   }
@@ -542,6 +602,6 @@
         +(cues.length?cues.map(show).join(''):'<p>'+escapeHtml(step)+'</p>'):'')+voiceReview(trait?.voiceReview,playerId,type);
   }
 
-  return {emphasisTargets,focusReview,phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
+  return {showPitch,pitchExample,emphasisTargets,focusReview,phraseDrills,drills,voicePatterns,voiceReview,voicePriorities,preferredVoice,render,supports,stressCue,imageFeedback,contentMark,deliveryMark,deliveryFeedback,replayLink,bindReplay};
 
 });

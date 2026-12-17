@@ -168,3 +168,23 @@ test('numerical repairs highlight whole changed values and ignore equivalent for
     assert.equal(await marked(phrase),'');
   }
 });
+
+test('Pitch feedback locates a measured phrase without guessing from the overall range',()=>{
+  const {pitchExample,voiceReview}=require('../public/speaking-sample');
+  const clips='not been doing the cleaning in the kitchen'.split(' ').map((word,i)=>({
+    word,start:i*.4,end:(i*4+3)/10,cue:i===4?'stress':'plain',tone:i<2?'swing':undefined
+  }));
+  assert.equal(pitchExample({clips},4,'rts'),'');
+  assert.equal(pitchExample({clips:[]},14,'rts'),'');
+  assert.match(pitchExample({clips},14,'rts'),/not been doing the cleaning.*Give “cleaning”/);
+  assert.match(voiceReview({clips},'player','rts'),/data-start="0" data-end="1.9">▶ Hear phrase/);
+});
+
+test('Pitch summary uses a real phrase only with matching observations',async()=>{
+ const {showPitch}=require('../public/speaking-sample');
+ const target={isConnected:true},engine={review:async()=>({semitones:14})};
+ await showPitch(engine,null,target,{});
+ assert.match(target.textContent,/If several words/);
+ await showPitch(engine,null,target,{voiceReview:{clips:[{word:'refund',tone:'swing'}]}});
+ assert.match(target.textContent,/Listen to “refund”/);
+});

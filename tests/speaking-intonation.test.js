@@ -8,6 +8,7 @@ const words=Array.from({length:12},(_,i)=>({word:'example',start:i*.4,end:i*.4+.
 const profile={span:9.4,rows:words.map((_,i)=>i<8?[2,2]:[-1,-3])};
 const result=()=>({deliveryEvidence:{sufficient:true,azureRecognizedFraction:.8,spokenWords:12},
   pronunciation:{score:5,raw:97},fluency:{score:3,raw:78}});
+const V3B=require('../full-mock/intonation-aggregate').V3B;
 test('pitch intervals include 10 and 11 in the neutral range',()=>{
   for(const [value,expected] of [[null,null],[NaN,null],[-1,null],[0,-2],[2.9,-2],[3,-1],[5,0],
     [6,2],[7,4],[8,6],[9,8],[9.9,8],[10,0],[11,0],[11.1,-2],[13,-2],[13.1,-4],[15,-4],[15.1,-6],[37,null]])
@@ -181,7 +182,7 @@ test('student API drops scoring details even from saved reviews and nested word 
   assert.deepEqual(review,{pitch:'Replay this phrase.',pronunciation:'Clear',fluency:'Connected',clips:[clip]});
 });
 
-test('new Speaking Mocks convert adjusted raw values once, preserve old attempts and reject stale evidence',async()=>{
+test('saved 3B new Speaking Mocks convert adjusted raw values once, preserve old attempts and reject stale evidence',async()=>{
   const engine=require('../speaking-intonation'),report=require('../speaking-mock-report');
   const policy=require('../speaking-fluency').AZURE_CONTENT_V2;
   const band=azure.PRONSCORE_PROSODY_VERSION;
@@ -189,20 +190,20 @@ test('new Speaking Mocks convert adjusted raw values once, preserve old attempts
     status:'assessed',recordingHash:'same',pronunciation:{score:3,raw:82,pronScore:82},
     fluency:{score:3,raw:81,measure:'prosody'}});
   const entries=[grade(),grade()];
-  await Promise.all(entries.map(r=>engine.assess(r,{type:'rs'},'',words,null,engine.VERSION,()=>true,async()=>profile)));
+  await Promise.all(entries.map(r=>engine.assess(r,{type:'rs'},'',words,null,V3B,()=>true,async()=>profile)));
   for(const r of entries){
     const score=version=>report.deliveryTraits({recording:{hash:'same'},azure:r},'azure',policy,band,report.MIDPOINT_DELIVERY_SCALE,version);
-    assert.deepEqual(score(engine.VERSION),{pronunciation:4,fluency:4,missing:[],manualTraits:[]});
+    assert.deepEqual(score(V3B),{pronunciation:4,fluency:4,missing:[],manualTraits:[]});
     assert.deepEqual(score(),{pronunciation:3,fluency:3,missing:[],manualTraits:[]});
     assert.equal(r.pronunciation.raw,82);
     r.pronunciation.intonation.base=78;
-    assert.equal(score(engine.VERSION).pronunciation,3);
+    assert.equal(score(V3B).pronunciation,3);
     r.recordingHash='other';
-    assert.equal(score(engine.VERSION).missing.length,2);
+    assert.equal(score(V3B).missing.length,2);
   }
 });
 
-test('holistic delivery blends all four metrics and only penalises repeated corroborated restarts once',async()=>{
+test('saved 3B holistic delivery blends all four metrics and only penalises repeated corroborated restarts once',async()=>{
   const engine=require('../speaking-intonation');
   const tokens='we can we can help our team we need we need more books please please please now prepare the library with new ideas in class today'.split(' ');
   const timed=tokens.map((word,i)=>({word,start:i*.4,end:i*.4+.32,errorType:'None',accuracy:90}));
@@ -211,22 +212,22 @@ test('holistic delivery blends all four metrics and only penalises repeated corr
   const r=result();
   r.pronunciation={score:3,pronScore:80,raw:80,accuracy:90};
   r.fluency={score:3,measure:'prosody',raw:76,acousticFluency:90};
-  await engine.assess(r,{type:'sgd'},'',timed,null,engine.VERSION,()=>true,async()=>signals);
-  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),99);
-  assert.equal(engine.effectiveRaw(r.fluency,engine.VERSION),97);
+  await engine.assess(r,{type:'sgd'},'',timed,null,V3B,()=>true,async()=>signals);
+  assert.equal(engine.effectiveRaw(r.pronunciation,V3B),99);
+  assert.equal(engine.effectiveRaw(r.fluency,V3B),97);
   assert.equal(r.deliveryEvidence.intonationShadow.holistic.consistent,true);
   engine.confirmRestarts(r,'we can we can help');
   assert.equal(r.fluency.intonation.restart,undefined);
   engine.confirmRestarts(r,tokens.join(' '));
-  assert.equal(engine.effectiveRaw(r.fluency,engine.VERSION),66.4);
-  assert.equal(engine.effectiveRaw(r.pronunciation,engine.VERSION),99);
+  assert.equal(engine.effectiveRaw(r.fluency,V3B),66.4);
+  assert.equal(engine.effectiveRaw(r.pronunciation,V3B),99);
   assert.equal(r.voiceReview.clips[0].cue,'restart');
   assert.match(r.voiceReview.fluency,/we can/);
   const once=structuredClone(r);
   engine.confirmRestarts(r,tokens.join(' '));
   assert.deepEqual(r,once);
   assert.equal(engine.effectiveRaw(r.fluency,engine.LEGACY),76);
-  assert.equal(engine.effectiveRaw({...r.fluency,manualOverride:true},engine.VERSION),76);
+  assert.equal(engine.effectiveRaw({...r.fluency,manualOverride:true},V3B),76);
 });
 
 test('a missing pitch track still blends provider scores without inventing a pitch adjustment',async()=>{
@@ -241,14 +242,14 @@ test('a missing pitch track still blends provider scores without inventing a pit
   assert.match(r.voiceReview.pronunciation,/example/);
 });
 
-test('strong pitch cannot buy a bonus through a continuous long answer',async()=>{
+test('saved 3B strong pitch cannot buy a bonus through a continuous long answer',async()=>{
   const engine=require('../speaking-intonation');
   const timed=Array.from({length:30},(_,i)=>({word:'word'+i,start:i*.4,end:i*.4+.39}));
   const signals={span:9,rows:timed.map(()=>[2,2]),targets:timed.map(()=>true),
     loud:timed.map(()=>true),boundaries:timed.map((_,i)=>[8,16].includes(i)),quiet:[]};
   async function score(quiet){
     const r=result();
-    await engine.assess(r,{type:'di'},'',timed,null,engine.VERSION,()=>true,async()=>({...signals,quiet}));
+    await engine.assess(r,{type:'di'},'',timed,null,V3B,()=>true,async()=>({...signals,quiet}));
     return r.fluency.intonation.proposed;
   }
   assert.equal(await score([]),77);
@@ -295,11 +296,11 @@ async function boundaryCase({edit,placed=false,span=9,alternating=false}={}){
     quiet:placed?[[3.2,3.5],[6.7,7]]:[[10,10.3]]};
   const r=result();
   r.pronunciation.raw=r.fluency.raw=82;
-  await engine.assess(r,{type:'ra',text},'',timed,null,engine.VERSION,()=>true,async()=>signals);
+  await engine.assess(r,{type:'ra',text},'',timed,null,V3B,()=>true,async()=>signals);
   return r;
 }
 
-test('inferred punctuation helps coaching without changing calibrated scores',async()=>{
+test('saved 3B inferred punctuation helps coaching without changing calibrated scores',async()=>{
   for(const edit of [undefined,w=>w[3].word='different',w=>w.splice(7,1),w=>w.splice(8,1)]){
     const r=await boundaryCase({edit});
     assert.equal(r.fluency.intonation.proposed,edit?90:82);
@@ -310,7 +311,7 @@ test('inferred punctuation helps coaching without changing calibrated scores',as
   }
 });
 
-test('calibrated phrasing credit remains independent of pitch penalties',async()=>{
+test('saved 3B calibrated phrasing credit remains independent of pitch penalties',async()=>{
   for(const [span,alternating,expected] of [[9,true,90],[12,true,88],[12,false,88]]){
     const r=await boundaryCase({span,alternating,placed:true});
     assert.equal(r.fluency.intonation.proposed,expected);
@@ -319,18 +320,18 @@ test('calibrated phrasing credit remains independent of pitch penalties',async()
   }
 });
 
-test('calibrated pause matching evaluates each boundary independently',async()=>{
+test('saved 3B calibrated pause matching evaluates each boundary independently',async()=>{
   const engine=require('../speaking-intonation');
   const r=result();
   const timed=Array.from({length:30},(_,i)=>({word:'item'+i,start:i*.2,end:i*.2+.17}));
   const signals={span:9,rows:timed.map(()=>[2,2]),targets:timed.map(()=>true),
     loud:timed.map(()=>true),boundaries:timed.map((_,i)=>[8,9,20].includes(i)),quiet:[[1.55,1.82]]};
-  await engine.assess(r,{type:'di'},'',timed,null,engine.VERSION,()=>true,async()=>signals);
+  await engine.assess(r,{type:'di'},'',timed,null,V3B,()=>true,async()=>signals);
   assert.equal(r.fluency.intonation.proposed,94);
   assert.equal(r.deliveryEvidence.intonationShadow.holistic.consistent,true);
 });
 
-test('task emphasis is additive once, independent of reference hints and frozen for v2',async()=>{
+test('saved 3B task emphasis is additive once, independent of reference hints and frozen for v2',async()=>{
   const engine=require('../speaking-intonation');
   const old='holistic-delivery-v2';
   const ideas={targets:20,hits:11,strong:5,breaks:4,placed:2};
@@ -347,19 +348,19 @@ test('task emphasis is additive once, independent of reference hints and frozen 
     return r;
   }
   for(const type of ['di','rl','sgd','rts','ra','rs']){
-    const before=await run(type,old),after=await run(type,engine.VERSION);
-    const hint=await run(type,engine.VERSION,{example:1,emphasized:false},'example');
+    const before=await run(type,old),after=await run(type,V3B);
+    const hint=await run(type,V3B,{example:1,emphasized:false},'example');
     for(const key of ['pronunciation','fluency']){
-      assert.equal(engine.effectiveRaw(after[key],engine.VERSION),
+      assert.equal(engine.effectiveRaw(after[key],V3B),
         engine.effectiveRaw(before[key],old)+(['ra','rs'].includes(type)?0:4));
       assert.deepEqual(after[key].intonation,hint[key].intonation);
-      assert.equal(engine.effectiveRaw(before[key],engine.VERSION),70);
+      assert.equal(engine.effectiveRaw(before[key],V3B),70);
     }
     if(!['ra','rs'].includes(type))assert.match(hint.voiceReview.pitch,/Replay the phrase/);
   }
   const previous=await run('di',old);
   for(const change of [{hits:10},{strong:4},{placed:1},{breaks:1,placed:1},{targets:4,hits:4,strong:4}]){
-    assert.equal((await run('di',engine.VERSION,change)).fluency.intonation.proposed,previous.fluency.intonation.proposed);
+    assert.equal((await run('di',V3B,change)).fluency.intonation.proposed,previous.fluency.intonation.proposed);
   }
 });
 
@@ -383,4 +384,34 @@ test('source coaching and playback use a single consistent cue without changing 
   assert.match(strong.voiceReview.pitch,/You brought out/);
   assert.equal(strong.voiceReview.clips[0].cue,'stress');
   assert.match((await run(false,12)).voiceReview.pitch,/smaller pitch change/);
+});
+
+async function delivery3C({policy,span=8,stops=[],loud=true,size=30,closing=false}={}){
+  const engine=require('../speaking-intonation');
+  const timed=Array.from({length:size},(_,i)=>({word:stops.includes(i)?'the':'topic'+i,start:i*.5,end:i*.5+.14}));
+  if(closing)['thank','you','very','much'].forEach((word,i)=>timed[size-4+i].word=word);
+  const signals={span,replaySpan:span,rows:timed.map(()=>[2,2]),targets:timed.map(()=>true),
+    loud:timed.map(()=>loud),boundaries:timed.map((_,i)=>i===10||i===20),
+    quiet:[9,19,...stops].map(i=>[i*.5+.15,i*.5+.49]),
+    ideas:{targets:20,hits:11,strong:5,breaks:4,placed:2}};
+  const r=result();
+  r.pronunciation.raw=r.fluency.raw=70;
+  await engine.assess(r,{type:'rts'},timed.map(w=>w.word).join(' '),timed,null,policy??engine.VERSION,()=>true,async()=>signals);
+  return r.deliveryEvidence.intonationShadow;
+}
+test('3C takes one reward and ignores closing words while 3B remains additive',async()=>{
+  assert.equal((await delivery3C({policy:V3B})).pronunciation.proposed,90);
+  assert.equal((await delivery3C()).pronunciation.proposed,78);
+  assert.equal((await delivery3C({loud:false})).pronunciation.proposed,74);
+  assert.equal((await delivery3C({closing:true})).targets,26);
+  assert.ok((await delivery3C({span:14})).pronunciation.proposed<=70);
+});
+test('3C discounts repeated internal breaks only on fluency and tolerates an isolated break',async()=>{
+  assert.equal((await delivery3C({stops:[2]})).fluency.proposed,78);
+  for(const [count,penalty] of [[2,0],[3,2],[5,4],[7,6],[10,8]]){
+    const r=await delivery3C({size:100,stops:Array.from({length:count},(_,i)=>22+2*i)});
+    assert.equal(r.holistic.pausePenalty??0,penalty);
+    assert.equal(r.pronunciation.proposed,penalty?70:78);
+    assert.equal(r.fluency.proposed,penalty?70-penalty:78);
+  }
 });

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "7887d1cf08a5235a1728481b6d350bf38760f493",
+  "baseCommit": "4191df2bab18eaeac6d11ec9cd0d0fb32ffd6193",
   "checkedAt": "2026-12-16",
-  "scope": "Pin holistic delivery 3B for new speaking responses. Preserve earlier scoring policies on saved attempts.",
+  "scope": "Pin holistic delivery 3C for new speaking responses. Preserve earlier scoring policies on saved attempts.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -160,8 +160,8 @@
         "version": null
       },
       "full-mock/intonation-aggregate.js": {
-        "sha256": "a9417de525a9ac446d9ed2c947d5a32fd49375d1e6e19ceb8ce2104a532cb990",
-        "version": "holistic-delivery-v6-3b"
+        "sha256": "8505e6c25cfc37066c745fbc0065fa9b6b9738bd8ee9185842002333b7d148dc",
+        "version": "holistic-delivery-v7-3c"
       },
       "full-mock/paper.js": {
         "sha256": "0c172feefc2d7e447338ef10c11fc23405a53b9c65508550fe665ccdfc1fd8df",
@@ -276,8 +276,8 @@
         "version": "contextual-fluency-v4"
       },
       "speaking-intonation.js": {
-        "sha256": "305b206dc56c635ec3ea7210a61fd16dc3bc9fdec05357d3a820dc69a1519854",
-        "version": "holistic-delivery-v6-3b"
+        "sha256": "fe711d14265bcde9e3e71f14dead5e7cff29946dcf38fb7bbe31d747b7d1884b",
+        "version": "holistic-delivery-v7-3c"
       },
       "speaking-judge-format.js": {
         "sha256": "e782f2af39f3dd00f0a0d215068753df39849b977ed8332ca523075aff8b5e43",

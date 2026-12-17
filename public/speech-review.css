@@ -65,3 +65,11 @@ details.wr-review {
   .wr-legend { gap:7px 12px; }
   .wr-passage { font-size:16px; line-height:2.4; }
 }
+.wr-steps { border-top:1px solid #dfebe6; padding:14px 0; font-size:15px; line-height:1.55; overflow-wrap:anywhere; }
+.wr-steps ol { padding-left:1.4em; margin:0; }
+.wr-steps li { margin:10px 0; padding-left:4px; }
+.wr-steps li::marker { color:#237b69; font-weight:bold; }
+.wr-steps li div { margin-bottom:3px; }
+.wr-steps mark { background:#ffecbc; color:#493611; padding:1px 3px; border-radius:3px; }
+.wr-steps a[data-speaking-replay] { display:inline-block; font-weight:600; color:#096451; font-size:14px; padding:4px 6px; }
+.wr-tools > summary { padding:12px 0; font-size:14px; cursor:pointer; }

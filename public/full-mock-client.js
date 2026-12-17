@@ -433,7 +433,9 @@
             intonation.setAttribute('role', 'status');
             intonation.textContent = 'Checking pitch variation…';
             target.appendChild(intonation);
-            void env.MockSpeechFeedback.show(blob, intonation);
+            const voiceReview=item.recordings.length===1&&item.replaySegment===segment&&item.status==='assessed'&&!item.feedback?.gated?item.feedback?.criteria?.find(row=>row.key==='fluency')?.delivery?.voiceReview:null;
+            if(env.SpeakingSample?.showPitch)void env.SpeakingSample.showPitch(env.MockSpeechFeedback,blob,intonation,{voiceReview,type:item.type});
+            else void env.MockSpeechFeedback.show(blob, intonation);
           }
           return node;
         } catch (error) { if (current()) { button.disabled = false; notice(error.message, true); } }

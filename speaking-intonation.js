@@ -2,7 +2,7 @@
 
 // Versioned practice calibration. Keep provider evidence immutable.
 const LEGACY = 'praat-delivery-v1';
-const VERSION='holistic-delivery-v6-3b';
+const VERSION='holistic-delivery-v7-3c';
 const {isHolistic,usesPhonemes}=require('./full-mock/intonation-aggregate');
 const tasks = new Set(['ra','rs','rl','di','rts','sgd']);
 const functionWords = new Set('a an the and or but as if so at of in to on by for with from that this these those it its is am are was were be been being have has had do did does will would can could i you we he she they my your our their'.split(' '));
@@ -440,6 +440,55 @@ function collectCalibration(record,words,question,profile,result){
   });
 }
 
+// Ignore social padding for prominence, retaining every word for playback.
+// Scripted tasks must still measure what the question actually asks for.
+function deliveryTargets(words,profile,type){
+  if(!profile||!Object.hasOwn(ideaTasks,type))return profile;
+  const keys=words.map(w=>normalize(w.word));
+  let end=keys.length;
+  const closings=['thank you very much','thank you so much','thank you','thanks','have a lovely day',
+    'have a nice day','good night','goodnight','see you','bye bye','byebye','bye','take care'];
+  while(end){
+    const ending=closings.find(s=>keys.slice(Math.max(0,end-s.split(' ').length),end).join(' ')===s);
+    if(!ending)break;
+    end-=ending.split(' ').length;
+  }
+  const filler=new Set(['um','uh','umm','er','ah','basically','actually','hello','hi','hey']);
+  const targets=keys.map((key,i)=>i<end&&!filler.has(key)&&
+    !(i<4&&['there','everyone','guys','morning','afternoon'].includes(key)&&filler.has(keys[0]))&&
+    (profile.targets?.[i]??!functionWords.has(key)));
+  return {...profile,targets};
+}
+
+// Require distinct measured silences at tightly linked word pairs. Never
+// infer a pause from a transcription gap alone or penalise one hesitation.
+function internalPauses(words,profile,text,coach){
+  if(!Array.isArray(profile.quiet)||words.length<4)return 0;
+  const endings=new Set(),used=new Set(),indices=[];
+  mapEndings(text||'',words,endings);
+  const joined=new Set('a an the my your our his her their its this these those to of in on at for from with by into without'.split(' '));
+  for(let i=1;i<words.length;i++){
+    const prev=words[i-1],next=words[i],left=normalize(prev.word),right=normalize(next.word);
+    if(!joined.has(left)||!right||left===right||endings.has(i)||profile.boundaries?.[i]||
+      connectors.has(right)||/[.!?,;:]$/.test(prev.word))continue;
+    const mid=(prev.end+next.start)/2;
+    const gap=profile.quiet.find(([s,e])=>Number.isFinite(s)&&Number.isFinite(e)&&
+      e-s>=.30&&s>=prev.start&&e<=next.end&&s-.06<=mid&&mid<=e+.06);
+    if(!gap||used.has(gap))continue;
+    used.add(gap);
+    indices.push(i-1);
+  }
+  if(indices.length<2)return 0;
+  const rate=100*indices.length/words.length;
+  const penalty=rate>=10?8:rate>=7?6:rate>=5?4:rate>=3?2:0;
+  if(penalty){
+    for(const i of indices)if(coach.clips[i]&&coach.clips[i].pause!=='restart')coach.clips[i].pause='check';
+    const i=indices[0];
+    coach.fluency='You stopped inside a phrase. Say “'+words[i].word+' '+words[i+1].word+'” together. Pause when the idea is complete.';
+  }
+  return penalty;
+}
+
 async function assess(result,question,text,words,wav,policy,timeLeft,measure,independent=text) {
   const task=queue.then(async()=>{
     const current=isHolistic(policy);
@@ -460,6 +509,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
         // Retry only the local analysis, retaining the Azure response.
         profile=await run(...args);
       }
+      if(policy===VERSION)profile=deliveryTargets(words,profile,question.type);
       if(!current||!profile||!Object.hasOwn(profile,'replaySpan'))return profile;
       return {...profile,span:profile.replaySpan??profile.span};
     },current);
@@ -476,7 +526,7 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     const confirmed=['pronunciation','fluency'].filter(key=>!result.deliveryFailureTraits?.includes(key)&&
       Number.isInteger(result[key]?.score)&&Number.isFinite(result[key].raw)&&!result[key].score_provisional);
     if(!confirmed.length)return;
-    let extra=0;
+    let extra=0,idea=0,penalty=0;
     if(review&&profile){
       review.version=policy;
       if(profile.replaySpan===null){
@@ -492,7 +542,8 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
     }
     review.version=policy;
     if(useIdeas&&profile?.ideas&&review.holistic){
-      extra+=ideaCredit(profile.ideas);
+      idea=ideaCredit(profile.ideas);
+      if(policy!==VERSION)extra+=idea;
       coachIdea(question.type,profile.ideas,result.voiceReview,review);
     }
     if(usesPhonemes(policy)){
@@ -505,11 +556,27 @@ async function assess(result,question,text,words,wav,policy,timeLeft,measure,ind
       }
       if(question.type==='ra')review.readingGap=readingGap(question.text,words);
     }
+    if(policy===VERSION&&review.holistic){
+      const h=review.holistic;
+      const source=['ra','rs'].includes(question.type)?question.text:text;
+      penalty=internalPauses(words,profile,source,result.voiceReview);
+      const missed=h.calibration?.breaks>=2&&h.calibration.placed*2<h.calibration.breaks;
+      const blocked=penalty||missed||review.repetitive||review.weakDelivery||
+        review.span===null||review.span>=10||review.emphasis<.5;
+      // One reward per response. A weak boundary pattern or a negative
+      // adjustment cannot be cancelled by an unrelated positive cue.
+      if(extra<0||review.bonus<0)review.bonus=Math.min(extra,review.bonus);
+      else if(blocked)review.bonus=0;
+      else review.bonus=Math.min(h.consistent?8:4,Math.max(review.bonus,extra,idea));
+      extra=0;
+      if(blocked)h.consistent=false;
+      if(penalty)h.pausePenalty=penalty;
+    }
     for(const key of confirmed){
       const trait=result[key],base=trait.raw;
       const secondary=key==='pronunciation'?trait.accuracy:trait.acousticFluency;
       const blended=Number.isFinite(secondary)&&secondary>=0&&secondary<=100?(base+secondary)/2:base;
-      const proposed=round(Math.min(100,Math.max(0,blended+review.bonus+extra)));
+      const proposed=round(Math.min(100,Math.max(0,blended+(key==='fluency'&&penalty?Math.min(-penalty,review.bonus):review.bonus)+extra)));
       review[key]={base,blended,proposed};
       trait.intonation={version:policy,...review[key]};
     }

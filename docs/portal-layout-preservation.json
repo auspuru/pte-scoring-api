@@ -1164,12 +1164,12 @@
       "public/mock-speech-feedback.js": "a6e169812472c20169769989b0de5ee6f4125a576d1df1959d6fe3f6c5b35115",
       "content/full-mock/scoring-lock.json": "eb1f9be76d1a2c6d058e307a5949d07a37f582f932f9444bedaa8ea7d6eb7869",
       "public/speech-review.js": "57961051c46e823e7216d522ab36d2b75b0a0e5fc9d0357931b220157994696c",
-      "public/speech-review.css": "d7f0d9eb52027bf76438e9fa79204d5fee8bde679923cde2c044196395c1a098",
+      "public/speech-review.css": "d6cb81592c408e583649f4665db32c0e1d2fc77566ca105f98c19ed14fac7380",
       "public/speech-coach.js": "df1f59808dd292550cd2c1ef03eefa39f5197e9153f120dca793da18bc502276"
     },
     "speakingFunctions": {
       "releasePlayback": "9c748134deecdf6ee33b54f902fa00c5a741f0df661c5ba7a7b30ffdbea9b839",
-      "mountPlayback": "9c71814e8630333b9eebbfc6e8ffc745d3e122b2c73ad666da39af4ab41d729b"
+      "mountPlayback": "0cf099c35425c6cd374919ee16c0617b6df164af68a08c062bf97c2882afb99b"
     }
   },
   "freshIndividualPractice": {
@@ -1243,7 +1243,7 @@
   "listeningReportRefresh": {
     "scope": "Refresh submitted Listening reports from the owner-only summary endpoint without starting assessments. Saved Full Mock recordings can also be downloaded from the existing private review player.",
     "files": {
-      "public/full-mock-client.js": "4a88f58981cefa9ad1e3e2ec1428c09328f7e3447d01feb72bbd7b40f81b4495"
+      "public/full-mock-client.js": "ff77a259e046196fe0781750895134b1bf0a598f3922d9b315cfbbfb648023de"
     }
   },
   "intonationShadow": {
@@ -1254,12 +1254,12 @@
       "speaking-intonation.js": "cd90051cbe5da3f02535e3866fecfd567f7638fcfd214b8db97ad5d2df25da41",
       "speaking-feedback-view.js": "585b86ca02839dfb925ef853930747323d7eb94d40ff4c5697f1d57dfb2fa867",
       "speaking-mock.js": "8c694c2acdcc71d41b1f36140727e5f2cccac1d0aba6530da58d7bc797e16ba6",
-      "public/speaking-sample.js": "899124deea549ea7d8b2b803344ce7ba0aeb8ab8d0c1cfa102c0e22688feeaee",
+      "public/speaking-sample.js": "bcd2545f445a34a56bd148ca8739c6be1fdf0a0f6117d8b7a333a165a5bdf986",
       "speaking-mock-jobs.js": "0c9357e12aa881dcd0c7d8f3964718a6dd29b4902e284269fb66dd2fc0954a5c",
       "speaking-mock-report.js": "8d64da0ba505fb72c597b9108e7c94fdecf190d9a9389d33032fe20a5f1aef4e",
       "public/full-mock-report.js": "33885d169763cd01ca5c00437b0093e74f570c6f8f3709e2047a56a385953cf5",
-      "public/speaking-mock-client.js": "f9fbd824f660b6155acdf7956f5a59ec62d1705e36c1b458be0cacd3a3124e8b",
-      "public/speaking-practice.js": "c04c8c3ac9059184ee36b24a870d606329834a9d7563e286c94c66d4a1463a59",
+      "public/speaking-mock-client.js": "d1af3d34298e7057558d06deb7b3164a0a5bfeb363cc2573aad6afb45ace37ed",
+      "public/speaking-practice.js": "a19e77e70734b26610ba53811467ef2f2a96eaa45177d2737678afa9f40c71a9",
       "public/mock-booklet.js": "185c857fd215c89fbf489ebc37b45182b4b6c0b41ca8372c8ebe81e8604c89e0",
       "public/mock-report-ui.js": "2227324e12e8ee60c846d65c2bcc52ac4489398c98543581e35ec60222572c96",
       "public/writing-lab-client.js": "6e67eaf97dd71d2c786e46618070b803d380f3f9e0aa2079745054c63ca5bfed",

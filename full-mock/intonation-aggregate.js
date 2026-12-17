@@ -1,7 +1,9 @@
 'use strict';
-const VERSION='holistic-delivery-v6-3b';
+const VERSION='holistic-delivery-v7-3c';
+const V3B='holistic-delivery-v6-3b';
+const usesCap=policy=>policy===VERSION||policy===V3B;
 const PREVIOUS='holistic-delivery-v5-2b';
-const usesPhonemes=policy=>policy===VERSION||policy===PREVIOUS;
+const usesPhonemes=policy=>usesCap(policy)||policy===PREVIOUS;
 const isHolistic=policy=>usesPhonemes(policy)||policy==='holistic-delivery-v3'||policy==='holistic-delivery-v2';
 const cutoffs={
   pronunciation:[95.5,89,78,66.5,40],
@@ -59,7 +61,7 @@ function calibrate(reviews,policy) {
       c.repeats<=c.words/2)) return result;
   const words=sum(long,'words');
   const low=sum(long,'low'), repeats=sum(long,'repeats');
-  const strength=policy===VERSION
+  const strength=usesCap(policy)
     ? Math.max(0,Math.min(1,200*repeats/words-1,100*low/words/1.5-1))
     : Number(100*low>=3*words && 100*repeats>=words);
   if(!strength)return result;
@@ -114,11 +116,11 @@ function firstPass(reviews,policy,calibration){
 // overwrite provider evidence, or alter the raw value of a lower band.
 function responseRaw(name,raw,policy,review,type,content){
   const row=review?.holistic?.calibration;
-  if(policy!==VERSION || review?.version!==policy || name!=='pronunciation' ||
+  if(!usesCap(policy) || review?.version!==policy || name!=='pronunciation' ||
      !tasks.has(type) || type==='ra' || row?.type!==type ||
      !Number.isInteger(content) || content<1 || content>3 ||
      !validScore(row.accuracy) || row.accuracy===0 || row.accuracy>=86 ||
      !validScore(raw) || midpoint(name,raw)<=2)return raw;
   return cutoffs.pronunciation[2]-.1;
 }
-module.exports={VERSION,PREVIOUS,usesPhonemes,responseRaw,isHolistic,midpoint,adjustment,calibrate};
+module.exports={VERSION,V3B,PREVIOUS,usesPhonemes,responseRaw,isHolistic,midpoint,adjustment,calibrate};
