@@ -51,7 +51,9 @@
     };
     if (!Object.hasOwn(advice,task)) return '';
     const goals = [29,51,69,85];
-    return '<details class="ipt-writing-goals"><summary>Writing practice targets · Band 5 → 29 · 6 → 51 · 7 → 69 · 8 → 85</summary>'
+    return '<details class="ipt-writing-goals"><summary>Aim for at least this score on this task · '
+      + goals.map((goal,i)=>'<span style="display:inline-block">Band '+(5+i)+' · Writing '+goal+' → '+goal+'/90</span>').join(' · ')
+      + '</summary>'
       + '<div class="ipt-writing-goals-body"><p>For your IELTS Academic band goal, aim for at least the corresponding IPT practice score on this task.</p>'
       + goals.map((goal,i)=>'<p><strong>Band '+(5+i)+' · Writing '+goal+' → Aim for '+goal+'/90</strong><br>'+advice[task][i]+'</p>').join('')
       + '<p>These are practice targets. Your full Writing score depends on all Writing tasks.</p></div></details>';

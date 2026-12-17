@@ -25,11 +25,12 @@ function swt(practice,grade,raw,content) {
   const a=grade.summary_assessment;
   if (!a || !text(practice.quote) || !text(a.relationship_explanation) ||
       ![a.main_idea_accurate,a.relationships_clear,a.material_meaning_change,grade.sentence_complete].every(v=>typeof v==='boolean') ||
-      !Array.isArray(a.supporting_spans) || !Array.isArray(a.missing_dependencies)) return review();
+      (!Array.isArray(a.supporting_spans) && !Array.isArray(a.supporting_evidence)) || !Array.isArray(a.missing_dependencies)) return review();
   const core=grade.sentence_complete && a.main_idea_accurate && a.relationships_clear &&
     !a.material_meaning_change && a.conclusion_status!=='incorrect' &&
-    a.main_idea_span?.length===2 && a.supporting_spans.some(s=>s?.length===2);
-  const developed=core && a.synthesis_quality==='effective' && !a.missing_dependencies.length &&
+    (text(a.main_idea_evidence) || a.main_idea_span?.length===2) &&
+    (a.supporting_evidence?.some(text) || a.supporting_spans?.some(s=>s?.length===2) || false);
+  const developed=core && (a.synthesis?.quality ?? a.synthesis_quality)==='effective' && !a.missing_dependencies.length &&
     ['captured','clearly_implied','not_applicable'].includes(a.conclusion_status);
   return place('swt',practice.score,raw,content,core,developed,a.relationship_explanation);
 }

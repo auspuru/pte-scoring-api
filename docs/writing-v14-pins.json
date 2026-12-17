@@ -10,13 +10,13 @@
     "public/practice-writing-workspace.js": "2f851f1b2dfc8ad3b1e650adcebbcd9b1955b7bfadc73d735e9b169622cb02b3",
     "essay-feedback-handler.js": "80a4f6d21411ea08e21bfea7efa7723fcb62ea8695beaf27f6d72aa7447a379d",
     "public/full-mock-client.js": "937501f0d4b34506364c01e2647b7b9c96f9eae8289c0f42767495379e6f3cdc",
-    "public/practice-studio.js": "2f821360a9aef3c48c3058759305e5faecaecb72f4f5a95ed3423edd545751a8",
+    "public/practice-studio.js": "9dcce3d8a1afe2b38b844078fff7d959d4627da28043519d99e069082f51d172",
     "public/student-progress.js": "7e0da4003492249682b6bd95a1917d605f56d804cb22e33d63d41f00e84d3d4c",
     "sst-v14.js": "8a9fce409a8bf32ead3e7970d015fdc8847865bea8ab29a8f433b7baa465e6ea",
     "swt-practice-v14.js": "795f75fe4017ca535db0819ac53f3f6ab8d2aff3e64f3d15a39ee45898b8f77a",
     "essay-practice-quality.js": "a4fea0fadd32edaf507e9a68eba0e535bdc21ea8dbb6241c0a20a2978a53400b",
     "public/writing-lab-report.js": "e54c07f55f203b120a55e84d0ce9d1eae193024088a6a35c7ca7119dbbc23901",
-    "practice-standard.js": "f101ee2841a77e55c3b2923617e4a0fc0c0bf26d3302a655dd3fedba47c2d473",
+    "practice-standard.js": "0ebfd60433da1bf38dc4fda8b15d4b2c2206bbc853871c59ea3f987c62cada60",
     "public/practice-studio.css": "eea2bff79b47d9705d4069d3ad8dd4512b6b8d6e4e181ea71a9608f8ffa892db"
   },
   "writingFunctions": {

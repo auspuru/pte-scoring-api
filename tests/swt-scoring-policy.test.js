@@ -463,12 +463,16 @@ test('Standalone practice uses the verified direct estimate independently of raw
   assert.equal(verified(raw,'Unrelated answer',3),null);
   assert.equal(verified({...raw,practice_percent:101},fixture.summary,3),null);
   const scores=[];
-  for(const practice_percent of [74,75]){
+  const conflict=await grade(fixture,judgment(fixture,{practice:verified(raw,fixture.summary,4)}));
+  assert.equal(conflict.practiceStandard.status,'review');
+  assert.equal(conflict.overall_score,null);
+  assert.equal(conflict.raw_score,9);
+  for(const practice_percent of [94,96]){
     const practice=verified({...raw,practice_percent},fixture.summary,4);
     const result=await grade(fixture,judgment(fixture,{practice}));
     assert.equal(result.practice_percent,practice_percent);
     assert.equal(result.practice_version,'1.4');
-    assert.equal(result.item_score_90,practice_percent===74?67:68);
+    assert.equal(result.item_score_90,practice_percent===94?85:86);
     assert.equal(result.overall_score,result.item_score_90);
     assert.equal(result.content_details.practice_quote,quote);
     scores.push(result.raw_score);

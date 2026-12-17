@@ -810,7 +810,7 @@ for(const width of [1366,390,320])test('Writing workspace: question menus preser
  await page.locator(search).fill(String(passage.id));
  await page.locator('[data-swt-feedback="'+position+'"]').click();await page.waitForSelector('#swtResultsScreen.active .practice-feedback-heading',{visible:true});
  assert.equal(await page.$eval('#swtPane > [data-studio-navigation]',e=>e.getClientRects().length),0);
- assert.deepEqual(await page.$$eval('#swtResultsScreen > [data-swt-feedback-chrome]:first-child button',buttons=>buttons.map(b=>b.textContent.trim())),['Previous','Question list','Next','Reattempt',...(desktopPractice ? ['Full screen'] : [])]);
+ assert.deepEqual(await page.$$eval('#swtResultsScreen > [data-swt-feedback-chrome]:first-child button',buttons=>buttons.map(b=>b.textContent.trim())),['Previous','Question list','Next','Reattempt',...(width>=1024 ? ['Full screen'] : [])]);
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original.text);
  assert.equal(await page.evaluate(()=>timerInterval),null);
  await page.locator('#swtResultsScreen [data-writing-return="swt"]').click();await page.waitForSelector('#swtQuestionLibrary.active');
