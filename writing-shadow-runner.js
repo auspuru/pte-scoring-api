@@ -42,10 +42,12 @@ async function compare(a, examine) {
   if (!prepared) throw Error('Incomplete writing submission');
   const {items,native}=prepared;
   const passes=[], audit=[];
+  const parallel=items.length && a.writingVersion==='1.3'
+    ? await Promise.all([0,1].map(()=>examine(structuredClone(items)))) : null;
   for (let pass=0;pass<2;pass++) {
     const ratings=[];
     if (items.length) {
-      const review=await examine(structuredClone(items));
+      const review=parallel ? parallel[pass] : await examine(structuredClone(items));
       if (!review.model || review.ratings.length!==items.length) throw Error('Missing review');
       for (const r of review.ratings) {
         if (!items.some(item=>item.index===r.index) || ratings[r.index]) throw Error('Invalid review index');

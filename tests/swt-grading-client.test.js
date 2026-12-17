@@ -202,3 +202,10 @@ test('Saving a completed attempt does not overwrite a newer draft for that passa
   assert.equal(store.scores[1].__text, summary);
   assert.equal(store.history[1][0].text, summary);
 });
+
+test('Confirmed device save lets feedback appear during account sync',async()=>{
+ const h=harness();let finish;
+ h.ctx.flushSync=()=>new Promise(resolve=>finish=resolve);
+ const pending=h.ctx.scoreSummary();h.requests[0].reply(result());await pending;
+ assert.equal(h.results.length,1);finish(true);
+});

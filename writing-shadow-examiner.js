@@ -48,7 +48,20 @@ function pointers(answer) {
     .map(m => ({start:m.index, text:m[0]}));
 }
 
-function createExaminer({apiKey, fetch} = {}) {
+const guidance = `Use the full 0–90 continuum. Distinguish adjacent responses by evidence. Except for deterministic form, never convert
+integer rubric marks, prefer multiples of five, predict an exam result or adjust for a target.
+For summaries identify the central message, any pivotal qualification, and how the strongest support
+connects. Reward what the reader can understand. Omitted optional details cost nothing. Distinguish
+a missing link from a reversal. Verify who did what, numbers and causal direction against the source.
+For SST distinguish a spelling slip from a different claim. Never give credit for unrelated filler.
+For essays judge how directly the position and developed ideas answer the actual question.
+Accept a relevant example, explanation or consequence. No prescribed paragraph pattern.
+Judge coherence by progression, range by demonstrated flexibility and vocabulary by contextual fit.
+Grammar reflects frequency and impact on comprehension. Do not penalise harmless slips or count
+one error twice. Accept standard English spelling variants. Copy a short (at least two words), exact, contiguous quotation
+including original spelling and case. Keep each reason to one specific sentence.`;
+
+function createExaminer({apiKey, fetch, v13=false, deadline=Date.now()+590000} = {}) {
   return async function examine(items) {
     check(Array.isArray(items));
     const usage = [];
@@ -66,9 +79,10 @@ function createExaminer({apiKey, fetch} = {}) {
     async function assess(batch, ideas) {
       const verified = new Map();
       if (!batch.length) return verified;
-      const result = await provider.call({system:policy+'\n'+(ideas?content:traits),
+      const send = timeoutMs=>provider.call({system:policy+(v13?'\n'+guidance:'')+'\n'+(ideas?content:traits),
         tools:[reviewTool(batch,ideas)],messages:[{role:'user',content:JSON.stringify(batch)}]},
-        {task:ideas?'writing-shadow-content':'writing-shadow-traits'});
+        {timeoutMs,task:ideas?'writing-shadow-content':'writing-shadow-traits'});
+      const result = v13 ? await require('./writing-v13').limited(send,deadline) : await send();
       const rows = result.content[0].input.ratings;
       check(Array.isArray(rows) && rows.length===batch.length);
       for (const item of batch) {
@@ -88,9 +102,11 @@ function createExaminer({apiKey, fetch} = {}) {
       }
       return verified;
     }
-    const blind = await assess(clean,false);
+
     const essays = clean.filter(item=>item.type==='essay').map(item=>({...item,evidence:pointers(item.answer)}));
-    const assisted = await assess(essays,true);
+    const [blind,assisted] = v13
+      ? await Promise.all([assess(clean,false),assess(essays,true)])
+      : [await assess(clean,false),await assess(essays,true)];
     const ratings = clean.map(({index})=>({...blind.get(index),...assisted.get(index)}));
     return {ratings, model:LUNA_MODEL, usage};
   };

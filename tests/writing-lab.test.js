@@ -684,7 +684,9 @@ test('Integrated recordings resolve distinct original narration for both mocks',
   await assert.rejects(narration.get('wm1-swt1'));
 });
 
-test('Seven-question API saves separate playback and returns scores and history out of 90',async t=>{
+test('V1.2 fallback seven-question API saves separate playback and returns scores and history out of 90',async t=>{
+  const prior=process.env.IPT_WRITING_V13; process.env.IPT_WRITING_V13='0';
+  t.after(()=>{if(prior===undefined) delete process.env.IPT_WRITING_V13; else process.env.IPT_WRITING_V13=prior;});
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'mock-api-test-'));
   const app=express();app.use(express.json());
   const {store}=installWritingLab(app,{directory:dir,verifyToken:x=>x==='tester'?'tester':null,getAccount:async()=>({}),callModel:async()=>{throw Error('Not required');}});
