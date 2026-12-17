@@ -450,19 +450,20 @@ test('Standalone practice uses the verified direct estimate independently of raw
   const {prepare,verified}=require('../swt-practice-v13');
   const format=require('../swt-judge-format');
   const request=prepare(format.request('Example passage','test',{checkSentence:true}));
-  assert.ok(request.tools[0].input_schema.required.includes('practice_quality'));
-  assert.ok(!format.request('Other task','test',{checkSentence:true}).tools[0].input_schema.required.includes('practice_quality'));
+  assert.ok(request.tools[0].input_schema.required.includes('practice_percent'));
+  assert.ok(!format.request('Other task','test',{checkSentence:true}).tools[0].input_schema.required.includes('practice_percent'));
   const fixture=fixtures[1], quote=fixture.summary.split(' ').slice(0,3).join(' ');
-  const raw={practice_excerpt:quote,practice_action:'Connect the finding to its cause.',practice_quality:67};
-  assert.equal(verified(raw,fixture.summary,0).score,10);
+  const raw={practice_excerpt:quote,practice_action:'Connect the finding to its cause.',practice_percent:74};
+  assert.equal(verified(raw,fixture.summary,0).score,1);
   assert.equal(verified(raw,'Unrelated answer',3),null);
-  assert.equal(verified({...raw,practice_quality:95},fixture.summary,3),null);
+  assert.equal(verified({...raw,practice_percent:101},fixture.summary,3),null);
   const scores=[];
-  for(const practice_quality of [67,68]){
-    const practice=verified({...raw,practice_quality},fixture.summary,4);
+  for(const practice_percent of [74,75]){
+    const practice=verified({...raw,practice_percent},fixture.summary,4);
     const result=await grade(fixture,judgment(fixture,{practice}));
-    assert.equal(result.item_score_90,practice_quality);
-    assert.equal(result.overall_score,practice_quality);
+    assert.equal(result.practice_percent,practice_percent);
+    assert.equal(result.item_score_90,practice_percent===74?67:68);
+    assert.equal(result.overall_score,result.item_score_90);
     assert.equal(result.content_details.practice_quote,quote);
     scores.push(result.raw_score);
   }
@@ -480,7 +481,7 @@ test('Standalone Luna request carries direct scoring and grounded advice in one 
    assert.match(input.input[0].content,/Do not convert rubric totals/);
    assert.ok(input.tools[0].parameters.required.includes('practice_excerpt'));
    return {ok:true,json:async()=>({status:'completed',output:[{type:'function_call',name:input.tools[0].name,
-     status:'completed',arguments:JSON.stringify({...raw,practice_quality:67,practice_excerpt:quote,practice_action:'Explain the link.'})}]})};
+     status:'completed',arguments:JSON.stringify({...raw,practice_percent:74,practice_excerpt:quote,practice_action:'Explain the link.'})}]})};
  }});
  const judge=vm.runInNewContext('(async '+functionSource('judgeWrittenSummary')+')',{
    require:require('module').createRequire(path.resolve('server.js')),process:{env:{OPENAI_API_KEY:'test'}},
@@ -489,4 +490,11 @@ test('Standalone Luna request carries direct scoring and grounded advice in one 
  const result=await judge(fixture.summary,fixture.passage,{});
  assert.equal(calls,1);assert.equal(result.practice.score,67);
  assert.equal(result.practice.quote,quote);
+});
+
+test('Practice percentage scales once across the entire 1–90 display range',()=>{
+ const {verified}=require('../swt-practice-v13');
+ const grade=n=>verified({practice_percent:n,practice_excerpt:'Some words',practice_action:'Keep this connection.'},'Some words here.',3);
+ for(const [n,expected] of [[0,1],[1,1],[5,5],[50,45],[73.8,66],[74,67],[75,68],[90,81],[100,90]])assert.equal(grade(n).score,expected);
+ for(const n of [-1,101,NaN,Infinity,null,'74'])assert.equal(grade(n),null);
 });

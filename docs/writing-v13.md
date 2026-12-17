@@ -18,7 +18,7 @@ Provider latency and queue time still affect total wait. Run node --test tests/w
 ## Standalone SWT practice
 
 The practice endpoint uses the existing Luna call to assess the submitted summary directly
-on a 10–90 scale. It asks for a specific coaching action and checks the quoted words against the
+as a percentage independent of the diagnostic marks. Multiply by 90/100 and round once to a whole point, with a minimum of 1. For example 74% yields 67/90. It asks for a specific coaching action and checks the quoted words against the
 submission. A failed form or zero content receives the minimum score. Unverified results do
 not display an item estimate. Content, form, grammar and vocabulary remain diagnostic marks.
 The item estimate does not predict a Reading or Writing section score. An earlier stored item

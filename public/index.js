@@ -16166,7 +16166,7 @@ function showResults(data, passage, spellData, submittedText){
   }
   if (readingEstimateEl) {
     const item = data.item_score_90;
-    const verified = !assessmentIncomplete && Number.isInteger(item) && item>=10 && item<=90;
+    const verified = !assessmentIncomplete && Number.isInteger(item) && item>=1 && item<=90;
     readingEstimateEl.innerHTML = verified
       ? '<strong style="font-size:1.75rem">'+item+'/90</strong><p>' +
         (data.practice_version==='1.3'?'IPT V1.3 · SWT practice estimate':'Saved SWT item estimate') +

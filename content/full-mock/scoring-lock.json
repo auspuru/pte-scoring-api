@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "41123b285431cf81f1139bf4fe9c1ffa525547c2",
+  "baseCommit": "5aaacfb2f32999f9ed72c6ba959aa52904c71a3e",
   "checkedAt": "2026-12-17",
-  "scope": "Standalone SWT practice review only. Preserve full mock scoring.",
+  "scope": "Standalone SWT practice percentage only. Preserve full mock scoring.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -256,7 +256,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "feca0b89b65cacff9199688fb964b33df2400796c62234639f64b8ff4eb35e95",
+        "sha256": "f5fd6847204ae740012a4ba9853afc32cc0127bef677acd7521557f1f9ba36f4",
         "version": null
       },
       "situation-content-policy-developed.js": {
