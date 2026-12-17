@@ -354,18 +354,14 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
   showResults(d,p,null,text);showSwtScreen('swtResultsScreen');
  },original,extra,prewrittenSample);}
  await show({practice_version:"1.3",item_score_90:67,overall_score:67});
- const scoreText=await page.$eval("#swtResultsScreen .practice-feedback-scores",e=>e.innerText);
+ const scoreText=await page.$eval("#swtResultsScreen .results-hero",e=>e.innerText);
  assert.match(scoreText,/67\/90/);
  assert.doesNotMatch(scoreText,/Reading estimate|Task mark|8 \/ 9/i);
  await page.waitForFunction(expected=>document.querySelector('#swtResponseExamples .annotated-text')?.textContent===expected,{},corrected);
- assert.deepEqual(await page.$$eval('#swtResultsScreen > .practice-feedback-question, #swtResultsScreen > .practice-feedback-scores, #swtResultsScreen > .results-hero, #swtResultsScreen > #swtComparison',nodes=>nodes.map(el=>el.querySelector('h2,h3,.eyebrow')?.textContent)),['Original question','Scores','Feedback','Your summary and sample']);
- assert.equal(await page.$eval('#swtResultsScreen .practice-feedback-scores',e=>e.contains(document.getElementById('swtReadingEstimate'))),true);
- assert.equal(await page.$('#swtResultsScreen .practice-feedback-date'),null);
- assert.equal(await page.$$eval('#traitBreakdown .swt-trait-tile',tiles=>tiles.length),5);
- if(width>800){
-  await page.hover('#traitBreakdown details:nth-child(3) summary');
-  await page.waitForFunction(()=>document.querySelector('#traitBreakdown details:nth-child(3) .swt-trait-explanation')?.getBoundingClientRect().height>0);
- }
+ assert.doesNotMatch(scoreText,/IPT V|item estimate|Task mark|[0-9] *\/ *9\b/);
+ assert.equal(await page.$eval('#swtResultsScreen .results-hero',e=>e.nextElementSibling.id),'swtComparison');
+ assert.equal(await page.$eval('.swt-reference',e=>e.open),false);
+ assert.equal(await page.$eval('#traitBreakdown',e=>e.textContent),'');
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original);
  assert.equal(await page.$eval('#swtResponseExamples',e=>e.scrollWidth<=e.clientWidth+1),true);
  await page.locator('#swtResultsScreen button[onclick="compareSwtSample()"]').click();
@@ -383,6 +379,16 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  await page.locator('[data-review-save]').click();assert.equal(await page.evaluate(()=>LocalStore.get(getPteStorageKey('summaries'))[swtPassageStorageId()].text),revised);
  assert.equal(await page.$eval('#annotatedSubmission',e=>e.textContent),original);
  await page.locator('[data-review-continue]').click();await page.waitForFunction(()=>document.getElementById('swtPracticeScreen').classList.contains('active'));assert.equal(await page.$eval('#summaryInput',e=>e.value),revised);
+ await show({item_score_90:20,trait_scores:{content:1,form:1,grammar:2,vocabulary:2},grammar_details:{grammar_annotations:[]},
+  content_details:{practice_quote:'Trees cool cities',practice_action:'Connect cooling to air quality.',summary_assessment:{relationship_explanation:'Your summary describes how trees cool cities but leaves out how they filter pollutants from the air.'}}});
+ if(process.env.SWT_DESKTOP_CAPTURE){await page.evaluate(()=>document.querySelector("#swtResultsScreen .results-hero").scrollIntoView({block:"center",behavior:"instant"}));await page.screenshot({path:process.env.SWT_DESKTOP_CAPTURE});}
+ const reportText=await page.$eval('#swtResultsScreen',e=>e.innerText);
+ assert.match(reportText,/20\/90/);
+ assert.match(reportText,/grammar and word choice/);
+ assert.doesNotMatch(reportText,/6 *\/ *9\b|IPT V|3 points to gain/);
+ assert.equal(reportText.split('Connect cooling to air quality.').length,2);
+ await page.locator('[data-review-source]').click();
+ assert.equal(await page.$eval('.swt-reference',e=>e.open),true);
  await show({score_provisional:true});assert.equal(await page.$eval('#heroScore',e=>e.textContent),'—');assert.equal(await page.$('[data-review-save]'),null);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:0,form:0,grammar:0,vocabulary:0},form_details:{reason:'Use one complete sentence.'}});assert.match(await page.$eval('#swtReviewForm',e=>e.textContent),/one complete sentence/);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:4,content_max:4,form:1,grammar:2,vocabulary:2},grammar_details:{grammar_annotations:[]},

@@ -16167,11 +16167,9 @@ function showResults(data, passage, spellData, submittedText){
   if (readingEstimateEl) {
     const item = data.item_score_90;
     const verified = !assessmentIncomplete && Number.isInteger(item) && item>=1 && item<=90;
-    readingEstimateEl.innerHTML = verified
-      ? '<strong style="font-size:1.75rem">'+item+'/90</strong><p>' +
-        (data.practice_version==='1.3'?'IPT V1.3 · SWT practice estimate':'Saved SWT item estimate') +
-        '</p><small>This score applies to this summary only.</small>'
-      : '<p>'+(assessmentIncomplete?'Assessment incomplete':'No verified item estimate available')+'</p>';
+    readingEstimateEl.innerHTML = '<span>Writing performance</span>' + (verified
+      ? '<div class="swt-writing-value"><strong>'+item+'</strong><span>/90</span></div><small>For this summary</small>'
+      : '<p>'+(assessmentIncomplete?'Assessment incomplete':'Score unavailable')+'</p>');
   }
 
   renderSwtSourceEvidence(data, passage, submittedText);

@@ -233,8 +233,7 @@
   const screen=doc.getElementById('swtResultsScreen');
   const source=screen.querySelector('.swt-result-passage');
   const estimates=doc.getElementById('swtReadingEstimate');
-  const traits=result.trait_scores;
-  const hasMark=traits&&['content','form','grammar','vocabulary'].every(key=>Number.isFinite(traits[key]));
+  const traits=result.trait_scores||{};
   const pending=result.score_provisional||result.ai_feedback_degraded;
   screen.querySelector(':scope > .practice-feedback-heading')?.remove();
   screen.insertAdjacentHTML('afterbegin',studio.feedbackHeading({task:'Summarise Written Text',number:swtPosition(passage.id),title:passage.title}));
@@ -245,17 +244,44 @@
   source.hidden=false;
   source.querySelector('[data-swt-original-unavailable]')?.remove();
   if(!passage.text)source.insertAdjacentHTML('beforeend','<p data-swt-original-unavailable>The original question is unavailable for this saved attempt.</p>');
-  screen.querySelector(':scope > .practice-feedback-scores')?.remove();
-  source.insertAdjacentHTML('afterend',studio.feedbackScore());
-  const scores=source.nextElementSibling;
-  if(estimates)scores.append(estimates);
-  const breakdown=screen.querySelector('.swt-compact-scores'),overview=screen.querySelector('.results-hero');
+  const overview=screen.querySelector('.results-hero');
+  const breakdown=screen.querySelector('.swt-compact-scores');
+  breakdown.hidden=true;
+  doc.getElementById('traitBreakdown').replaceChildren();
+  if(estimates)overview.prepend(estimates);
+  const limited=!pending && traits.form===1 && traits.content===1;
+  const clearLanguage=traits.grammar===2 && traits.vocabulary===2;
+  const verdict=doc.getElementById('heroVerdict');
+  if(limited)verdict.textContent=clearLanguage?'Clear language, limited coverage':'The main idea needs more attention';
+  const summary=doc.getElementById('heroSummary');
+  const reason=result.content_details?.summary_assessment?.relationship_explanation;
+  if(!pending && traits.form===1 && traits.content>0 && traits.content<4 && typeof reason==='string' && reason.trim())summary.textContent=reason.trim();
+  if(limited && clearLanguage){
+    summary.textContent='Your grammar and word choice are strong, but the reader needs the main point of the passage. '+summary.textContent;
+  }
   const guidance=doc.getElementById('swtGuidanceBody'),comparison=doc.getElementById('swtComparison');
   const sourceTips=doc.getElementById('swtKeyPhrases').closest('details'),sourceWording=doc.getElementById('originalityChecks').closest('details');
   const legacyNav=screen.querySelector(':scope > .passage-nav');
-  scores.after(breakdown,overview,guidance,comparison,sourceTips,sourceWording,legacyNav);
-  overview.setAttribute('aria-label','Feedback');
-  overview.querySelector('.eyebrow').textContent='Feedback';
+  let reference=screen.querySelector('.swt-reference');
+  if(!reference){
+    reference=doc.createElement('details');
+    reference.className='swt-reference card';
+    reference.innerHTML='<summary>Read the original passage</summary>';
+  }
+  reference.open=false;
+  reference.append(source,sourceTips,sourceWording);
+  heading.after(overview,comparison,guidance,reference,legacyNav);
+  overview.setAttribute('aria-label','Writing performance');
+  overview.querySelector('.eyebrow').textContent='Why you got this score';
+  if(pending || !Number.isFinite(result.item_score_90))overview.querySelector('.eyebrow').textContent='Feedback';
+  const form=guidance.querySelector('#swtReviewForm');
+  if(form)form.hidden=pending || (traits.form===1 && result.word_count!==75);
+  const language=guidance.querySelector('#swtReviewLanguage');
+  if(language)language.hidden=pending || (clearLanguage && !language.querySelector('button,details,.swt-review-note'));
+  const repeated=guidance.querySelector('[data-review-reason]');
+  if(repeated && summary.textContent.includes(repeated.lastChild.textContent.trim()))repeated.hidden=true;
+  const sections=[...guidance.querySelectorAll('.swt-review-section:not([hidden])')];
+  sections.forEach((section,index)=>section.querySelector('h2 span').textContent=index+1);
   screen.querySelectorAll(':scope > .swt-heading, .score-ring-wrap').forEach(node=>node.hidden=true);
  }
  function presentSwtFeedback(entry,passage,saved){
