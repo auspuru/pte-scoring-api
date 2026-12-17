@@ -12637,7 +12637,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-56e74018fe8f', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-9ccab96ad72a', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -16165,15 +16165,13 @@ function showResults(data, passage, spellData, submittedText){
     heroTraitChipsEl.after(readingEstimateEl);
   }
   if (readingEstimateEl) {
-    const cMax = Number.isFinite(traits.content_max) && traits.content_max > 0 ? traits.content_max : 4;
-    const confirmed = !data.ai_feedback_degraded && !data.score_provisional;
-    const reading = confirmed && Number.isFinite(traits.content) && traits.content >= 0 && traits.content <= cMax
-      ? Math.round(10 + 80 * traits.content / cMax) : null;
-    const swtItem = Number.isFinite(data.item_score_90);
-    const writing = confirmed ? (swtItem ? display.score
-      : Number.isFinite(rawScore) && Number.isFinite(rawMax) && rawMax > 0
-        ? Math.round(10 + 80 * Math.max(0, Math.min(1, rawScore / rawMax))) : null) : null;
-    readingEstimateEl.innerHTML = window.PteEstimateDisplay.render(reading, writing, {swtItem});
+    const item = data.item_score_90;
+    const verified = !assessmentIncomplete && Number.isInteger(item) && item>=10 && item<=90;
+    readingEstimateEl.innerHTML = verified
+      ? '<strong style="font-size:1.75rem">'+item+'/90</strong><p>' +
+        (data.practice_version==='1.3'?'IPT V1.3 · SWT practice estimate':'Saved SWT item estimate') +
+        '</p><small>This score applies to this summary only.</small>'
+      : '<p>'+(assessmentIncomplete?'Assessment incomplete':'No verified item estimate available')+'</p>';
   }
 
   renderSwtSourceEvidence(data, passage, submittedText);

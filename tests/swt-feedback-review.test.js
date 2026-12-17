@@ -242,3 +242,13 @@ test('All scored corrections stay available even when repeated or overlapping qu
  assert.match(result,/Saved overlapping wording explanation/);
  assert.doesNotMatch(result,/Optional replacement/);
 });
+
+test('Practice feedback targets the exact student phrase and explains the missing link',()=>{
+ const response='Independent workers include free agents and casual earners.';
+ const d=data();d.trait_scores.content=3;
+ const action='Explain that casual earners choose extra income while free agents rely on it as their main income.';
+ d.content_details={practice_quote:'free agents and casual earners',practice_action:action};
+ const m=review.model(d,{text:'Independent workers have different income sources.'},response);
+ assert.equal(m.action,action);assert.equal(m.quote,d.content_details.practice_quote);
+ assert.ok(!review.render(review.model(d,passage,text)).includes(action));
+});

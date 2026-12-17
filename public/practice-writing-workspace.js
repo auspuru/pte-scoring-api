@@ -246,8 +246,7 @@
   source.querySelector('[data-swt-original-unavailable]')?.remove();
   if(!passage.text)source.insertAdjacentHTML('beforeend','<p data-swt-original-unavailable>The original question is unavailable for this saved attempt.</p>');
   screen.querySelector(':scope > .practice-feedback-scores')?.remove();
-  const mark=hasMark&&!pending?SwtStudentFeedback.presentation(result).raw+' / 9':null;
-  source.insertAdjacentHTML('afterend',studio.feedbackScore({mark,status:pending?'Feedback incomplete':hasMark?'':'Task mark unavailable'}));
+  source.insertAdjacentHTML('afterend',studio.feedbackScore());
   const scores=source.nextElementSibling;
   if(estimates)scores.append(estimates);
   const breakdown=screen.querySelector('.swt-compact-scores'),overview=screen.querySelector('.results-hero');

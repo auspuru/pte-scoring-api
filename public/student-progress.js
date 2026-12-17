@@ -18,6 +18,8 @@ function savedScore(total,maximum,suffix=''){
 }
 function swtScore(a){
  if(a.score_provisional||a.ai_feedback_degraded)return 'Pending';
+ if(Number.isFinite(a.item_score_90))return savedScore(a.item_score_90,90,' estimate');
+ if(a.practice_version==='1.3')return 'Unavailable';
  const parts=['content','form','grammar','vocabulary'].map(k=>a.trait_scores?.[k]);
  return parts.every(Number.isFinite)?savedScore(parts.reduce((n,x)=>n+x,0),9):savedScore(a.overall_score,90,' estimate');
 }
@@ -96,6 +98,9 @@ function model(data,writing,speaking=[]){
   return Number.isFinite(value)?[{value,at:stamp(a.startedAt),source:'mock'}]:[];
  }).sort((a,b)=>a.at-b.at);
  const swtPracticePoints=scoredPoints(swt,a=>{
+  if(a.score_provisional||a.ai_feedback_degraded)return null;
+  if(Number.isFinite(a.item_score_90))return ratio(a.item_score_90,90);
+  if(a.practice_version==='1.3')return null;
   const traits=a?.trait_scores||{},parts=['content','form','grammar','vocabulary'].map(k=>numeric(traits[k]));
   return parts.every(x=>Number.isFinite(x))?ratio(parts.reduce((n,x)=>n+x,0),9):ratio(a?.overall_score,90);
  },a=>a.timestamp);

@@ -353,7 +353,10 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
   const d={overall_score:90,trait_scores:{content:4,content_max:4,form:1,grammar:1,vocabulary:2},content_details:{full_content_eligible:true,summary_assessment:{relationships_clear:true,missing_dependencies:[],conclusion_status:'captured'}},grammar_details:{grammar_annotations:[{phrase:'improves',fix:'improve',type:'agreement',affects_score:true,meaning_effect:'Use the plural verb with trees.'}]},...extra};
   showResults(d,p,null,text);showSwtScreen('swtResultsScreen');
  },original,extra,prewrittenSample);}
- await show();
+ await show({practice_version:"1.3",item_score_90:67,overall_score:67});
+ const scoreText=await page.$eval("#swtResultsScreen .practice-feedback-scores",e=>e.innerText);
+ assert.match(scoreText,/67\/90/);
+ assert.doesNotMatch(scoreText,/Reading estimate|Task mark|8 \/ 9/i);
  await page.waitForFunction(expected=>document.querySelector('#swtResponseExamples .annotated-text')?.textContent===expected,{},corrected);
  assert.deepEqual(await page.$$eval('#swtResultsScreen > .practice-feedback-question, #swtResultsScreen > .practice-feedback-scores, #swtResultsScreen > .results-hero, #swtResultsScreen > #swtComparison',nodes=>nodes.map(el=>el.querySelector('h2,h3,.eyebrow')?.textContent)),['Original question','Scores','Feedback','Your summary and sample']);
  assert.equal(await page.$eval('#swtResultsScreen .practice-feedback-scores',e=>e.contains(document.getElementById('swtReadingEstimate'))),true);

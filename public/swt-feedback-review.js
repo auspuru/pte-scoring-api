@@ -58,13 +58,15 @@
       && wordCount===edit.original_word_count&&revisedCount===edit.revised_word_count
       && revisedCount>=5&&revisedCount<=75&&revised===clean(a.repair)
       ? { revisedCount, wordsSaved:wordCount-revisedCount } : null;
-    const quote=contentIssue?(wordBudget?editTarget:exact(text,dependency?.effect)||exact(text,a.synthesis?.evidence)):'';
+    const focus=exact(text,data.content_details?.practice_quote);
+    const advice=focus&&clean(data.content_details?.practice_action);
+    const quote=contentIssue?(wordBudget?editTarget:focus||exact(text,dependency?.effect)||exact(text,a.synthesis?.evidence)):'';
     const sourceQuote=contentIssue?(wordBudget?editSource:exact(source,dependency?.missing_context)||exact(source,a.synthesis?.sourceQuote)):'';
     const action=contentIssue?(wordBudget
       ? (edit.operation==='replace'&&editTarget===text.trim()
         ? 'Use the short wording in the example below to connect the main ideas.'
         : clean(edit.advice)||clean(a.next_step))
-      : dependency ? 'Use a short phrase to include the context this idea depends on.'
+      : advice ? advice : dependency ? 'Use a short phrase to include the context this idea depends on.'
         : a.synthesis?.quality==='fragments' ? 'Choose the main idea and connect it to essential support in one sentence.'
           : 'Keep a short phrase for the main idea and connect it to essential support.') : '';
     const why=contentIssue?(clean(dependency?.explanation)||clean(a.relationship_explanation)||clean(a.synthesis?.explanation)

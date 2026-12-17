@@ -445,3 +445,48 @@ test('Content caps apply equally to PTE estimates and bands while raw totals sta
     assert.equal(result.band, ['Band 5', 'Band 6', 'Band 7', 'Band 8'][content]);
   }
 });
+
+test('Standalone practice uses the verified direct estimate independently of raw marks',async()=>{
+  const {prepare,verified}=require('../swt-practice-v13');
+  const format=require('../swt-judge-format');
+  const request=prepare(format.request('Example passage','test',{checkSentence:true}));
+  assert.ok(request.tools[0].input_schema.required.includes('practice_quality'));
+  assert.ok(!format.request('Other task','test',{checkSentence:true}).tools[0].input_schema.required.includes('practice_quality'));
+  const fixture=fixtures[1], quote=fixture.summary.split(' ').slice(0,3).join(' ');
+  const raw={practice_excerpt:quote,practice_action:'Connect the finding to its cause.',practice_quality:67};
+  assert.equal(verified(raw,fixture.summary,0).score,10);
+  assert.equal(verified(raw,'Unrelated answer',3),null);
+  assert.equal(verified({...raw,practice_quality:95},fixture.summary,3),null);
+  const scores=[];
+  for(const practice_quality of [67,68]){
+    const practice=verified({...raw,practice_quality},fixture.summary,4);
+    const result=await grade(fixture,judgment(fixture,{practice}));
+    assert.equal(result.item_score_90,practice_quality);
+    assert.equal(result.overall_score,practice_quality);
+    assert.equal(result.content_details.practice_quote,quote);
+    scores.push(result.raw_score);
+  }
+  assert.equal(scores[0],scores[1]);
+});
+
+test('Standalone Luna request carries direct scoring and grounded advice in one call',async()=>{
+ const provider=require('../mock-content-provider');
+ const fixture=fixtures[1],raw=judgment(fixture);
+ const quote=fixture.summary.split(' ').slice(0,4).join(' ');
+ let calls=0;
+ const openaiSummaryProvider=provider.createProvider({apiKey:'test',model:provider.LUNA_MODEL,fetch:async(url,init)=>{
+   const input=JSON.parse(init.body);calls++;
+   assert.equal(input.model,provider.LUNA_MODEL);
+   assert.match(input.input[0].content,/Do not convert rubric totals/);
+   assert.ok(input.tools[0].parameters.required.includes('practice_excerpt'));
+   return {ok:true,json:async()=>({status:'completed',output:[{type:'function_call',name:input.tools[0].name,
+     status:'completed',arguments:JSON.stringify({...raw,practice_quality:67,practice_excerpt:quote,practice_action:'Explain the link.'})}]})};
+ }});
+ const judge=vm.runInNewContext('(async '+functionSource('judgeWrittenSummary')+')',{
+   require:require('module').createRequire(path.resolve('server.js')),process:{env:{OPENAI_API_KEY:'test'}},
+   openaiSummaryProvider,buildJudgingPrompt:policy.buildJudgingPrompt,formatKeyElementsHint:()=>'',POLICY_VERSION:policy.POLICY_VERSION
+ });
+ const result=await judge(fixture.summary,fixture.passage,{});
+ assert.equal(calls,1);assert.equal(result.practice.score,67);
+ assert.equal(result.practice.quote,quote);
+});
