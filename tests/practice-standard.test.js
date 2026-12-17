@@ -40,3 +40,14 @@ test('SST review does not create a retry flag or leave an alternate display',()=
   assert.equal(r.total,12);
   assert.equal(r.needs_semantic_review,undefined);
 });
+test('Full-credit summaries earn 90 only with corroborating evidence within four points',()=>{
+  for(const [task,max] of [['swt',9],['sst',12]]){
+    const score=(estimate,raw,developed=true)=>place(task,estimate,raw,4,true,developed,'verified relationship').display;
+    assert.equal(score(86,max),90);
+    assert.equal(score(85,max),85);
+    assert.equal(score(86,max-1),86);
+    assert.equal(score(86,max,false),84);
+    assert.equal(score(86,max+1),null);
+  }
+  assert.equal(place('essay',86,26,6,true,true,'fully developed').display,86);
+});

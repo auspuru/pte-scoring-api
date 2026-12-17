@@ -156,8 +156,13 @@ test('Generic guide labels do not depend on database object key order', () => {
 
 async function checkReference(stored, judge, body) {
   let route, result, status = 200;
-  const ctx = { studentPassage, POLICY_VERSION, applyScoringPolicy, validateForm,
-    PassageAPI: { getById: async () => stored }, judgeWrittenSummaryWithReview: judge,
+  const ctx = { practicePassage: p=>require("../practice-summary-examples").written(studentPassage(p)), POLICY_VERSION, applyScoringPolicy, validateForm,
+    PassageAPI: { getById: async () => stored }, async gradePracticeSwt({body},res) {
+      assert.equal(body.userId,undefined);
+      assert.equal(body.passageId,undefined);
+      const result=await judge(body.text,body.prompt,body.keyPoints);
+      return res.json(result);
+    },
     app: { post: (name, handler) => { route = handler; } } };
   vm.createContext(ctx);
   const start = server.indexOf("app.post('/api/swt/sample/:id'");
@@ -168,15 +173,9 @@ async function checkReference(stored, judge, body) {
   });
   return { status, result };
 }
-function semantic(text) {
-  return { content_score: 4, grammar_score: 2, vocabulary_score: 2, cohesion: 'strong', sentence_complete: true, consistency_reviewed: true,
-    grammar_annotations: [], vocabulary_annotations: [], summary_assessment: {
-      synthesis: { quality: 'effective', evidence: '', explanation: 'The reference combines the essential ideas.' }, main_idea_accurate: true, main_idea_evidence: text.slice(0, 45), supporting_evidence: [text.slice(50, 110)],
-      relationships_clear: true, material_meaning_change: false, conclusion_status: 'captured',
-      missing_dependencies: [], relationship_explanation: 'The selected ideas are connected.'
-    } };
+function semantic() {
+  return {practiceStandard:{status:'ready'},raw_score:9,item_score_90:90};
 }
-
 test('Reference label is earned by the same form gate and semantic policy', async () => {
   const p = seeds.find(p => p.id === 8);
   let input;
@@ -188,12 +187,14 @@ test('Reference label is earned by the same form gate and semantic policy', asyn
   assert.equal(response.result.sample, input.text);
   assert.equal(input.source, p.text);
   assert.deepEqual(input.ideas, studentPassage(p).keyElements);
-  for (const mode of ['false meaning', 'unavailable', 'unreviewed']) {
+  for (const mode of ['lower raw', 'unavailable', 'unreviewed', 'lower estimate', 'provisional']) {
     const check = await checkReference(p, async text => {
       if (mode === 'unavailable') return null;
       const j = semantic(text);
-      if (mode === 'unreviewed') j.consistency_reviewed = false;
-      else j.summary_assessment.material_meaning_change = true;
+      if (mode === 'unreviewed') j.practiceStandard.status='review';
+      if (mode === 'lower raw') j.raw_score=8;
+      if (mode === 'lower estimate') j.item_score_90=86;
+      if (mode === 'provisional') j.score_provisional=true;
       return j;
     });
     assert.notEqual(check.result.status, 'verified');

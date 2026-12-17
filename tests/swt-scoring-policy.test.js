@@ -83,8 +83,8 @@ async function grade(fixture, semanticJudgment, { passageId, getPassage } = {}) 
     'rawToPTEDynamic', 'rawToBandDynamic', 'pteToRaw', 'buildPenaltiesList',
     'detectStrongLocalContradiction', 'judgeContentLocal', 'swtReviewAnnotations'];
   vm.runInContext(functions.map(functionSource).join('\n'), context);
-  const start = source.indexOf("app.post('/api/grade',");
-  const end = source.indexOf('\n});', start) + 4;
+  const start = source.indexOf("async function gradePracticeSwt(");
+  const end = source.indexOf('// Friendly config route', start);
   vm.runInContext(source.slice(start, end), context);
   let response;
   let status = 200;
@@ -470,9 +470,9 @@ test('Standalone practice uses the verified direct estimate independently of raw
   for(const practice_percent of [94,96]){
     const practice=verified({...raw,practice_percent},fixture.summary,4);
     const result=await grade(fixture,judgment(fixture,{practice}));
-    assert.equal(result.practice_percent,practice_percent);
+    assert.equal(result.practice_percent,practice_percent===94?94:100);
     assert.equal(result.practice_version,'1.4');
-    assert.equal(result.item_score_90,practice_percent===94?85:86);
+    assert.equal(result.item_score_90,practice_percent===94?85:90);
     assert.equal(result.overall_score,result.item_score_90);
     assert.equal(result.content_details.practice_quote,quote);
     scores.push(result.raw_score);

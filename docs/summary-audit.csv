@@ -1,0 +1,198 @@
+Practice task,Title,Original raw,Revised,Final raw,Maximum,Local /90,Fresh repeat /90,Summary SHA256
+SWT,Climate Change Economics,9,False,9,9,90,90,968a6d4a5c96b046e200c3c3255fbd0e7247dcb6d9988c62a0246f4f919d58d7
+SWT,Artificial Intelligence in Healthcare,9,False,9,9,90,,98f59bbbd6dc18a314972a8dbccd41cc647829bce48f7dd723bdbabe073d629d
+SWT,Sustainable Urban Development Strategies,7,True,9,9,90,90,13325f7adb22b4313af49036695e17556ee500d24709c592a87bbb145a89cdc1
+SWT,Scientific Research Protocol,9,False,9,9,90,,dccfc0e148cb8f3489e2b7a194f4e05fb1298ebf6b943e624b5afbd99e59c72a
+SWT,Farm Cottage,9,False,9,9,90,,1e51bf381a7aca6e5ac39d367cabfd7a8404186370c9ed9b597356029f231bd7
+SWT,London Financial Hub,9,False,9,9,90,,6c70db976fa3ca8197bf381efa402b3c0ea8f88c27a5462f5f576fcfa7c3be9f
+SWT,Nobel Prize and Climate Science,9,False,9,9,90,90,c7f538390316c0516e117d0f1777995a4346b08dcbd9c863721f7a32b451b176
+SWT,Travel and Tourism Economic Impact,9,False,9,9,90,,fed0665c5c2739cfe77493c0425170c316d3cf071d4fdd8c11c36142668d00f3
+SWT,Sir Tim Berners-Lee and the World Wide Web,9,False,9,9,90,,2b676e4de290ce7fe845b2574854fb2add657b3880e2438735e15f24c3c989ff
+SWT,Economic Forecasting Limitations,9,False,9,9,90,,da129fde1d84693c4663271f17dfeff56bd45b7336259d50a87616d81be736c1
+SWT,Wright Brothers — From Bicycles to Flight,9,False,9,9,90,,16de98bfb160b7277f8f02fc88e90397c9080cca9667a68d32744c5a7af8224c
+SWT,The New Woman,9,False,9,9,90,,70fc87469946e833a290757f5b22854a25b49b5ef33396ad5a36da7bf3031459
+SWT,Volcanic Eruption Prediction,9,False,9,9,90,,40ce209aa3c45d99c58cfc564165aa1f6676b88928afe7a9a10f4d2d1e619a18
+SWT,Product Life Cycle,9,False,9,9,90,,88a013334ace638ed8c890dc9ab15707056847f8e73caf5aa613c1c4d3870bc0
+SWT,Handwriting Skills,9,False,9,9,90,,722d89c9a458256b90f811cc6f73dad02db66ab62e0eb6e83e7b19f9a4762b54
+SWT,Expensive Textbooks,9,False,9,9,90,,e023f1dd0f264221387a47403d758f9b3ca6f54306016e83680e2160f24c1682
+SWT,Self-Defense Classes,9,False,9,9,90,,0ca11e7644eb36d94e231434896eecb555709eddd99f7382bad65749c7bf4d3a
+SWT,Living Off-Grid,9,False,9,9,90,,ca1980650a4ec7df2efd0b1810bcb40b2f42f2c3bfd6457504e74083540ffcc9
+SWT,Fake News,9,False,9,9,90,,1f7cd9710a58d4223c7c300000274743e36569bf9a36661c5cc1f55bd90b1c15
+SWT,Darwin and the Origin of Species,9,False,9,9,90,,fa66b20a93065361ad3df5e3e53abb641bd0c85025fb9670c100375d5266e196
+SWT,Sustainable Urban Development Strategies,9,False,9,9,90,,0f3115fe1ec8eb9de078222af3c4d25f3016760d13a65816811aa5f844f0c047
+SWT,Scientific Research Protocol,9,False,9,9,90,,2273d22a68de2032c8066d595d6a122159774fb4c5bc9e7c70f064d684f76731
+SWT,Farm Cottage,9,False,9,9,90,,3bcc524baa72d165a10405d566691dcb2d680e3377823a66189b25c264dc2f07
+SWT,London Financial Hub,9,False,9,9,90,,4fa4b6345f9808c1f6cb7e9307083b4da03e7287744fb7c23b72a45149ef69ff
+SWT,Travel and Tourism Economic Impact,9,False,9,9,90,,2cf18c878cd876626ae04ceafb1bb82371d08276093207298f242b8999a2ce35
+SWT,Sir Tim Berners-Lee and the World Wide Web,9,False,9,9,90,,8bdd3911b36fcc58cf54cbb27c70f16e326612180661681738d0587775b978fd
+SWT,Economic Forecasting Limitations,9,False,9,9,90,,d2c26aa61410444f1b27cb851b61a4c3c30f7a8e6543220a09bbd4651247046a
+SWT,Product Life Cycle,9,False,9,9,90,,84f94a0bf327dd71318b7af27514f9ac377b5b799f70d6001b2cc5f7fe5d87d3
+SWT,Handwriting Skills,9,False,9,9,90,,919573d4f98e545596b08d7679307842b549f015bfd7c495520a2ad48d9348a8
+SWT,Self-Defense Classes,9,False,9,9,90,,56b1eff70432d60a28fafeb310d61f320d6409b643235dbcc3dce0b36359926f
+SWT,Fake News,9,False,9,9,90,,9ede3d528151b4259acc343ff86aee799167000be6b88cf4fbf2d839bf18ac19
+SWT,Academic Research,9,False,9,9,90,,e81919e2df758a11d62fbb6056c2187ff6238db8b1dfb320adabf1296a7ee412
+SWT,Esports,7,True,9,9,90,90,d2e0064a05587793689294461ed6acfeea779320ce59de15465f047bc3941b9f
+SWT,Electric Cars,9,False,9,9,90,,3ff3710f81196f857fb14ea017277b357ee45713756576d2637768ac36f78602
+SWT,Communication Advantage,9,False,9,9,90,,a27db94604d6c8f36cabf20f763d4618cf764ff3794bcad82043a28f0edf5a9a
+SWT,Ageing Population,9,False,9,9,90,,b847d7a7d8c60de852615cbe6262fd1d7af88f417b53d40e6ff14c77f9b0de76
+SWT,Art,9,False,9,9,90,,94ac665c1eb1bd39d301d3fdb14818910d93b605598bf592a20d0a8e06ae6837
+SWT,Pascolena Florry,9,False,9,9,90,,ae3e7145e2efc9651b157d6f7234631c6059935bb08d3a930def48d7ec221152
+SWT,First Child,9,False,9,9,90,,bdfc4c097fc9309742165ab69e63d8d373f3b5bcde2aaa1d39c07553bb3d6054
+SWT,Supply and Demand,9,False,9,9,90,,b737aac84efcc238dfc548124f3845c8f0d9c8a3f6cdb74894f264591d14ed7d
+SWT,Human Remains,9,False,9,9,90,,0c61a09d26b1ad61d79cc34a545c1d3371ec8fb4b78a20e9e47e1b65e582b944
+SWT,Carbon Neutrality,9,False,9,9,90,,d9a0d3ae03991042cd7a25ac5fc837e9817c68e8c93805fc2cbcf3e6d5efa6b6
+SWT,NSW Police,9,False,9,9,90,,e19ea4c2db9fbde1dae5c72fcbf9a9d4bb01032813026597e064bc9045de6f5d
+SWT,Twins,9,False,9,9,90,,26e5c66d1eece179c2985c9da2dd17022e62c7574b5dac79226465f6bcd3a8f9
+SWT,The Limits of Measurement,9,False,9,9,90,,5f6ec26dc6ff58621dcefac1c74728e2251a93d5446872a45ed4d59f890ea282
+SWT,Ecological Restoration and Historical Baselines,9,False,9,9,90,,f8fd94d07e99ddb218133286f463d6c42d8edcffb3f43d715dd50e4e2eaec6eb
+SWT,Expertise and Democratic Legitimacy,9,False,9,9,90,,bb07f77e78f9159f29f125e14993adbb891f2b1e4dfcac7f9ab5990d10e8abf4
+SWT,The Paradox of Organisational Memory,9,False,9,9,90,,ca75f416ece85e7131bdc72090e74c33ce16ed62f7c05bdc34d13221ef7fb77c
+SWT,Translation as Intellectual Negotiation,9,False,9,9,90,,292a283b6c52ff4dee196960648d0c2f9d4dcddd199ce1e5f42eecac0ea681b7
+SWT,Urban Efficiency and Redundancy,9,False,9,9,90,,acfd4759df23bae89932575d91b83c11cc27e305ad49cf55c5ab9cf28efb0793
+SWT,Scientific Models and Productive Simplification,9,False,9,9,90,,04099b7d0a40ed68853652e3cea24ef9dd14b638ec767285c272a0dc21eb122c
+SWT,The Distribution of Attention,9,False,9,9,90,,52b74431362575eaa72a3bce59dc427b6bb4321c2660fa1bc49913fb40a96c0b
+SWT,Intergenerational Stewardship,9,False,9,9,90,,c919f0beb4124708260de020088e9716200de279d4a10656419682eb1b9827eb
+SWT,Tacit Knowledge and Automation,9,False,9,9,90,,4507221e1aabd7eab5e7b3560e2020f9d333d338204fc17397641d6e42175c47
+SWT,Origin of Species,9,False,9,9,90,,dff7c5c0ded8a0a485928bb6846bac868470b0e9d687a012fd92baa78a45ce12
+SWT,Working Nine to Five (Independent Work),9,False,9,9,90,,9a203040e590edc6f5529857244f7e0e3303e6b9d3c8266658b17549b63fb93f
+SWT,2014 Olympics,9,False,9,9,90,,cce19eddd67fbff759991c3bc9ca1b7fb0885e36f20549961fa8285b2c7163ee
+SWT,Image of Africa,9,False,9,9,90,,cbc9678f95e4e87a7b2907a580018292609319276a621e1509e73e2a7c331a05
+SWT,Geothermal Energy,9,False,9,9,90,,297337a17ef2e56d79a906bcf838137a1bc1f70386bcca478d21f45a232f6a1b
+SWT,Design,9,False,9,9,90,,2833c14da40862babcafba472f09c074c256c8070691daa862174b0409b3a643
+SWT,Economy and Material,9,False,9,9,90,,c202abc8000fbb0ed9deec599c43c44bac153927b710f6a989a4dff28129cdbb
+SWT,Triangulation,9,False,9,9,90,,46546ab671d88d8295ad484770f5c8151ba004f5d8fc0c9b196f39f9410226c6
+SWT,Electric Cars,9,False,9,9,90,,2349a0dbb4f64d172a043c930849924ec6d802de9fa1de5bfa0f20e58e7979f4
+SWT,Reading,9,False,9,9,90,,ae959194b87f2374600831f2cdc00f54da054ea3cd2816e5fe2a2704681c4e89
+SWT,Language Teaching Approaches,9,False,9,9,90,,6757d23b80983a5a87d5599a8a861427c94207587cdccfb37304d1b1813de3de
+SWT,Public Speaking,9,False,9,9,90,,c612926d669d67749f613e112e3817cbd6b524cf509a5e43a9447b8336b3ca4a
+SWT,Complaints,9,False,9,9,90,,914e34101fb2842de6c51a98165a1cf7bc176e60368803bca5a7c3a1fd5b7351
+SWT,Education Technology,9,False,9,9,90,,78d9998dc7550dfe2a6f4045c53e04a9d89d984889a8d6a2c7a68134cce051da
+SWT,Sustainable Development,9,False,9,9,90,,450da4d1386222e5b9506154abafeb0407c59d9e6d1b0a5ef0a9d8f18f84a527
+SWT,Prior Knowledge,9,False,9,9,90,,5ade9bc7c8687e5001a175f86e0d7070adfc79e93640c094579ba5e7ba53ff23
+SWT,Microloan,9,False,9,9,90,,864f9124419479aed3ce04ec57394c5a7e59de1ea72411f53aeab97a9f5c386f
+SWT,Aggressive Behavior,9,False,9,9,90,,77e7cc610042ad3d88cefc6f99da1eb23694ed24a1f135d8c4dd7adf0e7720bf
+SWT,Good Ideas,9,False,9,9,90,,0b5032e96e3b364d06aeff605e985da0fdbb29bd945f27ef3b020588d8bb48c4
+SWT,Power of Mindfulness,9,False,9,9,90,,eed5bec06fc4ce492c971dd819c392fa0d7a7d2efe23a39720311773d657ee1d
+SWT,Pre-service teachers,9,False,9,9,90,,7247b7b035dd7a81e46c46ac796f45f2cde669e963bb567eabf3525a14fab854
+SWT,Natural Resources,9,False,9,9,90,,984c496dfbe7fa7e646924f67169986466e0b4e3d838449bac393c3ec3c39a1c
+SWT,LED Bulbs,7,True,9,9,90,90,b6e2f96f1be8e6072bc8347c4695681fdc27f2f86c1392c1bb4d7865f7401562
+SWT,Online Shopping Cards,9,False,9,9,90,,92bb31ff21d50edf500cbff90f3cc399dddd5d4aa36e6539702acec9c7837a11
+SWT,Remote Inhabited Location,8,True,9,9,90,90,20bb654bcab3d61d89317b02d6be28b1101fc14220db97fe28d19b667efb1562
+SWT,Hydrogen-powered Flight,9,False,9,9,90,,a44fd9f97b8ea37edf942cce257eb800c98b5b2947718d1d5a90d4174b3ea3d1
+SWT,Anti-inflammatory Food,9,False,9,9,90,,10afb869a9cbfc83a3f575a075be70ccc0678f97c840de9ff31fda63d7ac568a
+SWT,Bank Overdraft,9,False,9,9,90,,f755815b769cfffa32e62cb979e0a0ff1b0ce3264d5f5fa81b052b4c408ef936
+SWT,Carbon Dioxide,9,False,9,9,90,,310ad52f1411f92c8531af0010044e29b0697d50ff9baa0d41978bcec5389729
+SWT,Legumes,9,False,9,9,90,,13d0e3b31974c53c6991abc236a129cf4267b36f6c669f0782c90f3d05ec1a42
+SWT,House Mice,9,False,9,9,90,,1d201643ba99634ac960339bec6021c2fb8535c8b9abfe8f5316f0da764c1433
+SWT,Solar Energy,9,False,9,9,90,,c65fa7df25966ead04503c47b83ac0626032bbd94aa3575a596cd9a4198c1e18
+SWT,Tea and Coffee Drinkers,9,False,9,9,90,,5368899a17fa828535431a842be4eb1e9da822e92c88000b3defd1e8c992c5ba
+SWT,Dark Galaxies,8,True,9,9,90,,91dabe7ded3de8ce9ea01108e2a7be9bf056f65dcf401113dc1358867d3a4b11
+SWT,American English,9,False,9,9,90,,b0bda3cf6de1d348d4c3649c717e6c748ff9da424a82ef5e1ed10406283884af
+SWT,Happiness,9,False,9,9,90,,e046fcdbeb5a467368bb8e0727e84c40c26c7da466e7b29784bcc200b89216f5
+SWT,Deep-sea Mineral Resources,9,False,9,9,90,,ebf7df201cecbbe9c62d704b6f24f96dbd2c9414d1203863482a91baa9e0aa5b
+SWT,The Khoikhoi,9,False,9,9,90,,3ac41835ec23592b06289d06b3bbdedc33d84d5d1fa5257cf21c8c5eac89f178
+SWT,Increasing Physical Activities,9,False,9,9,90,,79e4950a314f7934a44fee5153992953f7084d5ae8bbe385f024e60399e1aa5b
+SWT,Oral Storytelling Skills,7,True,9,9,90,90,0ff574a88f378110f7879e08700c950711acea674d86a776a49386586deacf31
+SWT,English Dominance,9,False,9,9,90,,36dadf4e42d6c990bdfd9b2a9009ef63a3402b131bfdb98397d9a3f6b8775790
+SWT,Wright brothers (V2),9,False,9,9,90,,6ac2bb8966427038de5ee5686fa1bbce22875a5902b5af5cae527eeaf2f9b854
+SWT,Negotiation,9,False,9,9,90,,0902e1897e37dc1b213a54a258e93b6db083b36070a88d731007732fc20deb3b
+SWT,Malaysian Tourism,9,False,9,9,90,,493cafa5028821f4375fd53f1d9cc3a83ca88739a90f8bb2f1a1acc10a6e6905
+SWT,Wright brothers (V1),9,False,9,9,90,,946eaeb3623229052b681cdf8b46fc08b497eab07861435d697551ad1e6a89f4
+SWT,Human Remains,9,False,9,9,90,,c5cc168ec5e8c6ec864089f4cb70ef704aff28235f72145e222f094f9371063d
+SST,Smile of Mother,12,False,12,12,90,90,cb414f5f4e1de7d04da10eb00a05a1b33e50f38cc28bfc23b2ffe85967f18e39
+SST,Roman Building,12,False,12,12,90,,8de11e73c0ad6fbb7044a062ec9b48ebf18e710e92abecbfc94634b63965fdf2
+SST,Separation of power,12,False,12,12,90,,a0b2b504d6ec9a14bc8abc8c5583b3d8ab28697150f1db0bb7df2f07b00c432c
+SST,Vitamin D,12,False,12,12,90,,5def0ef202d8eb5db925896a3654e2718717ab9dfd1c6daca73b45edc04268a4
+SST,Einstein,12,False,12,12,90,,1cff95acd9094412652195faeb79fb8073a5bf1a3ed1d59b52f607cd87c1ff7c
+SST,History of English,11,True,12,12,90,90,59a82fb524281a80e3b7a8356e457eefef995aab3e856f851b24a7e150a1da8b
+SST,Stock market and business,12,False,12,12,90,,09bbd51eda47beabe340250c6e11ebdca0d423ec1de953847d57bd348d352804
+SST,Leadership,12,False,12,12,90,,979769bcf41e4268e5b2dd5c0b1d379c637d85f5e360c1765823a8d278aac744
+SST,Industrial Revolution,11,True,12,12,90,,d76bbc934b61fe4afd2d51e593c08746b455b7d0dfd465321259cc1637b69549
+SST,Moods,12,False,12,12,90,,fb558dfbfdc0db06222c88c06f63f132083d660f10d579861a78d9287e3e52bc
+SST,Fight or flight,12,False,12,12,90,,b5ce0f4f67f97d80ec8847b3642beb4d8ce2f6087a7e8ad2f9b4361c042b32d3
+SST,Big Bang,12,False,12,12,90,,8703c5d7aeeb547fee2db122eff5afb2820a2dccef682509e2da0386ff51c92f
+SST,body fat change,12,False,12,12,90,,7a3250651cdc7d330b12655e9631c72e74c5118f42a7dc5ae054632ebc4bda70
+SST,Innovation and Uniqueness,10,True,12,12,90,90,79cd0c8ae09c393b5df40b3e377edfa5046fef14c14a76926185a585cfd4eab3
+SST,Management,10,True,12,12,90,,944cea1c991b3edadac1d5a0ff42f26dc997f150a910214f7404778653706a00
+SST,Emotions,10,True,12,12,90,,d51f441172edc94a1605c8033974f74794a0dad71ac9d6b8950f4464a141160a
+SST,Defining Need,11,True,12,12,90,,73ff2a1d2d4f08a9b47142eafa4ec4b0e07bc9179862f2067ea2c6d952f5b627
+SST,Produce Hygiene,10,True,12,12,90,,d4f69effb40e2c727d006cc1f6fc768f1260e3da92a626d81576b3b9a4a7c17d
+SST,Science and Human Values,11,True,12,12,90,,fa12c9b55a51be0b9b1e961bcbdc24029837b642375f0294abb5fff5e826fb17
+SST,Threatening with Losses,10,True,12,12,90,90,d75466723b4c7075620f7931fe002d902e60f371cb3196e0dbdb855375789295
+SST,Shifting Economic Priorities,10,True,12,12,90,,896caa5499416b5cabadf89ab2d809e4e1884909622ad9bb4b1d008a725dc562
+SST,Railway Cards,11,True,12,12,90,,f9a35f6fadf921e02996ab37a2be3b3505d5d028e0867f4324e7215afb1ba6d6
+SST,Recruitment Types,10,True,12,12,90,,4f060107f039a8ce33075675872887db68342d3ff3fae1a0cbba61f6917c09c2
+SST,Computers,10,True,12,12,90,,15f4b9c1625fee64c88ec896ae42dc186df858ad6411804eb6aa47c184a97867
+SST,New Employee Orientation,10,True,12,12,90,,ec43f0380757f888d04801b562381b9898c163d0aa185993941a360260182dbd
+SST,Travel's Overrated Value,11,True,12,12,90,,d0b49c334eea9454de3338c76f3c5feaf64c96f5c0b8ef3f375f43215a7b58dd
+SST,Information Technology,10,True,12,12,90,,dd8d58c130b85085e3fe0ae56491c5af255ca345a22fb06288870c0acbf49c6c
+SST,Paper Rejection,11,True,12,12,90,,8bbbceaa74faf7cb1205ffe67be74dd1795e5cbeb475031353639bf409e72323
+SST,Journalism and Internet,11,True,12,12,90,,290bb4a042e04322a4d7397c427b50b97a04568b64aa7cdfacb0ac5e96576976
+SST,Bee Hives,11,True,12,12,90,,61684076865829832380f7ef810fe741a6ad5133caf792fad496a395161ea275
+SST,Patients' Recovery,11,True,12,12,90,,15b36f035fb1df5766b371a2c9e3ab8e7cca791805994fdfe00c8ca6783c54a7
+SST,Internet Growth,11,True,12,12,90,,286c6356fd842cdd3afdec6dc804795c647225a56a90b84ea7eb65d890907026
+SST,Global Warming,11,True,12,12,90,90,5ea11c01d6843bf29792ab46a118d18b7457e414c01b9692a7c02ed2de7bd823
+SST,Globalization and Detraditionalization,11,True,12,12,90,,354208829686a9d953cf2cad272ac2d38371755197eaefd6561a3c8fa0fec338
+SST,Canned Food,11,True,12,12,90,,24468aa994199bb22becc95bdfa0bbfb0f699e9361c4a5dfa7483106850f1498
+SST,Negativity Bias,10,True,12,12,90,,cbccb346cfdf0c762fc412e77e8e71679d4d729fe9608dfe42dda809b2fe8a19
+SST,Food Production,10,True,12,12,90,,4d6cf206b9451a252b41b6d77e183c84e81122a4c4048a6e9741a3b4e821af22
+SST,Recycling Water,12,False,12,12,90,,624ce82cd1387e26b75ba65195ad0680f4f807ea5051c94303aa1114c22710e8
+SST,Good Ideas,0,True,12,12,90,90,855d6fede4df869c55e7f83d2ecc37bca59698a7a562a418c0f0ab45133bee16
+SST,Globalization,11,True,12,12,90,,b05920e2a32cac2e0d9df9128fa2d3813dcf2ba4fbefdf25179e5278c68725fa
+SST,Children's Life Quality,10,True,12,12,90,,056f32b57592247d37a21d75b13a841d7899201ff2c02621f30f2a12e3613307
+SST,Definition of Risk,11,True,12,12,90,,757a2107c4b32856783c88949a79faa813efc696dc27d15f0be6cc352d5342d5
+SST,The Republic,12,True,12,12,90,,2f2de7960eb6270fecee8c124635c8df437c846b3e8e5570f2ce0329cd403f6a
+SST,IT Development,12,False,12,12,90,,e18a5663a340eee2728219c1b1a4beb8c6a1a2342d4828380552a5429b10ef20
+SST,Architecture Design,12,False,12,12,90,,0bab96468564c71d38fe58860c819d04e0b1ee56a7964b2ab2dcfdb00e461d9e
+SST,Organizational Study,12,False,12,12,90,,aea1325f507b30a18e46bffaeb04fc49c515918443699ac3ccb1cd95433be6f3
+SST,Wildlife as Food,10,True,12,12,90,,e824ae7134dc3884d5104592a34617ff35e4fc92fbbdc7b7103da91682252803
+SST,Brand Image,12,False,12,12,90,,fedcad1b9f3594aab28f2e5ab11883b279fc86e21f21b68595dceba75ec1171d
+SST,Decline of Bees,11,True,12,12,90,,ba17abe057e7665d81af530d328dffc88a34cd6ac2b32122e0eb4ac1b2b78042
+SST,Misuse of Drugs,12,True,12,12,90,,dba67a3c1bc6219a8c71b10ad4767663263905223ff79e3c70ff1c1ac8b5d8d5
+SST,Paper Rejection,12,False,12,12,90,,68091ff444f03511bf8c6fd9fca82bc0ea73ce1a4d6c39dfca2d0eb5f41e6d8f
+SST,Luxury Brand,11,True,12,12,90,,21ebf794f991f8eb5d0fc68f04fbf00b9a4515325122cce05e53dc2f42c96212
+SST,Literature in Poem,11,True,12,12,90,,915fc76cce29e32abcb5e19dd4b39d9063f61403da03c79daee833074ba81035
+SST,Children Directors,11,True,12,12,90,,b7898e5e2ab23e86b0fa5bacb9ff8ba456c050d2ff620fd6d2c6d70177d0dd22
+SST,Dancing Bees,11,True,12,12,90,,76a16e361f5ca22ab712223251bf3c92720e1698c8d5819e3a6078c45c85cce2
+SST,Bees and Darwin,11,True,12,12,90,,3a154fc4774360fb95e999b1eddb4b38e6fc22e9bf644ccb5519ca1a1cf63989
+SST,Development of Machines,12,True,12,12,90,,d1bdf49dfd62c437f9323462388df15678c680aeba215fe2983f13a948b62e32
+SST,Stone Balls,12,False,12,12,90,,371b6816f0a569a8b88f5fb35b2d291a8384e12fcc00fe0e42b6fdbd032d65e7
+SST,Automatic Driving,12,False,12,12,90,,aa75fd9bdf0eb1b3c13b8c0c798ad6571b23c2fc73f2a2eaecc638e92008fc80
+SST,Management,11,True,12,12,90,,2a585013d7f7c127ff352ff45f0be4f52b81af328958d908f47629334aa56dc5
+SST,Newspaper Industry,11,True,12,12,90,,15ceaea25de54ff93f45bc332515d1aae62661595147156c0f80ba331677fa1b
+SST,Chimpanzees,10,True,12,12,90,,ac02a88c1158c95159fd311a3ef2842fa2fa58774b8dec232719b5e4ebadb1a8
+SST,DNA Pieces,11,True,12,12,90,,1d6059e1163b563646b7b8066991eb0048bea3bcf28393576beff33723127a33
+SST,Credit Card,10,True,12,12,90,,5aff288d39dbe47ee2e67e087f62330351e4f9ad9876a64c3d880798aea188f8
+SST,Approach and Avoidance,10,True,12,12,90,,af0c8829eb1350e4d0ac37b3091785e4a6d6b615732fcf4cda020e448f581080
+SST,Hook Sentence,10,True,12,12,90,,8933b95264a4ab947b5f5d0b416d0fd97a348d46b0e038a792254ddc749427fb
+SST,Internet and Journalism,10,True,12,12,90,,63cb9d6d38f2de82c50e65946e57f8e22f4ea1cb8936d66134595de790eff42d
+SST,Australian Culture,12,True,12,12,90,,57102bdaddf05aefd5d7691359cc3431e1393de67085cf10e4ab7b38d038776e
+SST,Industrial Revolution (Short Version),12,False,12,12,90,,5d12c3e750fcf54f3d928fb1d5ecf9904b4467b63194347365a1f4bf85be289a
+SST,Managers,12,False,12,12,90,,06511162b8ead68f174cf305cf2b11cd0065d758d62f58244a2e2a2df92d1aff
+SST,Defining Need,12,False,12,12,90,,e7ec748bcbf73ee1d4420ee3f77e74f31cd814e403eead52f56ef84f492e15b3
+SST,Produce Hygiene,12,False,12,12,90,,9a65543cbcbc90b325a0f2879b8e6fdb4fba79d76c09138331092e6afd81fa9c
+SST,Science and Human Values,12,False,12,12,90,,1e11f0b6234e7e707160555aba43e926a458f16a64256b86e3a4fec8b579d173
+SST,Threatening with losses,12,False,12,12,90,,3cf5e80b36682d774bfb9160ce53f240502a6b8e524224b3a8257e78f84fc173
+SST,Shifting Economic Priorities,12,False,12,12,90,,21e3add3aea054dce39d7ca5e5f953e0d21ae86e0d8b17fbfaf5982ba23aa24a
+SST,Railway Cards,12,False,12,12,90,,733be96edf618ca1c88337f71eb3eaf47c66f82c4b9dce0e7d09a11ab85b8b54
+SST,Recruitment Types,12,False,12,12,90,,9dfbce687b72e69bc43255cd73ef9b24fcbc97bd7b543b3d0b9b8a719aa7be43
+SST,Computers,12,False,12,12,90,,749cb84daabeb5adb62c487032871dba6e44c34d5af8539e36f44825ef3f489d
+SST,New Employee Orientation,12,False,12,12,90,,f2e7e4a6d58731ada7fca3fae8c2a80fd030549f43ee76d1d7538bf5f23ed06e
+SST,Travel's Overrated Value,11,True,12,12,90,,41b7da9a207cbaac760ee61f9047013a6de0492215d24c23eba63ba400af3ef9
+SST,Information Technology,12,False,12,12,90,,1a27993dbf621fc9deee2729a64eff9d7f1e8b7a797ec8763d9c9400631df903
+SST,Credit Card,12,False,12,12,90,,55ab1c3ef245f68535b914a1780a8cb29135051bb87d347fcae740e51dbdff03
+SST,Safe Produce,12,False,12,12,90,,0542f86a7d0bac58d2a970ec78e90b8bfdb1501e72f5759d6e7c781d2bf45ed0
+SST,Park Cleanup,12,False,12,12,90,,918884b1445cd3f0a223745909a740d5a681ceb89e0488301fdf09af52d43edb
+SST,Ocean,12,False,12,12,90,,7cd2d4f97aa328b4420d874c9e6eec31d33daac48a72ccc7e27b5fbf28071d71
+SST,Bee Hives,12,False,12,12,90,,c80fae34f64f0164e97129fcdc614c83bb7ed209823e6bcc7f28f4881ee73c7f
+SST,Organization Studies,12,False,12,12,90,,84c5cb172ef58736a7a4822d96e789fc52872e29757f6bfc5c474d2c89cbe270
+SST,Separation of Powers,12,False,12,12,90,,5c1424bd49caec40fd53c14dfe454e02c489bea5a7ddab788a5b02e136a25eec
+SST,Emotional Stability,12,False,12,12,90,,7e411e1a909588e33af846f0773a96d068e9ebea3f16e9527a2f8657e9a31fdb
+SST,Hook Sentence,12,False,12,12,90,,2927d729cc9e15c139c2126bc075022fb13aa574eff7fb4a97814aa74173b523
+SST,Tutorials,12,False,12,12,90,,6eb48760655768b63116ced5d323ed05674726246bd88d696bc1b10ee8d1d68f
+SST,Stone Balls,12,False,12,12,90,,53af3cebe139854408942c6c20c07026a17319016e81d73ab78a079b35d92245
+SST,Consumers,12,False,12,12,90,,f71600b13b5f05ec8346d9c155000af6592dbe9776e46939575199eb9a9607ee
+SST,Personal Happiness,11,True,12,12,90,,4db8d8d39e656a3fa7982a2fe96ffa0a169ac1597034fcd6aebb84bcd4f06abc
+SST,18th-century Industrialization,12,False,12,12,90,,3573889bf1223ad55c57f6a48e8829941e07ce3b2292fd110ec7de6fe70a0dde
+SST,Emotions,12,False,12,12,90,,55261d4d39b79526a9d500d6608a004340d1c94a4b92ac40f98d800b3cbb8f8c
+SST,Development of Genes,12,True,12,12,90,,40b956c792b88e6e671bffcd51614c9f2d058544519863e678bea5dee48046cf

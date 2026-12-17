@@ -208,7 +208,7 @@ function present(a) {
     ...(q.predictionSource ? { predictionSource:q.predictionSource } : {}),
     ...(a.status === 'submitted' || i <= a.index ? { text:(['sst','wfd'].includes(q.type) || listeningScoring.TYPES.has(q.type)) && a.status !== 'submitted' ? '' : q.text } : {}),
     ...((['sst','wfd'].includes(q.type) || listeningScoring.TYPES.has(q.type)) && (i <= a.index || a.status === 'submitted') ? { audioUrl:approvedAudio.publicAudio(q)?.audioUrl || q.audioUrl || '/writing-audio/' + (q.audioId || q.id) + '.mp3?v=' + AUDIO_VERSION } : {}),
-    ...(a.status === 'submitted' ? { sample:q.sample, keyPoints:q.keyPoints,answer:q.answer,answers:q.answers,explanation:q.explanation,
+    ...(a.status === 'submitted' ? { sample:a.kind==='sst' && q.type==='sst' ? require('./practice-summary-examples').example('sst',q) : q.sample, keyPoints:q.keyPoints,answer:q.answer,answers:q.answers,explanation:q.explanation,
       ...(q.type === 'swt' ? {teachingSample:plainSwtSample(q.text),swtHighlights:swtHighlights(q.text)} : {}),
       ...(q.type === 'sst' ? {sstIdeas:sstIdeas(q),sstHighlights:sstHighlights(q)} : {}) } : {}) }));
   return result;
