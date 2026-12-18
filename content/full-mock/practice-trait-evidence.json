@@ -1,0 +1,17 @@
+{
+  "previousDigest": "18f6fda9c1e45c9aa2b5bf7ee58396c12eecdcaa56ebcb770398d204d29dc4a4",
+  "previousFiles": {
+    "full-mock/assessment.js": {
+      "sha256": "2998d2344f6d240565a8c73861d95c916bdb86853adca1b8c81ddf8ef57b5c7e",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "essay-openai-format.js": {
+      "sha256": "41471e024a6b794034bd04c943c1871fd228956f22b8116df80529d96155cd88",
+      "version": null
+    }
+  },
+  "currentFiles": {
+    "full-mock/assessment.js": "d4cd01127f704bcfa34417c4c139f9837fc90f1019dbd5e09301bed74cf19bec",
+    "essay-openai-format.js": "b833fe5967435abc0faf0cd2e1ed9e8fc42a4fc7a037f0e99ac4271070360343"
+  }
+}

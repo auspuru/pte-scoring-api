@@ -6,8 +6,8 @@
   "files": {
     "public/admin.html": "273086d9667e0582525f81b3dab295f202e031fb517397f5aa3d755cccf7c22e",
     "server.js": "5342b7b7964d4ea98de7d885167ac4a689d6c9ee78a93f49af20fe45cba83992",
-    "content/full-mock/scoring-lock.json": "e2b512f000c35aca9a1a5ec9252cb65c59691b8781e1a5ae1ae3b2e7009f5103",
-    "full-mock/assessment.js": "2998d2344f6d240565a8c73861d95c916bdb86853adca1b8c81ddf8ef57b5c7e",
+    "content/full-mock/scoring-lock.json": "ff7020151993a9084f6caacfb30b80d4833b0771fcb81b753afbe4e91c5bbdef",
+    "full-mock/assessment.js": "d4cd01127f704bcfa34417c4c139f9837fc90f1019dbd5e09301bed74cf19bec",
     "writing-v12.js": "d7f2757fd1b298f71f099548ef4f1bb807ffc10e286a75564e89d9997a82f475",
     "writing-lab.js": "8ca1f73126077efb22c2e9866ac09b05a50148ba07b24c64876f2ddec1563f78",
     "swt-practice-history.js": "9c216cea6ed730378226e0c1bd4096c431eb99f7924e51741d02312a9a95df24",
