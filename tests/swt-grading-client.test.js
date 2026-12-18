@@ -361,3 +361,37 @@ test('A newly failed assessment poll never triggers an additional paid job',asyn
   assert.equal(h.requests[1].url,'/api/swt-assessments/'+id);
   assert.equal(h.saved.length,0);
 });
+
+test('Editor Submit reopens a retryable saved answer once and displays the committed result',async()=>{
+  const h=harness(),id='bacb207d-03b4-475e-a6cd-fcf6ca8b53f9';
+  h.ctx.GradingRequest=require('../public/grading-request');
+  h.ctx.crypto={randomUUID:()=> '7709b9a7-0a27-4a88-8347-11b615bc8f50'};
+  h.ctx.setTimeout=(fn,ms)=>ms===1000?setImmediate(fn):setTimeout(fn,ms);
+  h.ctx.refreshPracticeHistory=async()=>true;
+  const submitted=h.ctx.scoreSummary();
+  const initial=JSON.parse(h.requests[0].options.body);
+  h.requests[0].reply({assessmentId:id,status:'held',retryable:true},422);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests.length,2);
+  assert.deepEqual(JSON.parse(h.requests[1].options.body),{...initial,retryId:id});
+  h.requests[1].reply({assessmentId:id,status:'pending'},202);
+  for(let i=0;i<8&&h.requests.length<3;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests[2].url,'/api/swt-assessments/'+id);
+  h.requests[2].reply({...result(),assessmentId:id,saved:true});
+  await submitted;
+  assert.equal(h.results[0][0].overall_score,90);
+  assert.equal(h.saved.length,0);
+  assert.equal(h.requests.length,3);
+});
+
+for(const expired of [true,false])test('Editor preserves a held answer on '+(expired?'automatic expiry':'non-retryable failure'),async()=>{
+  const h=harness();
+  h.ctx.GradingRequest=require('../public/grading-request');
+  h.ctx.PracticeWritingWorkspace={swtDeadlineReached:()=>expired,swtViewGeneration:()=>1};
+  const submitted=h.ctx.scoreSummary();
+  h.requests[0].reply({assessmentId:'bacb207d-03b4-475e-a6cd-fcf6ca8b53f9',status:'held',retryable:expired},422);
+  await submitted;
+  assert.equal(h.requests.length,1);
+  assert.equal(h.input.value,summary);
+  assert.equal(h.results.length,0);
+});

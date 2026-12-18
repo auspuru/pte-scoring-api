@@ -16071,7 +16071,9 @@ async function scoreSummary(submission = null){
     // Timing out the browser never cancels an accepted server job.
     // Allow the queued worker's final retry to finish. Keep the original
     // timeout for synchronous grading and requests without a receipt.
-    const data = await requestSwtGrade(payload, 58000, sameOwner, !!submission);
+    // Manual Submit can reopen the same held answer, just like Results Retry.
+    // A timer firing must never restart an exhausted assessment.
+    const data = await requestSwtGrade(payload, 58000, sameOwner, !!submission || !deadlineReached);
     if (!sameOwner()) return;
     globalThis.PracticeWritingWorkspace?.swtAccepted?.(passageId,text);
     // The grade already includes spelling feedback. A separate dictionary
