@@ -50,7 +50,7 @@
   ]);
   window.examVisual = q => {
     if (q.image || q.imageUrl) return '';
-    if (q.type === 'sgd') return '<img class="exam-visual" src="/assets/exam-discussion.svg" alt="Three people in discussion">';
+    if (q.type === 'sgd') return '<img class="exam-visual" src="/assets/exam-discussion.webp" alt="Three people in discussion">';
     const photo = q.type === 'rl' && lectures.get(q.id);
     return photo ? '<img class="exam-visual" src="/exam-lectures/'+photo+'.webp" alt="">' : '';
   };
