@@ -209,3 +209,19 @@ test('Confirmed device save lets feedback appear during account sync',async()=>{
  const pending=h.ctx.scoreSummary();h.requests[0].reply(result());await pending;
  assert.equal(h.results.length,1);finish(true);
 });
+
+test('SWT submits the entire over-limit answer once and saves the returned zero', async () => {
+  for (const count of [76,82]) {
+    const h = harness();
+    h.input.value = Array(count).fill('word').join(' ') + '.';
+    const pending = h.ctx.scoreSummary();
+    assert.equal(h.requests.length,1);
+    assert.equal(JSON.parse(h.requests[0].options.body).text,h.input.value);
+    assert.deepEqual(h.notices,[]);
+    h.requests[0].reply({ ...result(), raw_score:0, max_raw_score:9, word_count:count,
+      trait_scores:{form:0,content:0,vocabulary:0,grammar:0}, form_gate_triggered:true, item_score_90:1 });
+    await pending;
+    assert.equal(h.saved[0][1],h.input.value);
+    assert.equal(h.results[0][0].raw_score,0);
+  }
+});

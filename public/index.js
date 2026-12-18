@@ -15833,11 +15833,11 @@ function onSummaryInput(){
   setHealthRow('hrWordBand', words >= 5 && words <= 75, words, (words >= 5 && words <= 75) ? 'ok' : 'warn');
   const status = document.getElementById('swtWordStatus');
   if (status) {
-    const message = words > 75 ? 'Remove ' + (words - 75) + ' words to meet the limit.'
+    const message = words > 75 ? ''
       : words >= 5 ? 'Within the word limit. Check that this is one complete sentence.'
       : words ? 'Add at least ' + (5 - words) + ' more words.' : 'Write 5–75 words.';
     if (status.textContent !== message) status.textContent = message;
-    status.className = words >= 5 && words <= 75 ? 'is-ready' : words ? 'is-warning' : '';
+    status.className = !message ? '' : words >= 5 ? 'is-ready' : words ? 'is-warning' : '';
   }
   summaryInputEl.setAttribute('aria-invalid', String(words > 75));
   const undo = document.getElementById('swtUndoClear');
@@ -15995,12 +15995,6 @@ async function scoreSummary(submission = null){
   if(!text){ toast(deadlineReached?'Time is up. No summary was entered.':'Write a summary first.'); return; }
   const words = countWords(text);
   if(words < 5&&!deadlineReached){ toast('Too short — minimum 5 words.'); return; }
-  if(words > 75&&!deadlineReached){
-    const excess = words - 75;
-    toast('Cut at least ' + excess + (excess === 1 ? ' word' : ' words') + ' to reach 75. Start with repeated points or optional examples.');
-    return;
-  }
-
   if(!p){ toast('Passage not loaded.'); return; }
 
   const owner = { uid: canonicalClientUserId(currentUserId), token: sessionToken };
@@ -16168,12 +16162,17 @@ function showResults(data, passage, spellData, submittedText){
   const scoreLabel = document.getElementById('swtScoreLabel');
   if (scoreLabel) scoreLabel.textContent = display.label;
 
+  const overLimitZero = !assessmentIncomplete && !review && data.form_gate_triggered === true &&
+    data.raw_score === 0 && data.max_raw_score === 9 && traits.form === 0 &&
+    Number.isInteger(data.word_count) && data.word_count > 75;
   const heroVerdictEl = document.getElementById('heroVerdict');
   if (heroVerdictEl) {
-    heroVerdictEl.textContent = display.headline;
+    heroVerdictEl.textContent = overLimitZero ? '0/9 — word limit exceeded' : display.headline;
   }
   const heroSummaryEl = document.getElementById('heroSummary');
-  if (heroSummaryEl) heroSummaryEl.textContent = buildResultSummary(data, traits);
+  if (heroSummaryEl) heroSummaryEl.textContent = overLimitZero
+    ? 'You submitted '+data.word_count+' words. The maximum is 75. This response earned zero raw marks.'
+    : buildResultSummary(data, traits);
 
   const rubricNotice = document.getElementById('swtRubricNotice');
   if (rubricNotice) {
@@ -16190,7 +16189,7 @@ function showResults(data, passage, spellData, submittedText){
   if (heroTraitChipsEl) {
     heroTraitChipsEl.innerHTML = [
       `${data.word_count || countWords(submittedText)} words`,
-      Number(traits.form) >= 1 ? 'One sentence · within word limit' : 'Check sentence and word limits'
+      overLimitZero ? 'Over the 75-word limit' : Number(traits.form) >= 1 ? 'One sentence · within word limit' : 'Check sentence and word limits'
     ].map(t => `<span class="trait-chip">${t}</span>`).join('');
   }
 
