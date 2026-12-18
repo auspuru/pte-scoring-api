@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "62d38d38d642993fe76b015b3bd0bd9c771865fcb3f467949f8390df1ad7c3c5",
+        "sha256": "ad677fcf04ec5b37f8cac8482860bc47703b9a5741c092784569ea8daee37842",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -184,7 +184,7 @@
         "version": null
       },
       "full-mock/session.js": {
-        "sha256": "90707ddb629b0ca8a461e9348cb8da9006703e2359ebb5a33b291cceba376898",
+        "sha256": "227f0033c6738090b4f8d60cdaea5295425efc30861e96ec914ec53f8dfaf1d4",
         "version": "full-mock-session-2026-10-29.2"
       },
       "full-mock/store.js": {

@@ -236,7 +236,12 @@
         else if(explicit)message('This device has no saved partial recording. Return to the device that recorded it.');
       }catch(error){if(valid(ticket)&&a?.pause?.id===pause.id)message(error.message);}
     }
+    function recordingActive(){
+      const t=a?.timing;
+      return recorder?.state==='recording'||(Number.isFinite(t?.recordingAt)&&now()>=t.recordingAt&&now()<t.endsAt&&t.phase!=='completed');
+    }
     async function pauseMock(){
+      if(recordingActive())return;
       if(busy||ending||!a||a.status!=='active'||a.pause)return;busy=true;
       const {id,index}=a,ticket=serial,position=prompt&&!prompt.ended?prompt.currentTime:null;
       const partial=capture?.id===id&&capture.index===index&&recorder?.state==='recording';
@@ -265,7 +270,10 @@
         if(request.hasPartial&&a.pause.id===request.pauseId)await recordingPromise;
         if(!valid(ticket))return;
         capture=null;recordingPromise=null;await retryFragment();
-      }catch(error){if(valid(ticket))message(error.message+' Select Pause mock to try again.');}
+      }catch(error){if(valid(ticket)){
+        if(error.status===409){pauseRequest=null;await resumeQuestion();message(error.message);}
+        else message(error.message+' Select Pause mock to try again.');
+      }}
       finally{busy=false;}
     }
     async function unpause(){
@@ -287,7 +295,7 @@
         +'<div class="sm-controls">'+(q.audioUrl?'<section class="sm-audio-panel" aria-label="Prompt audio"><div>Status: <span id="sm-audio-status">Beginning shortly</span></div><div class="sm-bar"><span id="sm-audio-bar"></span></div>'+(a.reattemptOf?'<button type="button" class="portal-button" data-sm="skip-audio" id="sm-skip-audio">Skip audio</button>':'')+'</section>':'')
         +'<section class="sm-record-panel" aria-label="Recorded answer"><strong>Recorded Answer</strong><p>Current Status:</p><div id="sm-preparation-status" role="status"></div><div id="sm-record-status" role="status" aria-live="polite">Beginning shortly</div><div class="sm-bar"><span id="sm-record-bar"></span></div></section></div></div>'
         +'<p id="sm-time-warning" role="status" aria-live="polite"></p><p id="sm-microphone-warning" role="status"></p><p id="sm-notice" role="status">'+esc(notice)+'</p><button class="portal-button" data-sm="play" id="sm-play" hidden>Play remaining audio</button><button class="portal-button" data-sm="upload" id="sm-upload" hidden>Retry saving recording</button><button class="portal-button" data-sm="retry-recording" id="sm-retry-recording" hidden>Retry microphone</button></main>'
-        +'<footer class="sm-exam-footer"><button type="button" class="portal-button" data-sm="pause">Save and Exit</button><span>'+esc(q.type==='intro'?'Personal Introduction · Not scored':labels[q.type])+'</span><button type="button" class="sm-next" data-sm="next" id="sm-next">Next <span aria-hidden="true">➜</span></button></footer><dialog id="sm-image-dialog" class="sm-image-dialog" aria-label="Full-size question image"></dialog></div>');
+        +'<footer class="sm-exam-footer"><button type="button" class="portal-button" id="sm-pause" data-sm="pause">Save and Exit</button><span>'+esc(q.type==='intro'?'Personal Introduction · Not scored':labels[q.type])+'</span><button type="button" class="sm-next" data-sm="next" id="sm-next">Next <span aria-hidden="true">➜</span></button></footer><dialog id="sm-image-dialog" class="sm-image-dialog" aria-label="Full-size question image"></dialog></div>');
     }
     function beep(){try{if(!context)return;const tone=context.createOscillator(),gain=context.createGain();tone.frequency.value=1000;gain.gain.value=.07*volume;tone.connect(gain);gain.connect(context.destination);tone.start();tone.stop(context.currentTime+.12);}catch{}}
     async function playPrompt(){
@@ -369,6 +377,11 @@
     }
     function tick(){
       if(!a||a.status!=='active'||a.pause||pauseRequest)return;
+      const pauseButton=doc.getElementById('sm-pause');
+      if(pauseButton){
+        pauseButton.disabled=recordingActive();
+        pauseButton.title=pauseButton.disabled?'Finish your recording before exiting.':'';
+      }
       const overallLeft=Math.max(0,a.deadline-now()),overall=doc.getElementById('sm-overall-time');if(overall)overall.textContent=clock(overallLeft/1000);
       const warning=overallLeft<=60000?'One minute or less remains in this mock.':overallLeft<=300000?'Five minutes or less remain in this mock.':'';
       const warningNode=doc.getElementById('sm-time-warning');if(warningNode&&warningNode.textContent!==warning)warningNode.textContent=warning;

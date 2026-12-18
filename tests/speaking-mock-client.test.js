@@ -177,25 +177,16 @@ test('Speaking Pause freezes before an in-flight answer upload and retries that 
  }finally{release();await uploadSettled;}
  await h.flush();assert.match(h.host.innerHTML,/Item 1 of/);
 });
-test('Speaking Pause recovers an interrupted acknowledgement and the same recording fragment when reopened',async t=>{
+test('Save and Exit cannot split a speaking response',async t=>{
  const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-4'});
- const first=await h.active(),q=first.questions[0],request=h.env.fetch;
- let lostPauseReply=true,interruptedFragment=true;
- h.env.fetch=async(url,options)=>{
-  if(lostPauseReply&&url.endsWith('/pause')){lostPauseReply=false;assert((await request(url,options)).ok);throw Error('Response connection closed');}
-  if(interruptedFragment&&url.includes('/fragments/')){interruptedFragment=false;throw Error('Upload connection closed');}
-  return request(url,options);
- };
+ const first=await h.active(),q=first.questions[0];
  await h.tick((3+q.preparation)*1000+100);assert.equal(h.starts(),1);
- await h.click({sm:'pause'});
- const paused=await h.active();assert.equal(paused.index,0);assert.equal(paused.pause.partialPending,true);
- assert.equal(paused.responses[0],undefined);assert.match(h.host.innerHTML,/data-sm="unpause" disabled/);
- h.controller.leave();await h.tick(first.deadline-h.env.Date.now()+1000);
- await h.controller.open({attemptId:first.id});
- const reopened=await h.active();assert.equal(reopened.pause.id,paused.pause.id);assert.equal(reopened.pause.partialPending,false);
- assert.equal(reopened.responses[0].fragments[0].pauseId,paused.pause.id);assert(reopened.responses[0].fragments[0].hash);
- assert.doesNotMatch(h.host.innerHTML,/data-sm="unpause" disabled/);
- await h.click({sm:'unpause'});assert.equal((await h.active()).index,0);assert.equal(h.starts(),2);
+ const denied=await h.env.fetch('/api/speaking-mocks/attempts/'+first.id+'/pause',{method:'POST',headers:{'x-session-token':'alice','Content-Type':'application/json'},body:JSON.stringify({index:0})});
+ assert.equal(denied.status,409);
+ await h.click({sm:'pause'});await h.tick(300);
+ const current=await h.active();
+ assert(!current.pause);assert.equal(current.index,0);assert.equal(h.starts(),1);
+ assert.equal(current.responses[0],undefined);
 });
 test('A delayed Pause cannot freeze a different Speaking question or replay after Continue',async t=>{
  const h=await harness(t);await h.controller.open();await h.click({sm:'start',paper:'speaking-mock-4'});

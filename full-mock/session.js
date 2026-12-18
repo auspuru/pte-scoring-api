@@ -93,6 +93,7 @@ function current(state, token) { if(state.pause)throw fail('This question is pau
 function pause(state, paper, now, {audioPositionSeconds,draft:pausedDraft,sequence}={}) {
   if(state.pause)return;
   if(state.status!=='active'||state.current?.endsAt<=now)throw fail('This question has already finished.',409);
+  if(state.current && phase(state,now)==='recording')throw fail('Finish your recording before pausing.',409);
   if(pausedDraft!==undefined)saveDraft(state,paper,{itemToken:state.current?.token,answer:pausedDraft,sequence});
   const position=Number(audioPositionSeconds),seconds=state.current?.promptAt==null?0:(state.current.promptEndsAt-state.current.promptAt)/1000;
   state.pause={id:randomUUID(),at:now,index:state.index,

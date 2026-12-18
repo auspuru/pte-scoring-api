@@ -7,7 +7,14 @@ const {pcmWav,wavSeconds}=require('../speaking-delivery');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),express=require('express');
 const {installWritingLab,reconcile:reconcileWriting}=require('../writing-lab');
 
-test('Full Mock pause freezes a recording and its section clock without sealing or changing a saved draft',()=>{
+test('Full Mock rejects pause at recording start without changing the answer or clock',()=>{
+  const paper=loadPaper(),state=full.create(randomUUID(),paper,1000000,{preview:true});
+  const before=structuredClone(state);
+  assert.throws(()=>full.pause(state,paper,state.current.responseAt,{}),{status:409});
+  assert.deepEqual(state,before);
+});
+
+test('Full Mock pause freezes preparation and its section clock without sealing or changing a saved draft',()=>{
   const paper=loadPaper(),start=1000000,state=full.create(randomUUID(),paper,start,{preview:true});
   const token=state.current.token,originalEnd=state.current.endsAt;
   full.pause(state,paper,start+1000,{});

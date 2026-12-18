@@ -632,7 +632,7 @@
       const sectionName = ({ 'speaking-writing': kind === 'listening' ? 'Speaking' : 'Speaking & Writing', reading: 'Reading', listening: 'Listening' })[attempt.current.section] || mockLabel;
       shell((attempt.preview ? '<div class="fm-preview-tools"><button type="button" class="fm-text-button" data-fm="end">Finish test early</button></div>' : '') + '<header class="fm-exam-header"><img class="fm-brand" src="/assets/ipt-brisbane-logo.webp" alt="IPT Brisbane" width="52"><div class="fm-exam-title"><span class="fm-eyebrow">'+esc(attempt.title || mockLabel)+'</span><strong>' + esc(q.type === 'intro' ? 'Personal Introduction · Not scored' : q.name) + '</strong></div><div class="fm-exam-meta"><span class="fm-badge">'+esc(sectionName)+'</span><span>' + (attempt.index === 0 ? 'Introduction' : 'Question ' + attempt.index + ' of '+attempt.scoredQuestionCount) + '</span><span class="fm-timer"><small id="fm-clock-label">Time remaining</small><strong id="fm-time" aria-label="Time remaining"></strong></span>' + volumeControl() + '</div></header><main class="fm-exam-body"><p class="fm-instruction">' + esc(q.instruction) + '</p>'
         + (q.audio ? '<section class="fm-prompt"><span id="fm-audio-status" role="status">Audio will play automatically.</span><button type="button" class="portal-button" data-fm="audio" id="fm-audio-resume" hidden>Resume remaining audio</button></section>' : '')
-        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip" hidden>Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>', ['dropdown','mcma','reorder','wordbank','mcsa'].includes(q.type) ? null : q.type);
+        + '<div id="fm-question">' + renderQuestion(q, draft) + '</div>' + (speech(q.type) ? '<button class="portal-button" data-fm="mic" id="fm-mic-resume" hidden>Reconnect microphone</button>' : '') + '<p id="fm-save-status" class="fm-save-status" role="status">Responses save automatically.</p><p id="fm-notice" role="status"></p></main><footer class="fm-exam-footer"><div>' + (speech(q.type) ? '<button class="fm-text-button" data-fm="skip" hidden>Skip this item</button>' : '') + '</div><div><button type="button" class="portal-button" id="fm-pause" data-fm="pause">Pause mock</button> <button class="portal-button primary" id="fm-next" data-fm="next">' + (attempt.index === attempt.scoredQuestionCount ? 'Submit test' : 'Next') + ' →</button></div></footer>', ['dropdown','mcma','reorder','wordbank','mcsa'].includes(q.type) ? null : q.type);
       recoverDraft(rendering).catch(error => notice(error.message, true)); loadMedia(rendering); if (speech(q.type)) prepareSegment(rendering);
       doc.getElementById('fm-question')?.querySelector('textarea,input,select,button')?.focus({ preventScroll: true });
       host.scrollTop = 0; env.scrollTo?.({ top:0, left:0, behavior:'auto' });
@@ -721,6 +721,7 @@
     }
     function stopCapture() { if (!capture) return; capture.stopped = true; if (capture.recorder?.state === 'recording') capture.recorder.stop(); else if (!capture.recorder) finishCapture(capture, capture.ownerPrefix).catch(() => {}); capture = null; }
     async function pauseMock(){
+      if(capture?.recorder?.state==='recording'||(attempt?.current&&speech(attempt.question.type)&&serverNow()>=attempt.current.responseAt))return;
       if(advancing||attempt?.status!=='active'||attempt.pause)return;
       advancing=true;const ticket=generation,id=attempt.id,audioPositionSeconds=output&&!output.paused?output.currentTime:null;
       output?.pause();
@@ -753,6 +754,11 @@
       if (!attempt || attempt.status !== 'active' || attempt.pause || attempt.transition || !attempt.current) return;
       const now = serverNow(), current = attempt.current, q = attempt.question;
       const phase = now < (current.promptAt ?? 0) ? 'instructions' : q.audio && now < current.promptEndsAt ? 'listening' : now < current.responseAt ? 'preparing' : speech(q.type) ? 'recording' : 'answering';
+      const pauseButton=doc.getElementById('fm-pause');
+      if(pauseButton){
+        pauseButton.disabled=phase==='recording';
+        pauseButton.title=pauseButton.disabled?'Finish your recording before pausing.':'';
+      }
       const preparationEndsAt = current.responseAt - (q.startCueMs || 0);
       const clockLabel = doc.getElementById('fm-clock-label'); if (clockLabel) clockLabel.textContent = phase === 'preparing' ? 'Preparation' : current.section === 'reading' ? 'Reading section' : current.section === 'listening' && q.type !== 'sst' ? 'Listening section' : speech(q.type) ? (phase === 'recording' ? 'Recording' : 'Time remaining') : 'This question';
       const time = doc.getElementById('fm-time'); if (time) time.textContent = clock(phase === 'preparing' ? preparationEndsAt - now : current.endsAt - now);

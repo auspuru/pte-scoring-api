@@ -50,19 +50,12 @@ for(const [mobile,paperIndex] of [[false,0],[true,0],[false,3],[true,4]])test('S
  assert.equal(await page.evaluate(()=>window.__examStarts),0);await advance(9000);assert.equal(await page.evaluate(()=>window.__examStarts),0);
  await advance(1100);await page.waitForFunction(()=>window.__examStarts===1);assert.equal(await page.evaluate(()=>window.__promptPlays),1);
  await page.waitForFunction(()=>window.__examBytes>100);
- if(paperIndex>=3){
-   await click('[data-sm="pause"]');
-   await page.waitForFunction(()=>document.querySelector('[data-sm="unpause"]')?.disabled&&document.getElementById('sm-notice')?.textContent.includes('connection'));
-   const paused=await service.store.get('alice',attempt.id);assert.equal(paused.status,'active');assert.equal(paused.index,index);assert.equal(paused.deadline,null);assert(paused.pause.partialPending);
-   await advance(41*60000);assert.equal(uploads,0);
-   await page.reload();await page.evaluate(ms=>window.__mockOffset=ms,offset);await page.waitForSelector('[data-sm="resume"]');await click('[data-sm="resume"]');
-   await page.waitForSelector('[data-sm="unpause"]:not([disabled])');
-   const reopened=await service.store.get('alice',attempt.id);assert.equal(reopened.pause.id,paused.pause.id);assert.equal(reopened.pause.remainingMs,paused.pause.remainingMs);assert(reopened.responses[index].fragments[0].hash);
-   await click('[data-sm="unpause"]');await page.waitForFunction(()=>window.__examStarts===1);await page.waitForFunction(()=>window.__examBytes>100);
-   const resumed=await service.store.get('alice',attempt.id);assert.equal(resumed.index,index);assert.equal(resumed.status,'active');assert.equal(resumed.pause,undefined);assert(resumed.deadline>Date.now()+offset);assert.equal(await page.evaluate(()=>window.__promptPlays),0);
- }
+ await page.waitForSelector('[data-sm="pause"]:disabled');
+ await page.$eval('[data-sm="pause"]',button=>button.click());
+ assert.equal((await service.store.get('alice',attempt.id)).pause,undefined);
+ assert.equal(await page.evaluate(()=>window.__examStarts),1);
  await click('#sm-next');await until(async()=>!!(await service.store.get('alice',attempt.id)).responses[index]?.recording,'Speaking response was not saved.');assert.equal(uploads,1);
- if(paperIndex>=3)assert.equal((await service.store.get('alice',attempt.id)).responses[index].recording.fragmentCount,1);
+ assert.equal((await service.store.get('alice',attempt.id)).responses[index].recording.fragmentCount||0,0);
  await page.waitForFunction(item=>document.querySelector('.sm-exam-header')?.textContent.includes('Item '+item+' of'),{},index+2);
  const imageIndex=attempt.questions.findIndex(q=>q.type==='di'),image=attempt.questions[imageIndex];
  await service.store.update('alice',attempt.id,a=>{a.index=imageIndex;delete a.questionStartedAt;delete a.questionTimingVersion;return a;});

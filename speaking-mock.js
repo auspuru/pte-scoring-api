@@ -420,6 +420,7 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     const requestedAt=now();
     const a=await store.update(req.mockUser,req.params.id,a=>{
       if(!a)throw fail('Mock attempt not found.',404);
+      if(!a.pause && (req.body?.hasPartial || timing(a,requestedAt).phase==='recording'))throw fail('Finish your recording before pausing.',409);
       return require('./speaking-mock-pause').pause(a,requestedAt,req.body||{});
     });res.json(view(a));
   }));

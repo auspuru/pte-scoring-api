@@ -96,7 +96,7 @@ test('Full Mock Pause retains a typed answer and resumes the same question after
   assert.equal(resumed.current.endsAt,endsAt+3600000);
   assert.equal(h.document.getElementById('fm-text').value,'A saved summary of the passage.');
 });
-test('Full Mock Pause finishes a recording with an upload in flight and permits recording after Continue',async t=>{
+test('Full Mock blocks Pause during recording with an upload in flight',async t=>{
   const h=await fixture(t);await h.resume();
   await until(async()=> (await h.state()).responses[0].segments.length===1);
   const {token,responseAt}=(await h.state()).current;
@@ -111,15 +111,12 @@ test('Full Mock Pause finishes a recording with an upload in flight and permits 
   try {
     await until(()=>{if(!releaseUpload)void h.client.flush();return !!releaseUpload;});
     await h.click('[data-fm="pause"]');
-    await until(async()=> (await h.pending.list('alice:')).some(row=>row.value.kind==='finish'&&row.value.chunks===2));
+    assert.equal(recording.state,'recording');
+    const state=await h.state();
+    assert(!state.pause);
+    assert.equal(state.current.token,token);
+    assert.equal(state.responses[0].segments.length,1);
   } finally { releaseUpload?.(); }
-  // Pause stops the polling timer. The player must drain the final chunk on its own.
-  await until(async()=>{const state=await h.state();return !!state.responses[0].segments[0]?.finished;});
-  const paused=await h.state();assert(paused.pause);assert.equal(paused.responses[0].segments[0].chunkCount,2);
-  await h.step(3600000);await h.click('[data-fm="unpause"]');
-  assert.equal((await h.state()).current.token,token);
-  await until(async()=>{await h.step(100);return h.recorders.some(r=>r.state==='recording');});
-  assert.equal((await h.state()).responses[0].segments[0].chunkCount,2);
 });
 
 test('All 22 task forms render usable controls from the redacted player projection', () => {
