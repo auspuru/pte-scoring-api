@@ -70,6 +70,9 @@ function trend(series){
  return {label:delta>0?'Improving':'Needs attention',delta:Math.round(delta)};
 }
 function model(data,writing,speaking=[]){
+ const hashes=new Map((data.passages||[]).map(p=>[String(p.id),p.passageHash]));
+ const summaries=Object.fromEntries(Object.entries(data.swt||{}).map(([id,rows])=>[id,
+  (Array.isArray(rows)?rows:[]).map(a=>root.SwtStudentFeedback?.savedPracticeView?.(a,hashes.get(id))??a)]));
  const completedReading=readingRows(data.reading),swt=Object.values(data.swt||{}).flat().filter(Boolean),essays=data.essays||[];
  const submittedSpeaking=(Array.isArray(speaking)?speaking:[]).filter(a=>a?.status==='submitted'&&a.result);
  const writingMocks=writing.filter(a=>a.kind==='mock'&&a.status==='submitted');
@@ -185,7 +188,7 @@ function model(data,writing,speaking=[]){
  ].sort((a,b)=>stamp(b.at)-stamp(a.at)).slice(0,8);
  const activity=[
   ...essays.map(a=>({engine:'essay',id:a.id,questionId:a.questionId,scoreText:writingHold(a)||essayScore(a),title:a.questionTitle||'Write Essay',task:'Write Essay',route:'practice',at:a.date||a.updatedAt,status:writingStatus(a),action:'View response & feedback'})),
-  ...Object.entries(data.swt||{}).flatMap(([passageId,attempts])=>(Array.isArray(attempts)?attempts:[]).filter(Boolean).map((a,index)=>({
+  ...Object.entries(summaries).flatMap(([passageId,attempts])=>(Array.isArray(attempts)?attempts:[]).filter(Boolean).map((a,index)=>({
    engine:'swt',id:passageId+':'+(a.timestamp||index),scoreText:swtScore(a),passageId,timestamp:a.timestamp,responseText:a.text,attemptIndex:index,
    title:(data.passages||[]).find(p=>String(p.id)===String(passageId))?.title||'SWT passage '+passageId,task:'Summarise Written Text',route:'swt',at:a.timestamp,status:writingStatus(a),action:'View response & feedback'
   }))),

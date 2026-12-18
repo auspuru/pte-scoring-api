@@ -88,6 +88,31 @@
     return { summary, priorities: priorities.slice(0, 3), optional: optional.slice(0, 8), full, provisional, degraded, formValid, contentGated, contentFull };
   }
   // Recompute presentation from traits, including previously saved attempts.
+  // Earlier V1.4 reviews discarded the independent percentage but retained
+  // verified traits. Display the existing content-capped task conversion.
+  // Never promote a local fallback, mutate history or write a new grade.
+  const taskScore = (raw,content) => Math.min([10,38,65,79,90][content],Math.round(10 + raw / 9 * 80));
+  function savedPracticeView(data,passageHash,text=data?.text) {
+    const t=data?.trait_scores, d=data?.content_details;
+    if (data?.practice_version!=='1.4' || data.practiceStandard?.status!=='review' ||
+        data.practiceStandard.display!=null || data.item_score_90!=null || data.overall_score!=null ||
+        data.score_provisional!==false || data.ai_feedback_degraded!==false || data.llm_used!==true ||
+        data.mode!=='openai' || data.score_gate?.status!=='valid' || data.form_gate_triggered || data.content_gate_triggered ||
+        !passageHash || data.source_identity?.passage_sha256!==passageHash ||
+        !clean(text) || !clean(d?.practice_quote) || !text.includes(d.practice_quote) ||
+        !clean(d.practice_action) || !clean(d.summary_assessment?.relationship_explanation) ||
+        d.source!=='openai' || data.max_raw_score!==9 || t?.form!==1 ||
+        !Number.isInteger(t.content) || t.content<1 || t.content>4) return data;
+    for (const [name,max] of Object.entries({content:4,form:1,grammar:2,vocabulary:2})) {
+      if (t[name+'_max']!==max || !Number.isFinite(t[name]) || t[name]<0 || t[name]>max) return data;
+    }
+    const raw=data.raw_score;
+    if (!Number.isFinite(raw) || Math.abs(t.content+t.form+t.grammar+t.vocabulary-raw)>1e-6) return data;
+    const score=Math.min(taskScore(raw,t.content),d.cohesion==='weak'?79:90);
+    if (data.practice_estimate_90!=null && data.practice_estimate_90!==score) return data;
+    return {...data,item_score_90:score,overall_score:score,
+      practiceStandard:{status:'ready',display:score,resolution:'saved-traits'}};
+  }
   // Never trust a historical band label or a raw total as proof of completeness.
   function presentation(data) {
     const feedback = build(data);
@@ -97,12 +122,10 @@
     const synthesisNeedsWork = ['partial', 'limited', 'assembly', 'fragments'].includes(assessment.synthesis?.quality);
     const content = Math.max(0, Math.min(4, Number(t.content) || 0));
     const raw = (!feedback.formValid || content === 0) ? 0 : ['content', 'form', 'grammar', 'vocabulary'].reduce((n, k) => n + (Number(t[k]) || 0), 0);
-    const caps = [15, 38, 65, 79, 90];
-    const rawEstimate = raw > 0 ? Math.round(10 + (raw / 9) * 80) : 10;
     const directOnly = data.practice_version === '1.4';
     const estimate = Number.isFinite(data.item_score_90) ? data.item_score_90
       : directOnly ? null
-      : feedback.formValid ? Math.min(rawEstimate, caps[Math.floor(content)]) : 10;
+      : feedback.formValid ? taskScore(raw,Math.floor(content)) : 10;
     const fullEligible = !feedback.provisional && !synthesisNeedsWork && (contentDetails.full_content_eligible === true
       || (contentDetails.full_content_eligible == null && feedback.full
         && assessment.relationships_clear === true
@@ -125,5 +148,5 @@
         : feedback.degraded && data.mode === 'local' ? 'Local practice score. Detailed feedback is unavailable.'
         : 'For practice only. Pearson provides official PTE scores.' };
   }
-  return { build, presentation, deductionsOnly };
+  return { build, presentation, deductionsOnly, savedPracticeView };
 });

@@ -170,6 +170,22 @@ test('A saved result hides mismatched passage evidence and restores it for a mat
 
   const review = { ...data, practice_version:'1.4', item_score_90:null, practiceStandard:{status:'review'} };
   const card = () => get('swtReadingEstimate').textContent;
+  const legacy={...review,source_identity:{passage_sha256:'new'},score_gate:{status:'valid'},
+    score_provisional:false,ai_feedback_degraded:false,llm_used:true,mode:'openai',raw_score:6,max_raw_score:9,
+    trait_scores:{content:2,form:1,grammar:1,vocabulary:2,content_max:4,form_max:1,grammar_max:2,vocabulary_max:2},
+    content_details:{source:'openai',practice_quote:'Trees shade',practice_action:'Explain the effect.',
+      summary_assessment:{relationship_explanation:'A causal link is unclear.'}}};
+  context.showResults(legacy,passage,null,answer);
+  assert.match(card(),/63\/90Your raw score 6\/9/);
+  assert.equal(get('swtRetryAssessmentBtn').hidden,true);
+  assert.equal(get('aiDegradedNotice').textContent,'');
+  assert.equal(legacy.item_score_90,null);
+  for (const edits of [{mode:'local'},{score_provisional:true},{ai_feedback_degraded:true},{raw_score:7},
+    {source_identity:{passage_sha256:'old'}},{content_details:{}},{score_gate:{status:'zero_form'}},
+    {practice_estimate_90:90},{trait_scores:{...legacy.trait_scores,grammar_max:0}}]) {
+    context.showResults({...legacy,...edits},passage,null,answer);
+    assert.doesNotMatch(card(),/63\/90/);
+  }
   context.showResults(review, passage, null, answer);
   assert.match(card(), /8\/9Your raw score/);
   assert.equal(get('heroScore').textContent,'—');

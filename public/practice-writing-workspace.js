@@ -105,7 +105,13 @@
   const time=a=>Date.parse(a.assessmentSubmittedAt||a.timestamp||a.createdAt)||0;
   return [...rows].sort((a,b)=>time(b)-time(a));
  }
- function swtHistory(id=currentSwt()?.id){return swtNewest(localAccountProgress().history?.[id]||[]);}
+ function savedViews(rows,p){
+  return rows.map(a=>env.SwtStudentFeedback?.savedPracticeView?.(a,p?.passageHash)??a);
+ }
+ function swtHistory(id=currentSwt()?.id){
+  const p=passages.find(p=>String(p.id)===String(id));
+  return swtNewest(savedViews(localAccountProgress().history?.[id]||[],p));
+ }
  function swtUnconfirmed(a){return a.score_provisional||a.ai_feedback_degraded||a.practiceStandard?.status==='review';}
  function defaultFeedback(rows){
   return rows.find(a=>env.AccountProgress?.confirmedSwt?.(a)??(!swtUnconfirmed(a)&&Number.isFinite(a.item_score_90??a.overall_score)))||rows[0];
@@ -229,7 +235,7 @@
     passage=studio.passagePreview(p.text,query);
    }
    const attempts=progress.history?.[p.id]||[],done=attempts.length,draft=swtDraft(p,progress);
-   const latest=defaultFeedback(swtNewest(attempts)),pending=outstandingByPassage.get(String(p.id));
+   const latest=defaultFeedback(swtNewest(savedViews(attempts,p))),pending=outstandingByPassage.get(String(p.id));
    if(!(swtStatus==='all'||swtStatus==='new'&&!done&&!draft&&!pending||swtStatus==='done'&&done||swtStatus==='draft'&&draft))return [];
    return [{p,position,done,draft,passage,latest,pending,latestScore:latest&&!swtUnconfirmed(latest)?studio.latestWritingScore([latest],'swt'):'',isNew:env.SwtNewQuestion?.isNew(p,progress.history,attempted)===true}];
   });

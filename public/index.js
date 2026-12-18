@@ -12648,7 +12648,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-cc3e2b6c2dc3', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-0de30624e25b', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -13032,7 +13032,7 @@ function readStudentProgressSnapshot() {
   return {
     reading,
     swt:progress.history||{},
-    passages:passages.map(p=>({id:p.id,title:p.title})),
+    passages:passages.map(p=>({id:p.id,title:p.title,passageHash:p.passageHash})),
     essays:getPracticeHistory()
   };
 }
@@ -15973,7 +15973,7 @@ function resetTimer(){
   }
 }
 
-async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
+async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, retrySaved = false) {
   const token = sessionToken;
   const controller = new AbortController();
   const standalone = !!(payload.userId && payload.passageId && payload.type==='swt');
@@ -15989,7 +15989,18 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
       if (response.status!==202 && response.status!==422) return response;
       const pending = await response.json();
       if (!canRetry() || controller.signal.aborted) throw new Error('Assessment interrupted.');
-      if (!/^[a-f0-9-]{36}$/i.test(pending.assessmentId)) throw new Error('Invalid assessment receipt.');
+      if (!/^[a-f0-9-]{36}$/i.test(pending.assessmentId)) {
+        throw new Error(response.status===422 ? 'The assessment could not finish. Please try again.' : 'Invalid assessment receipt.');
+      }
+      // The results page may predate the owner-bound receipt. A POST can
+      // return the old hold immediately. Re-arm that exact receipt once only
+      // on an explicit retry. A newly failed poll must never start a new job.
+      if (standalone && retrySaved && !assessmentId && !payload.retryId &&
+          response.status===422 && pending.status==='held' && pending.retryable===true) {
+        payload={...payload,retryId:pending.assessmentId};
+        options.body=JSON.stringify(payload);
+        continue;
+      }
       if (assessmentId && assessmentId!==pending.assessmentId) throw new Error('Assessment receipt changed.');
       if (!assessmentId) globalThis.PracticeWritingWorkspace?.swtAccepted?.(payload.passageId,payload.text);
       assessmentId = pending.assessmentId;
@@ -16054,7 +16065,7 @@ async function scoreSummary(submission = null){
     if (submission?.retryId) payload.retryId=submission.retryId;
     // This bounds a stalled fetch or response body as well as a slow server.
     // Timing out the browser never cancels an accepted server job.
-    const data = await requestSwtGrade(payload, 58000, sameOwner);
+    const data = await requestSwtGrade(payload, 58000, sameOwner, !!submission);
     if (!sameOwner()) return;
     globalThis.PracticeWritingWorkspace?.swtAccepted?.(passageId,text);
     // The grade already includes spelling feedback. A separate dictionary
@@ -16169,6 +16180,7 @@ function showResults(data, passage, spellData, submittedText){
   if (sourceUnavailable) {
     passage = { id:passage.id, title:passage.title, text:'', sampleVersionMismatch:true };
   }
+  data = SwtStudentFeedback.savedPracticeView(data,passage.passageHash,submittedText);
   const assessmentIncomplete = data.ai_feedback_degraded || data.score_provisional;
   const review = data.practiceStandard?.status === 'review';
   const item = data.item_score_90 ?? (data.practiceStandard?.status === 'ready' ? data.practiceStandard.display : null);

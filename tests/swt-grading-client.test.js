@@ -328,3 +328,36 @@ test('Repeated incomplete SWT replies never render or save an interim grade',asy
   assert.equal(h.button.disabled,false);
   assert.doesNotMatch(h.notices.join(' '),/provisional|estimate|\/90/i);
 });
+
+test('Results Retry reopens an existing held receipt once with the same answer and request ID',async()=>{
+  const h=harness(),id='bacb207d-03b4-475e-a6cd-fcf6ca8b53f9';
+  h.ctx.GradingRequest=require("../public/grading-request");
+  h.ctx.crypto={randomUUID:()=> '7709b9a7-0a27-4a88-8347-11b615bc8f50'};
+  h.ctx.swtResultSubmission={passageId:1,text:summary,ownerId:'student',token:'token',retryAllowed:true};
+  h.input.value='Newer draft';
+  const submitted=h.ctx.retrySwtAssessment();
+  const initial=JSON.parse(h.requests[0].options.body);
+  assert.equal(initial.retryId,undefined);
+  h.requests[0].reply({assessmentId:id,status:'held',retryable:true,reason:'transport'},422);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests.length,2);
+  assert.deepEqual(JSON.parse(h.requests[1].options.body),{...initial,retryId:id});
+  h.requests[1].reply(result());
+  await submitted;
+  assert.equal(h.results.length,1);
+  assert.equal(h.input.value,'Newer draft');
+});
+
+test('A newly failed assessment poll never triggers an additional paid job',async()=>{
+  const h=harness(),id='bacb207d-03b4-475e-a6cd-fcf6ca8b53f9';
+  h.ctx.GradingRequest=require("../public/grading-request");
+  h.ctx.setTimeout=(fn,ms)=>ms===1000?setImmediate(fn):setTimeout(fn,ms);
+  const submitted=h.ctx.scoreSummary({passageId:1,text:summary});
+  h.requests[0].reply({assessmentId:id,status:'pending'},202);
+  for(let i=0;i<8&&h.requests.length<2;i++)await new Promise(resolve=>setImmediate(resolve));
+  h.requests[1].reply({assessmentId:id,status:'held',retryable:true},422);
+  await submitted;
+  assert.equal(h.requests.length,2);
+  assert.equal(h.requests[1].url,'/api/swt-assessments/'+id);
+  assert.equal(h.saved.length,0);
+});
