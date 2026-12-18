@@ -297,7 +297,7 @@ const essayGrader = createEssayGrader(essayProvider,
   onAssessment: details => console.info('[essay-assessment-metric]', JSON.stringify(details)) });
 const practiceEssayGrader = createEssayGrader(createEssayProvider({env:{
   ...process.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:mockContentProvider.MODEL,
-  ESSAY_OPENAI_REASONING_EFFORT:'low'
+  ESSAY_OPENAI_REASONING_EFFORT:'low', practiceLexicalReview:true
 }}), {onAssessment:details=>console.info('[essay-assessment-metric]',JSON.stringify(details))});
 app.post('/api/essay/grade', require('./essay-feedback-handler').createEssayGradeHandler({
   grader:practiceEssayGrader,

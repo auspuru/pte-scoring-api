@@ -29,6 +29,7 @@ test('A late durable receipt verifies the interrupted recording and automaticall
  const makeEngine=()=>createEngine({store,paper,now:()=>now,adapters:{assess:async()=>{providerCalls++;throw Error('Provider should not be called');}}});
  const assessment=state.assessment,sourceSnapshot=assessment.snapshot.scoringSources;
  const compatibility=[
+  require('../content/full-mock/practice-lexical-review.json'),
   require('../content/full-mock/practice-recovery-low.json'),
   require('../content/full-mock/swt-long-retry.json'),
   require('../content/full-mock/swt-practice-recovery.json'),

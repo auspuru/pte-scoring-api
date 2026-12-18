@@ -1,12 +1,12 @@
 'use strict';
 const claudeFormat = require('./essay-judge-format');
 
-const lowEffortAudit = `Final evidence audit. Apply the supplied descriptors consistently. Verify top marks and deductions with equal care. Use only the requested fields.
+const lowEffortAudit = practice => `Final evidence audit. Apply the supplied descriptors consistently. Verify top marks and deductions with equal care. Use only the requested fields.
 Content: Map each explicit task to an actual claim and its strongest support anywhere in the response. Distinguish naming a view from developing it. For 6, verify that every required part is meaningfully supported. Credit valid implicit reasoning. Never require an unasked counterargument.
 Development and coherence: Remove stock transitions mentally. Identify the new consequence, qualification or connection each paragraph contributes. Two quotations that repeat one claim do not prove sustained progression. Distinguish a purposeful recap from circular filler. Clear organisation with recurring stalls fits 5 when minor. Explain the precise break for lower bands. Do not reuse a content deduction without independent evidence of disrupted progression.
-Vocabulary: Check breadth across the whole essay. Isolated specialist terms cannot offset repeated vague placeholders that obscure meaning. Identify the lost precision. Respect necessary repetition, accurate everyday words and regional usage.
+${practice ? 'Vocabulary: For 2, verify sustained breadth and precision across the response. Cite representative original wording from different parts where available. Prompt terms, close derivatives, stock introductions and one apt collocation cannot by themselves establish breadth. If generic evaluations repeatedly substitute for naming a specific effect or relationship, identify the lost meaning and apply 1 for adequate but imprecise vocabulary. Reserve 0 for language insufficient for the task. Credit precise everyday words and necessary repetition. Do not demand synonyms or penalise a missing idea as a lexical error.' : 'Vocabulary: Check breadth across the whole essay. Isolated specialist terms cannot offset repeated vague placeholders that obscure meaning. Identify the lost precision. Respect necessary repetition, accurate everyday words and regional usage.'}
 Grammar: Check every finite verb against its controlling subject, including intervening nouns and gerund subjects. Check tense, clause boundaries, articles, number and verb forms. Record each real error with exact evidence. An obvious basic agreement slip warrants checking the 1 versus 2 boundary even when meaning survives. Apply the whole-response descriptor and accept valid variants.
-Linguistic range: Verify that varied structures express distinct relationships accurately. Repeated sentence frames with different connectors alone do not prove flexibility. Credit concise, controlled complexity. Assess range independently of individual grammar slips.
+${practice ? 'Linguistic range: Check what the sentences actually express. Compare clauses across paragraphs. Repeated frames that merely restate a benefit with different connectors do not demonstrate flexibility. For 5 verify varied, clear expression with little restriction. For 4 cite a recurring pattern and explain which complex relationship it leaves unclear or indirect. For 6 verify sustained control of distinct relationships. Credit concise ordinary language. Assess range independently from lexical imprecision, argument development and grammar slips. Never deduct twice for the same evidence without a distinct effect.' : 'Linguistic range: Verify that varied structures express distinct relationships accurately. Repeated sentence frames with different connectors alone do not prove flexibility. Credit concise, controlled complexity. Assess range independently of individual grammar slips.'}
 Spelling: Check every token. Verify each suspected misspelling against accepted regional variants and proper names. Apply the prescribed count rule. Keep inflection and agreement errors under Grammar.
 Form: Copy the supplied deterministic mark exactly. Respect all zero gates. Reconcile scores, quoted evidence, corrections and feedback. Never invent a weakness or deduct for optional polish.`;
 
@@ -35,7 +35,7 @@ function request(prompt, options={}, env=process.env) {
   // provider's wire format. Reasoning models use Responses, without temperature.
   const effort = env.ESSAY_OPENAI_REASONING_EFFORT || 'medium';
   if (effort === 'low' && options.stage === 'assessment' && !options.legacyEssayGrammar) {
-    prompt += '\n' + lowEffortAudit;
+    prompt += '\n' + lowEffortAudit(env.practiceLexicalReview === true);
   }
   const original=claudeFormat.request(prompt,claudeFormat.essayModel(env),options);
   const tool=original.tools?.[0];

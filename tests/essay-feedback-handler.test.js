@@ -90,3 +90,33 @@ test('practice recovery shares work, isolates accounts and survives deletion of 
   assert.equal((await submit('bob')).statusCode,409);
   assert.equal(calls,2);
 });
+
+test('failed practice writes release pending work and never publish an unsaved score', async () => {
+  let writes = 0;
+  const history = [];
+  const handler = createEssayGradeHandler({
+    verifyToken: () => 'fixture',
+    getUserData: async () => ({practiceHistory:history}),
+    grader: {grade: async () => ({scores:{total:19},feedbackIssues:[]})},
+    savePracticeAttempt: async (_, attempt) => {
+      if (++writes === 1) throw new Error('Storage unavailable');
+      history.push(attempt);
+    }
+  });
+  async function submit() {
+    const res = {code:200, status(code){this.code=code;return this;}, json(data){this.data=data;}};
+    await handler({get:()=>'', body:{question:'Question',essay:'Response',
+      attemptId:'pr_write_retry',practiceAttempt:{},includeSample:false}},res);
+    return res;
+  }
+  const failed = await submit();
+  assert.equal(failed.code,503);
+  assert.equal(failed.data.scores,undefined);
+  assert.equal(history.length,0);
+  const recovered = await submit();
+  assert.equal(recovered.code,200);
+  assert.equal(recovered.data.scores.total,19);
+  assert.deepEqual((await submit()).data,recovered.data);
+  assert.equal(writes,2);
+  assert.equal(history.length,1);
+});

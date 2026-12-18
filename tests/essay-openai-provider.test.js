@@ -183,3 +183,21 @@ test('low effort checks the current rubric with either feedback rollout setting'
   const legacy = format.request('Grade this response.', {stage:'assessment', legacyEssayGrammar:true}, env);
   assert.doesNotMatch(JSON.stringify(legacy.input), /Final evidence audit/);
 });
+
+test('practice lexical guidance stays out of mock settings, samples and evidence repairs', () => {
+  for (const [effort, stage] of [['medium','assessment'], ['high','assessment'], ['low','evidence-repair'], ['low',undefined]]) {
+    const body = format.request('Evaluate the response.', {stage,legacyEssayGrammar:false},
+      {ESSAY_OPENAI_REASONING_EFFORT:effort});
+    assert.doesNotMatch(JSON.stringify(body.input), /Final evidence audit/);
+  }
+});
+
+test('only the practice provider opts into the stricter audit at low effort', () => {
+  const env = {ESSAY_OPENAI_REASONING_EFFORT:'low'};
+  const options = {stage:'assessment', durableEssay:true, feedbackV3:true, legacyEssayGrammar:false};
+  const shared = format.request('Grade.', options, env);
+  const practice = format.request('Grade.', options, {...env, practiceLexicalReview:true});
+  assert.doesNotMatch(shared.input[0].content, /sustained breadth/);
+  assert.match(practice.input[0].content, /sustained breadth/);
+  assert.deepEqual({...practice,input:shared.input}, shared);
+});
