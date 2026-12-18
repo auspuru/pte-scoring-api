@@ -1153,9 +1153,8 @@ for (const [change, baseline] of [['Practice Next', 'practiceNextBaseline'], ['S
   assert.deepEqual((await f.state()).assessment.snapshot,original);
 });
 
-test('Complete-coverage submission stays pending across repeated provider failures and publishes automatically after recovery',async t=>{
+test('Full Mock excludes a failed essay after two retries and does not rescore after publication',async t=>{
  const {ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
- const {DELAYS}=require('../mock-recovery-policy');
  const target=paper.questions.find(row=>row.question.type==='essay').question.id;
  let at=1000,online=false,requests=0;
  const f=await fixture(t,{now:()=>at,adapters:{assess:async q=>{
@@ -1167,7 +1166,7 @@ test('Complete-coverage submission stays pending across repeated provider failur
    a.assessment.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:a.assessment.snapshotHash};return a;});
  await f.engine.request('alice',f.id);await f.engine.drain();
  const before=await f.state();
- for(let round=0;round<=DELAYS.length;round++){
+ for(let round=0;round<2;round++){
    const current=await f.state();
    const report=await f.engine.results('alice',f.id);
    assert.equal(report.assessedCount,64);assert.equal(report.excludedCount,0);assert.equal(report.ready,false);
@@ -1176,11 +1175,11 @@ test('Complete-coverage submission stays pending across repeated provider failur
    at=current.assessment.recovery.nextAt;
    await f.engine.recover();await f.engine.drain();
  }
- online=true;at=(await f.state()).assessment.recovery.nextAt;
+ online=true;at+=300000;
  await f.engine.recover();await f.engine.drain();
  const final=await f.engine.results('alice',f.id),after=await f.state();
- assert.equal(final.ready,true);assert.equal(final.assessedCount,65);assert.equal(final.excludedCount,0);
- assert.equal(requests,DELAYS.length+3);
+ assert.equal(final.ready,true);assert.equal(final.assessedCount,64);assert.equal(final.excludedCount,1);
+ assert.equal(requests,3);
  assert.deepEqual(after.responses,before.responses);
  for(const [id,item] of Object.entries(before.assessment.items))if(item.status==='assessed')assert.deepEqual(after.assessment.items[id],item);
 });

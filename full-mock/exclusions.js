@@ -58,6 +58,10 @@ function validExclusion(state, candidate, response, job) {
   if(value?.version===INTERRUPTED_VERSION)return !!(value.reason==='interrupted-recording'&&verifiedInterruption(state,candidate,response,job)
     &&value.inputHash===job.inputHash&&value.snapshotHash===job.snapshotHash&&value.previousJobHash===digest(job)
     &&value.operation===interruptedOperation(state,candidate,response,job)&&Number.isFinite(value.at)&&typeof value.note==='string'&&value.note.length>=10);
+  if(value?.version==='bounded-v1')return !!(state.assessment.recovery?.bounded && state.assessment.recovery.retries>=2
+    && value.reason==='automatic-recovery-exhausted' && job?.status==='failed' && response?.sealed
+    && value.inputHash===inputHash(response) && value.snapshotHash===state.assessment.snapshotHash
+    && value.previousJobHash===digest(job) && value.operation===automaticOperation(state,candidate,response,job));
   if(value?.reason==='instructor-review-unavailable')return require('../mock-result-review').fullExclusion(state,candidate,response,job,value);
   if(require('./aggregation').needsAllQuestions(state) &&
     ![VERSION, UNCLEAR_AUDIO_VERSION].includes(value?.version)) return false;
@@ -270,6 +274,28 @@ function unclearRecording(state,paper,result,candidate) {
       ? 'This recording was too quiet to assess and was excluded automatically.'
       : 'This recording was excluded automatically because speech recognition returned no intelligible words.'
     : 'This recording was excluded automatically because there was insufficient usable speech for delivery assessment.'};
+}
+// Called inside the validated assessment transaction after both retry rounds.
+function releaseFailures(state,paper,at){
+  const a=state.assessment;
+  const result=require('./aggregation').aggregate(paper,state);
+  for(const [i,candidate] of paper.questions.entries()){
+    const job=a.items[candidate.id],response=state.responses[i+1];
+    if(!response?.sealed || !require('./assessment').canRecover(job,true,true)
+      || job.inputHash!==inputHash(response)||job.snapshotHash!==a.snapshotHash
+      || a.exclusions?.[candidate.id] || !result.items.some(row=>row.status==='assessed'))continue;
+    if(spoken.has(candidate.question.type)){
+      const parts=response.segments.filter(s=>!s.cancelled&&s.chunkCount!==0);
+      if(!parts.length||parts.some(s=>!s.finished||!(s.chunkCount>0)||Object.keys(s.chunks||{}).length!==s.chunkCount||Object.values(s.chunks).some(c=>!c?.stored)))continue;
+    }
+    const operation=automaticOperation(state,candidate,response,job);
+    a.exclusions||={};
+    a.exclusions[candidate.id]={version:'bounded-v1',operation,at,reason:'automatic-recovery-exhausted',
+      note:'Assessment remained unavailable after two retries. Your response is saved and this question does not count towards your score.',
+      inputHash:job.inputHash,snapshotHash:a.snapshotHash,previousJobHash:digest(job)};
+    a.exclusionOperations||={};
+    a.exclusionOperations[operation]={at,automatic:true,questionIds:[candidate.id],retries:a.recovery.retries};
+  }
 }
 function releaseUnclearAudio(state,paper,at,{leaseId}={}) {
   const a=state.assessment;
@@ -491,4 +517,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, INTERRUPTED_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseInterrupted, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { releaseFailures, VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, INTERRUPTED_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseInterrupted, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
