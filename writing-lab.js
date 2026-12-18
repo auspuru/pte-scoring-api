@@ -177,8 +177,12 @@ function v12View(a) {
   return {writingVersion,writingV12Pending:true};
 }
 function summaryFor(a,results) {
-  return v12Mock(a) ? require('./public/writing-v12-report').summarize(a.questions,results,{...a,...v12View(a)})
+  const summary = v12Mock(a) ? require('./public/writing-v12-report').summarize(a.questions,results,{...a,...v12View(a)})
     : report.summarize(a.questions,results,a);
+  if (process.env.IPT_WRITING_DIAGNOSTICS==='1' && summary.weighting?.profile==='writing') {
+    require('./writing-diagnostics').logWeighted(summary);
+  }
+  return summary;
 }
 function coached(a,index,result) {
   if ((!v12Mock(a) && process.env.IPT_WRITING_COACH!=='1') || a.status!=='submitted' || !result ||

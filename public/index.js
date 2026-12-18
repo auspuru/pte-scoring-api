@@ -805,6 +805,7 @@ async function handleRegisterSubmit(ev){
 }
 let reminderShown='';
 async function checkPortalExpiry(){
+  if (sessionToken && sessionStorage.getItem('pte_impersonate_token')===sessionToken) return;
   const token=sessionToken,uid=currentUserId;
   if(!uid||!token||document.hidden||document.getElementById('appShell').style.display==='none')return;
   const today=new Date(Date.now()+36000000).toISOString().slice(0,10);
@@ -15960,12 +15961,32 @@ function resetTimer(){
 async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
   const token = sessionToken;
   const controller = new AbortController();
-  let timer;
+  const requestId = globalThis.crypto?.randomUUID?.();
+  if (requestId) payload = {...payload,requestId};
+  let timer, assessmentId;
+  const started = Date.now();
+  async function send(url, options) {
+    for (;;) {
+      if (!canRetry() || controller.signal.aborted) throw new Error('Assessment interrupted.');
+      const response = assessmentId
+        ? await fetch(API_URL+'/api/swt-assessments/'+assessmentId, {
+            headers:{'x-session-token':token},signal:controller.signal,cache:'no-store'})
+        : await fetch(url,options);
+      if (response.status!==202) return response;
+      const pending = await response.json();
+      if (!/^[a-f0-9-]{36}$/i.test(pending.assessmentId)) throw new Error('Invalid assessment receipt.');
+      assessmentId = pending.assessmentId;
+      if (pending.recovering || Date.now()-started>90000) {
+        throw new Error('Your response is saved. Assessment continues in the background. Check your history later.');
+      }
+      await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+  }
   try {
     return await Promise.race([
       GradingRequest.request(API_URL + '/api/grade', { method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-session-token': token }, body: JSON.stringify(payload), signal: controller.signal }, {
-        canRetry,
+        canRetry, fetch:send,
         validate: data => !!data?.trait_scores && ['content', 'form', 'grammar', 'vocabulary'].every(key => Number.isFinite(data.trait_scores[key])),
         isFinal: data => !data.score_provisional && !data.ai_feedback_degraded,
         onRecover: () => showLoading(true, 'scoring')
@@ -16016,7 +16037,10 @@ async function scoreSummary(submission = null){
     // request must not delay the student's completed assessment.
     const spellData = data.spelling_details || null;
     let saved = true;
-    try { await saveAttempt(passageId, text, data, spellData); }
+    if (data.assessmentId && data.saved) {
+      // The worker already committed the history. Don't replay it over a newer draft.
+      void refreshPracticeHistory({force:true}).catch(()=>{});
+    } else try { await saveAttempt(passageId, text, data, spellData); }
     catch { saved = false; }
     if (!sameOwner()) return;
     let synced=false;

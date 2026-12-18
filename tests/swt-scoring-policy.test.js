@@ -51,10 +51,11 @@ function functionSource(name) {
   return source.slice(start, end);
 }
 
-async function grade(fixture, semanticJudgment, { passageId, getPassage } = {}) {
+async function grade(fixture, semanticJudgment, { passageId, getPassage, queuedSwt=false } = {}) {
   let route;
   const context = {
     require: require('node:module').createRequire(path.resolve('server.js')),
+    openaiSummaryProvider:{configuration:{model:'fixture'}},
     ...policy, swtSourceIdentity: policy.sourceIdentity, swtItemScore90: policy.itemScore90,
     annotationEvidence: require('../swt-feedback-evidence').annotationEvidence,
     SwtForm: require('../swt-form-policy'), SWT_SCORING_CRITERIA: policy.SCORING_CRITERIA,
@@ -87,7 +88,9 @@ async function grade(fixture, semanticJudgment, { passageId, getPassage } = {}) 
   vm.runInContext(source.slice(start, end), context);
   let response;
   let status = 200;
-  await route({ body: { text: fixture.summary, type: 'swt', prompt: fixture.passage, passageId,
+  const version=[policy.POLICY_VERSION,'fixture',...Object.values(policy.sourceIdentity(fixture.passage,
+    {key:{},sample:fixture.summary}))].join(':');
+  await route({ queuedSwt, body: { version, text: fixture.summary, type: 'swt', prompt: fixture.passage, passageId,
     keyPoints: { what: 'Main message', why: 'Reason', how: 'Mechanism', result: 'Conclusion' } } },
   { status(code) { status = code; return this; }, json(body) { response = body; return this; } });
   assert.equal(status, 200, JSON.stringify(response));
@@ -574,4 +577,15 @@ test('An SWT save belongs to the signed-in learner and returns the recorded time
   assert.equal(profile.stats.totalAttempts, 1);
   assert.equal(profile.history[passage.id][0].timestamp, response.body.saved_at);
   assert.equal(profile.history[passage.id][0].text, payload.text);
+});
+
+test('Queued SWT produces identical marks and feedback from identical evidence',async()=>{
+  const fixture=fixtures[1];
+  const options={passageId:2,getPassage:async()=>({id:2,text:fixture.passage,
+    keyElements:{},title:'Synthetic',sampleResponse:fixture.summary})};
+  for(const content_score of [2,4]){
+    const direct=await grade(fixture,judgment(fixture,{content_score}),options);
+    const queued=await grade(fixture,judgment(fixture,{content_score}),{...options,queuedSwt:true});
+    assert.deepEqual(JSON.parse(JSON.stringify(queued)),JSON.parse(JSON.stringify(direct)));
+  }
 });

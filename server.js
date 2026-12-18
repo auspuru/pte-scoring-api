@@ -519,6 +519,7 @@ async function pgInitSchema() {
       blocked        BOOLEAN DEFAULT FALSE,
       role           TEXT DEFAULT 'user'
     );
+    ${require('./swt-practice-jobs').schema}
     ${readingVocabulary.preferenceSchema}
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_starts_on DATE;
     ALTER TABLE accounts ADD COLUMN IF NOT EXISTS access_expires_on DATE;
@@ -4542,7 +4543,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements) {
     format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
-  const response = await openaiSummaryProvider.call(request, {timeoutMs:75000,task:'swt'});
+  const response = await openaiSummaryProvider.call(request, {timeoutMs:120000,task:'swt'});
   const grade = materialiseEvidence({
     ...format.response(response),
     source:'openai',
@@ -4980,6 +4981,27 @@ function swtReviewAnnotations(annotations, text, labelOptional = false) {
 }
 
 // ═══ GRADING ROUTE ═══
+const SwtJobs = require('./swt-practice-jobs');
+const swtJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const swtJobs = pgPool && SwtJobs.create(pgPool, async payload => {
+  // Run the original grading path without its synchronous profile write.
+  const request = {body:payload, queuedSwt:true};
+  const result = await gradePracticeSwt(request, {
+    status(){return this;}, json(value){return value;}
+  });
+  if (request.providerFailure) throw request.providerFailure;
+  return result;
+}, async owner => {
+  const account = await getPracticeAccount(owner,{fresh:true});
+  return !!account && !account.blocked && !PortalAccess.denial(account);
+});
+app.get('/api/swt-assessments/:id',async(req,res)=>{
+  if (!req.practiceUserId) return res.sendStatus(401);
+  if (!swtJobs || !swtJobId.test(req.params.id)) return res.sendStatus(404);
+  try { return SwtJobs.respond(res,await swtJobs.status(req.practiceUserId,req.params.id)); }
+  catch { return res.status(503).json({error:'Assessment status temporarily unavailable.'}); }
+});
+
 async function gradePracticeSwt(req, res) {
   try {
     let { text, type, prompt, keyPoints, userId } = req.body;
@@ -5048,6 +5070,21 @@ async function gradePracticeSwt(req, res) {
     };
     if (!form.valid) return sendFormFailure(form);
 
+    if (req.queuedSwt || (req.body.requestId && userId && livePassage && type==='swt' && swtJobs)) {
+      const version = [POLICY_VERSION,openaiSummaryProvider.configuration.model,
+        sourceIdentity.passage_sha256,sourceIdentity.reference_sha256].join(':');
+      if (req.queuedSwt) {
+        if (version !== req.body.version) return res.status(409).json({error:'Assessment source changed.'});
+      } else {
+        if (!swtJobId.test(req.body.requestId) || typeof req.body.requestId !== 'string' ||
+            !Number.isSafeInteger(Number(passageId)) || Number(passageId)<=0) return res.sendStatus(400);
+        const job = await swtJobs.submit(req.practiceUserId,req.body.requestId,
+          {type,passageId:Number(passageId),text,prompt,version});
+        if (!job) return res.status(409).json({error:'Please reopen the passage before submitting.'});
+        swtJobs.wake();
+        return SwtJobs.respond(res,job);
+      }
+    }
     // ── LOCAL ANALYSIS (deterministic, fast) ──
     const verbatim = detectVerbatim(text, prompt);
     const swaps = analyzeSwaps(text, prompt);
@@ -5058,6 +5095,7 @@ async function gradePracticeSwt(req, res) {
     // A complete assessment can be released after the first provider call.
     let [llmJudgment, enrichedSpelling] = await Promise.all([
       judgeWrittenSummary(text, prompt, keyPoints).catch(error => {
+        if (req.queuedSwt) req.providerFailure=error;
         console.warn('[swt-grade] assessment unavailable:', error.code || error.name); return null;
       }),
       (EXTERNAL_SPELLCHECK_ENABLED ? enrichSpellingWithDatamuse(spelling, text) : Promise.resolve(spelling)).catch(() => spelling)
@@ -6870,6 +6908,7 @@ const httpServer = app.listen(PORT, '0.0.0.0', async () => {
       } else {
         console.log(`🐘 Passage seed skipped (${seed.reason}${seed.error ? ': ' + seed.error : ''})`);
       }
+      swtJobs.start();
       storageInitialized = true;
     } catch (e) {
       serviceReadiness.markFailed();
@@ -6981,8 +7020,9 @@ const httpServer = app.listen(PORT, '0.0.0.0', async () => {
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 });
 
+let swtDrain;
 installGracefulShutdown(httpServer, {
-  onShutdown: () => serviceReadiness.stop(),
+  onShutdown: () => { serviceReadiness.stop(); swtDrain = swtJobs?.stop(); },
   cleanup: async () => {
     await mockTestAlerts.stop();
     await speakingAlerts.stop();
@@ -6992,6 +7032,7 @@ installGracefulShutdown(httpServer, {
     await fullMock.stop();
     await listeningMock.stop();
     await writingLab.stop();
+    await swtDrain;
     if (browserStarting) await browserStarting.catch(() => {});
     await Promise.all([
       browserInstance ? browserInstance.close() : Promise.resolve(),

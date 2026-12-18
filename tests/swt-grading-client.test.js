@@ -225,3 +225,48 @@ test('SWT submits the entire over-limit answer once and saves the returned zero'
     assert.equal(h.results[0][0].raw_score,0);
   }
 });
+
+test('SWT follows a receipt without reposting or creating a second browser save',async()=>{
+  const h=harness(), id='94aaeb62-6533-4bf3-9add-7ccc9c229a3c';
+  h.ctx.crypto={randomUUID:()=>id};
+  h.ctx.GradingRequest=require('../public/grading-request');
+  h.ctx.setTimeout=fn=>setImmediate(fn);
+  let refreshed=0;
+  h.ctx.refreshPracticeHistory=async()=>{refreshed++;};
+  const pending=h.ctx.scoreSummary();
+  assert.equal(JSON.parse(h.requests[0].options.body).requestId,id);
+  h.requests[0].reply({assessmentId:id},202);
+  for(let i=0;i<10 && h.requests.length<2;i++) await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests[1].url,'/api/swt-assessments/'+id);
+  assert.equal(h.requests[1].options.body,undefined);
+  h.requests[1].reply({...result(),assessmentId:id,saved:true});
+  await pending;
+  assert.equal(h.results.length,1);
+  assert.equal(h.saved.length,0);
+  assert.equal(refreshed,1);
+});
+
+test('Background SWT recovery leaves the answer intact and releases the editor',async()=>{
+  const h=harness();
+  h.ctx.GradingRequest=require('../public/grading-request');
+  const pending=h.ctx.scoreSummary();
+  h.requests[0].reply({assessmentId:'94aaeb62-6533-4bf3-9add-7ccc9c229a3c',recovering:true},202);
+  await pending;
+  assert.equal(h.input.value,summary);
+  assert.equal(h.button.disabled,false);
+  assert.equal(h.saved.length+h.results.length,0);
+  assert.match(h.notices[0],/background/);
+});
+
+test('Admin view skips expiry polling while ordinary sessions still check',async()=>{
+  let calls=0;
+  const ctx={currentUserId:'student',sessionToken:'imp',sessionStorage:{getItem:()=> 'imp'},
+    document:{hidden:false,getElementById:()=>({style:{}})},reminderShown:null,API_URL:'',
+    fetch:async()=>{calls++;return {ok:false};}};
+  vm.runInNewContext(fn('checkPortalExpiry'),ctx);
+  await ctx.checkPortalExpiry();
+  assert.equal(calls,0);
+  ctx.sessionToken='ordinary';
+  await ctx.checkPortalExpiry();
+  assert.equal(calls,1);
+});
