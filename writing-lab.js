@@ -221,7 +221,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   const reviewer = overall.createReviewer({ store, callModel:overallGrader, now });
   const retryableSwt = (result,question) => !!(swtGrader && question?.type === 'swt' && result
     && (result.score_provisional === true || result.needs_semantic_review === true));
-  const {persistent,createRecovery,canRearmEssay}=require('./writing-lab-recovery');
+  const {persistent,createRecovery,canReplaceLease,canRearmEssay}=require('./writing-lab-recovery');
   const retryableResult = (result,question,attempt) => (persistent(attempt) && report.needsReview(result,question)) || retryableSwt(result,question)
     || (attempt.kind === 'sst' && result?.sstCoveragePending === true) || pendingSstPractice(attempt,result);
   const recovery = createRecovery({store,now,isConfirmed:(a,i)=>!!a.results[i]&&!retryableResult(a.results[i],a.questions[i],a)});
@@ -258,12 +258,14 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           score={version,score90:result.score90,items:result.items.map(({index,quality90})=>({index,quality90}))};
         }
       } catch { console.warn('[writing-v12] Examiner unavailable'); }
-      await store.update(uid,a.id,value=>{
+      const published=await store.update(uid,a.id,value=>{
         if (value?.writingV12Claim?.token!==token || value.writingV12 || (value.writingVersion ?? '1.2')!==version) return value;
         const {writingV12Claim,...saved}=value;
         return score && ready(value) && v12View(value).writingV12Pending
           ? {...saved,writingV12:score} : {...saved,writingV12Fallback:true};
       });
+      if(Object.values(published?.assessmentRecovery||{}).some(r=>r?.replacedLease))
+        console.info('[writing-lab] recovered report',JSON.stringify({attemptId:a.id,ready:!!published.writingV12,fallback:!!published.writingV12Fallback}));
     })().catch(()=>console.warn('[writing-v12] Assessment storage unavailable')).finally(()=>v12Jobs.delete(a.id));
     v12Jobs.set(a.id,job);
   }
@@ -274,13 +276,25 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   const queue = [], dictations = [], failedAt = new Map();
   let dictationRunning=false;
   let running = 0;
+  const drainingError = () => Object.assign(bad('Assessment will continue automatically.',503),{code:'WRITING_DRAINING'});
+  function beginDrain() {
+    // Only running jobs may hold a durable lease. Leave queued answers unclaimed
+    // for the replacement worker and release HTTP callers waiting on this queue.
+    process.off('SIGTERM',beginDrain);
+    process.off('SIGINT',beginDrain);
+    stopped=true;
+    clearInterval(recoveryTimer);
+    recoveryTimer=null;
+    for (const job of [...queue.splice(0), ...dictations.splice(0)]) job.reject(drainingError());
+  }
   function drain() {
+    if (stopped) return;
     if (!dictationRunning && dictations.length) {
       dictationRunning=true;
-      dictations.shift()().finally(()=>{dictationRunning=false;drain();});
+      dictations.shift().run().finally(()=>{dictationRunning=false;drain();});
     }
     while (running < 2 && queue.length) {
-      const run = queue.shift(); running++;
+      const {run} = queue.shift(); running++;
       run().finally(() => { running--; drain(); });
     }
   }
@@ -288,6 +302,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     if (a.results[index] && !retryableResult(a.results[index],a.questions[index],a)) return Promise.resolve(a.results[index]);
     const key = uid + ':' + a.id + ':' + index;
     if (pending.has(key)) return pending.get(key);
+    if (stopped) return Promise.reject(drainingError());
     const task = new Promise((resolve, reject) => {
       if (queue.length+dictations.length >= MAX_ASSESSMENT_QUEUE) {
         console.warn('[writing-lab] assessment queue full', { queued: queue.length+dictations.length, limit: MAX_ASSESSMENT_QUEUE });
@@ -296,7 +311,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       }
       const local=v12Mock(a) && a.writingVersion==='1.3' && a.questions[index].type==='wfd';
       const jobs=local ? dictations : queue;
-      jobs.push(async () => {
+      jobs.push({reject, run:async () => {
         let receipt, assessmentStarted;
         try {
           // Reload after waiting in the queue: a review request may have saved it.
@@ -304,6 +319,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             if (!value) throw bad('Attempt not found.', 404);
             return value;
           });
+          if (stopped) throw drainingError();
           if (!current.completed[index]) throw bad('Submit this answer first.', 409);
           let result = current.results[index];
           if (retryableResult(result,current.questions[index],current)) result = null;
@@ -356,10 +372,12 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             && updated.assessmentRecovery?.[index]?.status === 'complete') {
             console.info('[writing-lab] essay grade saved', JSON.stringify({attemptId:updated.id,question:index+1,scoresReady}));
           }
-          if(scoresReady)ensureV12(uid,updated);
-          if(scoresReady)void reviewer.ensure(uid,updated).catch(()=>{});
+          if(receipt?.replacedLease) console.info('[writing-lab] interrupted assessment saved',
+            JSON.stringify({attemptId:a.id,question:index+1,scoresReady,status:updated.assessmentRecovery[index].status}));
+          if(!stopped&&scoresReady)ensureV12(uid,updated);
+          if(!stopped&&scoresReady)void reviewer.ensure(uid,updated).catch(()=>{});
           resolve(updated.results[index]);
-          if (scoresReady && !v12Mock(updated) && shadow && updated.module==='writing' && updated.kind==='mock') {
+          if (!stopped && scoresReady && !v12Mock(updated) && shadow && updated.module==='writing' && updated.kind==='mock') {
             try {
               const paper=allMocks.find(m=>m.id===updated.testId);
               if (paper && paper.questions.length===updated.questions.length &&
@@ -369,6 +387,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             catch { console.warn('[writing-shadow] Submission held'); }
           }
         } catch (error) {
+          if (error?.code==='WRITING_DRAINING') return reject(error);
           if (a.kind === 'sst' && receipt) {
             const failure = require('./mock-recovery-policy').failure(error);
             const reason = failure.uncertain ? 'uncertain_provider_outcome' : failure.blocked ? 'provider_blocked'
@@ -380,10 +399,11 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           failedAt.set(key, now()); reject(error);
         }
         finally { pending.delete(key); }
-      });
+      }});
     });
     pending.set(key, task);
-    task.catch(()=>{
+    task.catch(error=>{
+      if(error?.code==='WRITING_DRAINING')return;
       if(a.kind==='mock')void Promise.resolve().then(()=>onMockError({engine:a.module==='listening'?'listening':'writing',username:uid,attemptId:a.id,title:a.title,operation:'assessment',code:'ASSESSMENT_FAILED'})).catch(()=>{});
     });
     // Also clean up tasks rejected before they ever enter the worker queue
@@ -395,17 +415,18 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     return task;
   }
   function assessSubmitted(uid, a) {
+    if(stopped)return;
     ensureV12(uid,a);
     if(a.sstReassessment?.status==='queued')sstReassessment.run(uid,a.id).catch(()=>console.warn('[writing-sst-reassessment] Saved review needs attention.'));
     if(a.questions.every((q,i)=>a.results[i]&&!retryableResult(a.results[i],q,a)))reviewer.ensure(uid,a).catch(()=>console.warn('[writing-mock-overall] Saved feedback will recover automatically.'));
     a.questions.forEach((q, index) => {
       const key = uid + ':' + a.id + ':' + index;
       const saved=a.assessmentRecovery?.[index];
-      if(saved&&!canRearmEssay(a,index)&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
+      if(saved&&!canReplaceLease(a,index,now())&&!canRearmEssay(a,index)&&(saved.status==='held'||saved.status==='exhausted'&&(!persistent(a)||saved.blocked)
         ||saved.nextAt>now()||saved.status==='calling'&&saved.expiresAt>now()))return;
       if (a.completed[index] && (!a.results[index] || retryableResult(a.results[index],q,a)) && now() - (failedAt.get(key) || -Infinity) > 30000)
         assess(uid, a, index).catch(error => {
-          if(a.kind==='sst')return;
+          if(error?.code==='WRITING_DRAINING'||a.kind==='sst')return;
           const {code,uncertain}=require('./mock-recovery-policy').failure(error);
           console.warn('[writing-lab] background assessment', {
             attemptId:a.id, question:index+1, task:q.type, code, uncertain
@@ -672,6 +693,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
       for(const row of rows){if(stopped)break;try{let a=row.data;
         if(a.responseClock!==true&&a.status==='active'&&a.deadline!=null&&now()>=a.deadline)a=await store.update(row.username,a.id,value=>reconcile(value,now()));
         if(a.kind==='sst'&&!a.practiceFeedback)a=await store.update(row.username,a.id,saveSstPracticeFeedback);
+        if(stopped)break;
         const repair=require('./writing-v13-recovery');
         if(examiner && process.env.IPT_WRITING_V12!=='0' && !a.verificationRecovery &&
            repair.matches(row.username,a.id) && !v12Jobs.has(a.id) &&
@@ -687,6 +709,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     })().finally(()=>{recoveryTask=null;});return recoveryTask;
   }
   const waitForJobs=async()=>{await Promise.allSettled([...pending.values()]);await Promise.allSettled([...v12Jobs.values()]);await reviewer.wait();};
-  return { store, recover, waitForJobs, enqueueReadingMockSwt:readingMockSwt.enqueue, async start(){if(recoveryTimer)return;stopped=false;recoveryTimer=setInterval(()=>recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.')),15000);recoveryTimer.unref?.();await recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.'));}, async stop(){stopped=true;clearInterval(recoveryTimer);recoveryTimer=null;await recoveryTask?.catch(()=>{});await waitForJobs();} };
+  return { store, recover, waitForJobs, beginDrain, enqueueReadingMockSwt:readingMockSwt.enqueue, async start(){if(recoveryTimer)return;stopped=false;
+    // Freeze claims immediately, before HTTP shutdown waits for other engines.
+    process.once('SIGTERM',beginDrain);
+    process.once('SIGINT',beginDrain);
+    recoveryTimer=setInterval(()=>recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.')),15000);recoveryTimer.unref?.();await recover().catch(()=>console.warn('[writing-lab] Background recovery will resume.'));}, async stop(){beginDrain();await recoveryTask?.catch(()=>{});await waitForJobs();} };
 }
 module.exports = { installWritingLab, advance, reconcile, present, predictionMocks, individualQuestions };

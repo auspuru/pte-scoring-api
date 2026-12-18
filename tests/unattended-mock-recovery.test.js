@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {createStore}=require('../writing-lab-store'),{createRecovery}=require('../writing-lab-recovery'),policy=require('../mock-recovery-policy');
 async function setup(t){const directory=await fs.mkdtemp(path.join(os.tmpdir(),'unattended-mocks-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));return {directory,store:createStore(null,directory)};}
 const saved=()=>({id:randomUUID(),kind:'mock',module:'writing',status:'submitted',startedAt:1000,finishedAt:1000,questions:[{type:'essay',text:'Discuss public transport.'}],answers:['A saved response.'],completed:[{at:1000}],results:[null]});
-test('Durable assessment leases prevent duplicates across workers and hold uncertain expired calls',async t=>{
+test('Durable assessment leases prevent duplicates across workers and hold legacy uncertain expired calls',async t=>{
  const {store}=await setup(t),a=saved();await store.update('alice',a.id,()=>a);let at=1000;
  const one=createRecovery({store,now:()=>at,isConfirmed:(a,i)=>!!a.results[i]}),two=createRecovery({store,now:()=>at,isConfirmed:(a,i)=>!!a.results[i]});
  const [first,second]=await Promise.all([one.claim('alice',a.id,0),two.claim('alice',a.id,0)]);assert.equal([first,second].filter(Boolean).length,1);
@@ -11,7 +11,7 @@ test('Durable assessment leases prevent duplicates across workers and hold uncer
  assert.equal(expiresAt,at+660000);
  at+=180001;assert.equal(await two.claim('alice',a.id,0),undefined);
  assert.equal((await store.get('alice',a.id)).assessmentRecovery[0].status,'calling');
- at=expiresAt;assert.equal(await two.claim('alice',a.id,0),undefined);
+ at=expiresAt;await store.update('alice',a.id,row=>{delete row.assessmentRecovery[0].replaceOnExpiry;return row;});assert.equal(await two.claim('alice',a.id,0),undefined);
  const held=await store.get('alice',a.id);assert.equal(held.assessmentRecovery[0].status,'held');assert.equal(held.assessmentRecovery[0].uncertain,true);
  assert.deepEqual(held.answers,a.answers);assert.deepEqual(held.results,[null]);
 });
@@ -766,4 +766,27 @@ test('A saved Writing Mock feedback conflict gets one recovery pass with revised
  assert.equal(after.assessmentRecovery[0].status,'retry_wait');
  assert.deepEqual(after.answers,a.answers);
  assert.deepEqual(after.results,a.results);
+});
+
+test('Interrupted mock grading replaces one expired lease atomically after submission',async t=>{
+ const {store}=await setup(t),a=saved(); a.questions[0].type='swt';a.status='active';
+ await store.update('alice',a.id,()=>a);
+ let at=1000;
+ const worker=()=>createRecovery({store,now:()=>at,isConfirmed:(row,i)=>!!row.results[i]});
+ const original=await worker().claim('alice',a.id,0);
+ at+=960000;
+ assert.equal(await worker().claim('alice',a.id,0),undefined);
+ const row=await store.update('alice',a.id,r=>({...r,status:'submitted'}));
+ const {canReplaceLease}=require('../writing-lab-recovery');
+ assert.ok(canReplaceLease(row,0,at));
+ assert.ok(!canReplaceLease({...row,answers:['changed']},0,at));
+ assert.ok(!canReplaceLease({...row,results:[{total:0}]},0,at));
+ const claims=await Promise.all([worker().claim('alice',a.id,0),worker().claim('alice',a.id,0)]);
+ const [replacement]=claims.filter(Boolean);
+ assert.equal(claims.filter(Boolean).length,1);
+ assert.equal(replacement.replacedLease,original.lease);
+ await assert.rejects(worker().save('alice',a.id,0,original,{total:3}));
+ at+=960000;
+ assert.equal(await worker().claim('alice',a.id,0),undefined);
+ assert.equal(await worker().claim('alice',a.id,0),undefined);
 });
