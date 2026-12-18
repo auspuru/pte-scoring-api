@@ -73,7 +73,7 @@ function prepare(request) {
   const original = request.messages[0].content;
   const result = baseRequest(request);
   const message = result.messages[0];
-  message.content = message.content.replace('IPT standalone SWT V1.3.', 'IPT standalone SWT V1.4.') + `
+  message.content = original + message.content.slice(original.length).replace('IPT standalone SWT V1.3.', 'IPT standalone SWT V1.4.') + `
 Use the raw traits as diagnostic evidence. When judging both synthesis and the independent
 practice estimate, identify the central claim and the essential support needed to understand it.
 Credit a relationship implied by the student's wording when a reader can recover it without
