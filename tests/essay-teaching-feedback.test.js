@@ -81,10 +81,10 @@ test('Essay feedback shows the saved question, marks, corrections and response i
     assert.equal(vm.runInContext("resultsView()",sandbox).includes("Band 8 essay minimum met"),total>=23);
   }
   attempt.practiceQuality={version:'1.4',score:81};
-  assert.match(vm.runInContext('resultsView()',sandbox),/Practice estimate 81 [/] 90/);
+  assert.match(vm.runInContext('resultsView()',sandbox),/Practice score 81 [/] 90/);
   attempt.score_provisional=true;
   assert.doesNotMatch(vm.runInContext("resultsView()",sandbox),/Band 8 essay minimum met/);
-  assert.doesNotMatch(vm.runInContext('resultsView()',sandbox),/Practice estimate 81/);
+  assert.doesNotMatch(vm.runInContext('resultsView()',sandbox),/Practice score 81/);
   delete attempt.score_provisional;
   attempt.questionText='';
   assert.match(vm.runInContext('resultsView()',sandbox),/The original question is unavailable/);

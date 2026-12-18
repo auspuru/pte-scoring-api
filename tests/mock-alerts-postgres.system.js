@@ -63,9 +63,24 @@ test('PostgreSQL unattended Writing claims are exclusive across pools and retain
  assert.deepEqual((await second.get('alice',a.id)).assessmentRecovery[0],calling);
 
  at=calling.expiresAt;
+ // The current Writing policy permits a single replacement of a marked
+ // interrupted claim. An older receipt without the marker remains held.
+ assert.equal(calling.replaceOnExpiry,true);
+ const replacements=await Promise.all([make(first).claim('alice',a.id,0),worker.claim('alice',a.id,0)]);
+ assert.equal(replacements.filter(Boolean).length,1);
+ const replacement=(await second.get('alice',a.id)).assessmentRecovery[0];
+ assert.equal(replacement.lease,replacements.find(Boolean).lease);
+ assert.equal(replacement.replacedLease,calling.lease);
+ await assert.rejects(worker.save('alice',a.id,0,outcomes.find(Boolean),{total:1,maximum:26}));
+ at=replacement.expiresAt;
  assert.equal(await worker.claim('alice',a.id,0),undefined);
  const held=await second.get('alice',a.id);
- assert.deepEqual(held.assessmentRecovery[0],{...calling,status:'held',uncertain:true,code:'uncertain_provider_outcome'});
+ assert.deepEqual(held.assessmentRecovery[0],{...replacement,status:'held',uncertain:true,code:'uncertain_provider_outcome'});
+ const legacyId=randomUUID(),legacy={...calling};
+ delete legacy.replaceOnExpiry;
+ await first.update('alice',legacyId,()=>({...a,id:legacyId,assessmentRecovery:{0:legacy}}));
+ assert.equal(await worker.claim('alice',legacyId,0),undefined);
+ assert.equal((await first.get('alice',legacyId)).assessmentRecovery[0].status,'held');
  assert.deepEqual(held.answers,a.answers);
  assert.deepEqual(held.results,[null]);
  assert.equal(await second.get('bob',a.id),null);
@@ -80,4 +95,22 @@ test('Speaking deadline scan and upload across PostgreSQL pools retain the reser
  await Promise.all([first.lab.progressive.recover(),second.lab.progressive.recover()]);const waiting=await first.lab.store.get('alice',id);assert.equal(waiting.submission.state,'finalizing');assert.deepEqual(waiting.submission.pending,[0]);
  const body=Buffer.alloc(300,7),post=base=>fetch(base+id+'/recordings/0',{method:'POST',headers:{'x-session-token':'alice','Content-Type':'audio/webm'},body});at=21000;
  const replies=await Promise.all([post(first.base),post(second.base),first.lab.progressive.recover()]);assert.equal(replies[0].status,200);assert.equal(replies[1].status,200);await Promise.all(services.map(s=>s.waitForJobs()));const saved=await second.lab.store.get('alice',id);assert.equal(saved.submission.state,'complete');assert.equal(saved.responses[0].recording.data,body.toString('base64'));assert.equal(calls,1);
+});
+
+test('PostgreSQL sectional recovery finds recent malformed Reading marks and skips completed and unrelated historical work',async t=>{
+ const db=await database(t),store=createStore(db.first,'/unused');
+ await store.initialise();
+ const add=async(total,maximum,startedAt)=>{
+   const id=randomUUID();
+   const data={id,kind:'reading-swt',status:'submitted',startedAt,questions:[{type:'swt'}],
+     completed:[{at:startedAt}],answers:['synthetic'],results:[{total,maximum}]};
+   await store.update('alice',id,()=>data);
+   return id;
+ };
+ const expected=[await add(undefined,9,500),await add(6,0,500),await add(10,9,500),await add(-2,9,500)];
+ await add(4,9,500);
+ await add(0,9,500);
+ await add(3,0,499);
+ const rows=await store.scanForScoring('',20,{since:500});
+ assert.deepEqual(rows.map(r=>r.data.id).sort(),expected.sort());
 });

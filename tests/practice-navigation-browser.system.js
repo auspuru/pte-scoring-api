@@ -423,12 +423,16 @@ for(const width of [1363,390,320])test('SWT review: exact corrections, drafts, s
  const linked={practice_version:'1.4',raw_score:8,trait_scores:{content:3,form:1,grammar:2,vocabulary:2},
   grammar_details:{grammar_annotations:[]},content_details:{summary_assessment:{relationships_clear:true,synthesis:{quality:'assembly'}}}};
  await show({...linked,overall_score:null,item_score_90:null,practiceStandard:{status:'review',display:null}});
- await page.waitForSelector('#swtRetryAssessmentBtn',{visible:true});
- assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/8\s*\/9\b[\s\S]*estimate needs review/);
+ await page.waitForSelector('#swtRetryAssessmentBtn',{hidden:true});
+ assert.match(await page.$eval('#aiDegradedNotice',e=>e.textContent),/needs review/);
+ assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/Provisional practice score[\s\S]*79\s*\/90\b[\s\S]*8\s*\/9\b/);
  await show({...linked,overall_score:79,item_score_90:79,practiceStandard:{status:'ready',display:79}});
  assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/79\s*\/90[\s\S]*Your raw score 8\/9\b/);
  assert.equal(await page.$eval('#swtRetryAssessmentBtn',e=>e.hidden),true);
- await show({score_provisional:true});assert.equal(await page.$eval('#heroScore',e=>e.textContent),'—');assert.equal(await page.$('[data-review-save]'),null);assert.equal(await page.$('[data-review-fix]'),null);
+ await show({score_provisional:true});
+ assert.equal(await page.$eval('#heroScore',e=>e.textContent),'81');
+ assert.match(await page.$eval('#swtReadingEstimate',e=>e.innerText),/Provisional practice score[\s\S]*81\s*\/90\b[\s\S]*Provisional raw score 8\/9/);
+ assert.equal(await page.$('[data-review-save]'),null);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:0,form:0,grammar:0,vocabulary:0},form_details:{reason:'Use one complete sentence.'}});assert.match(await page.$eval('#swtReviewForm',e=>e.textContent),/one complete sentence/);assert.equal(await page.$('[data-review-fix]'),null);
  await show({trait_scores:{content:4,content_max:4,form:1,grammar:2,vocabulary:2},grammar_details:{grammar_annotations:[]},
   content_details:{full_content_eligible:true,summary_assessment:{relationships_clear:true,missing_dependencies:[],

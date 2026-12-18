@@ -1,4 +1,5 @@
 'use strict';
+const { confirmedSwt, mergeSwtAttempt } = require('./public/account-progress');
 
 // A submission still counts as an attempt when the /90 estimate needs review.
 // Never use its raw /9 mark as an estimate or treat a missing estimate as zero.
@@ -9,8 +10,7 @@ function stats(history) {
     for (const attempt of attempts) {
       totalAttempts++;
       const score = attempt?.overall_score;
-      if (attempt?.practiceStandard?.status === 'review' || attempt?.score_provisional ||
-          attempt?.ai_feedback_degraded || !Number.isFinite(score) || score < 0 || score > 90) continue;
+      if (!confirmedSwt(attempt)) continue;
       scored++;
       total += score;
     }
@@ -21,7 +21,17 @@ function stats(history) {
 // The browser syncs this same attempt using the returned timestamp and text.
 // Keep the result available for review even if that sync never arrives.
 function record(user, passageId, summary, data) {
-  const timestamp = new Date().toISOString();
+  // A recovered job can finish after a later submission. Keep its original
+  // position in history, and reuse that timestamp as the browser receipt.
+  const submittedAt = Date.parse(data?.assessmentSubmittedAt);
+  let clock = Number.isFinite(submittedAt) ? submittedAt : Date.now();
+  // Legacy synchronous attempts have no job UUID. Keep their timestamp
+  // receipts distinct even if two saves finish in the same millisecond.
+  if (!Number.isFinite(submittedAt) && Array.isArray(user.history?.[passageId])) {
+    const receipts = new Set(user.history[passageId].map(a => a?.timestamp));
+    while (receipts.has(new Date(clock).toISOString())) clock++;
+  }
+  const timestamp = new Date(clock).toISOString();
   const review = data?.practiceStandard?.status === 'review';
   const score = review ? null : data?.overall_score ?? null;
   user.attempted ||= [];
@@ -29,16 +39,12 @@ function record(user, passageId, summary, data) {
   user.summaries ||= {};
   user.scores ||= {};
   user.history ||= {};
-  const attempts = Array.isArray(user.history[passageId]) ? user.history[passageId] : [];
-  const current = user.summaries[passageId];
-  // A retry can finish while the learner is editing a different draft.
-  const isDraft = current && !attempts.some(a => a?.timestamp === current.timestamp && a?.text === current.text);
-  if (!isDraft || String(current.text || '').trim() === String(summary || '').trim()) {
-    user.summaries[passageId] = { text: summary, timestamp, score };
-  }
-  const result = { ...data, overall_score: score, band: review ? null : data?.band ?? null };
-  user.scores[passageId] = { ...result, __text: summary, __timestamp: timestamp };
-  user.history[passageId] = [{ ...result, text: summary, timestamp }, ...attempts.slice(0, 9)];
+  const entry = mergeSwtAttempt({
+    summary:user.summaries[passageId], score:user.scores[passageId], history:user.history[passageId]
+  }, { ...data, overall_score:score, band:review ? null : data?.band ?? null, text:summary, timestamp });
+  user.summaries[passageId] = entry.summary;
+  user.scores[passageId] = entry.score;
+  user.history[passageId] = entry.history;
   user.stats = stats(user.history);
   return timestamp;
 }

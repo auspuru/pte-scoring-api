@@ -4649,7 +4649,7 @@ function judgeContentLocal(studentText, passageText, keyElements, grammarHint) {
   if (fields.length === 0) {
     return {
       content_score: 2, content_max: SWT_CONTENT_MAX,
-      content_reason: 'No diagnostic key elements were supplied; neutral local content estimate',
+      content_reason: 'No key ideas were supplied. The local Content score is provisional.',
       ideas_captured: [], ideas_missing: [], per_idea_scores: {},
       synonym_appropriateness: 'no_swaps', synonym_issues: [], cohesion,
       grammar_score: grammarHint?.score ?? 2, vocabulary_score: 2,
@@ -4676,7 +4676,7 @@ function judgeContentLocal(studentText, passageText, keyElements, grammarHint) {
   return {
     content_score: score,
     content_max: SWT_CONTENT_MAX,
-    content_reason: 'Provisional local estimate: keyword coverage cannot verify the passage meaning or relationships.',
+    content_reason: 'Provisional practice score. Keyword coverage alone cannot verify the meaning or relationships in the passage.',
     full_content_eligible: false,
     needs_semantic_review: true,
     local_confidence: averageMatch >= 30 ? 'medium' : 'low',
@@ -4986,14 +4986,29 @@ const swtJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const swtJobs = pgPool && SwtJobs.create(pgPool, async payload => {
   // Run the original grading path without its synchronous profile write.
   const request = {body:payload, queuedSwt:true};
+  let status=200;
   const result = await gradePracticeSwt(request, {
-    status(){return this;}, json(value){return value;}
+    status(code){status=code;return this;}, json(value){return value;}
   });
   if (request.providerFailure) throw request.providerFailure;
+  // Keep transient passage failures distinct from a changed reference.
+  if (status>=400) throw Object.assign(new Error('SWT assessment unavailable'),{status});
   return result;
 }, async owner => {
   const account = await getPracticeAccount(owner,{fresh:true});
   return !!account && !account.blocked && !PortalAccess.denial(account);
+});
+// Pending submissions are private to this session's account. They never
+// enter the scored attempt history, averages or progress sync payload.
+app.get('/api/swt-assessments',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if (!req.practiceUserId) return res.status(401).json({error:'Sign in again.'});
+  try {
+    const assessments=swtJobs ? await swtJobs.outstanding(req.practiceUserId) : [];
+    return res.json({assessments});
+  } catch {
+    return res.status(503).json({error:'Assessment status temporarily unavailable.'});
+  }
 });
 app.get('/api/swt-assessments/:id',async(req,res)=>{
   if (!req.practiceUserId) return res.sendStatus(401);
@@ -5070,19 +5085,21 @@ async function gradePracticeSwt(req, res) {
     };
     if (!form.valid) return sendFormFailure(form);
 
-    if (req.queuedSwt || (req.body.requestId && userId && livePassage && type==='swt' && swtJobs)) {
+    let submission;
+    if (req.queuedSwt || ((req.body.requestId || req.body.swtRecovery===true) && userId && livePassage && type==='swt' && swtJobs)) {
       const version = [POLICY_VERSION,openaiSummaryProvider.configuration.model,
         sourceIdentity.passage_sha256,sourceIdentity.reference_sha256].join(':');
       if (req.queuedSwt) {
         if (version !== req.body.version) return res.status(409).json({error:'Assessment source changed.'});
       } else {
-        if (!swtJobId.test(req.body.requestId) || typeof req.body.requestId !== 'string' ||
-            !Number.isSafeInteger(Number(passageId)) || Number(passageId)<=0) return res.sendStatus(400);
-        const job = await swtJobs.submit(req.practiceUserId,req.body.requestId,
-          {type,passageId:Number(passageId),text,prompt,version});
-        if (!job) return res.status(409).json({error:'Please reopen the passage before submitting.'});
-        swtJobs.wake();
-        return SwtJobs.respond(res,job);
+        const requestId = req.body.requestId ?? crypto.randomUUID();
+        const retryId = req.body.retryId;
+        if (typeof requestId !== 'string' || !swtJobId.test(requestId) ||
+            (retryId!=null && (typeof retryId!=='string' || !swtJobId.test(retryId))) ||
+            !Number.isSafeInteger(Number(passageId)) || Number(passageId)<=0) {
+          return res.status(400).json({error:'Invalid assessment request.'});
+        }
+        submission={requestId,retryId,version};
       }
     }
     // ── LOCAL ANALYSIS (deterministic, fast) ──
@@ -5092,8 +5109,9 @@ async function gradePracticeSwt(req, res) {
     const grammar = checkGrammar(text, prompt);
     let spelling = checkSpelling(text, prompt);
 
-    // A complete assessment can be released after the first provider call.
-    let [llmJudgment, enrichedSpelling] = await Promise.all([
+    // Only the worker runs paid assessment. The initial practice request
+    // uses the existing local scoring path for a display-only estimate.
+    let [llmJudgment, enrichedSpelling] = submission ? [null,spelling] : await Promise.all([
       judgeWrittenSummary(text, prompt, keyPoints).catch(error => {
         if (req.queuedSwt) req.providerFailure=error;
         console.warn('[swt-grade] assessment unavailable:', error.code || error.name); return null;
@@ -5193,6 +5211,25 @@ async function gradePracticeSwt(req, res) {
       band = 'Band 8';
     }
 
+    // Keep the original capped practice calculation separate from the
+    // validated grade. A preview never replaces an awarded mark.
+    const practiceEstimate = overallScore;
+    if (submission) {
+      const {requestId,retryId,version}=submission;
+      const preview={estimate90:practiceEstimate,raw:rawScore,traits:{
+        content:contentScore,form:awardedForm,grammar:awardedGrammar,vocabulary:awardedVocabulary
+      }};
+      let job;
+      try {
+        job = await swtJobs.submit(req.practiceUserId,requestId,
+          {type,passageId:Number(passageId),text,prompt,version},{retryId,preview});
+      } catch {
+        return res.status(503).json({error:'Could not confirm the save. Keep your summary and check Previous attempts.'});
+      }
+      if (!job) return res.status(409).json({error:'Please reopen the passage before submitting.'});
+      swtJobs.wake();
+      return SwtJobs.respond(res,job);
+    }
     const practice = !scoreProvisional && llmJudgment?.practice;
     const practiceStandard = !contentGated && practice
       ? require('./practice-standard').swt(practice, llmJudgment, rawScore, contentScore) : null;
@@ -5304,6 +5341,8 @@ async function gradePracticeSwt(req, res) {
       skill_contributions: skillContributions,
       overall_score: overallScore,
       item_score_90: practice ? overallScore : null,
+      ...(livePassage && (scoreProvisional || practiceStandard?.status==='review')
+        ? {practice_estimate_90:practiceEstimate} : {}),
       practice_version: require('./swt-practice-v14').VERSION,
       ...(practiceStandard ? {practiceStandard} : {}),
       practice_percent: practice ? (contentGated ? 0 : overallScore === null ? null :

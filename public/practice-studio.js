@@ -137,7 +137,7 @@
   function feedbackScore({mark, estimate, status, sstResult} = {}) {
     return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
       + (mark != null && mark !== '' ? '<strong>Task mark '+esc(mark)+'</strong>' : '')
-      + (estimate != null && estimate !== '' ? '<span>Practice estimate '+esc(estimate)+'</span>' : '')
+      + (estimate != null && estimate !== '' ? '<span>Practice score '+esc(estimate)+'</span>' : '')
       + (status ? '<span role="status">'+esc(status)+'</span>' : '')+'</div>'+summaryIndicators('sst',sstResult)+'</section>';
   }
   function wrap(skill, active, content) {
@@ -222,12 +222,12 @@
     const practice = kind==='swt' && latest.practice_version==='1.4' ? latest.item_score_90
       : kind==='essay' && latest.practiceQuality?.version==='1.4' ? latest.practiceQuality.score : undefined;
     if (!latest.score_provisional && !latest.ai_feedback_degraded && Number.isInteger(practice) && practice>0 && practice<=90)
-      return 'Latest score: '+practice+' / 90 estimate';
+      return 'Latest score: '+practice+' / 90';
     const native=kind==='swt'&&parts.every(Number.isFinite);
     const total=kind==='essay'?latest.scores?.total:native?parts.reduce((n,x)=>n+x,0):latest.overall_score;
     const maximum=kind==='essay'?26:native?9:90;
     const pending=latest.score_provisional||latest.ai_feedback_degraded;
-    return pending?'Latest attempt: Score pending':Number.isFinite(total)&&total>=0&&total<=maximum?'Latest score: '+total+' / '+maximum+(kind==='swt'&&!native?' estimate':''):'Latest score unavailable';
+    return pending?'Latest attempt: Score pending':Number.isFinite(total)&&total>=0&&total<=maximum?'Latest score: '+total+' / '+maximum:'Latest score unavailable';
   }
   function matchesQuestionNumber(query, number) {
     return /^#\d+$/.test(query) ? Number(query.slice(1)) === number : null;

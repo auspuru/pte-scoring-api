@@ -16,6 +16,17 @@ function ratio(total,maximum){
 function savedScore(total,maximum,suffix=''){
  return Number.isFinite(total)&&Number.isFinite(maximum)&&maximum>0&&total>=0&&total<=maximum?total+' / '+maximum+suffix:'Score unavailable';
 }
+// Keep every submitted response accessible. Only confirmed marks may
+// contribute to progress, even when a legacy record also contains a number.
+function writingHold(a){
+ if(a?.practiceStandard?.status==='review'||a?.needs_semantic_review)return 'Needs review';
+ if(a?.score_provisional||a?.ai_feedback_degraded)return 'Pending';
+ return null;
+}
+function writingStatus(a){
+ const hold=writingHold(a);
+ return hold==='Pending'?'Assessment pending':hold||'Feedback ready';
+}
 function sstEstimate(a){
  return a.kind==='sst' && a.practiceVersion==='1.4' && a.total!=null && !a.score_provisional
    && Number.isInteger(a.score90) && a.score90>=10 && a.score90<=90 ? a.score90 : null;
@@ -27,14 +38,14 @@ function essayEstimate(a){
 }
 function essayScore(a){
  const estimate=essayEstimate(a);
- return estimate==null ? savedScore(a.scores?.total,26) : savedScore(estimate,90,' estimate');
+ return estimate==null ? savedScore(a.scores?.total,26) : savedScore(estimate,90,' practice score');
 }
 function swtScore(a){
- if(a.score_provisional||a.ai_feedback_degraded)return 'Pending';
- if(Number.isFinite(a.item_score_90))return savedScore(a.item_score_90,90,' estimate');
+ if(writingHold(a))return writingHold(a);
+ if(Number.isFinite(a.item_score_90))return savedScore(a.item_score_90,90,' practice score');
  if(['1.3','1.4'].includes(a.practice_version))return 'Unavailable';
  const parts=['content','form','grammar','vocabulary'].map(k=>a.trait_scores?.[k]);
- return parts.every(Number.isFinite)?savedScore(parts.reduce((n,x)=>n+x,0),9):savedScore(a.overall_score,90,' estimate');
+ return parts.every(Number.isFinite)?savedScore(parts.reduce((n,x)=>n+x,0),9):savedScore(a.overall_score,90,' practice score');
 }
 function speakingScore(a){
  const r=a.result;
@@ -69,11 +80,11 @@ function model(data,writing,speaking=[]){
     const version=(a.writingV12?.version||a.writingVersion)==='1.3'?'1.3':'1.2';
     const scaled=!!(a.writingV12||a.writingV12Pending||a.writingV12Fallback||a.weighting?.profile==='writing');
     const value=scaled?(a.writingV12?.score90??a.score90):a.total;
-    const pending=!!a.writingV12Pending||!Number.isFinite(value);
+    const pending=!!writingHold(a)||!!a.writingV12Pending||!Number.isFinite(value);
     return {id:a.id,engine:'writing',title:a.title,at:a.startedAt,pending,
       score:pending?null:value,unit:scaled?'/90':(Number.isFinite(a.maximum)?'/'+a.maximum:''),
-      detail:a.writingV12Pending?'Preparing Writing V'+version:a.writingV12?'IPT Writing V'+version+' estimate':a.writingV12Fallback?(version==='1.3'?'Estimate unavailable':'Original rubric estimate'):a.weighting?.profile==='writing'?'Weighted Writing practice estimate · provisional':'Native practice marks',
-      estimate90:!scaled&&Number.isFinite(a.score90)?a.score90:null,
+      detail:a.writingV12Pending?'Preparing Writing V'+version:a.writingV12?'IPT Writing V'+version+' practice score':a.writingV12Fallback?(version==='1.3'?'Score unavailable':'Original rubric score'):a.weighting?.profile==='writing'?'Weighted Writing practice score · provisional':'Native practice marks',
+      estimate90:!pending&&!scaled&&Number.isFinite(a.score90)?a.score90:null,
       nativeTotal:a.total,nativeMaximum:a.maximum,writingVersion:a.writingV12?version:undefined};
   })
  ].sort((a,b)=>stamp(b.at)-stamp(a.at));
@@ -99,28 +110,28 @@ function model(data,writing,speaking=[]){
  const readingTaskPoints=type=>completedReading.flatMap(a=>{
   const row=Array.isArray(a.rows)?a.rows.find(r=>r?.type===type):null;
   let value=null;
-  if(row && !row.pending) value=ratio(row.earned,row.gradedPossible??row.possible);
+  if(row && !row.pending && !writingHold(row)) value=ratio(row.earned,row.gradedPossible??row.possible);
   else if(!row && a.practiceUid && a.questions?.[0]?.type===type) value=ratio(a.earned??a.total,a.possible??a.maximum);
   return Number.isFinite(value)?[{value,at:stamp(a.finishedAt||a.startedAt),source:a.practiceUid?'practice':'mock'}]:[];
  }).sort((a,b)=>a.at-b.at);
  const writingMockPoints=type=>writingMocks.flatMap(a=>{
   const group=Array.isArray(a.byType)?a.byType.find(g=>g?.type===type):null;
-  if(!group || group.marked!==group.count)return [];
+  if(!group || writingHold(a) || writingHold(group) || group.marked!==group.count)return [];
   if(a.writingV12Pending||(a.writingVersion==='1.3'&&a.writingV12Fallback))return [];
   const value=a.writingV12?ratio(group.score90,90):ratio(group.total,group.maximum);
   return Number.isFinite(value)?[{value,at:stamp(a.startedAt),source:'mock'}]:[];
  }).sort((a,b)=>a.at-b.at);
  const swtPracticePoints=scoredPoints(swt,a=>{
-  if(a.score_provisional||a.ai_feedback_degraded)return null;
+  if(writingHold(a))return null;
   if(Number.isFinite(a.item_score_90))return ratio(a.item_score_90,90);
   if(['1.3','1.4'].includes(a.practice_version))return null;
   const traits=a?.trait_scores||{},parts=['content','form','grammar','vocabulary'].map(k=>numeric(traits[k]));
   return parts.every(x=>Number.isFinite(x))?ratio(parts.reduce((n,x)=>n+x,0),9):ratio(a?.overall_score,90);
  },a=>a.timestamp);
- const essayPracticePoints=scoredPoints(essays,a=>essayEstimate(a)==null?ratio(a?.scores?.total,26):ratio(essayEstimate(a),90),a=>a.date||a.updatedAt);
+ const essayPracticePoints=scoredPoints(essays,a=>writingHold(a)?null:essayEstimate(a)==null?ratio(a?.scores?.total,26):ratio(essayEstimate(a),90),a=>a.date||a.updatedAt);
  const sstRows=writing.filter(a=>a.kind==='sst'&&a.status==='submitted'),wfdRows=writing.filter(a=>a.kind==='wfd'&&a.status==='submitted');
- const sstPracticePoints=scoredPoints(sstRows,a=>sstEstimate(a)==null?ratio(a.total,a.maximum):ratio(sstEstimate(a),90),a=>a.startedAt);
- const wfdPracticePoints=scoredPoints(wfdRows,a=>ratio(a.total,a.maximum),a=>a.startedAt);
+ const sstPracticePoints=scoredPoints(sstRows,a=>writingHold(a)?null:sstEstimate(a)==null?ratio(a.total,a.maximum):ratio(sstEstimate(a),90),a=>a.startedAt);
+ const wfdPracticePoints=scoredPoints(wfdRows,a=>writingHold(a)?null:ratio(a.total,a.maximum),a=>a.startedAt);
  const speakingAreas=Object.entries(speakingMeta).map(([type,meta])=>{
   const rows=submittedSpeaking.filter(a=>a.type===type);
   return {...meta,points:scoredPoints(rows,a=>ratio(a.result?.total,a.result?.maximum),a=>a.startedAt),latest:rows.map(a=>a.startedAt)};
@@ -154,31 +165,31 @@ function model(data,writing,speaking=[]){
  const recentWriting=[
   ...essays.map(a=>({
     engine:'essay',title:a.questionTitle||'Write Essay',route:'practice',at:a.date||a.updatedAt,
-    detail:Number.isFinite(a?.scores?.total)?'Completed · '+(essayEstimate(a)==null?a.scores.total+'/26':essayScore(a)):'Completed'
+    detail:writingHold(a)?writingStatus(a):Number.isFinite(a?.scores?.total)?'Completed · '+(essayEstimate(a)==null?a.scores.total+'/26':essayScore(a)):'Completed'
   })),
   ...swt.map(a=>({
     engine:'swt',title:'Summarise Written Text',route:'swt',at:a.timestamp,
-    detail:Number.isFinite(a.overall_score)?'Completed · '+a.overall_score+'/90 estimate':'Completed'
+    detail:writingHold(a)?writingStatus(a):Number.isFinite(a.overall_score)?'Completed · '+a.overall_score+'/90 practice score':'Completed'
   }))
  ].filter(a=>stamp(a.at)).sort((a,b)=>stamp(b.at)-stamp(a.at)).slice(0,6);
  const recent=[
-  ...essays.map(a=>({title:a.questionTitle||'Write Essay',route:'practice',at:a.date||a.updatedAt,result:Number.isFinite(a?.scores?.total)?(essayEstimate(a)==null?a.scores.total+'/26':essayScore(a)):null})),
+  ...essays.map(a=>({title:a.questionTitle||'Write Essay',route:'practice',at:a.date||a.updatedAt,result:writingHold(a)?null:Number.isFinite(a?.scores?.total)?(essayEstimate(a)==null?a.scores.total+'/26':essayScore(a)):null})),
   ...practiceReading.map(a=>{const meta=readingMeta[a.questions?.[0]?.type];return {title:meta?.name||a.name||'Reading practice',route:meta?.route||'practice-hub',at:a.finishedAt||a.startedAt,result:Number.isFinite(a.earned)&&Number.isFinite(a.possible)?a.earned+'/'+a.possible:null};}),
   ...submittedSpeaking.map(a=>({title:speakingMeta[a.type]?.name||a.title||'Speaking practice',route:speakingMeta[a.type]?.route||'practice-hub',at:a.startedAt,result:Number.isFinite(a.result?.total)&&Number.isFinite(a.result?.maximum)?a.result.total+'/'+a.result.maximum:null})),
   ...listeningRows.map(a=>({title:listeningMeta[a.kind].name,route:listeningMeta[a.kind].route,at:a.startedAt,result:Number.isFinite(a.total)?a.total+'/'+a.maximum:null})),
-  ...sstRows.map(a=>({title:a.title||'Summarise Spoken Text',route:'spoken-text',at:a.startedAt,result:sstEstimate(a)!=null?savedScore(a.score90,90,' estimate'):Number.isFinite(a.total)?a.total+'/'+a.maximum:null})),
-  ...wfdRows.map(a=>({title:a.title||'Write From Dictation',route:'dictation',at:a.startedAt,result:Number.isFinite(a.total)?a.total+'/'+a.maximum:null})),
-  ...swt.map(a=>({title:'Summarise Written Text',route:'swt',at:a.timestamp,result:Number.isFinite(a.overall_score)?a.overall_score+'/90 estimate':null}))
+  ...sstRows.map(a=>({title:a.title||'Summarise Spoken Text',route:'spoken-text',at:a.startedAt,result:writingHold(a)?null:sstEstimate(a)!=null?savedScore(a.score90,90,' practice score'):Number.isFinite(a.total)?a.total+'/'+a.maximum:null})),
+  ...wfdRows.map(a=>({title:a.title||'Write From Dictation',route:'dictation',at:a.startedAt,result:writingHold(a)?null:Number.isFinite(a.total)?a.total+'/'+a.maximum:null})),
+  ...swt.map(a=>({title:'Summarise Written Text',route:'swt',at:a.timestamp,result:writingHold(a)?null:Number.isFinite(a.overall_score)?a.overall_score+'/90 practice score':null}))
  ].sort((a,b)=>stamp(b.at)-stamp(a.at)).slice(0,8);
  const activity=[
-  ...essays.map(a=>({engine:'essay',id:a.id,questionId:a.questionId,scoreText:a.score_provisional||a.ai_feedback_degraded?'Pending':essayScore(a),title:a.questionTitle||'Write Essay',task:'Write Essay',route:'practice',at:a.date||a.updatedAt,status:'Feedback ready',action:'View response & feedback'})),
+  ...essays.map(a=>({engine:'essay',id:a.id,questionId:a.questionId,scoreText:writingHold(a)||essayScore(a),title:a.questionTitle||'Write Essay',task:'Write Essay',route:'practice',at:a.date||a.updatedAt,status:writingStatus(a),action:'View response & feedback'})),
   ...Object.entries(data.swt||{}).flatMap(([passageId,attempts])=>(Array.isArray(attempts)?attempts:[]).filter(Boolean).map((a,index)=>({
    engine:'swt',id:passageId+':'+(a.timestamp||index),scoreText:swtScore(a),passageId,timestamp:a.timestamp,responseText:a.text,attemptIndex:index,
-   title:(data.passages||[]).find(p=>String(p.id)===String(passageId))?.title||'SWT passage '+passageId,task:'Summarise Written Text',route:'swt',at:a.timestamp,status:'Feedback ready',action:'View response & feedback'
+   title:(data.passages||[]).find(p=>String(p.id)===String(passageId))?.title||'SWT passage '+passageId,task:'Summarise Written Text',route:'swt',at:a.timestamp,status:writingStatus(a),action:'View response & feedback'
   }))),
   ...practiceReading.map(a=>({engine:'reading',id:a.id,practiceUid:a.practiceUid,scoreText:a.pending?'Pending':savedScore(a.earned??a.total,a.possible??a.maximum),title:a.questions?.[0]?.title||a.name||'Reading practice',task:readingMeta[a.questions?.[0]?.type]?.name||'Reading practice',route:readingMeta[a.questions?.[0]?.type]?.route||'reading',at:a.finishedAt||a.startedAt,status:a.pending?'Assessment pending':'Feedback ready',action:'View response & feedback'})),
   ...(Array.isArray(speaking)?speaking:[]).filter(a=>a?.status==='submitted').map(a=>({engine:'speaking',id:a.id,questionId:a.questionId,scoreText:speakingScore(a),title:a.title||a.questionId||speakingMeta[a.type]?.name||'Speaking practice',task:speakingMeta[a.type]?.name||'Speaking practice',route:speakingMeta[a.type]?.route||'practice-hub',at:a.finishedAt||a.startedAt,status:a.result?'Feedback ready':'Assessment pending',action:'View response & feedback'})),
-  ...writing.filter(a=>a?.kind!=='mock'&&a?.status==='submitted').map(a=>({engine:'writing',id:a.id,testId:a.testId,scoreText:a.total==null||a.score_provisional?'Pending':sstEstimate(a)!=null?savedScore(a.score90,90,' estimate'):savedScore(a.total,a.maximum),title:a.title||'Saved practice',task:a.kind==='sst'?'Summarise Spoken Text':a.kind==='wfd'?'Write From Dictation':listeningMeta[a.kind]?.name||'Listening practice',route:a.kind==='sst'?'spoken-text':a.kind==='wfd'?'dictation':listeningMeta[a.kind]?.route||'writing-history',at:a.finishedAt||a.startedAt,status:a.total==null?'Assessment pending':'Feedback ready',action:'View response & feedback'}))
+  ...writing.filter(a=>a?.kind!=='mock'&&a?.status==='submitted').map(a=>({engine:'writing',id:a.id,testId:a.testId,scoreText:writingHold(a)||(a.total==null?'Pending':sstEstimate(a)!=null?savedScore(a.score90,90,' practice score'):savedScore(a.total,a.maximum)),title:a.title||'Saved practice',task:a.kind==='sst'?'Summarise Spoken Text':a.kind==='wfd'?'Write From Dictation':listeningMeta[a.kind]?.name||'Listening practice',route:a.kind==='sst'?'spoken-text':a.kind==='wfd'?'dictation':listeningMeta[a.kind]?.route||'writing-history',at:a.finishedAt||a.startedAt,status:a.total==null?'Assessment pending':writingStatus(a),action:'View response & feedback'}))
  ].sort((a,b)=>stamp(b.at)-stamp(a.at));
  return {activity,mocks,groups,areas,weakest,recent,recentWriting,practice:groups.reduce((n,g)=>n+g.count,0),complete:mocks.length,days:days.size};
 }

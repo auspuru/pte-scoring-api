@@ -371,7 +371,7 @@ test('Submitted SST polls saved assessment and shows reviewed feedback without a
   assert.match(h.nodes.get('lab').innerHTML,/&lt;img src=x onerror=alert\(1\)&gt;/);
   const unavailable=harness();
   open(unavailable,{...submitted,assessmentStatus:'unavailable'});
-  assert.match(unavailable.nodes.get('scoring-status').textContent,/AI estimate is currently unavailable/);
+  assert.match(unavailable.nodes.get('scoring-status').textContent,/AI score is currently unavailable/);
   assert.match(unavailable.nodes.get('lab').innerHTML,/Form check 2\/2/);
   assert.doesNotMatch(unavailable.nodes.get('lab').innerHTML,/Retry assessment/);
   const result={total:8,maximum:12,maxima:{content:4},scores:{content:2},feedback:{content:'Reviewed feedback.'}};
@@ -391,7 +391,7 @@ test('A gated standalone SST result shows the form reason and visible transcript
     completed:[{at:100100,reason:'Submitted'}],results:[result],playback:[null]});
   open(h,submitted);
   const html=h.nodes.get('lab').innerHTML;
-  assert.match(html,/Estimate 10\/90/);
+  assert.match(html,/Score 10\/90/);
   assert.match(html,/This response did not meet the scoring requirement/);
   const visibleIdeas=html.slice(html.indexOf('Transcript points'),html.indexOf('</section>',html.indexOf('Transcript points')));
   assert.ok(visibleIdeas.includes(q.keyPoints[0]));
@@ -421,7 +421,7 @@ test('Standalone and sectional SST reviews show the saved transcript, marks and 
     if (kind==='sst') {
       assert.equal(doc.querySelector('.score-banner'),null);
       assert.equal(doc.querySelector('.task-scores'),null);
-      assert.match(review.querySelector('.review-top').textContent,/Estimate 63\/90/);
+      assert.match(review.querySelector('.review-top').textContent,/Score 63\/90/);
     }
     assert.match(review.querySelector('.sst-marking').textContent,/Check the verb/);
     assert.match(review.querySelector('.sst-idea-status').textContent,/Covered/);
@@ -440,7 +440,7 @@ test('The SST review shows source material without grading a pending or legacy s
   h.hooks.set(a);h.hooks.renderResults();
   const doc=require('linkedom').parseHTML(h.nodes.get('lab').innerHTML).document;
   const review=doc.querySelector('#review-0');
-  assert.match(review.querySelector('.sst-coverage-notice').textContent,/estimate is currently unavailable/);
+  assert.match(review.querySelector('.sst-coverage-notice').textContent,/score is currently unavailable/);
   assert.equal(review.querySelector('.sst-score-strip dd').textContent,'—');
   assert.equal(review.querySelector('.sst-idea-status'),null);
   assert.equal(review.querySelector('.sst-transcript-text').textContent,q.text);
@@ -559,7 +559,7 @@ test('Backgrounding or expiry cancels a queued recording without resetting the s
   assert.match(expiry.nodes.get('lab').innerHTML,/<strong>10<\/strong><small>\/90/);
 });
 
-test('Results render pending and completed task estimates out of 90 with safe dictation feedback',()=>{
+test('Results render pending and completed task scores out of 90 with safe dictation feedback',()=>{
   const h=harness(), a=attempt(6);a.status='submitted';a.questions=structuredClone(bank.mocks[0].questions);
   a.results=a.questions.map(q=>({total:report.maximumFor(q),maximum:report.maximumFor(q),maxima:{content:report.maximumFor(q)},scores:{content:report.maximumFor(q)},feedback:{content:'Complete'},strengths:[],improvements:[],errors:[]}));
   a.results[4].wordFeedback=[{word:'<script>bad</script>',correct:false}];
@@ -613,8 +613,8 @@ test('Writing Lab prefers the sessionStorage login token before stale localStora
 });
 
 
-test('Writing Lab result UI exposes estimate scores only', () => {
-  assert.match(client, /<h2>Practice estimate<\/h2>/);
+test('Writing Lab result UI exposes practice scores only', () => {
+  assert.match(client, /<h2>Practice score<\/h2>/);
   assert.match(client, /<small> \/ 90<\/small>/);
   assert.doesNotMatch(client, /Native practice result/);
   assert.doesNotMatch(client, /<th>Marks<\/th>/);
@@ -849,7 +849,7 @@ test('Listening restores an exact saved Dictation by ID without starting playbac
   await h.hooks.handleRequest({tab:'wfd',testId:q.id,attemptId:saved.id,feedback:true,navigation:true});
   const html=h.nodes.get('lab').innerHTML;
   assert.match(html,/Practice feedback/);assert.match(html,/Write from Dictation · #2/);assert.match(html,/Exact older response/);
-  assert.match(html,new RegExp('Task mark 3/'+report.maximumFor(q)));assert.equal((html.match(/Practice estimate/g)||[]).length,1);
+  assert.match(html,new RegExp('Task mark 3/'+report.maximumFor(q)));assert.equal((html.match(/Practice score/g)||[]).length,1);
   assert.doesNotMatch(html,/Private question title|id="timer"|id="audio-start"|autoplay/);
   const {document}=require('linkedom').parseHTML(html);
   const [original,scores,feedback]=document.querySelectorAll('.results > :is(.practice-feedback-question,.practice-feedback-scores,.review-card)');
@@ -1026,7 +1026,7 @@ for(const type of ['sst','wfd','lmcma','lfi','hcs','lmcsa','smw','hiw'])test('Ti
  await h.hooks.handleRequest({tab:type,testId:q.id,requestId:'resume-audio-'+type});assert.equal(h.hooks.current().deadline,deadline);assert.equal(h.recordings[0].currentTime,2);assert.equal(h.recordings[0].plays,1);assert.equal(h.nodes.get('answer').value,'Saved response');
 });
 
-test('V1.3 distinguishes pending verification from unavailable estimates and retains task marks',()=>{
+test('V1.3 distinguishes pending verification from unavailable scores and retains task marks',()=>{
  const h=harness(),a=attempt();
  Object.assign(a,{status:'submitted',module:'writing',writingVersion:'1.3',writingV12Pending:true,
    questions:structuredClone(bank.mocks[0].questions)});

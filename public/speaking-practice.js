@@ -29,7 +29,7 @@
       seconds=voiced[last].t-voiced[first].t+.05;
     }
     if(!Number.isFinite(seconds)||seconds<6)return '';
-    return '<div class="speaking-delivery-summary"><span>Estimated pace <strong>'+Math.round(60*e.spokenWords/seconds)+' WPM</strong></span>'
+    return '<div class="speaking-delivery-summary"><span>Speaking pace <strong>'+Math.round(60*e.spokenWords/seconds)+' WPM</strong></span>'
       +'<span>Practice guide <strong>120–150 WPM</strong></span></div>'
       +'<p class="speaking-footnote">Words per minute include pauses between words. Aim for clear, natural phrasing. PTE has no fixed WPM target.</p>';
   }
@@ -1110,13 +1110,17 @@
         button.disabled=false;
       }
     }
+    // Only update score labels in older delivery metadata. Leave transcripts and evidence intact.
+    const deliveryLabel=text=>String(text||'').replace(/\bestimates?\b/gi,word=>word.endsWith('s')?'scores':'score');
+    const deliveryTrait=trait=>typeof trait?.coaching==='string'&&trait.coaching.startsWith('Estimated from the saved recording.')
+      ? {...trait,coaching:trait.coaching.replace(/^Estimated from/,'Based on')} : trait;
     function savedDelivery(result) {
       const expected=catalog.deliveryVersions?.[attempt.question.type]||catalog.deliveryVersion;
       const stale=!!(result&&!result.quickRecovery&&expected&&result.deliveryVersion&&expected!==result.deliveryVersion);
       return {
         stale,
-        pronunciation:stale?null:result?.pronunciation,
-        fluency:stale?null:result?.fluency
+        pronunciation:stale?null:deliveryTrait(result?.pronunciation),
+        fluency:stale?null:deliveryTrait(result?.fluency)
       };
     }
     const hasScore=trait=>trait?.score!=null&&String(trait.score).trim()!==''&&Number.isFinite(Number(trait.score));
@@ -1374,7 +1378,7 @@
         ? '<div id="speaking-pace" aria-live="polite">'+paceFeedback(evidence,attempt.reviewWords)+'</div>' : '';
       const insufficientSpeech=evidence.sufficient===false&&!serviceUnavailable&&!r.deliveryFailureTraits?.length;
       const unavailableTitle=r.deliveryFailureTraits?.length?'Some audio feedback could not be verified':insufficientSpeech?'Not enough speech for a reliable delivery score':'Audio assessment unavailable';
-      const unavailableMessage=blocked?blockedNotice:insufficientSpeech?(r.deliveryStatus||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
+      const unavailableMessage=blocked?blockedNotice:insufficientSpeech?(deliveryLabel(r.deliveryStatus)||'The saved recording does not contain enough speech to assess pronunciation and oral fluency reliably.')
         :catalog.deliveryAssessmentAvailable===false?'Your recording and content feedback are saved. Please contact your teacher to restore audio assessment.'
         :'We could not complete pronunciation and oral fluency assessment. Your recording and content feedback are saved. You can retry this recording without recording again.';
       const retryDelivery=blocked||insufficientSpeech||(coverageLimited&&!retryPronunciation)?'<button class="portal-button" data-speaking-action="reattempt">Record a new attempt</button>':
@@ -1416,7 +1420,7 @@
           +(miscues.length?list(miscues.map(({word,errorType})=>(errorType==='Omission'?'Possible omission: ':'Possible extra word: ')+word)):'')
           +'</details>' : '';
       const providerComparison=r.deliveryComparisons?'<section class="speaking-provider-scores" id="speaking-provider-scores" aria-live="polite">'+providerScores(r)+'</section>':'';
-      return '<div class="speaking-result-head"><div><span class="speaking-kicker">Your result</span><h3>'+esc(r.overview)+'</h3></div><span class="speaking-result-label">Practice estimate</span></div>'
+      return '<div class="speaking-result-head"><div><span class="speaking-kicker">Your result</span><h3>'+esc(r.overview)+'</h3></div><span class="speaking-result-label">Practice score</span></div>'
         +providerComparison
         +contentFallback
          + (excerpt?'<section class="speaking-comparison">'+excerpt+'</section>':'')
@@ -1434,7 +1438,7 @@
         +comparison
         +wordCheck
         +learningVideos()
-        +'<p class="speaking-result-disclaimer">'+esc(r.deliveryAssessment||'Content and delivery scores are independent practice estimates and are not Pearson scores.')+'</p>';
+        +'<p class="speaking-result-disclaimer">'+esc(deliveryLabel(r.deliveryAssessment)||'These practice scores cover content and delivery. Pearson determines official exam scores.')+'</p>';
     }
     function learningVideos() {
       const videos=[

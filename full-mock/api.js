@@ -72,11 +72,21 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     }
     return record;
   }
-  async function read(uid, id, context) {
-    const record = await store.get(uid, id); if (!record) throw fail('Attempt not found.', 404);
+  async function read(uid, id, context, { forHistory = false } = {}) {
+    const record = await store.get(uid, id);
+    if (!record && forHistory) return null;
+    if (!record) throw fail('Attempt not found.', 404);
     if (context && record.state.preview && !context.preview) throw fail('This draft attempt is restricted to authorised preview users.', 403);
-    if (digest(record.paper) !== record.state.paperHash) throw fail('The saved paper could not be verified. Your responses are retained.', 503);
-    record.state = await store.update(uid, id, state => session.reconcile(state, record.paper, now()));
+    const { state } = record, { snapshot, snapshotHash } = state.assessment || {};
+    const verified = digest(record.paper) === state.paperHash;
+    // Never wake or publish a mismatched record. Keep the other saved reports
+    // accessible without swallowing operational errors or relaxing detail checks.
+    if (forHistory && (!verified || (state.status === 'submitted' &&
+        (snapshot ? snapshot.paperHash !== state.paperHash || digest(snapshot) !== snapshotHash : listening || !!snapshotHash)))) {
+      return { state, unverified: true };
+    }
+    if (!verified) throw fail('The saved paper could not be verified. Your responses are retained.', 503);
+    if (state.status === 'active') record.state = await store.update(uid, id, saved => session.reconcile(saved, record.paper, now()));
     return settle(record, uid);
   }
   const view = record => session.present(record.state, record.paper, now());
@@ -106,7 +116,17 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     const saved = (await store.list(req.fullMock.uid)).filter(state => !state.preview || req.fullMock.preview).sort((a, b) => b.createdAt - a.createdAt);
     const rows = [];
     for (const state of saved) {
-      const record = await read(req.fullMock.uid, state.id, req.fullMock);
+      const record = await read(req.fullMock.uid, state.id, req.fullMock, {forHistory:true});
+      if (!record) continue;
+      if (record.unverified) {
+        const { id, title, createdAt, submittedAt, status, responses, paperId } = record.state;
+        rows.push({ id, title, createdAt, submittedAt, status, ...(listening ? {module:'listening'} : {}),
+          durationSeconds:Math.max(0, Math.round(((submittedAt || now()) - createdAt) / 1000)),
+          ...(status === 'active' ? {completedCount:responses.slice(1).filter(row=>row?.sealed).length,
+            expectedCount:selectedPapers.get(paperId)?.questions.length ?? '–'} : {}),
+          ready:false, assessmentStatus:require('../mock-result-review').held(record.state) ? 'awaiting-instructor' : 'version-mismatch' });
+        continue;
+      }
       rows.push(reports.summary(record.paper, record.state, now()));
     }
     res.json(rows);

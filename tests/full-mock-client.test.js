@@ -653,3 +653,51 @@ test('Permission denial leaves a paused speaking item and its remaining time int
   assert.equal(after.current.endsAt,before.current.endsAt);
   assert.match(h.document.querySelector('#fm-notice').textContent,/permission denied/);
 });
+
+test('Listening history tolerates unavailable earlier attempts and retries stale summaries without blocking other scores', async () => {
+  const { document } = parseHTML('<main id="fullMockPane"></main>');
+  const rows = ['first','second'].map(id => ({id,module:'listening',title:id,status:'submitted',durationSeconds:120,ready:false}));
+  const scores = [], scored = (row,practiceIndex) => ({...row,ready:true,profiles:{listening:{status:'complete',practiceIndex}}});
+  const replies = [scored(rows[1],88),scored(rows[1],72),{...scored(rows[0],89),status:'active'},scored(rows[0],65)];
+  let next;
+  const env = {document,currentUserId:'student',clearInterval(){},clearTimeout(){next = null;},
+    setTimeout(fn){next = fn;return 1;},
+    async fetch(url) {
+      const route = url.slice('/api/listening-mocks'.length);
+      if (route === '/legacy-attempts') return {ok:false,status:503,json:async()=>({error:'Not available'})};
+      if (route === '/catalog') return {ok:true,json:async()=>({papers:[]})};
+      if (route === '/attempts') return {ok:true,json:async()=>structuredClone(rows)};
+      scores.push(route);
+      return {ok:true,json:async()=>replies.shift()};
+    }};
+  const controller = createController(env,{kind:'listening',pending:{}});
+  await controller.open({historyOnly:true});
+  const history = document.querySelector('#fm-history');
+  assert.match(document.querySelector('#fm-notice').textContent,/Earlier Listening attempts could not be loaded/);
+  for (let i=0;i<4;i++) {
+    const tick=next;next=null;await tick();
+    assert.doesNotMatch(history.textContent,/88|89/);
+    if (i>=1) assert.match(history.textContent,/72/);
+  }
+  assert.match(history.textContent,/65/);
+  assert.deepEqual(scores,['first','second','first','first'].map(id=>'/attempts/'+id+'/summary'));
+  assert.equal(next,null);
+});
+
+test('Listening history does not bypass an authorization failure on earlier attempts', async () => {
+  for (const status of [401,403]) {
+    const { document } = parseHTML('<main id="fullMockPane"></main>');
+    const env = { document,currentUserId:'student',clearInterval(){},clearTimeout(){},setTimeout:assert.fail,
+      async fetch(url) {
+        if (url.endsWith('/legacy-attempts')) return {ok:false,status,json:async()=>{
+          if (status===401) throw SyntaxError('Non-JSON sign-in response');
+          return {error:'Forbidden'};
+        }};
+        return {ok:true,json:async()=>url.endsWith('/catalog')?{papers:[]}:[{id:'saved',title:'Private result',status:'submitted'}]};
+      }};
+    await createController(env,{kind:'listening',pending:{}}).open({historyOnly:true});
+    assert.equal(document.querySelector('#fm-history'),null);
+    assert.ok(document.querySelector('[data-fm="reload"]'));
+    assert.doesNotMatch(document.querySelector('#fullMockPane').textContent,/Private result/);
+  }
+});

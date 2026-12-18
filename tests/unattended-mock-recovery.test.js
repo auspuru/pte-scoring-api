@@ -539,6 +539,12 @@ function quietRecording(recording) {
  assert.equal(sha(read('speaking-scoring.js')),scoringLock.files['speaking-scoring.js'].sha256);
  assert.equal(sha(read('situation-content-policy.js')),baseline.files['situation-content-policy.js'].sha256);
  source=read('writing-lab-scoring.js');
+ // Only feedback labels changed in the local fallback. Verify the entire
+ // original grading source before projecting any earlier adapter versions.
+ project('Provisional score based on keyword coverage. Meaning and relationships still need review.', 'Provisional keyword-coverage estimate; meaning and relationships have not been verified.');
+ project('Local practice score. Further feedback may refine this score.', 'Local rule-based estimate; AI feedback can refine this when available.');
+ project('Your response received a provisional practice score.', 'Your response received a provisional local practice estimate.');
+ assert.equal(sha(source),require('../content/full-mock/swt-practice-recovery.json').previousFiles['writing-lab-scoring.js'].sha256);
  project('gradeUnifiedEssay(q, text, call, {durableEssay=false} = {})','gradeUnifiedEssay(q, text, call)');
  project('legacyEssayGrammar: false, durableEssay','legacyEssayGrammar: false');
  project('{legacy=false, policyVersion,durableSwt=false}','{legacy=false, policyVersion}');

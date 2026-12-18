@@ -26,7 +26,15 @@ function createReadingMockSwtRecovery({store,assessSubmitted,getPassage,now=Date
         if(!Number.isSafeInteger(Number(q.passageId))||Number(q.passageId)<1||typeof answer!=='string'||!answer.trim()||answer.length>4000||q.uid!=='mixed:swt:'+q.passageId)continue;
         const id=key(owner,session.id,index);
         const saved=await store.get(owner,id);
-        if(saved)continue;
+        if(saved){
+          // A browser can reopen before the scanner reaches this row. Wake
+          // only this session's ungraded answer, respecting its persisted lease.
+          if(saved.kind==='reading-swt' && saved.status==='submitted' && saved.readingSessionId===session.id &&
+             saved.readingQuestionUid===q.uid && saved.answers[0]===answer && saved.questions[0].text===q.passage &&
+             (!saved.results[0] || require('./public/writing-lab-report').needsReview(saved.results[0],saved.questions[0])))
+            assessSubmitted(owner,saved);
+          continue;
+        }
         const source=await getPassage(q.passageId);
         if(!source||String(source.id)!==String(q.passageId)||source.text!==q.passage)continue;
         // Reading sync is also an authenticated entry point to paid grading.

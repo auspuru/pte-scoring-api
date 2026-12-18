@@ -125,13 +125,7 @@ test('Scoped Listening recovery accepts the previous release once and blocks cha
  const pins=require('../content/full-mock/portal-enrolment-compatible-pins.json');
  const index=pins.findIndex(p=>p.previousFiles['full-mock/api.js']);
  assert(index>=0);
- for(const pin of pins.slice(0,index+1)){
-  for(const [file,entry] of Object.entries(pin.previousFiles)){
-   if(entry)a.snapshot.scoringSources.files[file]=entry;
-   else delete a.snapshot.scoringSources.files[file];
-  }
-  assert.equal(digest(a.snapshot.scoringSources),pin.previousDigest);
- }
+ a.snapshot=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(a.snapshot,pins[index]);
  a.snapshotHash=a.completionPolicy.snapshotHash=digest(a.snapshot);
  for(const job of Object.values(a.items))job.snapshotHash=a.snapshotHash;
  let saved=structuredClone(state);
@@ -259,4 +253,41 @@ test('Listening uses adjusted spoken scores on all papers and preserves content-
    else assert.deepEqual(after.groups[key],before.groups[key]);
   }
  }
+});
+
+test('Listening history isolates unverified submissions without hiding scores, bypassing access or swallowing storage failures',async t=>{
+ const app=require('express')(),paper=papers.registeredPapers()[0],valid=completed(paper);
+ const directory=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'listening-history-'));
+ const service=require('../full-mock/api').installFullMock(app,{directory,now:()=>3000,variant:'listening',paper,papers:[paper],
+  verifyToken:token=>token,getAccount:async()=>({role:'student'})});
+ const server=app.listen(0,'127.0.0.1');await require('node:events').once(server,'listening');
+ t.after(async()=>{server.closeAllConnections();server.close();await service.stop();fs.rmSync(directory,{recursive:true,force:true});});
+ const call=(suffix='',token='student')=>fetch('http://127.0.0.1:'+server.address().port+'/api/listening-mocks/attempts'+suffix,
+  {headers:{'x-session-token':token}});
+ const copy=()=>({...structuredClone(valid),id:crypto.randomUUID()});
+ const badPaper=copy(),badSnapshot=copy(),hidden=copy(),held=copy(),missing=copy();
+ badPaper.paperHash='incorrect';
+ badSnapshot.assessment.snapshotHash='incorrect';
+ hidden.preview=true;
+ held.instructorReview={version:require('../mock-result-review').VERSION,status:'pending'};
+ delete missing.assessment.snapshot;
+ for(const s of [badPaper,badSnapshot,hidden,held,missing,valid])await service.store.create('student',s.id,paper,()=>s,1000);
+ const result=await call();assert.equal(result.status,200);
+ const history=await result.json(),row=a=>history.find(item=>item.id===a.id);
+ assert.equal(history.length,5);assert.equal(row(hidden),undefined);
+ assert.equal(row(held).ready,false);assert.equal(row(held).assessmentStatus,'awaiting-instructor');
+ assert.deepEqual(row(valid),reports.summary(paper,valid,3000));
+ assert.equal(row(valid).profiles.listening.practiceIndex,90);
+ for(const s of [badPaper,badSnapshot,missing]){
+  assert.equal(row(s).assessmentStatus,'version-mismatch');
+  assert.equal(row(s).ready,false);assert.equal(row(s).profiles,undefined);
+  assert.equal(row(s).durationSeconds,1);
+  assert.equal((await call('/'+s.id+'/summary')).status,503);
+  assert.equal((await call('/'+s.id+'/report')).status,503);
+  assert.deepEqual((await service.store.get('student',s.id)).state,s);
+ }
+ assert.deepEqual(await (await call('','other')).json(),[]);
+ assert.equal((await call('','')).status,401);
+ service.store.get=async()=>{throw Object.assign(Error('Storage unavailable'),{status:503});};
+ assert.equal((await call()).status,503);
 });

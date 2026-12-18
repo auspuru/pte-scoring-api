@@ -208,7 +208,7 @@ test('SST practice keeps a saved fallback pending and recovers automatically fro
   assert.deepEqual(held.results, [null]);
   const heldLegacy = await post(heldSuffix + '/score/0');
   assert.equal(heldLegacy.status, 200);
-  assert.match((await heldLegacy.json()).feedback.form, /AI estimate is unavailable/);
+  assert.match((await heldLegacy.json()).feedback.form, /AI score is unavailable/);
   const heldId = heldSuffix.slice(1);
   await service.store.update('tester', heldId, value => {
     delete value.practiceFeedback;

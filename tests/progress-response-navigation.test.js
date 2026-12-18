@@ -27,7 +27,7 @@ test('Recent rows show exact saved marks and scales, retain zeros, and distingui
  const before=JSON.stringify({data,writing,speaking}),rows=ctx.StudentProgress.model(data,writing,speaking).activity;
  const score=id=>rows.find(r=>r.id===id).scoreText;
  assert.equal(score('older'),'0 / 26');assert.equal(score('newer'),'21 / 26');assert.equal(score('missing'),'Score unavailable');assert.equal(rows.some(row=>row.id==='essay-draft'),false);
- assert.equal(score('1:4'),'8 / 9');assert.equal(score('1:5'),'72 / 90 estimate');assert.equal(score('1:6'),'Pending');
+ assert.equal(score('1:4'),'8 / 9');assert.equal(score('1:5'),'72 / 90 practice score');assert.equal(score('1:6'),'Pending');
  assert.equal(score('reading-zero'),'0 / 3');assert.equal(score('reading-pending'),'Pending');assert.equal(score('wfd'),'7 / 9');assert.equal(score('sst-pending'),'Pending');
  assert.equal(score('confirmed'),'5 / 6 content');assert.equal(score('provisional'),'Pending');assert.equal(score('repeat'),'4 / 6 content');
  assert.equal(JSON.stringify({data,writing,speaking}),before,'Displaying scores must never change saved marks');
@@ -79,4 +79,40 @@ test('My Next Steps has no student or admin entry points or background loader',(
  assert.equal(workspace.routeFromHash('#/next-steps'),'progress');
  assert.equal(workspace.requestFromHash('#/next-steps?plan=old').routeHash,'#/progress');
  assert.match(portal,/api\/interventions\/swt-selection\/practice/,'Standalone SWT phrase practice remains available');
+});
+
+test('SWT reviews and provisional practice scores stay accessible without changing progress or showing a confirmed result',()=>{
+ const ctx=progressContext();
+ const attrs={practice_version:'1.4',overall_score:89,item_score_90:89,practice_estimate_90:88,trait_scores:{content:4,form:1,grammar:2,vocabulary:2}};
+ const swt={1:[
+  {...attrs,timestamp:1,text:'Review',practiceStandard:{status:'review'}},
+  {...attrs,timestamp:2,text:'Local',score_provisional:true},
+  {...attrs,timestamp:3,text:'Incomplete',ai_feedback_degraded:true},
+  {timestamp:4,text:'Confirmed',practice_version:'1.4',item_score_90:72,overall_score:72}
+ ]};
+ const before=JSON.stringify(swt), m=ctx.StudentProgress.model({swt},[]);
+ assert.equal(m.practice,4);
+ const area=m.areas.find(a=>a.route==='swt');
+ assert.equal(area.count,1);
+ assert.equal(area.average,72/90);
+ assert.deepEqual(Array.from(m.activity,a=>a.scoreText),['72 / 90 practice score','Pending','Pending','Needs review']);
+ assert.equal(m.activity.at(-1).responseText,'Review');
+ assert.equal(m.activity.at(-1).status,'Needs review');
+ assert.equal(m.activity.at(-1).action,'View response & feedback');
+ assert.deepEqual(Array.from(m.recent,a=>a.result),['72/90 practice score',null,null,null]);
+ assert.deepEqual(Array.from(m.recentWriting,a=>a.detail),['Completed · 72/90 practice score','Assessment pending','Assessment pending','Needs review']);
+ assert.equal(JSON.stringify(swt),before);
+});
+
+test('Unconfirmed writing records cannot fall back to legacy totals in progress',()=>{
+ const ctx=progressContext();
+ const held={practiceStandard:{status:'review'},score90:80,total:9,maximum:12,status:'submitted'};
+ const m=ctx.StudentProgress.model({essays:[{...held,scores:{total:25},date:1}]},[
+  {...held,kind:'sst',startedAt:2},{...held,kind:'wfd',startedAt:3},
+  {...held,kind:'mock',startedAt:4,weighting:{profile:'writing'},byType:[{type:'swt',total:9,maximum:9,count:1,marked:1}]}
+ ]);
+ assert.equal(m.mocks[0].score,null);
+ assert.ok(m.areas.every(area=>area.count===0));
+ assert.ok(m.activity.every(row=>row.scoreText==='Needs review'));
+ assert.ok(m.recent.every(row=>row.result===null));
 });

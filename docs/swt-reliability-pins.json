@@ -1,0 +1,57 @@
+{
+  "previousRelease": "776700de",
+  "previousFiles": {
+    "public/speaking-mock-client.js": "a48b69571abd717a0c5e9c2b81afc870e1de7f2a302da9f2d89e80d976c3a530",
+    "tests/full-mock-unclear-audio.test.js": "0123eb8dc7006345e90009d90bebfbe975be927b9a396d4c0ba6a652916a0340"
+  },
+  "files": {
+    "server.js": "5cf30112c25f27bce76a42f5c1413b734883eff5337ac9ce2f1f0be5266c45d9",
+    "content/full-mock/scoring-lock.json": "f30e64fe59d1ad40bcd2098f28c6ea11f4838bbadab9bd329c5de9ef1a979899",
+    "full-mock/assessment.js": "19c0c1946e223a6c6019a9d662d0a8b528d441f2135b285449eb4c24d8bc5c47",
+    "writing-v12.js": "d7f2757fd1b298f71f099548ef4f1bb807ffc10e286a75564e89d9997a82f475",
+    "writing-lab.js": "abe39b6fe687839c54f01aba24856d36678884357c5df6cfea365ee758cb5ccb",
+    "swt-practice-history.js": "9c216cea6ed730378226e0c1bd4096c431eb99f7924e51741d02312a9a95df24",
+    "swt-practice-jobs.js": "2bc7fa0eb6953a1302637afdb952efe8e65e5fc1db88768e89c2c9350fa0f03f",
+    "public/swt-recovery.js": "6ab40772d33fb1c659e61404f976de81528bfbd1460db43c1716c94c92beb8da",
+    "public/swt-feedback.js": "fa8d97396a4d36059419379cd20db1bd199ae80a348eda7900fcf9084b6e525c",
+    "public/account-progress.js": "e73c87103b8df55f2bd6f6884c7330f695254bcbff805bd137485a25c1f0f05d",
+    "public/practice-writing-workspace.js": "93f8617f0f70564487c72fd35c7c95b322a602a90b3f2a3f8f9875d46b22ff1d",
+    "public/full-mock-client.js": "d0e300a7d2e238fe2b7e7df24fe6633e1ab2c6937e8562b0c1681a6653868e6f",
+    "full-mock/aggregation.js": "d06be42582ed86a2784f981f5a81e7050d471e296ca6fef264666b1ad6916ae8",
+    "full-mock/api.js": "409f155af8348ef4cea32abd3fc1a3e647722fe2ffcb3cbbe1357f59a5f280d3",
+    "public/student-progress.js": "073d557e229f4c8ac3b13b40fe3a7b1e5727842ce01d81875c8ad768ebf64eb5",
+    "public/full-mock-report.js": "bcb50b870b821dc8976be18e234a0791b64c5e6a05e77c1fffbd5521e2c57614",
+    "public/speaking-practice.js": "105d27e7fe6773d3ac3271ea1fdd1d5051977305b00bfbb0812568d684eb8f99",
+    "public/writing-lab-client.js": "ea942c28dcaeeecb430e48b8de15472c4f26d412d173147041040d95ddecb459",
+    "public/pte-estimate-display.js": "b2065537796f413bba8cd757127e0023d2b2a9c236c1953f700d11aeea3b0b62",
+    "public/practice-studio.js": "2d29072e567db9a55c4fd846f6a094a04313d4d672f96c50395b0f126eedf310",
+    "writing-lab-store.js": "1df6cfe15998885e2b4af137ade5a5107346967c5be4cd7cb629db00c790ec9f",
+    "writing-lab-recovery.js": "59feeb0bbc0ec79d9d6317f530721e19f01cf1524d7d82f0f378a2938f46628a",
+    "writing-lab-scoring.js": "4cf6b77c07236588ccfea27e4e7c1a22941eb6a3268c40732ac88fae9be941b6",
+    "reading-mock-swt-recovery.js": "33adf25b65add28ada557131b0ef9d69c36bfdad633a55ee8fb169cabdd8883f",
+    "speaking-mock.js": "036fb87b7f24b84b5486fc65238728f80f19ac7301b0a1f5813c6df8de721659"
+  },
+  "writingFunctions": {
+    "requestSwtGrade": "502edcb9d40938d988e7de11eeb39a7f982e0dbdcda523bf79a4026312e88a47",
+    "scoreSummary": "01e8598d7e88898eb40fc6fa977b8921a9d09eadbf4d0d9b4742aed24e813d57",
+    "saveAttempt": "24228fac4599945ffc60951f4ffb3707f3a17c3615775e8624ce61e1caeeb64a",
+    "showResults": "da502b0212a55dfb3ef46721ead9155e94da9cfab71eeb92c7fd3edcf480a223",
+    "resultsView": "cb43c349ad2b12b383198e0a579236fc47ddae8fb02b3a7ae568bd39cb570a7b"
+  },
+  "speakingFunctions": {
+    "loadReviewPrompt": "8bc14208f3da3af7a4dccc739dcb6c728958825d837a31462e2b1c033a544b10",
+    "savedDelivery": "156ead605098a75396937d2675ebf2bf1f8b3f7a79584ca4f01eeb9f1484cf32",
+    "feedback": "862bf5028f208e646714a73fe0c69d69c9c1f66c3f41658ef67c87b8ebab5567"
+  },
+  "labFunctions": {
+    "practiceHistoryScore": "230976cf119ab0ba11017b4145748d41a43e262f4d9d2ff2fa42daf268a7c5a0",
+    "hub": "8e00d5ec51243988af3d2c4c17cfeac5ede1584eafb813e5932a542251033fc8",
+    "renderPracticeResults": "5ff1e50259408d6ae56eb1c743670f0c28295ff8544c05879c3bbb77dc4f96a7",
+    "paintResults": "9f0ad6a368b8e93cabb8fa91abcc333d54c85acf95a6633f7c776fe9dd8a2e47",
+    "watchPracticeAssessment": "e9e2661ae8a4b5631e622e7f45d334ff4b3641b1128fc2d538377ce2d902f4a9",
+    "sstReviewCard": "48864cae3e7c8fb0749bff062c357e4b55ba046c73a1f0d385768c141ccc5754",
+    "reviewBody": "509e76bf22f0d9a0fac795bbf53a8260aa4857bc7adebe2997846028a4ab90e6",
+    "mockReviewCard": "83b6e02a440bb05db2edfc64c7c17b9f4394e47545cde75ebbdfcf04785ac877",
+    "reviewCard": "c8b28b90a3662995f9eaf272fbf76f471f63ce56df3d85b27066b967d5d4c146"
+  }
+}

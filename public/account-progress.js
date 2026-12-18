@@ -47,15 +47,84 @@
     }
     return [...records.values()].sort((x, y) => time(clock(y)) - time(clock(x)) || key(x).localeCompare(key(y)));
   }
+  // This is the same eligibility check used for the saved practice average.
+  // A valid zero is still a confirmed result.
+  function confirmedSwt(item) {
+    return item?.practiceStandard?.status !== 'review' && !item?.score_provisional &&
+      !item?.ai_feedback_degraded && Number.isFinite(item?.overall_score) &&
+      item.overall_score >= 0 && item.overall_score <= 90;
+  }
+  const submitted = item => time(item?.assessmentSubmittedAt) || time(item?.__timestamp ?? item?.timestamp);
+  const receipt = item => String(item.timestamp) + '|' + (item.text || '');
+  function preferredSwt(a, b, at, bt) {
+    if (confirmedSwt(a) !== confirmedSwt(b)) return copy(confirmedSwt(a) ? a : b);
+    return newer(a, b, at, bt);
+  }
+  function swtHistory(a, b) {
+    const records = new Map(), ids = new Map();
+    const all = [...list(a), ...list(b)].filter(item => item && typeof item === 'object');
+    // Older clients echo only the receipt timestamp and response text.
+    for (const item of all) if (item.assessmentId) ids.set(receipt(item), item.assessmentId);
+    for (const item of all) {
+      const id = item.assessmentId || ids.get(receipt(item));
+      const key = id ? 'id:' + id : 'receipt:' + receipt(item);
+      const prior = records.get(key);
+      const attempt = preferredSwt(prior, item, submitted(prior), submitted(item));
+      if (id) {
+        attempt.assessmentId = id;
+        // Keep the job's original clock when an older browser echoes the
+        // receipt without its submission metadata.
+        const clock = attempt.assessmentSubmittedAt || prior?.assessmentSubmittedAt || item.assessmentSubmittedAt;
+        if (clock) attempt.assessmentSubmittedAt = clock;
+      }
+      records.set(key, attempt);
+    }
+    const sorted = [...records.entries()].sort(([x, left], [y, right]) =>
+      submitted(right) - submitted(left) || x.localeCompare(y)).map(([, value]) => value);
+    if (sorted.length <= 10) return sorted;
+    // An unsuccessful retry must never evict an estimate from the average.
+    // Reserve one extra slot only if all ten places are occupied by scored work.
+    const retained = new Set(sorted.filter(confirmedSwt).slice(0, 10));
+    const review = sorted.find(item => item.practiceStandard?.status === 'review');
+    const pending = review || sorted.find(item => !confirmedSwt(item));
+    if (pending) retained.add(pending);
+    for (const item of sorted) if (retained.size < 10) retained.add(item);
+    return sorted.filter(item => retained.has(item));
+  }
+  function swtScore(item) {
+    const { text, timestamp, spellData, ...data } = item;
+    return { ...data, __text:text, __timestamp:timestamp, __spellData:spellData || data.spelling_details || null };
+  }
+  function scorePointer(a, b, history, at, bt) {
+    const score = preferredSwt(a, b, at, bt);
+    // A legacy client may have already replaced its pointer with a review.
+    const confirmed = history?.find(confirmedSwt);
+    if (confirmed && (!confirmedSwt(score) || (submitted(score) && submitted(confirmed) > submitted(score)))) {
+      return swtScore(confirmed);
+    }
+    return score;
+  }
+  function mergeSwtAttempt(current, item) {
+    const prior = list(current.history);
+    const history = swtHistory(prior, [item]);
+    const score = scorePointer(current.score, swtScore(item), history,
+      submitted(current.score) || submitted(prior[0]), submitted(item));
+    const draft = current.summary;
+    const isDraft = draft && !prior.some(a => a?.timestamp === draft.timestamp && a?.text === draft.text);
+    const protectDraft = isDraft && String(draft.text || '').trim() !== String(item.text || '').trim();
+    const summary = protectDraft || submitted(draft) > submitted(item) ? draft :
+      {text:item.text, timestamp:item.timestamp, score:confirmedSwt(item) ? item.overall_score : null};
+    return {summary, score, history};
+  }
   function mergeSwt(a = {}, b = {}) {
     const history = Object.fromEntries(keys(a.history, b.history).map(pid => [pid,
-      mergeAttempts(a.history?.[pid], b.history?.[pid], x => x.timestamp + '|' + (x.text || ''), x => x?.timestamp).slice(0, 10)]));
-    const scoreTime = (profile, pid) => profile.scores?.[pid]?.__timestamp || profile.history?.[pid]?.[0]?.timestamp || 0;
+      swtHistory(a.history?.[pid], b.history?.[pid])]));
+    const scoreTime = (profile, pid) => submitted(profile.scores?.[pid]) || submitted(profile.history?.[pid]?.[0]);
     return {
       attempted: [...new Set([...list(a.attempted), ...list(b.attempted)])], history,
       summaries: timedMap(a.summaries, b.summaries, x => x?.timestamp),
       scores: Object.fromEntries(keys(a.scores, b.scores).map(pid => [pid,
-        newer(a.scores?.[pid], b.scores?.[pid], scoreTime(a, pid), scoreTime(b, pid))])),
+        scorePointer(a.scores?.[pid], b.scores?.[pid], history[pid], scoreTime(a, pid), scoreTime(b, pid))])),
       scratch: timedMap(a.scratch, b.scratch, x => x?.updatedAt)
     };
   }
@@ -281,6 +350,6 @@
       vocabProgress: mergeVocab(a.vocabProgress, b.vocabProgress), essayDraft: mergeDraft(a.essayDraft, b.essayDraft),
       readingProgress: packReading(mergeReading(a.readingProgress, b.readingProgress)) };
   }
-  return { equal, time, mergeSwt, stampLibrary, mergeLibrary, stampVocab, mergeVocab, mergeDraft,
+  return { equal, time, mergeSwt, mergeSwtAttempt, confirmedSwt, stampLibrary, mergeLibrary, stampVocab, mergeVocab, mergeDraft,
     validSession, packReading, unpackReading, stampReading, mergeSession, mergeReading, mergeProgress, progressDelta };
 });

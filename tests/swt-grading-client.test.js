@@ -129,13 +129,14 @@ test('SWT recovery cannot carry an outgoing response into a new account session'
   assert.equal(h.saved.length, 0); assert.equal(h.results.length, 0); assert.equal(h.notices.length, 0);
 });
 
-test('Normal submission keeps waiting for the reviewed result without scheduling a browser cutoff', async () => {
+test('Normal submission arms a watchdog and clears it after a reviewed result', async () => {
   const h = harness();
   let timers = 0;
-  h.ctx.setTimeout = () => { timers++; throw Error('Unexpected assessment cutoff'); };
+  h.ctx.setTimeout = (_,ms) => { timers++;assert.equal(ms,135000);return 45; };
+  h.ctx.clearTimeout = id=>{assert.equal(id,45);timers--;};
   const pending = h.ctx.scoreSummary();
   await Promise.resolve();
-  assert.equal(timers, 0);
+  assert.equal(timers, 1);
   assert.equal(h.ctx.swtGradingPending, true);
   assert.equal(h.button.disabled, true);
   assert.equal(h.results.length, 0);
@@ -143,6 +144,7 @@ test('Normal submission keeps waiting for the reviewed result without scheduling
   await pending;
   assert.equal(h.results.length, 1);
   assert.equal(h.ctx.swtGradingPending, false);
+  assert.equal(timers,0);
 });
 
 test('Late SWT results stay with their original passage and cannot appear under another account', async () => {
@@ -172,7 +174,7 @@ test('A completed SWT result still syncs to the account when device backup is un
 });
 
 test('SWT attempt saving waits for a recovery receipt and reports an unavailable backup',async()=>{
- const data={},ctx={attempted:new Set(),getPteStorageKey:s=>s,queueSync(){},LocalStore:{get:k=>data[k],set:(k,v)=>{data[k]=v;return false;}}};
+ const data={},ctx={AccountProgress:require('../public/account-progress'),attempted:new Set(),getPteStorageKey:s=>s,queueSync(){},LocalStore:{get:k=>data[k],set:(k,v)=>{data[k]=v;return false;}}};
  let finish;ctx.practiceStorage={flush:()=>new Promise(resolve=>finish=resolve)};vm.createContext(ctx);vm.runInContext(fn('saveAttempt'),ctx);
  const pending=ctx.saveAttempt(1,summary,result(),null);finish(false);await assert.rejects(pending,/backup could not be confirmed/);
  assert.equal(data.history[1][0].text,summary);assert.equal(data.scores[1].overall_score,90);
@@ -194,7 +196,7 @@ test('Retry assessment resubmits the displayed response while preserving an edit
 
 test('Saving a completed attempt does not overwrite a newer draft for that passage', async () => {
   const store = { summaries: { 1: { text: 'A newer draft' } } };
-  const ctx = { attempted: new Set(), getPteStorageKey: suffix => suffix, queueSync() {},
+  const ctx = { AccountProgress: require('../public/account-progress'), attempted: new Set(), getPteStorageKey: suffix => suffix, queueSync() {},
     LocalStore: { get: key => store[key], set: (key, value) => { store[key] = value; } } };
   vm.createContext(ctx); vm.runInContext(fn('saveAttempt'), ctx);
   await ctx.saveAttempt(1, summary, result(), null);
@@ -230,7 +232,7 @@ test('SWT follows a receipt without reposting or creating a second browser save'
   const h=harness(), id='94aaeb62-6533-4bf3-9add-7ccc9c229a3c';
   h.ctx.crypto={randomUUID:()=>id};
   h.ctx.GradingRequest=require('../public/grading-request');
-  h.ctx.setTimeout=fn=>setImmediate(fn);
+  h.ctx.setTimeout=(fn,ms)=>ms===3000 ? setImmediate(fn) : setTimeout(fn,ms);
   let refreshed=0;
   h.ctx.refreshPracticeHistory=async()=>{refreshed++;};
   const pending=h.ctx.scoreSummary();
@@ -269,4 +271,43 @@ test('Admin view skips expiry polling while ordinary sessions still check',async
   ctx.sessionToken='ordinary';
   await ctx.checkPortalExpiry();
   assert.equal(calls,1);
+});
+
+test('A stalled foreground request releases the editor without creating another attempt',async()=>{
+  const h=harness();
+  let expire;
+  h.ctx.setTimeout=fn=>{expire=fn;return 1;};
+  h.ctx.clearTimeout=()=>{};
+  const pending=h.ctx.scoreSummary();
+  expire();
+  await pending;
+  assert.equal(h.button.disabled,false);
+  assert.equal(h.ctx.swtGradingPending,false);
+  assert.equal(h.requests.length,1);
+  assert.equal(h.requests[0].options.signal.aborted,true);
+  assert.equal(h.saved.length,0);
+  assert.equal(h.input.value,summary);
+});
+
+test('A held response stays discoverable without submitting the edited draft or replaying the grade',async()=>{
+  const h=harness(), id='bacb207d-03b4-475e-a6cd-fcf6ca8b53f9';
+  h.ctx.GradingRequest=require('../public/grading-request');
+  let received,accepted;
+  h.ctx.SwtRecovery={note:(payload,row)=>{received=[payload,row];},refresh:async()=>true};
+  h.ctx.PracticeWritingWorkspace={swtDeadlineReached:()=>false,swtViewGeneration:()=>0,swtAccepted:(...a)=>{accepted=a;}};
+  h.input.value='A different and newer draft.';
+  const pending=h.ctx.scoreSummary({passageId:1,text:summary,retryId:id});
+  const body=JSON.parse(h.requests[0].options.body);
+  assert.equal(body.swtRecovery,true);
+  assert.equal(body.retryId,id);
+  assert.equal(body.text,summary);
+  h.requests[0].reply({assessmentId:id,status:'held',retryable:true,preview:{estimate90:63}},422);
+  await pending;
+  assert.match(h.notices[0],/Provisional practice score 63\/90/);
+  assert.equal(received[1].status,'held');
+  assert.deepEqual(accepted,[1,summary]);
+  assert.equal(h.input.value,'A different and newer draft.');
+  assert.equal(h.saved.length,0);
+  assert.equal(h.requests.length,1);
+  assert.equal(h.button.disabled,false);
 });

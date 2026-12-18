@@ -286,3 +286,42 @@ test('3D uses native content once in both mock reports and skips incomplete cali
   assert.equal(report.summarize(a).azure.overallScore,80);
   assert.equal(offset(),0);
 });
+
+test('Speaking history loads interim marks exactly like detail only for overdue unpublished attempts',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-history-')),app=require('express')();
+  const now=700000,owner='alice';
+  const service=require('../speaking-mock').installSpeakingMock(app,{directory,now:()=>now,
+    verifyToken:token=>token===owner?owner:null,getAccount:async()=>({}),callModel:assert.fail,assessAzure:assert.fail});
+  const server=app.listen(0,'127.0.0.1');await require('node:events').once(server,'listening');
+  t.after(async()=>{server.closeAllConnections();server.close();await service.stop();await fs.rm(directory,{recursive:true,force:true});});
+  const pending=attempt(),done=attempt(),held=attempt(),fresh=attempt();
+  for(const a of [pending,done,held,fresh]){
+    a.finishedAt=a===fresh?now-1:1000;
+    if(a!==done)for(const response of a.responses)delete response.azure;
+    if(a===held)a.instructorReview={version:require('../mock-result-review').VERSION,status:'pending'};
+    await service.store.update(owner,a.id,()=>a);
+  }
+  const reads=[];
+  service.progressive.hydrate=async(uid,a)=>{
+    reads.push([uid,a.id]);
+    for(const r of a.responses)r.azure=delivery(4);
+    return a;
+  };
+  const get=async(route='')=>{
+    const res=await fetch('http://127.0.0.1:'+server.address().port+'/api/speaking-mocks/attempts'+route,{headers:{'x-session-token':owner}});
+    assert.equal(res.status,200);return res.json();
+  };
+  const history=await get(),row=a=>history.find(item=>item.id===a.id);
+  assert.deepEqual(reads,[[owner,pending.id]]);
+  assert.equal(row(held).resultStatus.status,'awaiting-instructor');
+  assert.equal(row(held).speakingReport,null);
+  assert.equal(row(done).resultsReady,true);
+  assert.equal(row(fresh).resultsReady,false);
+  const detail=await get('/'+pending.id),status=await get('/'+pending.id+'/status');
+  assert.equal(status.status,'provisional');assert.equal(row(pending).resultStatus.status,status.status);
+  assert.equal(row(pending).resultsReady,false);
+  assert.deepEqual(row(pending).speakingReport,detail.speakingReport);
+  assert.equal(detail.speakingReport.azure.overallScore,80);
+  assert(!JSON.stringify(history).includes('PRIVATE_AUDIO'));
+  assert.deepEqual(await service.store.get(owner,pending.id),pending);
+});

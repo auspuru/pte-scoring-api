@@ -120,10 +120,28 @@
     else if (content <= 2) headline = 'Incomplete summary — key ideas or connections missing';
     else if (content < 4) headline = 'Mostly complete — strengthen the missing connection';
     return { headline, score: feedback.provisional ? null : estimate, max: 90,
-      label: 'PTE estimate', raw, estimate,
-      secondary: data.practiceStandard?.status === 'review' ? 'Practice estimate unavailable — check your task feedback.' : feedback.provisional ? 'Assessment incomplete — submit again for a confirmed result.'
-        : feedback.degraded && data.mode === 'local' ? 'Local practice estimate; AI-only semantic annotations were unavailable.'
-        : 'Practice estimate, not an official PTE score.' };
+      label: 'Practice score', raw, estimate,
+      secondary: data.practiceStandard?.status === 'review' ? 'See the task feedback for your marks.' : feedback.provisional ? 'Assessment incomplete — submit again for a confirmed result.'
+        : feedback.degraded && data.mode === 'local' ? 'Local practice score. Detailed feedback is unavailable.'
+        : 'For practice only. Pearson provides official PTE scores.' };
   }
-  return { build, presentation, deductionsOnly };
+  // For older saved practice records, use the same content-capped
+  // conversion as the original raw diagnostic. Never infer missing traits.
+  function practiceEstimate(data) {
+    const traits=data?.trait_scores || {};
+    if (data.form_gate_triggered || (data.max_raw_score!=null && data.max_raw_score!==9)) return null;
+    const limits={content:4,form:1,grammar:2,vocabulary:2};
+    if (!Object.entries(limits).every(([key,max])=>Number.isFinite(traits[key]) &&
+      traits[key]>=0 && traits[key]<=max && (traits[key+'_max']==null || traits[key+'_max']===max))) return null;
+    if (!Number.isInteger(traits.content) || !Number.isInteger(traits.form)) return null;
+    const total=Object.keys(limits).reduce((sum,key)=>sum+traits[key],0);
+    const raw=data.raw_score ?? total;
+    if (!Number.isFinite(raw) || raw<0 || raw>9 || Math.abs(total-raw)>1e-8) return null;
+    if ((traits.form===0 || traits.content===0) && raw>0) return null;
+    const cap=[10,38,65,79,90][traits.content];
+    if (Number.isInteger(data.practice_estimate_90) && data.practice_estimate_90>=1 && data.practice_estimate_90<=cap)
+      return data.practice_estimate_90;
+    return Math.min(cap,data.content_details?.cohesion==='weak'?79:90,Math.round(10+raw/9*80));
+  }
+  return { build, presentation, deductionsOnly, practiceEstimate };
 });

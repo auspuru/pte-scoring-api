@@ -198,15 +198,24 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
       if(pool)return(await pool.query(`SELECT username,data FROM writing_lab_attempts WHERE id::text>$1 AND (
         (data->>'kind'='mock' AND data->>'status' IN ('active','submitted')
           AND (CASE WHEN jsonb_typeof(data->'startedAt')='number' THEN (data->>'startedAt')::numeric ELSE 0 END >= $3
+            OR data->>'status'='submitted' AND data->'writingV12Claim' @> '{"replaceOnExpiry":true}'
             OR data->>'status'='submitted' AND EXISTS (
               SELECT 1 FROM jsonb_array_elements(data->'questions') WITH ORDINALITY AS q(question,position)
               LEFT JOIN LATERAL (SELECT data->'results'->((q.position-1)::int) AS result) r ON true
               WHERE jsonb_typeof(r.result) IS DISTINCT FROM 'object'
                 OR r.result @> '{"score_provisional":true}' OR r.result @> '{"needs_semantic_review":true}'
                 OR jsonb_typeof(r.result->'total') IS DISTINCT FROM 'number'
+                OR (data->'assessmentRecovery'->((q.position-1)::text)->>'status') IN ('calling','retry_wait')
             )))
         OR (data->>'kind'='reading-swt' AND (
           jsonb_typeof(data->'results'->0) IS DISTINCT FROM 'object'
+          OR data->'assessmentRecovery'->'0'->>'status' IN ('calling','retry_wait')
+          OR (CASE WHEN jsonb_typeof(data->'startedAt')='number' THEN (data->>'startedAt')::numeric ELSE 0 END >= $3 AND
+            (jsonb_typeof(data->'results'->0->'total') IS DISTINCT FROM 'number'
+              OR jsonb_typeof(data->'results'->0->'maximum') IS DISTINCT FROM 'number'
+              OR data->'results'->0->'total' < '0'::jsonb
+              OR data->'results'->0->'total' > data->'results'->0->'maximum'
+              OR data->'results'->0->'maximum' <> to_jsonb($4::int)))
           OR data->'results'->0 @> '{"score_provisional":true}'
           OR data->'results'->0 @> '{"needs_semantic_review":true}'
         ))
@@ -217,7 +226,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
           OR data->'results'->0 @> '{"sstCoveragePending":true}'
         ) AND (NOT (data ? 'practiceFeedback')
           OR COALESCE(data->'assessmentRecovery'->'0'->>'status','') NOT IN ('held','exhausted')))
-      ) ORDER BY id LIMIT $2`,[cursor,limit,since])).rows;
+      ) ORDER BY id LIMIT $2`,[cursor,limit,since,require('./public/writing-lab-report').maximumFor({type:'swt'})])).rows;
       const rows=[];for(const dir of await fs.readdir(directory,{withFileTypes:true})){if(!dir.isDirectory())continue;let uid;try{uid=await fs.readFile(path.join(directory,dir.name,'owner'),'utf8');}catch(e){if(e.code==='ENOENT')continue;throw e;}if(createHash('sha256').update(uid).digest('hex')!==dir.name)continue;for(const name of await fs.readdir(path.join(directory,dir.name))){if(!name.endsWith('.json')||name.slice(0,-5)<=cursor)continue;const a=JSON.parse(await fs.readFile(path.join(directory,dir.name,name),'utf8'));const result=a.results?.[0];
         const recoverableMock=a.kind==='mock'&&['active','submitted'].includes(a.status);
         const pendingSst=a.kind==='sst'&&a.status==='submitted'
@@ -227,7 +236,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
           const score=a.results?.[i];
           return !score || require('./public/writing-lab-report').needsReview(score,q);
         });
-        if((recoverableMock&&Number(a.startedAt||0)>=since)||unfinishedMock||a.kind==='reading-swt'&&(!result||require('./public/writing-lab-report').needsReview(result,a.questions[0]))||pendingSst)rows.push({username:uid,data:a});}}
+        if((recoverableMock&&(Number(a.startedAt||0)>=since||a.writingV12Claim?.replaceOnExpiry===true))||unfinishedMock||a.kind==='reading-swt'&&(!result||require('./public/writing-lab-report').needsReview(result,a.questions[0]))||pendingSst)rows.push({username:uid,data:a});}}
       return rows.sort((a,b)=>a.data.id.localeCompare(b.data.id)).slice(0,limit);
     }
     if(table!=='speaking_mock_attempts')return[];

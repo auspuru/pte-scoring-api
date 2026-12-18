@@ -2,6 +2,8 @@
 const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELAYS,MAX_BACKGROUND_RECOVERY_ROUNDS,retryState}=require('./mock-recovery-policy');
 const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a.completed[i]});
 const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
+const supportsReplacement = (a,index) => persistent(a) && (['swt','sst','essay','wfd'].includes(a.questions[index]?.type)
+  || require('./listening-scoring').TYPES.has(a.questions[index]?.type));
 const leaseMs = (a,index) => ({essay:660000,swt:960000,sst:600000}[a.questions[index]?.type] ?? 180000);
 const ESSAY_BUDGET_VERSION = '2026-12-07.2';
 const ESSAY_COVERAGE_RETRY_VERSION = '2026-12-07.1';
@@ -9,11 +11,13 @@ const ESSAY_COVERAGE_RETRY_VERSION = '2026-12-07.1';
 const legacyAttempt = 'a4dc02daadaf83fa545e75ef31c2dde47796d13c93185be83f957d32565c7b01';
 function canReplaceLease(a,index,at) {
   const old=a.assessmentRecovery?.[index];
-  return !!old && a.kind==='mock' && a.status==='submitted' && !!a.completed[index]
-    && a.results[index]==null && !!old.lease && Number.isFinite(old.expiresAt) && old.expiresAt<=at
+  return !!old && !old.dispatched && supportsReplacement(a,index) && a.status==='submitted' && !!a.completed[index]
+    && (a.results[index]==null || old.reviewHash && old.reviewHash===hash(a.results[index])
+      && require('./public/writing-lab-report').needsReview(a.results[index],a.questions[index]))
+    && !!old.lease && Number.isFinite(old.expiresAt) && old.expiresAt<=at
     && (old.status==='calling' || (old.status==='held' && old.uncertain===true && old.code==='uncertain_provider_outcome'))
     && !old.replacedLease && old.attempts<MAX_BACKGROUND_RECOVERY_ROUNDS
-    && (old.replaceOnExpiry===true || (index===1 && a.questions[index]?.type==='swt' && hash(a.id)===legacyAttempt))
+    && (old.replaceOnExpiry===true || (a.kind==='mock' && index===1 && a.questions[index]?.type==='swt' && hash(a.id)===legacyAttempt))
     && old.fingerprint===input(a,index);
 }
 function canRearmEssay(a,index) {
@@ -33,14 +37,26 @@ function assessmentRetry(a,error,attempts,at,receipt){
   return {...state,status:'retry_wait',nextAt:at+DELAYS.at(-1)};
 }
 const unavailable=()=>Object.assign(Error('This saved response is awaiting background assessment.'),{status:503,retryable:false});
+// Repeat only a fenced persistence operation. The provider has already returned.
+// A lost commit acknowledgement can be replayed with the same token safely.
+async function persistResult(write) {
+  for (const delay of [0,100,500,2000]) {
+    if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+    try { return await write(); }
+    catch (error) {
+      if (delay===2000 || error.retryable===false || error.status<500) throw error;
+    }
+  }
+}
 function createRecovery({store,now=Date.now,isConfirmed}) {
-  async function claim(uid,id,index){
+  async function claim(uid,id,index,expectedInput){
     const lease=randomUUID();let receipt;
     await store.update(uid,id,a=>{
       receipt=undefined;
       if(!a||!a.completed[index])throw unavailable();
       if(isConfirmed(a,index))return a;
       a.assessmentRecovery||={};const prior=a.assessmentRecovery[index],fingerprint=input(a,index);
+      if(expectedInput && expectedInput!==fingerprint)throw unavailable();
       const replacing=canReplaceLease(a,index,now());
       if(prior?.fingerprint===fingerprint && !replacing && !canRearmEssay(a,index)){
         if(prior.status==='calling'){
@@ -55,8 +71,10 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
       }
       receipt={lease,fingerprint,attempts:prior?.fingerprint===fingerprint?(prior.attempts||0)+1:1};
       if(replacing) receipt.replacedLease=prior.lease;
-      else if(a.kind==='mock' && !prior?.replacedLease && ['swt','sst','essay'].includes(a.questions[index]?.type))
+      else if(supportsReplacement(a,index) && !prior?.replacedLease){
         receipt.replaceOnExpiry=true;
+        if(a.results[index]!=null)receipt.reviewHash=hash(a.results[index]);
+      }
       if (a.questions[index]?.type === 'essay') {
         receipt.essayBudgetVersion = ESSAY_BUDGET_VERSION;
         receipt.essayCoverageRetryVersion = ESSAY_COVERAGE_RETRY_VERSION;
@@ -65,14 +83,26 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
     });
     return receipt;
   }
+  async function dispatchReading(uid,id,index,receipt){
+    await persistResult(()=>store.update(uid,id,a=>{
+      const claim=a?.assessmentRecovery?.[index];
+      if(claim?.lease!==receipt.lease || a.kind!=='reading-swt' || claim.status!=='calling' ||
+         input(a,index)!==receipt.fingerprint || isConfirmed(a,index))throw unavailable();
+      claim.dispatched=true;
+      claim.replaceOnExpiry=false;
+      return a;
+    }));
+  }
   async function save(uid,id,index,receipt,result){
-    return store.update(uid,id,a=>{
+    return persistResult(()=>store.update(uid,id,a=>{
       const state=a?.assessmentRecovery?.[index];
       if(state?.lease!==receipt.lease||input(a,index)!==receipt.fingerprint)throw unavailable();
-      if(!isConfirmed(a,index))a.results[index]=result;
+      if(isConfirmed(a,index))return a;
+      if(state.status==='retry_wait'||state.status==='held'&&state.code==='validation')return a;
+      a.results[index]=result;
       a.assessmentRecovery[index]=isConfirmed(a,index)?{...receipt,status:'complete',completedAt:now()}:{...receipt,...assessmentRetry(a,{code:'validation'},receipt.attempts,now(),receipt)};
       return a;
-    });
+    }));
   }
   async function fail(uid,id,index,receipt,error){
     if(!receipt)return;
@@ -85,6 +115,6 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
       return a;
     });
   }
-  return{claim,save,fail};
+  return{claim,dispatchReading,save,fail};
 }
-module.exports={canReplaceLease,createRecovery,input,persistent,canRearmEssay,ESSAY_BUDGET_VERSION};
+module.exports={persistResult,canReplaceLease,createRecovery,input,persistent,canRearmEssay,ESSAY_BUDGET_VERSION};

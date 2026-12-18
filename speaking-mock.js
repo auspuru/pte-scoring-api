@@ -360,7 +360,17 @@ function installSpeakingMock(app,{pool,directory,verifyToken,getAccount,callMode
     catch{res.status(503).json({error:'Your account could not be checked. Please retry.'});}
   });
   const limiter=require('express-rate-limit')({windowMs:600000,max:240,keyGenerator:req=>req.mockUser,standardHeaders:true,legacyHeaders:false,message:{error:'Please wait before starting another speaking-mock action.'}});
-  router.get('/attempts',wrap(async(req,res)=>res.json((await store.list(req.mockUser,{omitMockAudio:true})).map(a=>{const value=view(a);return{id:a.id,paperId:a.paperId,title:a.title,status:value.status,index:a.index,startedAt:a.startedAt,grading:value.grading,resultsReady:value.resultsReady,resultStatus:value.resultStatus,speakingReport:value.speakingReport,overall:value.overall,overallAzure:value.overallAzure,combinedOverall:value.combinedOverall,completedCount:a.completedCount||0,questionCount:a.questionCount,continuationPlan:value.continuationPlan,pause:value.pause,...(a.practiceSet?{practiceSet:a.practiceSet}:{})};}))));
+  router.get('/attempts',wrap(async(req,res)=>{
+    const rows=[];
+    for(const a of await store.list(req.mockUser,{omitMockAudio:true})){
+      // Use the same verified, read-only interim marks as detail and status.
+      // Complete, held and not-yet-due attempts never load the job ledger.
+      const available=await availableResults(req.mockUser,a);
+      const value=view(available.attempt,available.report);
+      rows.push({id:a.id,paperId:a.paperId,title:a.title,status:value.status,index:a.index,startedAt:a.startedAt,grading:value.grading,resultsReady:value.resultsReady,resultStatus:value.resultStatus,speakingReport:value.speakingReport,overall:value.overall,overallAzure:value.overallAzure,combinedOverall:value.combinedOverall,completedCount:a.completedCount||0,questionCount:a.questionCount,continuationPlan:value.continuationPlan,pause:value.pause,...(a.practiceSet?{practiceSet:a.practiceSet}:{})});
+    }
+    res.json(rows);
+  }));
   router.post('/attempts',limiter,wrap(async(req,res)=>{
     const config=Object.hasOwn(req.body||{},'practiceSet')?randomPractice.options(req.body.practiceSet):null;
     if(config&&(config.type==='wfd'||req.body.paperId||req.body.questions||req.body.questionIds))throw fail('Choose one speaking task and a question count.');

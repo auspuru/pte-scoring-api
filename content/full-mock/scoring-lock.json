@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baseCommit": "776700dead97454be592e9486fabe3905f521a84",
   "checkedAt": "2026-12-18",
-  "scope": "Standalone SWT practice recovery. Full Mock scoring, rubrics and saved results unchanged.",
+  "scope": "Practice and mock recovery, skill visibility and wording. Existing scoring rules, rubrics and saved results retained.",
   "snapshot": {
     "schemaVersion": 1,
     "blueprintVersion": "full-mock-blueprint-2026-10-28.1",
@@ -124,11 +124,11 @@
         "version": "full-mock-adapters-2026-10-29.2"
       },
       "full-mock/aggregation.js": {
-        "sha256": "79d88ad1fbb935ea769a2e8c175749013314ea20c1e0234e69729ff51d519d62",
+        "sha256": "d06be42582ed86a2784f981f5a81e7050d471e296ca6fef264666b1ad6916ae8",
         "version": "full-mock-aggregation-2026-10-29.1"
       },
       "full-mock/api.js": {
-        "sha256": "ededf6175ea8eb2b0129a384b7431d3699140f309c9027262a19b1e35cc6ddfd",
+        "sha256": "409f155af8348ef4cea32abd3fc1a3e647722fe2ffcb3cbbe1357f59a5f280d3",
         "version": null
       },
       "full-mock/asq-scoring.js": {
@@ -136,7 +136,7 @@
         "version": "full-mock-asq-2026-10-28.1"
       },
       "full-mock/assessment.js": {
-        "sha256": "63e8f5cbf072fe1411c86276d5fd2dde706fdacbcc72b9f16db8c46e7dfca7cf",
+        "sha256": "19c0c1946e223a6c6019a9d662d0a8b528d441f2135b285449eb4c24d8bc5c47",
         "version": "full-mock-assessment-2026-10-29.1"
       },
       "full-mock/audit.js": {
@@ -256,7 +256,7 @@
         "version": null
       },
       "server.js": {
-        "sha256": "beba8a15aea56292259d05c3897de4b4a951bcf58643343647f52e062ec1352a",
+        "sha256": "5cf30112c25f27bce76a42f5c1413b734883eff5337ac9ce2f1f0be5266c45d9",
         "version": null
       },
       "situation-content-policy-developed.js": {
@@ -360,7 +360,7 @@
         "version": "20.3.19"
       },
       "writing-lab-scoring.js": {
-        "sha256": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
+        "sha256": "4cf6b77c07236588ccfea27e4e7c1a22941eb6a3268c40732ac88fae9be941b6",
         "version": "exam-practice-2026-12-01.1"
       }
     }

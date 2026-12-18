@@ -56,7 +56,7 @@ test('Provisional assessments do not present full marks or language corrections 
   assert.equal(result.priorities[0].title, 'Request a complete assessment');
   assert.equal(result.optional.length, 0);
   const display = require('../public/swt-feedback').presentation(data);
-  assert.equal(display.label, 'PTE estimate');
+  assert.equal(display.label, 'Practice score');
   assert.equal(display.max, 90);
   assert.equal(display.score, null);
 });
@@ -96,10 +96,10 @@ test('Saved one-line answer cannot display its stale high band or inflated total
   assert.equal(result.headline, 'Incomplete summary — limited content');
   assert.equal(result.score, 38);
   assert.equal(result.max, 90);
-  assert.equal(result.label, 'PTE estimate');
+  assert.equal(result.label, 'Practice score');
   assert.equal(result.estimate, 38);
   assert(!result.secondary.includes('Trait total'));
-  assert.match(result.secondary, /not an official PTE score/);
+  assert.match(result.secondary, /For practice only.*official PTE scores/);
   assert(!result.headline.includes('Band'));
 });
 test('All incomplete content levels remain distinct from complete summaries despite perfect language', () => {
@@ -139,7 +139,7 @@ test('A saved Content 4 without semantic eligibility is reviewed instead of labe
   delete data.content_details.summary_assessment.conclusion_status;
   const result = require('../public/swt-feedback').presentation(data);
   assert.equal(result.headline, 'Review the missing content or connection');
-  assert.equal(result.label, 'PTE estimate');
+  assert.equal(result.label, 'Practice score');
   assert.equal(result.max, 90);
 });
 
@@ -240,4 +240,13 @@ test('Detailed SWT form and language panels do not confuse awarded zeros with di
   assert.doesNotMatch(targets.traitBreakdown.innerHTML, /point[s]? to gain/);
   assert(!targets.traitBreakdown.innerHTML.includes('Form requirement not met'));
   assert(!targets.traitBreakdown.innerHTML.includes('Review the grammar affecting meaning'));
+});
+
+test('Practice score uses consistent saved marks and never exceeds the native Content cap',()=>{
+  const {practiceEstimate}=require('../public/swt-feedback');
+  const saved={raw_score:6,trait_scores:{content:2,form:1,grammar:1,vocabulary:2},practice_estimate_90:90};
+  assert.equal(practiceEstimate(saved),63);
+  assert.equal(practiceEstimate({...saved,raw_score:4,practice_estimate_90:62}),null);
+  assert.equal(practiceEstimate({...saved,trait_scores:{...saved.trait_scores,content_max:0}}),null);
+  assert.equal(practiceEstimate({...saved,raw_score:0,trait_scores:{form:0,content:0,grammar:0,vocabulary:0}}),10);
 });

@@ -27,7 +27,7 @@ test('SWT practice preserves independent, evidenced estimates and historical dis
   assert.equal(practice.verified(evidence,'Unrelated response',4),null);
   const saved = {trait_scores:{content:3,form:1,grammar:2,vocabulary:2},practice_version:'1.4',item_score_90:q.score};
   assert.equal(feedback.presentation(saved).score,85);
-  assert.equal(studio.latestWritingScore([saved],'swt'),'Latest score: 85 / 90 estimate');
+  assert.equal(studio.latestWritingScore([saved],'swt'),'Latest score: 85 / 90');
   assert.equal(feedback.presentation({...saved,item_score_90:null}).score,null);
   assert.equal(feedback.presentation({...saved,score_provisional:true}).score,null);
   assert.equal(feedback.presentation({...saved,practice_version:'1.3',item_score_90:77}).score,77);

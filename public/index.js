@@ -656,6 +656,7 @@ function hideLogin() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appShell').style.display = 'grid';
   checkPortalExpiry();
+  void globalThis.SwtRecovery?.ready();
   document.body.style.overflow = '';
 }
 
@@ -805,7 +806,8 @@ async function handleRegisterSubmit(ev){
 }
 let reminderShown='';
 async function checkPortalExpiry(){
-  if (sessionToken && sessionStorage.getItem('pte_impersonate_token')===sessionToken) return;
+  try { if (sessionToken && sessionStorage.getItem('pte_impersonate_token')===sessionToken) return; }
+  catch { return; }
   const token=sessionToken,uid=currentUserId;
   if(!uid||!token||document.hidden||document.getElementById('appShell').style.display==='none')return;
   const today=new Date(Date.now()+36000000).toISOString().slice(0,10);
@@ -870,6 +872,7 @@ function signOut() {
   practiceState = emptyPracticeState();
   currentUserId = '';
   sessionToken = '';
+  globalThis.SwtRecovery?.reset();
   swtResultSubmission = null;
   swtResultPassage = null;
   document.getElementById('swtResponseExamples')?.replaceChildren();
@@ -12588,7 +12591,7 @@ function ensureSpeakingRuntimeLoaded() {
     loadDeferredScript('/speech-review.js?v=sha256-57961051c46e','speech review').catch(()=>{}),
     loadDeferredScript('/speech-coach.js?v=sha256-7edad3d11e40','speech coaching').catch(()=>{}),
     window.SpeakingReferenceAudio?null:loadDeferredScript('/speaking-reference-audio.js?v=sha256-1d1b5145bd24', 'speaking reference audio').catch(()=>{})
-  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-08795f26c975', 'speaking practice'))
+  ]).then(()=>loadDeferredScript('speaking-practice.js?v=sha256-105d27e7fe67', 'speaking practice'))
     .then(() => {
       if (!window.SpeakingPractice) throw new Error('Speaking practice did not initialise.');
       return window.SpeakingPractice;
@@ -12620,8 +12623,8 @@ function ensureSpeakingMockRuntimeLoaded() {
 let fullMockRuntimeLoadPromise = null;
 function ensureFullMockRuntimeLoaded() {
   if (window.FullMock) return Promise.resolve(window.FullMock);
-  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-33c373d600fe', 'full mock report'))
-    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-2bc439dc1188', 'full mock'))
+  if (!fullMockRuntimeLoadPromise) fullMockRuntimeLoadPromise = loadMockSpeechFeedback().then(() => loadDeferredScript('/full-mock-report.js?v=sha256-bcb50b870b82', 'full mock report'))
+    .then(() => loadDeferredScript('/full-mock-client.js?v=sha256-d0e300a7d2e2', 'full mock'))
     .then(() => { if (!window.FullMock) throw Error('Full mock did not load.'); return window.FullMock; })
     .catch(error => { fullMockRuntimeLoadPromise = null; throw error; });
   return fullMockRuntimeLoadPromise;
@@ -12630,7 +12633,7 @@ function ensureFullMockRuntimeLoaded() {
 function ensureWritingLabRuntimeLoaded() {
   if (window.WritingLab?.open) return Promise.resolve(window.WritingLab);
   if (writingLabRuntimeLoadPromise) return writingLabRuntimeLoadPromise;
-  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-3e86a7d6bc78', 'writing lab')
+  writingLabRuntimeLoadPromise = loadDeferredScript('/writing-lab-client.js?v=sha256-ea942c28dcae', 'writing lab')
     .then(() => {
       if (!window.WritingLab?.open) throw new Error('Writing practice did not initialise.');
       return window.WritingLab;
@@ -12645,7 +12648,7 @@ function ensureWritingLabRuntimeLoaded() {
 function ensureStudentProgressRuntimeLoaded() {
   if (window.StudentProgress?.create) return Promise.resolve(window.StudentProgress);
   if (studentProgressRuntimeLoadPromise) return studentProgressRuntimeLoadPromise;
-  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-7e0da4003492', 'student progress')
+  studentProgressRuntimeLoadPromise = loadDeferredScript('/student-progress.js?v=sha256-073d557e229f', 'student progress')
     .then(() => {
       if (!window.StudentProgress?.create) throw new Error('Progress history did not initialise.');
       return window.StudentProgress;
@@ -14950,7 +14953,7 @@ function resultsView() {
     estimate: hasMark && !pending && a.practiceQuality?.version === '1.4'
       && Number.isInteger(a.practiceQuality.score) && a.practiceQuality.score >= 10 && a.practiceQuality.score <= 90
       ? a.practiceQuality.score+' / 90' : null,
-    status: a.practiceStandard?.status === 'review' ? 'Practice estimate unavailable — check your task feedback.' : pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
+    status: a.practiceStandard?.status === 'review' ? 'See the task feedback for your marks.' : pending ? 'Feedback incomplete' : hasMark ? '' : 'Task mark unavailable'
   }) + (window.PracticeStudio?.writingTargets?.('essay',hasMark && !pending ? a.scores.total : null) || '');
 
   // Form check banner
@@ -15961,9 +15964,9 @@ function resetTimer(){
 async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
   const token = sessionToken;
   const controller = new AbortController();
-  const requestId = globalThis.crypto?.randomUUID?.();
-  if (requestId) payload = {...payload,requestId};
-  let timer, assessmentId;
+  const standalone = !!(payload.userId && payload.passageId && payload.type==='swt');
+  if (standalone) payload = {...payload,swtRecovery:true,requestId:globalThis.crypto?.randomUUID?.()};
+  let timer, assessmentId, previewMessage='';
   const started = Date.now();
   async function send(url, options) {
     for (;;) {
@@ -15972,12 +15975,25 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
         ? await fetch(API_URL+'/api/swt-assessments/'+assessmentId, {
             headers:{'x-session-token':token},signal:controller.signal,cache:'no-store'})
         : await fetch(url,options);
-      if (response.status!==202) return response;
+      if (response.status!==202 && response.status!==422) return response;
       const pending = await response.json();
+      if (!canRetry() || controller.signal.aborted) throw new Error('Assessment interrupted.');
       if (!/^[a-f0-9-]{36}$/i.test(pending.assessmentId)) throw new Error('Invalid assessment receipt.');
+      if (assessmentId && assessmentId!==pending.assessmentId) throw new Error('Assessment receipt changed.');
+      if (!assessmentId) globalThis.PracticeWritingWorkspace?.swtAccepted?.(payload.passageId,payload.text);
       assessmentId = pending.assessmentId;
+      globalThis.SwtRecovery?.note(payload,pending);
+      const estimate=pending.preview?.estimate90;
+      if (Number.isInteger(estimate) && estimate>=1 && estimate<=90) {
+        previewMessage='Provisional practice score '+estimate+'/90. ';
+        const label=document.querySelector?.('#loadingVeil.ipt-assessment span');
+        if (label) label.textContent=previewMessage+'Checking your response…';
+      }
+      if (response.status===422) throw new Error(previewMessage+(pending.retryable
+        ? 'Your response is saved. You can retry from Saved responses.'
+        : 'Your response is saved and needs review. See Saved responses.'));
       if (pending.recovering || Date.now()-started>90000) {
-        throw new Error('Your response is saved. Assessment continues in the background. Check your history later.');
+        throw new Error(previewMessage+'Your response is saved. Assessment continues in the background. You can continue practising.');
       }
       await new Promise(resolve=>setTimeout(resolve,3000));
     }
@@ -15992,7 +16008,10 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true) {
         onRecover: () => showLoading(true, 'scoring')
       }),
       new Promise((_, reject) => { if (timeoutMs > 0) timer = setTimeout(() => {
-        reject(new Error('The assessment took too long. Your summary is safe; please try again.'));
+        reject(new Error(assessmentId
+          ? previewMessage+'Your response is saved. Check Saved responses for the latest status.'
+          : standalone ? 'The assessment took too long. Keep your summary and check Saved responses before trying again.'
+          : 'The assessment took too long. Your summary is safe; please try again.'));
         controller.abort();
       }, timeoutMs); })
     ]);
@@ -16031,22 +16050,28 @@ async function scoreSummary(submission = null){
   try {
     const payload = { type: 'swt', passageId, prompt: p.text, keyPoints: p.keyElements, text };
     if (owner.uid) payload.userId = owner.uid;
-    const data = await requestSwtGrade(payload, 0, sameOwner);
+    if (submission?.retryId) payload.retryId=submission.retryId;
+    // This bounds a stalled fetch or response body as well as a slow server.
+    // Timing out the browser never cancels an accepted server job.
+    const data = await requestSwtGrade(payload, 135000, sameOwner);
     if (!sameOwner()) return;
+    globalThis.PracticeWritingWorkspace?.swtAccepted?.(passageId,text);
     // The grade already includes spelling feedback. A separate dictionary
     // request must not delay the student's completed assessment.
     const spellData = data.spelling_details || null;
     let saved = true;
     if (data.assessmentId && data.saved) {
       // The worker already committed the history. Don't replay it over a newer draft.
-      void refreshPracticeHistory({force:true}).catch(()=>{});
-    } else try { await saveAttempt(passageId, text, data, spellData); }
-    catch { saved = false; }
-    if (!sameOwner()) return;
-    let synced=false;
-    try{if(saved) void flushSync().catch(()=>{}); else synced=await flushSync();}catch(_){}
+      void refreshPracticeHistory({force:true}).catch(()=>{}).finally(()=>{
+        if(sameOwner()) void globalThis.SwtRecovery?.refresh();
+      });
+    } else {
+      try { await saveAttempt(passageId, text, data, spellData); }
+      catch { saved = false; }
+      if (!sameOwner()) return;
+      try{if(saved) void flushSync().catch(()=>{}); else saved=(await flushSync())===true;}catch(_){}
+    }
     if(!sameOwner())return;
-    saved=saved||synced===true;
     if(saved){
       if(typeof window!=='undefined'&&typeof window.CustomEvent==='function')window.dispatchEvent(new window.CustomEvent('pte:attempt-completed',{detail:{engine:'swt',passageId}}));
     }
@@ -16067,10 +16092,13 @@ async function scoreSummary(submission = null){
     }
     showResults(data, resultPassage, spellData, text);
     showSwtScreen('swtResultsScreen');
-    globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(resultPassage,text,saved);
+    globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(resultPassage,text,saved,data.saved_at);
     if (!saved) toast('Your score is ready, but this device could not save it. Keep this result open.', true);
   } catch(e){
-    if (sameOwner()) toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
+    if (sameOwner()) {
+      void globalThis.SwtRecovery?.refresh();
+      toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
+    }
   } finally {
     swtGradingPending = false;
     showLoading(false);
@@ -16099,27 +16127,21 @@ async function saveAttempt(pid, text, data, spellData){
   set('attempted', Array.from(attempted));
 
   const summaries = LocalStore.get(getPteStorageKey('summaries')) || {};
-  if (!summaries[pid] || String(summaries[pid].text || '').trim() === text.trim()) {
-    summaries[pid] = { text, timestamp: ts, score: data.overall_score ?? null };
-  }
-  set('summaries', summaries);
-
   const scores = LocalStore.get(getPteStorageKey('scores')) || {};
-  scores[pid] = Object.assign({}, data, { __text: text, __timestamp: ts, __spellData: spellData || null });
-  set('scores', scores);
-
   const h = LocalStore.get(getPteStorageKey('history')) || {};
-  h[pid] = (h[pid] || []).filter(a => a && (a.timestamp !== ts || a.text !== text));
-  h[pid].unshift({
-    ...data,
-    text, timestamp: ts,
-    spellData: spellData || null,
-    overall_score: data.overall_score ?? null, band: data.band ?? null,
-    trait_scores: data.trait_scores || {}, word_count: data.word_count || 0,
-    content_details: data.content_details || {},
-    scoring_version: data.scoring_version || 'unknown'
+  const saved = AccountProgress.mergeSwtAttempt({
+    summary:summaries[pid], score:scores[pid], history:h[pid]
+  },{
+    ...data, text, timestamp:ts, spellData:spellData || null,
+    overall_score:data.overall_score ?? null, band:data.band ?? null,
+    trait_scores:data.trait_scores || {}, word_count:data.word_count || 0,
+    content_details:data.content_details || {}, scoring_version:data.scoring_version || 'unknown'
   });
-  if(h[pid].length > 10) h[pid] = h[pid].slice(0,10);
+  summaries[pid]=saved.summary;
+  scores[pid]=saved.score;
+  h[pid]=saved.history;
+  set('summaries', summaries);
+  set('scores', scores);
   set('history', h);
 
   queueSync();
@@ -16150,12 +16172,22 @@ function showResults(data, passage, spellData, submittedText){
   const review = data.practiceStandard?.status === 'review';
   const item = data.item_score_90 ?? (data.practiceStandard?.status === 'ready' ? data.practiceStandard.display : null);
   const verified = !assessmentIncomplete && !review && Number.isInteger(item) && item>=1 && item<=90;
-  const retryAllowed = !verified && !sourceUnavailable && !!submittedText?.trim() && !!passage.text;
+  const retryAllowed = !verified && (!review || assessmentIncomplete) && !sourceUnavailable && !!submittedText?.trim() && !!passage.text;
   swtResultPassage = passage;
   swtResultSubmission = { passageId: passage.id, text: submittedText || '',
     passageText: passage.text, passageHash: savedHash || passage.passageHash, retryAllowed,
     ownerId: canonicalClientUserId(currentUserId), token: sessionToken };
   const display = SwtStudentFeedback.presentation(data);
+  const approximate = !verified && !sourceUnavailable && (review || assessmentIncomplete || (item==null && data.overall_score==null))
+    ? SwtStudentFeedback.practiceEstimate(data) : null;
+  // These are presentation values only. History, averages and mocks continue
+  // to read the verified fields, never the approximate practice estimate.
+  if (approximate!==null) {
+    display.score=approximate;
+    display.max=90;
+    display.label='Provisional practice score';
+    display.secondary='Based on the raw marks. Excluded from averages.';
+  }
   const traits = data.trait_scores || {};
   const rawMax = display.max;
   const rawScore = display.score;
@@ -16205,9 +16237,10 @@ function showResults(data, passage, spellData, submittedText){
   }
   document.querySelectorAll('#swtResultsScreen details').forEach(detail => { detail.open = false; });
   const retryMessage = review && !assessmentIncomplete
-    ? 'Retry the assessment to check the writing estimate. Your summary is still available.'
+    ? 'The full assessment needs review. Your raw marks are saved.' +
+      (approximate!==null ? ' The provisional score is excluded from averages.' : '')
     : 'The full assessment could not be completed. Your summary is still available. Retry the assessment to receive a confirmed score.';
-  showSwtRetryStatus(retryAllowed, retryAllowed ? retryMessage : '');
+  showSwtRetryStatus(retryAllowed, retryAllowed || (review && !sourceUnavailable) ? retryMessage : '');
 
   const heroTraitChipsEl = document.getElementById('heroTraitChips');
   if (heroTraitChipsEl) {
@@ -16232,11 +16265,11 @@ function showResults(data, passage, spellData, submittedText){
     const hasMarks = Number.isFinite(total) && total>=0 && total<=9 &&
       (data.max_raw_score==null || data.max_raw_score===9);
     const caption = assessmentIncomplete ? 'Provisional raw score' : 'Your raw score';
-    readingEstimateEl.innerHTML = '<span>Writing performance</span>' + (verified
-      ? '<div class="swt-writing-value"><strong>'+item+'</strong><span>/90</span></div>'
-        + (hasMarks ? '<small><strong>Your raw score '+fmtNum(total)+'/9</strong></small>' : '<small>For this summary</small>')
+    readingEstimateEl.innerHTML = '<span>'+(approximate!==null?'Provisional practice score':'Writing performance')+'</span>' + (verified || approximate!==null
+      ? '<div class="swt-writing-value"><strong>'+(verified?item:approximate)+'</strong><span>/90</span></div>'
+        + (hasMarks ? '<small><strong>'+caption+' '+fmtNum(total)+'/9</strong></small>' : '<small>For this summary</small>')
       : hasMarks
-        ? '<div class="swt-writing-value"><strong>'+fmtNum(total)+'</strong><span>/9</span></div><small>'+caption+' · /90 estimate needs review</small>'
+        ? '<div class="swt-writing-value"><strong>'+fmtNum(total)+'</strong><span>/9</span></div><small>'+caption+' · /90 score under review</small>'
         : '<p>Assessment incomplete</p>');
   }
 

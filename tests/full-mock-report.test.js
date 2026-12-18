@@ -512,12 +512,8 @@ test('New Full Mock scoring freezes PronScore and prosody and reports converted 
   assert.doesNotThrow(()=>engine.validate(historical));
   assert.notEqual(historical.assessment.snapshot.configuration.delivery.version,delivery.PRACTICE_PROSODY_VERSION);
   const compositePins=require('../content/full-mock/pronunciation-composite-compatible-pins.json');
-  const beforeComposite=structuredClone(engine.snapshot);
-  for(const pins of require("../content/full-mock/portal-enrolment-compatible-pins.json")) for(const [file,entry] of Object.entries(pins.previousFiles))if(entry)beforeComposite.scoringSources.files[file]=entry;else delete beforeComposite.scoringSources.files[file];
-  Object.assign(beforeComposite.scoringSources.files,require('../content/full-mock/practice-review-words-compatible-pins.json').previousFiles);
-  Object.assign(beforeComposite.scoringSources.files,require('../content/full-mock/spoken-spelling-compatible-pins.json').previousFiles);
+  const beforeComposite=require('./helpers/sst-coaching-baseline').practiceReleaseBaseline(engine.snapshot,compositePins);
   beforeComposite.configuration.delivery.version=delivery.PRACTICE_PROSODY_VERSION;
-  Object.assign(beforeComposite.scoringSources.files,compositePins.previousFiles);
   assert.equal(digest(beforeComposite.scoringSources),compositePins.previousDigest);
   assert.doesNotThrow(()=>engine.validate(complete(beforeComposite)));
   const pins=require('../content/full-mock/mock-prosody-compatible-pins.json');
@@ -541,4 +537,30 @@ test('Pending tasks contribute zero after 20 minutes and the practice scale reta
     assert.equal(profile.status, 'complete');
     assert.deepEqual(profile.practiceIndexRange, {low:10,high:10});
   }
+});
+
+test('A pending essay leaves fully assessed skills visible without publishing an incomplete mock',()=>{
+  const state=complete(), a=state.assessment, at=state.submittedAt+1000;
+  const {aggregate,ALL_QUESTIONS_POLICY}=require('../full-mock/aggregation');
+  a.completionPolicy={version:ALL_QUESTIONS_POLICY,snapshotHash:a.snapshotHash};
+  const essay=paper.questions.find(row=>row.question.type==='essay');
+  const confirmed=reports.buildReport(paper,state,at);
+  a.status='processing';
+  delete a.items[essay.id];
+  const before=structuredClone(state);
+  for(const read of [reports.summary,reports.buildReport]){
+    const pending=read(paper,state,at);
+    assert.equal(pending.ready,false);
+    assert.equal(pending.pendingCount,1);
+    for(const skill of ['listening','reading','speaking']){
+      assert.equal(pending.profiles[skill].status,'complete');
+      assert.equal(pending.profiles[skill].practiceIndex,confirmed.profiles[skill].practiceIndex);
+    }
+    for(const skill of ['writing','overall'])assert.equal(pending.profiles[skill].status,'pending');
+    if(read===reports.buildReport)assert.equal(pending.items.filter(item=>Number.isFinite(item.total)).length,64);
+  }
+  assert.deepEqual(state,before);
+  assert.equal(aggregate(paper,state).profiles.reading.status,'pending');
+  state.instructorReview={version:require('../mock-result-review').VERSION,status:'awaiting-publication'};
+  assert.equal(reports.buildReport(paper,state,at).profiles.reading.status,'pending');
 });

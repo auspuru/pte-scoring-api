@@ -17,7 +17,7 @@ test('My Progress shows the weighted Writing estimate as the primary result with
    {id:'legacy',title:'Legacy result',kind:'mock',status:'submitted',startedAt:1,total:8,maximum:10,score90:74}
  ]).mocks;
  assert.equal(mocks[0].score,69);assert.equal(mocks[0].unit,'/90');assert.equal(mocks[0].nativeTotal,67);
- assert.match(mocks[0].detail,/Weighted Writing practice estimate/);assert.equal(mocks[0].estimate90,null);
+ assert.match(mocks[0].detail,/Weighted Writing practice score/);assert.equal(mocks[0].estimate90,null);
  assert.equal(mocks[1].score,8);assert.equal(mocks[1].unit,'/10');assert.equal(mocks[1].estimate90,74);
 });
 
@@ -246,9 +246,9 @@ test('writing lab presents estimate scores without native mark totals', () => {
   assert.equal(mock.score90, 81);
   assert.equal(mock.byType[0].score90, 81);
   assert.equal(report.itemEstimate({ type: 'essay' }, { total: 21, maximum: 26, itemScore90: 79 }), 75);
-  assert.match(writingClient, /<h2>Practice estimate<\/h2>/);
+  assert.match(writingClient, /<h2>Practice score<\/h2>/);
   assert.match(writingClient, /summary\.score90/);
-  assert.match(writingClient, /Estimate '\+report\.itemEstimate\(q,r\)\+'\/90/);
+  assert.match(writingClient, /Score '\+report\.itemEstimate\(q,r\)\+'\/90/);
   assert.doesNotMatch(writingClient, /Native practice result/);
   assert.doesNotMatch(writingClient, /Task marks are shown first/);
   assert.doesNotMatch(writingClient, /<th>Marks<\/th>/);

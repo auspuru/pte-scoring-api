@@ -149,3 +149,25 @@ test('Clear DI media is bound to the current owned question and its saved submit
  assert.equal((await f.request('/attempts/'+a.id+'/review/'+qid+'/media/'+images[0].displayImage.sha256)).status,200);
  assert.equal((await f.request('/attempts/'+a.id+'/review/'+qid+'/media/'+images[1].displayImage.sha256)).status,404);
 });
+
+test('Full mock history keeps unrelated attempts accessible and never resumes a mismatched preview', async t => {
+  const f = await fixture(t), paper = loadPaper(), id = randomUUID();
+  const state = require('../full-mock/session').create(id, paper, f.now(), { preview:true });
+  Object.assign(state, { status:'submitted', submittedAt:f.now(), current:null, paperHash:'invalid' });
+  await f.service.store.create('alice', id, paper, () => state, f.now());
+  const active = await f.start();
+  const originalList = f.service.store.list;
+  f.service.store.list = async uid => [...await originalList(uid), { ...state, id:randomUUID() }];
+  const history = await f.request('/attempts');
+  assert.equal(history.status, 200);
+  assert.equal(history.body.length, 2);
+  assert.equal(history.body.find(row => row.id === active.id).status, 'active');
+  const invalid = history.body.find(row => row.id === id);
+  assert.equal(invalid.assessmentStatus, 'version-mismatch');
+  assert.equal(invalid.ready, false);
+  assert.equal(invalid.profiles, undefined);
+  assert.equal((await f.request('/attempts/' + id + '/report')).status, 503);
+  f.roles.alice = 'user';
+  assert.deepEqual((await f.request('/attempts')).body, []);
+  assert.equal((await f.request('/attempts/' + id)).status, 403);
+});

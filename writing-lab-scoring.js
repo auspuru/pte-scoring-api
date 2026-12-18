@@ -161,8 +161,8 @@ function localGrade(q,text,{reason='AI assessment unavailable',sstVocabularyAccu
     diagnosticScores:{...scores},needs_semantic_review:true,full_content_eligible:false };
   const total=Object.values(scores).reduce((a,b)=>a+b,0),maximum=Object.values(maxima).reduce((a,b)=>a+b,0);
   return {version:VERSION,assessmentType:'Local practice assessment',scoringMode:'local',fallbackReason:reason,score_provisional:true,needs_semantic_review:true,full_content_eligible:false,scores,maxima,total,maximum,wordCount:lang.form.count,gated:false,reasons:[],
-    feedback:Object.fromEntries(Object.keys(maxima).map(k=>[k,k==='content'?'Provisional keyword-coverage estimate; meaning and relationships have not been verified.':k==='form'?lang.form.count+' words. Form requirements satisfied.':'Local rule-based estimate; AI feedback can refine this when available.'])),
-    strengths:['Your response received a provisional local practice estimate.'],improvements:['Use Retry assessment when available for richer semantic and language feedback.'],errors:[]};
+    feedback:Object.fromEntries(Object.keys(maxima).map(k=>[k,k==='content'?'Provisional score based on keyword coverage. Meaning and relationships still need review.':k==='form'?lang.form.count+' words. Form requirements satisfied.':'Local practice score. Further feedback may refine this score.'])),
+    strengths:['Your response received a provisional practice score.'],improvements:['Use Retry assessment when available for richer semantic and language feedback.'],errors:[]};
 }
 async function gradeUnifiedEssay(q, text, call, {durableEssay=false} = {}) {
   const { assessment } = await assessEssay(q.text, text, call, { legacyEssayGrammar: false, durableEssay });

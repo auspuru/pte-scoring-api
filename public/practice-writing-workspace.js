@@ -20,12 +20,43 @@
   clocks.set(id,clock);
   try{env.sessionStorage.setItem(getPteStorageKey('swt-response-clock:'+id),JSON.stringify(clock));}catch{/* In-memory fallback. */}
  }
+ function outstanding(id){
+  return (env.SwtRecovery?.outstanding()||[]).filter(row=>String(row.passageId)===String(id));
+ }
+ function acceptedText(id,text){
+  return !!text && outstanding(id).some(row=>row.text?.trim()===text.trim());
+ }
+ function swtAccepted(passageId,text){
+  scope();
+  const current=String(currentSwt()?.id)===String(passageId);
+  const draft=current?doc.getElementById('summaryInput')?.value:localAccountProgress().summaries?.[passageId]?.text;
+  // A late receipt for an earlier submission must not stop a different response.
+  if((draft||'').trim()!==text.trim())return;
+  const idle={enabled:false,seconds:TIMER_START_SECONDS};
+  writeSwtClock({id:passageId},idle);
+  if(current)restoreSwtClock(idle);
+ }
+ async function submitExpiredSwt(p){
+  const uid=currentUserId,token=sessionToken,ticket=writingSelection,text=doc.getElementById('summaryInput')?.value||'';
+  try{await env.SwtRecovery?.ready();}catch{
+   if(uid===currentUserId&&token===sessionToken&&ticket===writingSelection)toast('Could not check the saved assessment. Please check your response before submitting.',true);
+   return;
+  }
+  if(uid!==currentUserId||token!==sessionToken||ticket!==writingSelection||p.id!==currentSwt()?.id||
+     !swtDeadlineReached()||text!==doc.getElementById('summaryInput')?.value)return;
+  if(acceptedText(p.id,text))return swtAccepted(p.id,text);
+  scoreSummary();
+ }
  function restoreSwtClock(clock){
   stopTimer();
   swtResponseClock=!!clock.response;swtResponseMode=clock.mode||'';
   timerOn=clock.enabled;timerSeconds=Number.isFinite(clock.endsAt)?Math.max(0,Math.ceil((clock.endsAt-Date.now())/1000)):clock.seconds;
   swtEndsAt=swtResponseClock&&timerOn&&timerSeconds>0?(clock.endsAt??Date.now()+timerSeconds*1000):null;
   const p=currentSwt();
+  if(p&&swtResponseClock&&Number.isFinite(clock.endsAt)){
+   const text=doc.getElementById('summaryInput')?.value;
+   if(acceptedText(p.id,text))return swtAccepted(p.id,text);
+  }
   if(p&&swtResponseClock)writeSwtClock(p,{enabled:timerOn,seconds:timerSeconds,response:true,mode:swtResponseMode,endsAt:swtEndsAt});
   doc.getElementById('timerState').textContent=swtResponseClock?'Response time remaining':timerOn?'Timer on':'Timer off';
   const toggle=doc.getElementById('timerToggle'),display=doc.getElementById('timerDisplay');
@@ -37,8 +68,7 @@
   else if(timerOn){
    renderTimer();
    if(p&&swtResponseClock&&Number.isFinite(clock.endsAt)){
-    const uid=currentUserId,token=sessionToken,ticket=writingSelection,id=p.id;
-    queueMicrotask(()=>{if(uid===currentUserId&&token===sessionToken&&ticket===writingSelection&&id===currentSwt()?.id&&swtDeadlineReached())scoreSummary();});
+    void submitExpiredSwt(p);
    }
   }
   else{display.textContent='—';display.classList.remove('warning');}
@@ -71,7 +101,15 @@
   }finally{leaving=false;}
  }
  function newestFirst(rows){return [...rows].sort((a,b)=>new Date(b.date??b.timestamp)-new Date(a.date??a.timestamp));}
- function swtHistory(id=currentSwt()?.id){return newestFirst(localAccountProgress().history?.[id]||[]);}
+ function swtNewest(rows){
+  const time=a=>Date.parse(a.assessmentSubmittedAt||a.timestamp||a.createdAt)||0;
+  return [...rows].sort((a,b)=>time(b)-time(a));
+ }
+ function swtHistory(id=currentSwt()?.id){return swtNewest(localAccountProgress().history?.[id]||[]);}
+ function swtUnconfirmed(a){return a.score_provisional||a.ai_feedback_degraded||a.practiceStandard?.status==='review';}
+ function defaultFeedback(rows){
+  return rows.find(a=>env.AccountProgress?.confirmedSwt?.(a)??(!swtUnconfirmed(a)&&Number.isFinite(a.item_score_90??a.overall_score)))||rows[0];
+ }
  function swtPosition(id){return passages.findIndex(p=>Number(p.id)===Number(id))+1;}
  function swtPositions(){
   if(Array.isArray(swtQueue)){
@@ -80,7 +118,45 @@
   }
   return swtNavigationPositions();
  }
- function historyHtml(kind,rows,openId){return studio.attemptHistory(rows.flatMap((a,i)=>{const id=kind==='swt'?a.timestamp:a.id;if(id==null||String(id)===String(openId))return [];return [{id,label:'Attempt '+(rows.length-i),mode:kind==='swt'?'Saved practice':a.elapsedMs!=null?'Timed practice':'Untimed practice',status:'Submitted',actions:kind==='swt'?'<button type="button" class="portal-button" data-writing-result="swt" data-timestamp="'+esc(a.timestamp)+'">View feedback</button>':'<button type="button" class="portal-button" data-writing-result="essay" data-attempt="'+esc(a.id)+'">View feedback</button>'}];}),{label:openId==null?'Previous attempts':'Other submissions'});}
+ function reviewStatus(attempt,passage){
+  const hash=attempt.source_identity?.passage_sha256;
+  const estimate=hash&&hash!==passage?.passageHash?null:env.SwtStudentFeedback?.practiceEstimate?.(attempt);
+  return Number.isInteger(estimate)?'Provisional '+estimate+'/90 · Needs review':'Needs review';
+ }
+ function recoveryStatus(row){
+  const estimate=row.preview?.estimate90;
+  const label=Number.isInteger(estimate)&&estimate>=1&&estimate<=90?'Provisional '+estimate+'/90 · ':'';
+  if(row.status==='held')return label+(row.retryable?'Retry available':'Needs review');
+  if(row.reason==='saving')return label+'Saving feedback';
+  return label+(row.status==='recovering'?'Retrying automatically':'Awaiting assessment');
+ }
+ function historyHtml(kind,rows,openId,passageId){
+  const swt=kind==='swt';
+  const passage=swt?passages.find(p=>String(p.id)===String(passageId)):null;
+  const saved=rows.flatMap((a,i)=>{
+   const id=swt?a.timestamp:a.id;
+   if(id==null||String(id)===String(openId))return [];
+   return [{id,label:'Attempt '+(rows.length-i),mode:swt?'Saved practice':a.elapsedMs!=null?'Timed practice':'Untimed practice',
+    status:swt&&swtUnconfirmed(a)?reviewStatus(a,passage):'Submitted',timestamp:a.timestamp,assessmentSubmittedAt:a.assessmentSubmittedAt,
+    actions:swt?'<button type="button" class="portal-button" data-writing-result="swt" data-timestamp="'+esc(a.timestamp)+'">View feedback</button>':'<button type="button" class="portal-button" data-writing-result="essay" data-attempt="'+esc(a.id)+'">View feedback</button>'}];
+  });
+  const pending=swt?outstanding(passageId).map(row=>({
+   id:row.assessmentId,label:'Saved response',mode:'Practice',status:recoveryStatus(row),createdAt:row.createdAt,
+   actions:'<details><summary class="portal-button">View response</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;max-width:36ch">'+esc(row.text)+'</p></details>'
+    +(row.status==='held'&&row.retryable?'<button type="button" class="portal-button" data-swt-retry="'+esc(row.assessmentId)+'">Retry assessment</button>':'')
+  })):[];
+  // The number next to Saved responses includes ungraded work. Attempt numbers
+  // and practice totals always come exclusively from submitted history.
+  return studio.attemptHistory(pending.length?swtNewest([...pending,...saved]):saved,
+   {label:pending.length?'Saved responses':openId==null?'Previous attempts':'Other submissions'});
+ }
+ function renderSwtHistory(container,id,openId){
+  const html=historyHtml('swt',swtHistory(id),openId,id);
+  if(container.innerHTML===html)return;
+  const expanded=[...container.querySelectorAll('details[open]')].map(d=>d.closest('tr')?.dataset.practiceAttempt);
+  container.innerHTML=html;
+  for(const d of container.querySelectorAll('details'))if(expanded.includes(d.closest('tr')?.dataset.practiceAttempt))d.open=true;
+ }
  function libraryContext(kind){
   if(kind==='swt'){
    const library=doc.getElementById('swtQuestionLibrary');
@@ -125,7 +201,7 @@
  }
  function refreshSwt(){
   if(!currentSwt())return;scope();const positions=swtPositions(),index=positions.indexOf(currentPassageId),p=currentSwt();
-  let history=doc.getElementById('swtPreviousAttempts');if(!history){history=doc.createElement('div');history.id='swtPreviousAttempts';doc.getElementById('swtPracticeScreen').appendChild(history);}history.innerHTML=historyHtml('swt',swtHistory());
+  let history=doc.getElementById('swtPreviousAttempts');if(!history){history=doc.createElement('div');history.id='swtPreviousAttempts';doc.getElementById('swtPracticeScreen').appendChild(history);}renderSwtHistory(history,p.id);
   const toolbar=doc.getElementById('swtQuestionNavigation');
   toolbar.innerHTML=writingToolbar('swt',p.id,index,positions.length,{mode:(swtResponseMode|| (swtTimed?'timed':'untimed'))==='timed'?'Timed practice':'Untimed practice',status:'In progress'});
   const nav=doc.getElementById('swtPracticeNav');nav?.querySelectorAll('.swt-select-label').forEach(n=>n.hidden=true);
@@ -146,6 +222,11 @@
  }
  function swtRows(){
   const {query,rank}=studio.createTextMatcher(swtSearch),progress=localAccountProgress();
+  const outstandingByPassage=new Map();
+  for(const row of env.SwtRecovery?.outstanding()||[]){
+   const key=String(row.passageId);
+   if(!outstandingByPassage.has(key))outstandingByPassage.set(key,row);
+  }
   return passages.flatMap((p,index)=>{
    const position=index+1;
    let passage;
@@ -156,8 +237,9 @@
     passage=studio.passagePreview(p.text,query);
    }
    const attempts=progress.history?.[p.id]||[],done=attempts.length,draft=swtDraft(p,progress);
-   if(!(swtStatus==='all'||swtStatus==='new'&&!done&&!draft||swtStatus==='done'&&done||swtStatus==='draft'&&draft))return [];
-   return [{p,position,done,draft,passage,latest:newestFirst(attempts)[0],latestScore:studio.latestWritingScore(attempts,'swt'),isNew:env.SwtNewQuestion?.isNew(p,progress.history,attempted)===true}];
+   const latest=defaultFeedback(swtNewest(attempts)),pending=outstandingByPassage.get(String(p.id));
+   if(!(swtStatus==='all'||swtStatus==='new'&&!done&&!draft&&!pending||swtStatus==='done'&&done||swtStatus==='draft'&&draft))return [];
+   return [{p,position,done,draft,passage,latest,pending,latestScore:latest&&!swtUnconfirmed(latest)?studio.latestWritingScore([latest],'swt'):'',isNew:env.SwtNewQuestion?.isNew(p,progress.history,attempted)===true}];
   });
  }
  function swtExamReportDetails(p){
@@ -168,12 +250,12 @@
   const focused=list.contains(doc.activeElement)?doc.activeElement:null;
   const focusedQuestion=focused?.closest('[data-question-key]')?.dataset.questionKey;
   const focusedAction=['data-swt-feedback','data-swt-open','data-swt-resume'].find(name=>focused?.hasAttribute(name));
-  list.innerHTML=studio.libraryRows(rows.map(({p,position,done,draft,latest,latestScore,isNew,passage})=>{
+  list.innerHTML=studio.libraryRows(rows.map(({p,position,done,draft,latest,latestScore,isNew,passage,pending})=>{
    return {
-    id:p.id,number:position,title:p.title,badge:isNew?'NEW':'',latestScore,
-    status:done||draft?(done?'Completed':'In progress')+' · '+done+' submitted'+(draft?' · 1 draft':''):'Not attempted',
+    id:p.id,number:position,title:p.title,badge:isNew&&!pending?'NEW':'',latestScore,
+    status:pending?recoveryStatus(pending):latest&&swtUnconfirmed(latest)?reviewStatus(latest,p):done||draft?(done?'Completed':'In progress')+' · '+done+' submitted'+(draft?' · 1 draft':''):'Not attempted',
     detail:swtExamReportDetails(p),passage,
-    actions:'<button type="button" class="portal-button primary" data-swt-open="'+position+'">'+(done?'Start fresh':'Practise')+'</button>'+(latest?'<button type="button" class="portal-button" data-swt-feedback="'+position+'">View feedback</button>':'')+(draft?'<button type="button" class="portal-button practice-library-resume" data-swt-resume="'+position+'">Resume draft</button>':'')
+    actions:'<button type="button" class="portal-button primary" data-swt-open="'+position+'">'+(pending?'Open response':done?'Start fresh':'Practise')+'</button>'+(latest?'<button type="button" class="portal-button" data-swt-feedback="'+position+'">View feedback</button>':'')+(draft?'<button type="button" class="portal-button practice-library-resume" data-swt-resume="'+position+'">Resume draft</button>':'')
    };
   }));
   const library=doc.getElementById('swtQuestionLibrary');
@@ -293,13 +375,13 @@
  }
  function presentSwtFeedback(entry,passage,saved){
   scope();const context=entry.context??null;
-  writingFeedback={kind:'swt',id:passage.id,context};
+  writingFeedback={kind:'swt',id:passage.id,context,attempt:saved.timestamp};
   const screen=doc.getElementById('swtResultsScreen');
   screen.querySelectorAll('[data-swt-feedback-chrome], [data-swt-feedback-history]').forEach(node=>node.remove());
   const nav=doc.createElement('div');nav.dataset.swtFeedbackChrome='';
   nav.innerHTML=feedbackNavigation('swt',passage.id,context);
   screen.prepend(nav);
-  const history=historyHtml('swt',swtHistory(passage.id),saved.timestamp);
+  const history=historyHtml('swt',swtHistory(passage.id),saved.timestamp,passage.id);
   if(history)screen.insertAdjacentHTML('beforeend','<div data-swt-feedback-history>'+history+'</div>');
   screen.querySelectorAll(':scope > .passage-nav, #nextPassageBtn').forEach(node=>node.hidden=true);
   if(saved.timestamp!=null)env.PortalQuestionNavigation?.update({question:passage.id,attempt:saved.timestamp,feedback:true,context});
@@ -520,9 +602,23 @@
  doc.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button||button.disabled)return;
   const d=button.dataset;
-  if(d.swtOpen)return openSwt(Number(d.swtOpen));
+  if(d.swtRetry){
+   const row=outstanding(currentSwt()?.id).find(r=>r.assessmentId===d.swtRetry);
+   if(portalWorkspace?.current()!=='swt'||row?.status!=='held'||!row.retryable||!button.isConnected)return;
+   button.disabled=true;
+   const token=sessionToken;
+   try{await env.SwtRecovery.retry(row.assessmentId);}
+   catch{if(token===sessionToken)toast('Could not restart the assessment. Your response is saved.',true);}
+   finally{button.disabled=false;}
+   return;
+  }
+  if(d.swtOpen){
+   const position=Number(d.swtOpen);
+   if(outstanding(swtPassageAt(position)?.id).length)return openSwtRoute(position,{context:libraryContext('swt')});
+   return openSwt(position);
+  }
   if(d.swtResume)return openSwt(Number(d.swtResume),{resume:true});
-  if(d.swtFeedback){const position=Number(d.swtFeedback);return openSwtFeedback(position,swtHistory(swtPassageAt(position)?.id)[0],libraryContext('swt'));}
+  if(d.swtFeedback){const position=Number(d.swtFeedback);return openSwtFeedback(position,defaultFeedback(swtHistory(swtPassageAt(position)?.id)),libraryContext('swt'));}
   if(d.essayOpen)return openEssayQuestion(d.essayOpen);
   if(d.essayResume)return openEssayQuestion(d.essayResume,{resume:true});
   if(d.essayFeedback){const row=essayRows().find(item=>String(item.e.id)===d.essayFeedback);if(row?.latest)return openEssayFeedback(row.latest.id,libraryContext('essay'),row.e.id);return;}
@@ -561,7 +657,24 @@
  };
  const swtDeadlineReached=()=>swtResponseClock&&timerSeconds===0&&portalWorkspace?.current()==='swt'&&doc.getElementById('swtPracticeScreen').classList.contains('active');
  const moveSwtFeedback=direction=>{if(writingFeedback?.kind!=='swt')return false;moveFeedback(direction);return true;};
- const showLatestSwtFeedback=(passage,text,saved)=>presentSwtFeedback({context:libraryContext('swt')},passage,saved&&swtHistory(passage.id).find(record=>record.text===text)||{});
+ const showLatestSwtFeedback=(passage,text,saved,savedAt)=>presentSwtFeedback({context:libraryContext('swt')},passage,
+  saved&&savedAt?{timestamp:savedAt}:saved&&swtHistory(passage.id).find(record=>record.text===text)||{});
+ env.addEventListener('pte:swt-recovery',()=>{
+  scope();
+  if(portalWorkspace?.current()!=='swt')return;
+  if(doc.getElementById('swtQuestionLibrary')?.classList.contains('active'))return renderSwtRows();
+  const p=currentSwt();
+  if(!p)return;
+  if(doc.getElementById('swtPracticeScreen').classList.contains('active')){
+   const text=doc.getElementById('summaryInput')?.value;
+   if(swtResponseClock&&acceptedText(p.id,text))swtAccepted(p.id,text);
+   const history=doc.getElementById('swtPreviousAttempts');
+   if(history)renderSwtHistory(history,p.id);
+  }else if(writingFeedback?.kind==='swt'&&writingFeedback.id===p.id){
+   const history=doc.querySelector('#swtResultsScreen [data-swt-feedback-history]');
+   if(history)renderSwtHistory(history,p.id,writingFeedback.attempt);
+  }
+ });
  const swtViewGeneration=()=>portalWorkspace?.current()==='swt'?writingSelection+':'+(openSavedSwtResponse.generation||0):null;
- env.PracticeWritingWorkspace={openSwtMenu,openSwtRoute,openEssayMenu,openEssayQuestion,openEssayFeedback,openEmptyFeedback,refreshSwt,refreshEssay,arrangeSwtFeedbackSections,presentSwtFeedback,showLatestSwtFeedback,suspendSwtClock,returnSwtFeedback,moveSwtFeedback,moveEssayFeedback:direction=>moveFeedback(direction),swtRemainingSeconds,settleSwtDeadline,swtDeadlineReached,swtViewGeneration};
+ env.PracticeWritingWorkspace={openSwtMenu,openSwtRoute,openEssayMenu,openEssayQuestion,openEssayFeedback,openEmptyFeedback,refreshSwt,refreshEssay,arrangeSwtFeedbackSections,presentSwtFeedback,showLatestSwtFeedback,suspendSwtClock,returnSwtFeedback,moveSwtFeedback,moveEssayFeedback:direction=>moveFeedback(direction),swtRemainingSeconds,settleSwtDeadline,swtDeadlineReached,swtViewGeneration,swtAccepted};
 })(window);

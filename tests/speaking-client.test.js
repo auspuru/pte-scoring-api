@@ -186,7 +186,7 @@ test('Prosody is the only Fluency mark and a retry keeps confirmed marks visible
 
 test('Only explicit insufficient audio evidence displays the speech-length message',async()=>{
  const h=harness();await deliveryReport(h,{deliveryEvidence:{sufficient:false,spokenWords:2,durationSeconds:1},deliveryStatus:'Not enough speech for a reliable estimate.'});
- assert.match(h.host.innerHTML,/Not enough speech/);assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment/);h.controller.reset();
+ assert.match(h.host.innerHTML,/Not enough speech for a reliable score/);assert.doesNotMatch(h.host.innerHTML,/Retry audio assessment|practice estimate/i);h.controller.reset();
  const unknown=harness();await deliveryReport(unknown,{});assert.match(unknown.host.innerHTML,/Audio assessment unavailable/);assert.doesNotMatch(unknown.host.innerHTML,/Not enough speech/);unknown.controller.reset();
 });
 test('Speaking practice renders measured replay details and omits unavailable measurements',async()=>{
@@ -1160,7 +1160,7 @@ test('Practice pace trims recording edges, keeps internal pauses and leaves mark
    deliveryEvidence:{sufficient:true,spokenWords:12,matchedWords:9,durationSeconds:12}},'ra');
  a.reviewWords=Array.from({length:12},(_,i)=>({start:2+i*.5+(i>=6?1:0),end:2.5+i*.5+(i>=6?1:0)}));
  await h.click({speakingAttempt:a.id});
- assert.match(h.host.innerHTML,/Estimated pace <strong>103 WPM/);
+ assert.match(h.host.innerHTML,/Speaking pace <strong>103 WPM/);
  assert.match(h.host.innerHTML,/Practice guide <strong>120–150 WPM/);
  assert.equal(a.result.total,6);
  for(const change of [{durationSeconds:0},{spokenWords:null},{sufficient:false},{fluencyCoverageHold:true},{spokenWords:4}]){

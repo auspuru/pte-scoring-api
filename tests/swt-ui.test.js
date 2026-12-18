@@ -16,7 +16,7 @@ function functionSource(name, async = false) {
 
 test('The headline shows an estimate; raw traits live in a separate visible breakdown', () => {
   const hero = html.slice(html.indexOf('id="heroScore"'), html.indexOf('id="swtGuidanceBody"'));
-  assert.match(hero, /PTE estimate/);
+  assert.match(hero, /Practice score/);
   assert.match(hero, /Your submitted summary/);
   assert(!hero.includes('Content score'));
   assert(!hero.includes('Trait total'));
@@ -171,15 +171,24 @@ test('A saved result hides mismatched passage evidence and restores it for a mat
   const review = { ...data, practice_version:'1.4', item_score_90:null, practiceStandard:{status:'review'} };
   const card = () => get('swtReadingEstimate').textContent;
   context.showResults(review, passage, null, answer);
-  assert.match(card(), /8\/9Your raw score/);
-  assert.equal(get('swtRetryAssessmentBtn').style.display,'inline-flex');
-  assert.equal(get('swtRetryAssessmentBtn').hidden,false);
+  assert.match(card(), /Provisional practice score79\/90Your raw score 8\/9/);
+  assert.equal(get('heroScore').textContent,'79');
+  assert.match(get('swtEstimate').textContent,/Excluded from averages/);
+  assert.equal(review.item_score_90,null);
+  context.showResults({...review,practiceStandard:undefined},passage,null,answer);
+  assert.match(card(),/Provisional practice score79\/90/);
+  assert.doesNotMatch(card(),/\bestimates?\b/i);
+  context.showResults({...review,raw_score:6,trait_scores:{content:2,form:1,grammar:1,vocabulary:2}},passage,null,answer);
+  assert.match(card(), /Provisional practice score63\/90Your raw score 6\/9/);
+  assert.equal(get('swtRetryAssessmentBtn').style.display,'none');
+  assert.equal(get('swtRetryAssessmentBtn').hidden,true);
+  assert.match(get('aiDegradedNotice').textContent,/needs review/);
   context.showResults({...review, raw_score:0, max_raw_score:9}, passage, null, answer);
   assert.match(card(), /0\/9Your raw score/);
   context.showResults({...review, trait_scores:{form:1}}, passage, null, answer);
   assert.match(card(), /Assessment incomplete/);
   context.showResults({...review, score_provisional:true}, passage, null, answer);
-  assert.match(card(), /8\/9Provisional raw score/);
+  assert.match(card(), /Provisional practice score79\/90Provisional raw score 8\/9/);
   context.showResults({...review, practiceStandard:{status:'ready',display:84}}, passage, null, answer);
   assert.match(card(), /Your raw score 8\/9$/);
   context.showResults({...data, raw_score:7, max_raw_score:9}, passage, null, answer);

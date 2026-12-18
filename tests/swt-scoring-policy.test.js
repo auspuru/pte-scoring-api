@@ -547,6 +547,8 @@ test('Independent work: the verified survey finding reaches the same score in gr
     assert.equal(presentation(result).score, expected);
     assert.equal(result.penalties_applied.some(p => p.type === 'content_gate'), false);
     if (expected == null) {
+      assert.equal(result.practice_estimate_90,policy.itemScore90(result.trait_scores.content,result.raw_score));
+      assert.equal(require('../public/swt-feedback').practiceEstimate(result),79);
       assert.equal(result.practice_percent, null);
       assert.equal(result.band, null);
     } else {

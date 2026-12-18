@@ -8,10 +8,25 @@
     "full-mock/assessment.js": {
       "sha256": "ad677fcf04ec5b37f8cac8482860bc47703b9a5741c092784569ea8daee37842",
       "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/aggregation.js": {
+      "sha256": "79d88ad1fbb935ea769a2e8c175749013314ea20c1e0234e69729ff51d519d62",
+      "version": "full-mock-aggregation-2026-10-29.1"
+    },
+    "full-mock/api.js": {
+      "sha256": "ededf6175ea8eb2b0129a384b7431d3699140f309c9027262a19b1e35cc6ddfd",
+      "version": null
+    },
+    "writing-lab-scoring.js": {
+      "sha256": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
+      "version": "exam-practice-2026-12-01.1"
     }
   },
   "currentFiles": {
-    "server.js": "beba8a15aea56292259d05c3897de4b4a951bcf58643343647f52e062ec1352a",
-    "full-mock/assessment.js": "63e8f5cbf072fe1411c86276d5fd2dde706fdacbcc72b9f16db8c46e7dfca7cf"
+    "server.js": "5cf30112c25f27bce76a42f5c1413b734883eff5337ac9ce2f1f0be5266c45d9",
+    "full-mock/assessment.js": "19c0c1946e223a6c6019a9d662d0a8b528d441f2135b285449eb4c24d8bc5c47",
+    "full-mock/aggregation.js": "d06be42582ed86a2784f981f5a81e7050d471e296ca6fef264666b1ad6916ae8",
+    "full-mock/api.js": "409f155af8348ef4cea32abd3fc1a3e647722fe2ffcb3cbbe1357f59a5f280d3",
+    "writing-lab-scoring.js": "4cf6b77c07236588ccfea27e4e7c1a22941eb6a3268c40732ac88fae9be941b6"
   }
 }

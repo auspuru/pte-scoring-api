@@ -154,7 +154,14 @@ function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) 
   const publicationHeld=!ignorePublication&&require('../mock-result-review').held(state);
   const hideIncomplete=needsAllQuestions(state)&&rows.some(row=>!row.valid&&!row.excluded)||
     recoveringExclusions(state)&&rows.some(row=>state.assessment.excludedRecovery.questionIds.includes(row.id)&&!row.valid&&!row.excluded);
-  if(publicationHeld||(!provisional && hideIncomplete))for(const profile of Object.values(profiles)){
+  // Report only skill scores that have all their contributing marks.
+  // A pending essay, for example, cannot change a complete Reading score.
+  // Keep worker completion, overall publication, and manual holds unchanged.
+  const showCompleteSkills=Number.isFinite(studentReportAt) && !publicationHeld &&
+    needsAllQuestions(state) && !recoveringExclusions(state);
+  if(publicationHeld||(!provisional && hideIncomplete))for(const [name,profile] of Object.entries(profiles)){
+    if(showCompleteSkills && name!=='overall' && profile.status==='complete' &&
+       Object.keys(configured.profiles[name].weights).every(type=>!groups[type].omitted&&!groups[type].excludedCount)) continue;
     Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
     if(hideIncomplete){delete profile.weightedFraction;delete profile.weightedFractionRange;delete profile.low;delete profile.high;}
   }

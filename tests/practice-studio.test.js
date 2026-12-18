@@ -15,10 +15,25 @@ test('Shared feedback separates date-free question context from the original que
   assert.match(question,/<h3>Original question<\/h3><p>Listen to the original recording.<\/p>/);
   assert.match(scores,/Task mark 0 \/ 13/);
   assert.equal((scores.match(/10 \/ 90/g)||[]).length,1);
+  assert.match(scores,/Practice score 10 \/ 90/);
   assert.match(scores,/Review &lt;these words&gt;/);
   const pending=studio.feedbackScore({status:'Feedback pending'});
   assert.match(pending,/role="status">Feedback pending/);
-  assert.doesNotMatch(pending,/Task mark|Practice estimate/);
+  assert.doesNotMatch(pending,/Task mark|Practice score/);
+});
+
+test('PTE practice score labels use the same marks and pending states in visual and accessible text',()=>{
+  const context={window:{}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/pte-estimate-display.js'),'utf8'),context);
+  const display=context.window.PteEstimateDisplay;
+  const swt=display.render(70,85,{swtItem:true});
+  assert.match(swt,/aria-label="Reading practice score: 70 out of 90"/);
+  assert.match(swt,/aria-label="SWT item score: 85 out of 90"/);
+  assert.match(swt,/Pearson determines official scores/);
+  const missing=display.render(0,null);
+  assert.match(missing,/aria-label="Reading practice score: 0 out of 90"/);
+  assert.match(missing,/aria-label="Writing practice score: pending"/);
+  assert.doesNotMatch(swt+missing,/estimat/i);
 });
 
 test('Task navigation uses the catalogue routes and identifies exactly one current task', () => {
@@ -151,7 +166,7 @@ test('Question list scores use the newest saved result, including zero and pendi
  assert.match(studio.latestWritingScore([...attempts,{date:40,score_provisional:true,scores:{total:26}}],'essay'),/^Latest attempt: Score pending/);
  assert.match(studio.latestWritingScore([{date:40,scores:{total:null}}],'essay'),/^Latest score unavailable/);
  assert.match(studio.latestWritingScore([{timestamp:20,trait_scores:{content:3,form:1,grammar:2,vocabulary:2},overall_score:80}],'swt'),/^Latest score: 8 \/ 9/);
- assert.match(studio.latestWritingScore([{timestamp:20,overall_score:70}],'swt'),/^Latest score: 70 \/ 90 estimate/);
+ assert.match(studio.latestWritingScore([{timestamp:20,overall_score:70}],'swt'),/^Latest score: 70 \/ 90$/);
  assert.equal(studio.latestWritingScore([],'essay'),'');assert.equal(JSON.stringify(attempts),before);
  const html=studio.libraryRows([{id:'q',number:1,title:'Essay',latestScore:'Latest score: <unsafe>',actions:'<button>Practise</button>'}]);assert.match(html,/practice-library-score/);assert(!html.includes('<unsafe>'));
 });

@@ -529,19 +529,20 @@ test('Reviewed SWT attempts count once after grade and browser sync, without red
   const reviewed = { practice_version:'1.4', practiceStandard:{status:'review',display:null},
     raw_score:8, overall_score:null, item_score_90:null, band:null,
     trait_scores:{content:3,form:1,grammar:2,vocabulary:2} };
-  await store.saveProgress('student', pid, 'Earlier summary.', {overall_score:79});
+  const earlier=await store.saveProgress('student', pid, 'Earlier summary.', {overall_score:79});
   const receipt = await store.saveProgress('student', pid, response, reviewed);
   const expected = {totalAttempts:2,averageScore:79};
   assert.deepEqual(clone(receipt.userStats), expected);
   const saved = await store.getUserData('student');
-  assert.equal(saved.scores[pid].__text, response);
-  assert.equal(saved.scores[pid].__timestamp, receipt.timestamp);
+  assert.equal(saved.scores[pid].__text, 'Earlier summary.');
+  assert.equal(saved.scores[pid].__timestamp, earlier.timestamp);
+  assert.equal(saved.history[pid][0].text,response);
   assert.equal(saved.history[pid][0].raw_score, 8);
   assert.equal(saved.summaries[pid].score, null);
   assert.equal(saved.history[pid][0].band, null);
 
   const local = {};
-  const ctx = {attempted:new Set(),getPteStorageKey:key=>key,queueSync(){},
+  const ctx = {AccountProgress:P,attempted:new Set(),getPteStorageKey:key=>key,queueSync(){},
     LocalStore:{get:key=>local[key],set:(key,value)=>{local[key]=value;}}};
   const script = fs.readFileSync(require.resolve('../public/index.js'), 'utf8');
   vm.runInNewContext(script.slice(script.indexOf('async function saveAttempt('),script.indexOf('function loadPreviousAnswer(')),ctx);
@@ -554,6 +555,7 @@ test('Reviewed SWT attempts count once after grade and browser sync, without red
   assert.equal(synced.attemptCount,2);
   assert.deepEqual(clone(synced.stats),expected);
   assert.equal((await store.getUserData('student')).history[pid].length,2);
+  assert.equal((await store.getUserData('student')).scores[pid].overall_score,79);
   assert.equal((await store.getUserData('other')).history[pid],undefined);
 
   const draft = {text:'A new draft in progress.',timestamp:new Date(Date.now()+1000).toISOString()};
@@ -563,4 +565,62 @@ test('Reviewed SWT attempts count once after grade and browser sync, without red
   assert.deepEqual(clone(retried.summaries[pid]),draft);
   assert.equal(retried.scores[pid].overall_score,77);
   assert.deepEqual(clone(retried.stats),{totalAttempts:3,averageScore:78});
+});
+
+test('SWT recovery uses submission order and protects a still-newer draft across devices', () => {
+  const {record}=require('../swt-practice-history');
+  const user={}, earlier='2026-01-01T01:00:00.000Z', later='2026-01-01T02:00:00.000Z';
+  const answer={assessmentId:'later',assessmentSubmittedAt:later,overall_score:79};
+  record(user,1,'Recent submission',answer);
+  const draft={text:'Newest draft',timestamp:'2026-01-01T03:00:00.000Z'};
+  user.summaries[1]=draft;
+  const browser=clone(user);
+  const delayed={assessmentId:'earlier',assessmentSubmittedAt:earlier,overall_score:45};
+  assert.equal(record(user,1,'Delayed submission',delayed),earlier);
+  record(user,1,'Delayed submission',delayed);
+  const legacy={...user.history[1][1]};
+  delete legacy.assessmentId;
+  browser.history[1].push(legacy);
+  browser.scores[1]={...delayed,__timestamp:'2026-01-01T05:00:00.000Z',__text:'Delayed submission'};
+  for(const saved of [user,P.mergeSwt(user,browser),P.mergeSwt(browser,user)]) {
+    assert.deepEqual(saved.history[1].map(row=>row.assessmentId),['later','earlier']);
+    assert.equal(saved.scores[1].overall_score,79);
+    assert.deepEqual(saved.summaries[1],draft);
+  }
+  assert.deepEqual(user.stats,{totalAttempts:2,averageScore:62});
+});
+
+test('Repeated reviews and provisional results keep ten confirmed attempts and the latest review', () => {
+  const {record,stats}=require('../swt-practice-history');
+  const user={};
+  const add=(i,data)=>record(user,1,'Response '+i,{...data,assessmentSubmittedAt:new Date(i*1000).toISOString(),assessmentId:'id'+i});
+  for(let i=0;i<10;i++) add(i,{overall_score:i*10});
+  const confirmed=clone(user);
+  for(let i=10;i<22;i++) add(i,{practiceStandard:{status:'review'},overall_score:null});
+  for(let i=22;i<38;i++) add(i,{score_provisional:true,overall_score:5});
+  const outdated=clone(user);
+  outdated.scores[1]={__text:'Bad fallback',__timestamp:new Date(50000).toISOString(),ai_feedback_degraded:true,overall_score:88};
+  for(const saved of [user,P.mergeSwt(confirmed,outdated),P.mergeSwt(outdated,confirmed)]) {
+    assert.equal(saved.history[1].length,11);
+    assert.equal(saved.history[1][0].assessmentId,'id21');
+    assert.equal(saved.scores[1].__text,'Response 9');
+    assert.equal(stats(saved.history).averageScore,confirmed.stats.averageScore);
+    assert.deepEqual(saved.history[1].slice(1),confirmed.history[1]);
+  }
+  add(40,{overall_score:0});
+  assert.equal(user.scores[1].overall_score,0);
+  assert.equal(user.scores[1].__text,'Response 40');
+  assert.equal(user.history[1].length,11);
+  assert.equal(user.history[1].some(a=>a.assessmentId==='id0'),false);
+});
+
+test('Synchronization prefers confirmed feedback over a stale review for the same assessment',()=>{
+  const result={assessmentId:'job1',text:'Answer',timestamp:'2026-01-01T01:00:00Z',overall_score:79};
+  const stale={...result,overall_score:null,practiceStandard:{status:'review'},timestamp:'2026-01-01T02:00:00Z'};
+  const old={history:{1:[stale]},scores:{1:{...stale,__text:stale.text,__timestamp:stale.timestamp}}};
+  const current={history:{1:[result]}};
+  for(const profile of [P.mergeSwt(old,current),P.mergeSwt(current,old)]) {
+    assert.equal(profile.scores[1].overall_score,79);
+    assert.deepEqual(profile.history[1],[result]);
+  }
 });

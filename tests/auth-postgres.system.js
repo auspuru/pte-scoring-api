@@ -125,7 +125,7 @@ test('PostgreSQL SWT saves and sync retain reviewed marks without a zero or dupl
   assert.equal(response.status,200);
   return response.body;
  };
- await save('Earlier response.',{overall_score:79,item_score_90:79});
+ const confirmed=await save('Earlier response.',{overall_score:79,item_score_90:79});
  const grade={raw_score:8,overall_score:null,item_score_90:null,practice_version:'1.4',practiceStandard:{status:'review'}};
  const {timestamp,userStats}=await save(summary,grade);
  const expected={totalAttempts:2,averageScore:79};
@@ -138,6 +138,7 @@ test('PostgreSQL SWT saves and sync retain reviewed marks without a zero or dupl
  assert.equal(data.history[passageId].length,2);
  assert.equal(data.history[passageId][0].raw_score,8);
  assert.equal(data.history[passageId][0].overall_score,null);
- assert.equal(data.scores[passageId].__timestamp,timestamp);
+ assert.equal(data.scores[passageId].__timestamp,confirmed.timestamp);
+ assert.equal(data.scores[passageId].item_score_90,79);
  assert.deepEqual(data.stats,expected);
 });

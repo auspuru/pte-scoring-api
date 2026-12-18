@@ -1325,34 +1325,80 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       });
     }
     const heartbeat = setInterval(() => save(() => {}).catch(() => {}), 15000); heartbeat.unref?.();
-    let index = 0;
+    // A lost database acknowledgement must not turn a completed provider
+    // response into a grading failure. Only replay fenced storage operations.
+    async function localIO(operation) {
+      for (let retry = 0; ; retry++) {
+        try { return await operation(); }
+        catch (error) {
+          if (retry >= 2 || error?.status < 500) throw error;
+          await new Promise(resolve => setTimeout(resolve, retry ? 200 : 50));
+        }
+      }
+    }
+    let index = 0, interrupted = false;
     async function itemWorker() {
       while (!closing && index < savedPaper.questions.length) {
-        const position = index++, candidate = savedPaper.questions[position], q = candidate.question;
-        const saved = await store.get(uid, id), response = saved.state.responses[position + 1];
-        if (!response?.sealed) continue;
+        const position = index++;
+        try { await assessItem(position); }
+        catch {
+          // A missing read or interrupted write is not evidence about the
+          // answer. Let the other items finish before resuming this run.
+          interrupted = true;
+          console.warn('[mock-assessment] item interrupted', { id, number:position+1 });
+        }
+      }
+      async function assessItem(position) {
+        const candidate = savedPaper.questions[position], q = candidate.question;
+        const saved = await localIO(() => store.get(uid, id)), response = saved.state.responses[position + 1];
+        if (!response?.sealed) return;
         const fingerprint = inputHash(response), previous = saved.state.assessment.items[candidate.id];
         const budgetRecovery = state.assessment.essayBudgetRecovery;
         const recoveringEssay = budgetRecovery?.run === state.assessment.run;
-        if (recoveringEssay && !budgetRecovery.questionIds.includes(candidate.id)) continue;
+        if (recoveringEssay && !budgetRecovery.questionIds.includes(candidate.id)) return;
         const reopening=recoveringExclusions(state);
         if(reopening&&(!state.assessment.excludedRecovery.questionIds.includes(candidate.id)
           ||previous?.inputHash!==fingerprint||previous.snapshotHash!==attemptHash
-          ||!state.assessment.excludedRecovery.operation&&previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))continue;
-        if (require('./exclusions').validExclusion(saved.state, candidate, response, previous)) continue;
-        if (previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash && previous.status === 'assessed') continue;
+          ||!state.assessment.excludedRecovery.operation&&previous.status==='failed'&&!require('./exclusions').certainExcludedFailure(state.assessment,previous).eligible))return;
+        if (require('./exclusions').validExclusion(saved.state, candidate, response, previous)) return;
+        if (previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash && previous.status === 'assessed') return;
         if (!recoveringEssay&&!reopening&&state.assessment.recovery?.automaticRun === state.assessment.run && previous?.inputHash === fingerprint
-          && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state),state.assessment.recovery?.bounded)) continue;
+          && previous.snapshotHash === attemptHash && previous.status === 'failed' && !canRecover(previous,needsAllQuestions(state),state.assessment.recovery?.bounded)) return;
         if(savedPaper.module!=='listening'&&previous?.inputHash===fingerprint&&previous.snapshotHash===attemptHash
           &&media.recoveryStatus(response,previous)?.status==='unrecoverable'
-          && !(state.assessment.recovery?.bounded && ['quiet_audio','unintelligible_audio','insufficient-speech'].includes(media.recoveryStatus(response,previous).code)))continue;
-        if(require('../mock-result-review').held(state)&&!state.instructorReview.rounds.at(-1)?.targets.includes(candidate.id))continue;
+          && !(state.assessment.recovery?.bounded && ['quiet_audio','unintelligible_audio','insufficient-speech'].includes(media.recoveryStatus(response,previous).code)))return;
+        if(require('../mock-result-review').held(state)&&!state.instructorReview.rounds.at(-1)?.targets.includes(candidate.id))return;
         const stages = previous?.inputHash === fingerprint && previous.snapshotHash === attemptHash ? previous.stages : {};
-        const persist = async patch => save(current => {
-          if (inputHash(current.responses[position + 1]) !== fingerprint) throw fail('Saved media changed while assessment was running.');
-          const prior = current.assessment.items[candidate.id];
-          current.assessment.items[candidate.id] = { ...(prior?.inputHash === fingerprint && prior.snapshotHash === attemptHash ? prior : {}), inputHash: fingerprint, snapshotHash: attemptHash, ...patch };
+        // Transcription and delivery can checkpoint concurrently. Snapshot
+        // each patch before waiting, and never let an older save finish last.
+        let writes = Promise.resolve(), writeFailed = false;
+        const persist = patch => {
+          const receipt = structuredClone(patch);
+          const pending = writes.then(() => localIO(() => save(current => {
+            if (current.assessment.run !== state.assessment.run || current.assessment.snapshotHash !== attemptHash ||
+                current.assessment.status !== 'processing' || inputHash(current.responses[position + 1]) !== fingerprint)
+              throw fail('Saved assessment changed while grading.');
+            const prior = current.assessment.items[candidate.id];
+            const matches = prior?.inputHash === fingerprint && prior.snapshotHash === attemptHash;
+            if (matches && prior.status === 'assessed') return;
+            current.assessment.items[candidate.id] = { ...(matches ? prior : {}), inputHash:fingerprint, snapshotHash:attemptHash, ...receipt };
+          })));
+          writes = pending.catch(() => { writeFailed = true; });
+          return pending;
+        };
+        // A replacement worker cannot know whether an in-flight provider
+        // request finished. Keep its evidence for review without dispatching.
+        // Finished stages and optional Azure feedback cannot invalidate an
+        // already complete delivery. Same-run failed stages are guarded by
+        // the adapter, including partial marks allowed by older snapshots.
+        const unresolved = Object.entries(stages || {}).some(([name,stage]) => {
+          if (!stage || stage.status === 'complete' || (name === 'nativeAzure' && stages.delivery?.status === 'complete')) return false;
+          return stage.status === 'running' || (stage.uncertain && stage.attemptedRun !== state.assessment.run);
         });
+        if (previous?.status === 'processing' && unresolved) {
+          await persist({status:'failed',result:null,reason:'assessment-unavailable',uncertain:true,recoveryBlocked:true});
+          return;
+        }
         try {
           await persist({ status: 'processing', stages });
           let recording;
@@ -1364,7 +1410,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
                   assemblyVersion:audio.recording.assemblyVersion,seconds:audio.recording.seconds}
                 : null;
               await persist({status:'pending',result:null,reason:audio.reason||'recording-not-ready',recordingInterruption});
-              continue;
+              return;
             }
             recording = audio.recording;
           }
@@ -1386,15 +1432,26 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           const { stages: evidence = stages, ...result } = value;
           if (!['assessed','pending','failed'].includes(result.status) || result.status === 'assessed' && (result.version !== adapterVersion || !(nativeValid(result, maxima(q)) || !reopening && availableMarks(state) && partialValid(result,maxima(q),evidence,q.type)))) throw Error('Invalid native assessment result.');
           await persist({ status: result.status, result, stages: evidence, assessedAt: now() });
-        } catch (error) { try {
+        } catch (error) {
+          await writes;
+          if (writeFailed) throw error;
           const issue=require('../mock-recovery-policy').failure(error);
           await persist({status:'failed',result:null,reason:'assessment-unavailable',failureCode:issue.code,
             ...(needsAllQuestions(state)||reopening?{recoveryBlocked:issue.blocked,uncertain:issue.uncertain}:{})});
-        } catch { /* Stale workers never overwrite replacements. */ } }
+        }
       }
     }
     try {
       await Promise.all([itemWorker(), itemWorker()]);
+      if (interrupted) {
+        // Leave processing active and release only our own lease. The next
+        // sweep resumes the same run and skips previously committed grades.
+        await localIO(() => store.update(uid, id, current => {
+          if (current.assessment?.lease?.id === lease) delete current.assessment.lease;
+          return current;
+        }));
+        return;
+      }
       state = await save(current => {
         const assessment=current.assessment;
         const reopened=recoveringExclusions(current);

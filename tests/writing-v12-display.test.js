@@ -48,7 +48,7 @@ test('V1.3 preserves the exact published 67 across report, history, portable boo
   require('../public/student-progress');
   const [item]=globalThis.StudentProgress.model({},[{...attempt,...summary,writingV12:saved,score90:75}]).mocks;
   assert.equal(item.score,67);
-  assert.equal(item.detail,'IPT Writing V1.3 estimate');
+  assert.equal(item.detail,'IPT Writing V1.3 practice score');
 });
 test('pending and fallback use the new version without leaking pending native estimates',()=>{
   const pending={...a,writingV12Pending:true,writingVersion:'1.3'};

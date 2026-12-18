@@ -166,6 +166,16 @@ function reviewedResults(attempt) {
 function v12Mock(a) {
   return a?.writingV12Enabled===true && a.kind==='mock' && a.module==='writing' && !a.practiceSet;
 }
+function examinerInput(a) {
+  return require('./scoring-jobs').hash([a.id,a.testId,a.finishedAt,a.writingVersion,a.questions,a.answers,a.completed,a.results]);
+}
+// Only replace claims explicitly created under this policy. Never restart a
+// saved fallback, a known failure, or any historical manual recovery.
+function replaceExaminerClaim(a) {
+  const claim=a.writingV12Claim;
+  return claim?.replaceOnExpiry===true && !claim.dispatched && !a.verificationRecovery && !a.writingV12Fallback && !a.writingV12 &&
+    Number.isFinite(claim.expiresAt) && Date.now()>=claim.expiresAt && claim.input===examinerInput(a);
+}
 function v12View(a) {
   if (!v12Mock(a)) return {};
   // Never derive an existing attempt's scoring policy from today's switches.
@@ -173,7 +183,7 @@ function v12View(a) {
   if (a.status!=='submitted') return {writingVersion};
   if (a.writingV12) return {writingVersion,writingV12:a.writingV12};
   if (a.writingV12Fallback || process.env.IPT_WRITING_V12==='0' ||
-      (a.writingV12Claim && Date.now()>=a.writingV12Claim.expiresAt)) return {writingVersion,writingV12Fallback:true};
+      (a.writingV12Claim && Date.now()>=a.writingV12Claim.expiresAt && !replaceExaminerClaim(a))) return {writingVersion,writingV12Fallback:true};
   return {writingVersion,writingV12Pending:true};
 }
 function summaryFor(a,results) {
@@ -225,7 +235,7 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
   const reviewer = overall.createReviewer({ store, callModel:overallGrader, now });
   const retryableSwt = (result,question) => !!(swtGrader && question?.type === 'swt' && result
     && (result.score_provisional === true || result.needs_semantic_review === true));
-  const {persistent,createRecovery,canReplaceLease,canRearmEssay}=require('./writing-lab-recovery');
+  const {persistent,createRecovery,canReplaceLease,canRearmEssay,input,persistResult}=require('./writing-lab-recovery');
   const retryableResult = (result,question,attempt) => (persistent(attempt) && report.needsReview(result,question)) || retryableSwt(result,question)
     || (attempt.kind === 'sst' && result?.sstCoveragePending === true) || pendingSstPractice(attempt,result);
   const recovery = createRecovery({store,now,isConfirmed:(a,i)=>!!a.results[i]&&!retryableResult(a.results[i],a.questions[i],a)});
@@ -240,17 +250,28 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
     ? a=>require('./writing-v12').evaluate(a) : null);
   const v12Jobs=new Map();
   function ensureV12(uid,a) {
-    if (!v12View(a).writingV12Pending || a.writingV12Claim || v12Jobs.has(a.id)) return;
+    if (!v12View(a).writingV12Pending || v12Jobs.has(a.id) || (a.writingV12Claim && !replaceExaminerClaim(a))) return;
     const ready=value=>v12Mock(value) && value.status==='submitted' &&
       value.questions.every((q,i)=>value.results[i] && !retryableResult(value.results[i],q,value));
     if (!ready(a)) return;
     const token=require('node:crypto').randomUUID();
     const job=(async()=>{
       const claimed=await store.update(uid,a.id,value=>{
-        if (!ready(value) || value.writingV12Claim || !v12View(value).writingV12Pending) return value;
-        return {...value,writingV12Claim:{token,expiresAt:Date.now()+600000}};
+        if (!ready(value) || !v12View(value).writingV12Pending ||
+            (value.writingV12Claim && !replaceExaminerClaim(value))) return value;
+        return {...value,writingV12Claim:{token,expiresAt:Date.now()+600000,
+          input:examinerInput(value),replaceOnExpiry:!value.writingV12Claim}};
       });
-      if (claimed?.writingV12Claim?.token!==token) return;
+      if (stopped || claimed?.writingV12Claim?.token!==token) return;
+      // The durable claim may be resumed after a restart only before dispatch.
+      // A failed or unacknowledged examiner call must never be repeated by polling.
+      const dispatched=await persistResult(()=>store.update(uid,a.id,value=>{
+        const claim=value?.writingV12Claim;
+        if (claim?.token!==token || !ready(value) || !v12View(value).writingV12Pending ||
+            claim.input!==examinerInput(value) || value.verificationRecovery) return value;
+        return {...value,writingV12Claim:{...claim,dispatched:true,replaceOnExpiry:false}};
+      }));
+      if (dispatched?.writingV12Claim?.token!==token || !dispatched.writingV12Claim.dispatched) return;
       const version=claimed.writingVersion ?? '1.2';
       let score=null;
       try {
@@ -262,12 +283,13 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           score={version,score90:result.score90,items:result.items.map(({index,quality90})=>({index,quality90}))};
         }
       } catch { console.warn('[writing-v12] Examiner unavailable'); }
-      const published=await store.update(uid,a.id,value=>{
+      const published=await persistResult(()=>store.update(uid,a.id,value=>{
         if (value?.writingV12Claim?.token!==token || value.writingV12 || (value.writingVersion ?? '1.2')!==version) return value;
         const {writingV12Claim,...saved}=value;
-        return score && ready(value) && v12View(value).writingV12Pending
+        return score && ready(value) && !value.writingV12Fallback && process.env.IPT_WRITING_V12!=='0'
+            && examinerInput(value)===value.writingV12Claim.input
           ? {...saved,writingV12:score} : {...saved,writingV12Fallback:true};
-      });
+      }));
       if(Object.values(published?.assessmentRecovery||{}).some(r=>r?.replacedLease))
         console.info('[writing-lab] recovered report',JSON.stringify({attemptId:a.id,ready:!!published.writingV12,fallback:!!published.writingV12Fallback}));
     })().catch(()=>console.warn('[writing-v12] Assessment storage unavailable')).finally(()=>v12Jobs.delete(a.id));
@@ -313,10 +335,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         reject(bad('Assessment queue full. Please retry shortly.', 503));
         return;
       }
-      const local=v12Mock(a) && a.writingVersion==='1.3' && a.questions[index].type==='wfd';
+      const local=a.questions[index].type==='wfd' || listeningScoring.TYPES.has(a.questions[index].type);
       const jobs=local ? dictations : queue;
       jobs.push({reject, run:async () => {
-        let receipt, assessmentStarted;
+        let receipt, assessmentStarted, saving=false;
         try {
           // Reload after waiting in the queue: a review request may have saved it.
           const current = await store.update(uid, a.id, value => {
@@ -329,9 +351,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           if (retryableResult(result,current.questions[index],current)) result = null;
           if (!result) {
             if(persistent(current)||current.kind==='sst'){
-              receipt=await recovery.claim(uid,a.id,index);
+              receipt=await recovery.claim(uid,a.id,index,input(current,index));
               if(!receipt){const saved=await store.get(uid,a.id);if(saved?.results[index]&&!retryableResult(saved.results[index],saved.questions[index],saved))return resolve(saved.results[index]);throw Object.assign(Error('Assessment will continue automatically.'),{status:503,retryable:false});}
             }
+            if(current.kind==='reading-swt')await recovery.dispatchReading(uid,a.id,index,receipt);
             const question = current.questions[index];
             const durable = persistent(current);
             const graders = durable && mockGraders ? mockGraders : {callModel,essayGrader,swtGrader};
@@ -365,11 +388,13 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
           }
           if (a.kind === 'sst' && pendingSstPractice(a,result))
             console.warn('[writing-lab] SST assessment', { reason:'validation', attempt:receipt?.attempts, durationMs:Math.round(performance.now()-assessmentStarted) });
+          saving=!!receipt;
           const updated = receipt ? await recovery.save(uid,a.id,index,receipt,result) : await store.update(uid, a.id, value => {
             if (!value) throw bad('Attempt not found.', 404);
             if (!value.results[index] || retryableResult(value.results[index],value.questions[index],value)) value.results[index] = result;
             return value;
           });
+          saving=false;
           failedAt.delete(key);
           const scoresReady=updated.status==='submitted'&&updated.questions.every((q,i)=>updated.results[i]&&!retryableResult(updated.results[i],q,updated));
           if (updated.kind === 'mock' && updated.questions[index].type === 'essay' && receipt
@@ -399,7 +424,10 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
             console.warn('[writing-lab] SST assessment', { reason, status:typeof failure.code==='number'?failure.code:undefined,
               attempt:receipt.attempts, durationMs:assessmentStarted==null ? undefined : Math.round(performance.now()-assessmentStarted) });
           }
-          if(receipt)await recovery.fail(uid,a.id,index,receipt,error).catch(()=>{});
+          // Exhausting storage retries is not a new grading failure. Never
+          // resubmit already completed provider work through a generic retry.
+          if(receipt)await recovery.fail(uid,a.id,index,receipt,
+            saving&&!local ? {code:'grade_write_unacknowledged',uncertain:true} : error).catch(()=>{});
           failedAt.set(key, now()); reject(error);
         }
         finally { pending.delete(key); }
@@ -652,8 +680,8 @@ function installWritingLab(app, { pool, directory, verifyToken, getAccount, call
         assessmentStatus, practiceFeedback, total:null, maximum:report.maximumFor(a.questions[index]),
         scores:{ form:form.score }, maxima:{ form:form.maximum },
         feedback:{ form:form.reasons.join(' ') || (assessmentStatus==='unavailable'
-          ? 'Form check complete. The AI estimate is unavailable.'
-          : 'Form check complete. The AI estimate is being prepared automatically.') },
+          ? 'Form check complete. The AI score is unavailable.'
+          : 'Form check complete. The AI score is being prepared automatically.') },
         improvements:practiceFeedback.transcriptIdeas
       });
     }

@@ -223,9 +223,22 @@
       try { reply = await env.fetch(apiBase + route, { method: options.method || (body === undefined ? 'GET' : 'POST'), headers,
         body: body === undefined ? undefined : options.raw ? body : JSON.stringify(body), cache: 'no-store', signal: env.AbortSignal?.timeout?.(options.timeout ?? 20000) }); }
       catch { throw Object.assign(Error(attempt?.status === 'submitted' ? 'Connection interrupted. Your submitted answers are saved. Retry when connected.' : 'Connection interrupted. Responses on this device will retry when connected; the exam clock continues.'), { network: true }); }
-      const data = await reply.json(); if (uid() !== expectedOwner || owner !== expectedOwner) throw Error('Your account changed.');
-      if (!reply.ok) throw Object.assign(Error(data.error || 'This action could not finish.'), { status: reply.status });
+      let data;
+      try { data = await reply.json(); }
+      catch (error) { if (reply.ok) throw error; }
+      if (uid() !== expectedOwner || owner !== expectedOwner) throw Error('Your account changed.');
+      if (!reply.ok) throw Object.assign(Error(data?.error || 'This action could not finish.'), { status: reply.status });
       return data;
+    }
+    async function earlierListeningAttempts() {
+      if (kind !== 'listening') return [];
+      try {
+        const rows = await api('/legacy-attempts');
+        return Array.isArray(rows) ? rows.filter(row => row?.id) : null;
+      } catch (error) {
+        if ([401,403].includes(error.status)) throw error;
+        return null;
+      }
     }
     function accept(value) {
       if (!value?.id || attempt && (value.id !== attempt.id || value.index < attempt.index)) return;
@@ -252,7 +265,8 @@
       host = doc.getElementById('fullMockPane'); const ticket = ++generation;
       shell('<p role="status">Loading '+mockLabel+'…</p>');
       try {
-        const [catalog, history,legacy] = await Promise.all([api('/catalog'), api('/attempts'),kind==='listening'?api('/legacy-attempts'):Promise.resolve([])]); if (!valid(ticket)) return;
+        const [catalog, history, earlierAttempts] = await Promise.all([api('/catalog'), api('/attempts'), earlierListeningAttempts()]); if (!valid(ticket)) return;
+        const legacy = earlierAttempts || [];
         (catalog.papers || []).forEach(paper => catalogPapers.set(paper.id, { ...paper, preparation: paperPreparation(paper) }));
         if (options.attemptId) {
           if (history.some(row => row.id === options.attemptId && row.status === 'submitted')) { await resume(options.attemptId, 'submitted'); return; }
@@ -265,6 +279,7 @@
           + (options.historyOnly?'':catalog.available ? catalog.papers.map(paper => '<article class="fm-card"><span class="fm-badge">'+(listening?'Listening':'Full Mock')+'</span><h2>' + esc(paper.title) + '</h2><p>'+esc(paper.questionCount)+' scored questions · '+esc(paper.taskTypeCount)+' task types'+(listening?' · about '+esc(paper.minutes)+' minutes':' · unscored introduction')+'</p><p>Use headphones and a working microphone. Audio plays once, answers save as you work, and you cannot return to earlier questions.</p><button type="button" class="portal-button primary" data-fm="setup" data-paper="' + esc(paper.id) + '">Check equipment</button></article>').join('') : '<p>Mocks are being prepared. Your saved attempts remain available.</p>')
           + '<h2>Saved attempts</h2><div id="fm-history">' + reports.history(history,{module:kind}) + '</div>' + earlier+'<p id="fm-notice" role="status"></p>');
         if (listening) {
+          if (!earlierAttempts) notice('Earlier Listening attempts could not be loaded. Reopen this page to retry.', true);
           const list = host.querySelector('#fm-history');
           const current = () => valid(ticket) && list && host.contains(list);
           const queue = history.filter(row => row.status === 'submitted' && (!row.ready || row.provisional));
@@ -274,10 +289,12 @@
             const row = queue.shift();
             try {
               const update = await api('/attempts/' + encodeURIComponent(row.id) + '/summary');
-              if (!current() || update.id !== row.id || update.status !== 'submitted') return;
-              Object.assign(row, {provisional:false}, update);
-              const html = reports.history(history,{module:kind});
-              if (html !== previous) { list.innerHTML = html; previous = html; }
+              if (!current()) return;
+              if (update?.id === row.id && update.status === 'submitted') {
+                Object.assign(row, {provisional:false}, update);
+                const html = reports.history(history,{module:kind});
+                if (html !== previous) { list.innerHTML = html; previous = html; }
+              }
             } catch (error) {
               if (!current() || [401,403].includes(error.status)) return;
               if (error.status === 404) return schedule();
