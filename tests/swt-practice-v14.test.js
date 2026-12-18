@@ -49,3 +49,25 @@ test('Standalone direction anchors leave Content and the verified percentage ind
     }
   }
 });
+
+test('Standalone provider receives a consistent synthesis check without new marks or output fields', () => {
+  const provider = require('../mock-content-provider');
+  const original = require('../swt-practice-v13');
+  const answers = ['Rising costs reduced consumer demand.', 'Consumer demand fell because costs rose.',
+    'Costs rose and higher costs reduced consumer demand.', 'Costs rose because consumer demand fell.'];
+  const requests = answers.map(answer => {
+    const make = () => format.request('Costs rose. Higher costs reduced consumer demand.\nStudent: '+answer,
+      provider.LUNA_MODEL, {checkSentence:true});
+    const wire = p => provider.request(p.prepare(make()), {model:provider.LUNA_MODEL});
+    const current = wire(practice);
+    assert.deepEqual(current.tools,wire(original).tools);
+    assert.ok(current.input[0].content.includes(answer));
+    return current.instructions;
+  });
+  assert.equal(new Set(requests).size,1);
+  assert.match(requests[0], /both compress the same link/);
+  assert.match(requests[0], /simply joins those source clauses/);
+  assert.match(requests[0], /reverses the cause/);
+  assert.match(requests[0], /same judgment and\s+practice estimate/);
+  assert.equal(practice.verified,original.verified);
+});

@@ -42,7 +42,22 @@ When a fluent, accurate summary preserves the main links but only joins source c
 use synthesis_quality "assembly" and typically award 84–88 for practice_percent.
 Credit effective integration even when the writer keeps useful source phrases. Judge the
 language and meaning directly. Do not apply this anchor to missing central links, reversed
-findings or fragments. Explain the connection in plain language. Keep word numbers in the span fields only.`;
+findings or fragments. Explain the connection in plain language. Keep word numbers in the span fields only.
+
+Consistency check before returning the assessment:
+Read the answer again against the passage. Identify who did what, the direction of each
+essential link and any qualification. Check the conclusion and missing_dependencies against
+that reading. A clearly implied outcome is not missing. A changed qualifier can change meaning.
+When distinguishing effective synthesis from assembly, compare with the source. Name the specific
+link integrated or clauses merely joined in relationship_explanation. Check the synthesis span.
+For example, if the source separately states "Costs rose" and "Higher costs reduced consumer demand",
+"Rising costs reduced consumer demand" and "Consumer demand fell because costs rose" both compress the same link.
+"Costs rose and higher costs reduced consumer demand" simply joins those source clauses.
+"Costs rose because consumer demand fell" reverses the cause despite sharing most words.
+Apply the existing rubric to the whole response. Check whether an equally clear restatement
+with the same integration, meaning and language quality would earn the same judgment and
+practice estimate. Resolve any mismatch from the cited evidence. Assess real grammar and
+word choice errors in the original wording. Keep optional stylistic edits separate.`;
   return result;
 }
 
