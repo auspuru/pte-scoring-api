@@ -1069,3 +1069,79 @@ test('Writing preparation displays catalogue counts and defers server creation t
   assert.equal(h.requests.filter(r=>r.url==='/api/writing-lab/attempts').length,1);
   assert.match(h.nodes.get('lab').innerHTML,/--exam-progress:/);
 });
+
+test('A finalized Writing report replaces the waiting screen, names skipped answers and stops assessment polling',async()=>{
+  const h=harness(),a=attempt();
+  a.status='submitted';a.module='writing';a.writingV12Pending=true;
+  a.questions=[{type:'essay',title:'Essay',text:'Topic'},{type:'wfd',title:'Dictation',text:'one two'}];
+  a.answers=['A saved answer.','one'];a.completed=[{},{}];a.index=1;
+  a.results=[null,{total:1,maximum:2,maxima:{content:2},scores:{content:1},feedback:{}}];
+  h.hooks.set(a);h.hooks.renderResults();
+  const released={...a,writingV12Pending:false,sectionRelease:{skipped:[0],assessedCount:1,questionCount:2,
+    report:report.summarize(a.questions.slice(1),a.results.slice(1),a)}};
+  h.context.reply=released;
+  await h.hooks.refreshOverall();
+  const html=h.nodes.get('lab').innerHTML;
+  assert.match(html,/1 of 2 questions scored · 1 skipped/);
+  assert.match(html,/A saved answer\./);
+  assert.match(html,/Skipped\. This question did not affect your score\./);
+  assert.doesNotMatch(html,/Assessment pending|Preparing your results|Awaiting feedback|Provisional|estimate/i);
+  assert.equal(h.requests.length,1);
+  assert.equal([...h.timeouts.values()].filter(timer=>timer.ms===2000||timer.ms===5000).length,0);
+});
+
+test('A failed section examiner keeps polling for verified marks even with complete overall feedback',async()=>{
+  const h=harness(),a=attempt();
+  Object.assign(a,{status:'submitted',module:'writing',writingVersion:'1.3',writingV12Fallback:true,assessmentEndsAt:101200,
+    questions:structuredClone(bank.mocks[0].questions),overallFeedback:{status:'complete',summary:'Review text',questionCount:7,strengths:[],nextSteps:[],coverage:[]}});
+  a.answers=a.questions.map(()=>'');
+  a.results=a.questions.map(q=>({total:0,maximum:report.maximumFor(q),feedback:{content:'Saved assessment.'}}));
+  open(h,a);
+  assert.match(h.nodes.get('lab').innerHTML,/Preparing your IPT Writing/);
+  const timer=[...h.timeouts.values()].find(timer=>timer.ms===1200);
+  assert.ok(timer);
+  h.context.reply={...a,assessmentEndsAt:undefined,writingV12Fallback:false,sectionRelease:{skipped:[],
+    assessedCount:a.questions.length,questionCount:a.questions.length,report:report.summarize(a.questions,a.results,a)}};
+  h.setNow(101200);
+  await timer.fn();
+  assert.match(h.nodes.get('lab').innerHTML,/This score uses the available rubric marks/);
+  assert.doesNotMatch(h.nodes.get('lab').innerHTML,/Score unavailable|Preparing your IPT Writing/);
+  await h.hooks.refreshOverall();
+  assert.equal(h.requests.length,1);
+});
+
+test('Standalone SST polling has no request or timer left after one minute',async()=>{
+  const h=harness(),q=bank.spoken[0];
+  const submitted={...attempt(),kind:'sst',testId:q.id,status:'submitted',questions:[q],answers:[q.sample],assessmentEndsAt:160000,
+    completed:[{at:100000,reason:'Submitted'}],results:[null],playback:[null],assessmentStatus:'pending',
+    practiceFeedback:{wordCount:55,form:{score:2,maximum:2,reasons:[]},transcriptIdeas:[]}};
+  open(h,submitted);
+  const requests=[];
+  h.context.AbortSignal={timeout:ms=>{requests.push(ms);return {};}};
+  h.setNow(159000);
+  await [...h.timeouts.values()].find(t=>t.ms===5000).fn();
+  assert.deepEqual(requests,[1000]);
+  h.setNow(160000);
+  await [...h.timeouts.values()].find(t=>t.ms===1000).fn();
+  assert.deepEqual(requests,[1000]);
+  assert.match(h.nodes.get('scoring-status').textContent,/Your response is saved/);
+});
+
+test('Stale provisional results do not reach practice, sectional feedback, or the legacy score card',()=>{
+  for(const kind of ['sst','mock']){
+    for(const studioMode of [true,false]){
+      const h=harness({studioMode}),q=bank.spoken[0];
+      if(!studioMode)delete h.context.window.MockReportUI;
+      const r={score_provisional:true,total:11,maximum:12,feedback:{content:'Provisional details'},maxima:{content:4},scores:{content:4},
+        improvements:['Provisional note'],itemScore90:83,sstV14:{version:'1.4',quality90:83}};
+      const a={...attempt(),kind,testId:q.id,module:'listening',status:'submitted',questions:[q],answers:['Original response.'],
+        completed:[{reason:'Submitted'}],results:[r],assessmentStatus:'pending',
+        report:{complete:true,total:11,maximum:12,score90:83}};
+      open(h,a);
+      const html=h.nodes.get('lab').innerHTML;
+      assert.doesNotMatch(html,/Provisional|11\s*\/\s*12|83\s*(?:<small>)?\s*\/\s*90|Score null|estimate/i);
+      assert.match(html,/Original response\./);
+      assert.equal(h.hooks.current().results[0],null);
+    }
+  }
+});

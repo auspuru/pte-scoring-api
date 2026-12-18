@@ -466,8 +466,8 @@ test('Standalone practice uses the verified direct estimate independently of raw
   assert.equal(verified({...raw,practice_percent:101},fixture.summary,3),null);
   const scores=[];
   const conflict=await grade(fixture,judgment(fixture,{practice:verified(raw,fixture.summary,4)}));
-  assert.equal(conflict.practiceStandard.status,'review');
-  assert.equal(conflict.overall_score,null);
+  assert.equal(conflict.practiceStandard.resolution,'midpoint');
+  assert.equal(conflict.overall_score,76);
   assert.equal(conflict.raw_score,9);
   for(const practice_percent of [94,96]){
     const practice=verified({...raw,practice_percent},fixture.summary,4);
@@ -529,7 +529,7 @@ test('Independent work: the verified survey finding reaches the same score in gr
       conclusion_status: 'captured', synthesis_quality: 'assembly', synthesis_span: [59,74],
       relationship_explanation: 'The survey shows how widespread the work is. The final clause repeats the list of labels.'
     } });
-  for (const [percent, expected] of [[71,null],[78,null],[79,75],[84,76],[88,79],[90,81]]) {
+  for (const [percent, expected] of [[71,70],[78,73],[79,75],[84,76],[88,79],[90,81]]) {
     const assessment = materialiseEvidence(raw, summary, passage.text);
     assessment.practice = verified({practice_percent:percent, practice_excerpt:quote, practice_action:action}, summary, 3);
     const result = await grade(fixture, assessment, {passageId:passage.id, getPassage:async () => passage});
@@ -539,21 +539,15 @@ test('Independent work: the verified survey finding reaches the same score in gr
     assert.equal(result.raw_score, 8);
     assert.equal(result.content_details.summary_assessment.synthesis.quality, 'assembly');
     assert.equal(result.content_details.practice_action, action);
-    assert.equal(result.practiceStandard.status, expected == null ? 'review' : 'ready');
+    assert.equal(result.practiceStandard.status, 'ready');
     assert.equal(result.practiceStandard.display, expected);
     assert.equal(result.item_score_90, expected);
     assert.equal(result.overall_score, expected);
     assert.equal(result.feedback_card.verdict.pte, expected);
     assert.equal(presentation(result).score, expected);
     assert.equal(result.penalties_applied.some(p => p.type === 'content_gate'), false);
-    if (expected == null) {
-      assert.equal(result.practice_estimate_90,policy.itemScore90(result.trait_scores.content,result.raw_score));
-      assert.equal(require('../public/swt-feedback').practiceEstimate(result),79);
-      assert.equal(result.practice_percent, null);
-      assert.equal(result.band, null);
-    } else {
-      assert.equal(Math.round(result.practice_percent * 0.9), expected);
-    }
+    assert.equal(result.practice_estimate_90,undefined);
+    assert.equal(Math.round(result.practice_percent * 0.9), expected);
   }
 });
 
@@ -571,7 +565,14 @@ test('An SWT save belongs to the signed-in learner and returns the recorded time
     text:'Researchers surveyed workers to estimate how many people earn income independently.' };
   const submit = userId => f.request('/api/grade', {...payload,userId}, token);
   assert.equal((await submit('other-user')).status, 403);
+  const unavailable = await submit(username);
+  assert.equal(unavailable.status,422);
+  assert.equal(unavailable.body.item_score_90,undefined);
+  // This deterministic form result is complete without an external examiner.
+  payload.text='Too short.';
   const response = await submit(username);
+  assert.equal(response.body.raw_score,0);
+  assert.equal(response.body.item_score_90,1);
   assert.equal(response.status, 200);
   assert.equal(response.body.saved, true);
   assert.ok(Number.isFinite(Date.parse(response.body.saved_at)));

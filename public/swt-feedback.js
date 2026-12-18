@@ -47,7 +47,7 @@
     } else if (contentGated) {
       add('Capture the passage’s central message', clean(assessment.next_step) || clean(content.feedback_note) || clean(content.notes) || 'Re-read the passage and state its main claim accurately. Content 0 awards no task points; this does not mean every language trait contains errors.');
     } else if (provisional) {
-      add('Request a complete assessment', 'The meaning and connections could not be fully assessed. Submit again before using these provisional scores to guide a revision.');
+      add('Request a complete assessment', 'The meaning and connections could not be fully assessed. Please try again.');
     } else {
       if (Number(traits.content) < (traits.content_max || 4)) {
         const dependencies = list(assessment.missing_dependencies).filter(d => d && clean(d.missing_context));
@@ -80,7 +80,7 @@
     }
     const summary = !formValid ? 'The form requirements need attention before this response can receive a complete score.'
       : contentGated ? 'Content is 0, so no task points are awarded. Form and language diagnostics remain separate.'
-      : provisional ? 'This result is provisional. A complete assessment of meaning and connections is still needed.'
+      : provisional ? 'The assessment of meaning and connections is incomplete.'
       : degraded && data.mode === 'local' ? 'This score was produced by the local practice engine. Detailed AI semantic annotations are unavailable, but the local score remains usable.'
       : full ? 'Your summary connects the main message and its essential support.'
       : contentFull ? 'Your summary earned full Content.'
@@ -110,7 +110,7 @@
     let headline = fullEligible ? 'Complete, well-connected summary' : 'Review the missing content or connection';
     if (!feedback.formValid) headline = 'Form requirements not met';
     else if (feedback.contentGated) headline = 'Content requirements not met';
-    else if (feedback.provisional) headline = 'Provisional result';
+    else if (feedback.provisional) headline = 'Assessment incomplete';
     else if (feedback.degraded && data.mode === 'local') headline = 'Local practice result';
     else if (feedback.contentFull && synthesisNeedsWork) headline = 'Full Content marks';
     else if (assessment.synthesis?.quality === 'fragments') headline = 'Connect the separate phrases into one clear claim';
@@ -125,23 +125,5 @@
         : feedback.degraded && data.mode === 'local' ? 'Local practice score. Detailed feedback is unavailable.'
         : 'For practice only. Pearson provides official PTE scores.' };
   }
-  // For older saved practice records, use the same content-capped
-  // conversion as the original raw diagnostic. Never infer missing traits.
-  function practiceEstimate(data) {
-    const traits=data?.trait_scores || {};
-    if (data.form_gate_triggered || (data.max_raw_score!=null && data.max_raw_score!==9)) return null;
-    const limits={content:4,form:1,grammar:2,vocabulary:2};
-    if (!Object.entries(limits).every(([key,max])=>Number.isFinite(traits[key]) &&
-      traits[key]>=0 && traits[key]<=max && (traits[key+'_max']==null || traits[key+'_max']===max))) return null;
-    if (!Number.isInteger(traits.content) || !Number.isInteger(traits.form)) return null;
-    const total=Object.keys(limits).reduce((sum,key)=>sum+traits[key],0);
-    const raw=data.raw_score ?? total;
-    if (!Number.isFinite(raw) || raw<0 || raw>9 || Math.abs(total-raw)>1e-8) return null;
-    if ((traits.form===0 || traits.content===0) && raw>0) return null;
-    const cap=[10,38,65,79,90][traits.content];
-    if (Number.isInteger(data.practice_estimate_90) && data.practice_estimate_90>=1 && data.practice_estimate_90<=cap)
-      return data.practice_estimate_90;
-    return Math.min(cap,data.content_details?.cohesion==='weak'?79:90,Math.round(10+raw/9*80));
-  }
-  return { build, presentation, deductionsOnly, practiceEstimate };
+  return { build, presentation, deductionsOnly };
 });

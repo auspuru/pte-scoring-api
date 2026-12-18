@@ -25,8 +25,38 @@ function needsStrongerReview(result, summary, passage, applyPolicy) {
 
 function disputedDecisions(primary, review, summary, passage, applyPolicy) {
   const first = decisionFor(primary, summary, passage, applyPolicy), second = decisionFor(review, summary, passage, applyPolicy);
-  if (first.form || second.form) return first.form === second.form ? [] : ['sentence completeness'];
-  return Object.keys(first).filter(key => first[key] !== second[key]);
+  const differences = first.form || second.form
+    ? first.form === second.form ? [] : ['sentence completeness']
+    : Object.keys(first).filter(key => first[key] !== second[key]);
+  const sameGates = first.form === second.form && (first.content === 0) === (second.content === 0);
+  return { differences, sameGates };
+}
+
+// Recheck each reader independently before combining native marks. Editing a
+// raw response would cause the policy to recalculate marks from one reader's
+// evidence alone. The ordinary form/content gates and /90 conversion follow.
+function applyReviewedPolicy(raw, summary, passage, applyPolicy = applyScoringPolicy) {
+  const review = applyPolicy(raw, summary, passage);
+  if (applyPolicy !== applyScoringPolicy || !raw.review_peer || raw.interpretation_review?.status !== 'midpoint'
+      || review.needs_semantic_review || review.form_failure || review.content_score === 0) return review;
+  const primary = applyPolicy(raw.review_peer, summary, passage);
+  if (primary.needs_semantic_review || primary.form_failure || primary.content_score === 0) return review;
+
+  const midpoint = key => Math.round((primary[key] + review[key]) / 2);
+  // Content must be an integer. A 3/4 split cannot establish full credit.
+  const full = primary.full_content_eligible && review.full_content_eligible;
+  const content = Math.min(full ? 4 : 3, midpoint('content_score'));
+  // Keep the evidence of the matching reader. Where neither awarded the
+  // midpoint, retain the reason for the deduction instead of full-mark advice.
+  const evidence = (key, mark) => review[key] === mark ? review : primary[key] === mark ? primary
+    : primary[key] < review[key] ? primary : review;
+  const checked = { ...evidence('content_score', content), content_score:content, full_content_eligible:full };
+  for (const trait of ['grammar', 'vocabulary']) {
+    const score = trait + '_score', annotations = trait + '_annotations';
+    checked[score] = midpoint(score);
+    checked[annotations] = evidence(score, checked[score])[annotations];
+  }
+  return checked;
 }
 
 function interpretationEvidence(result, summary, passage, applyPolicy) {
@@ -150,6 +180,11 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
             }
             const response = materialiseEvidence(rawResponse && requireEditEvidence
               ? { ...rawResponse, scoring_protocol: protocolVersion, verified_content_edit: null } : rawResponse, summary, passage);
+            // Only the service can attach a second independently checked reading.
+            if (response && typeof response === 'object') {
+              delete response.review_peer;
+              delete response.interpretation_review;
+            }
             if (response && isComplete(response, summary, passage)) {
               if (requireEditEvidence) editProposals.push(response.summary_assessment);
             } else onAttemptError({ stage, attempt: attempts, code: response ? 'incomplete_assessment' : 'empty_response',
@@ -202,9 +237,13 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
               {semanticReassessment:deductionReview || reviewIssues.some(issue=>issue==='synthesis' || issue.startsWith('synthesis:'))});
           }
           if (reviewed && isComplete(reviewed, summary, passage)) {
-            const differences = isComplete(result, summary, passage)
-              ? disputedDecisions(result, reviewed, summary, passage, applyPolicy) : [];
-            if (differences.length) {
+            const { differences, sameGates } = isComplete(result, summary, passage)
+              ? disputedDecisions(result, reviewed, summary, passage, applyPolicy) : { differences:[] };
+            if (differences.length && sameGates && requireEditEvidence && protocolVersion === POLICY_VERSION
+                && applyPolicy === applyScoringPolicy) {
+              result = { ...reviewed, consistency_reviewed:true, review_peer:result,
+                interpretation_review:{ status:'midpoint', disagreements:differences } };
+            } else if (differences.length) {
               // One independently valid reading must not silently replace a
               // conflicting valid reading. Resolve the actual disputed claims
               // with the stronger model inside the existing four-call budget.
@@ -236,7 +275,7 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
         if (requireEditEvidence) {
           const checked = applyPolicy(result, summary, passage);
           let approvedEdit = null;
-          if (result.consistency_reviewed && !result.review_unavailable && !checked.needs_semantic_review && !checked.form_failure && checked.content_score < 4) {
+          if (!result.review_peer && result.consistency_reviewed && !result.review_unavailable && !checked.needs_semantic_review && !checked.form_failure && checked.content_score < 4) {
             const reviewedSentences = new Set();
             // Prefer the final reader's edit. An earlier edit can help after
             // a bad proposal, but only if it addresses the final diagnosis.
@@ -282,4 +321,4 @@ function createJudgmentService({ call, buildPrompt, policyVersion, isComplete, v
   }
   return { judge, keyFor };
 }
-module.exports = { createJudgmentService, materialiseEvidence };
+module.exports = { createJudgmentService, materialiseEvidence, applyReviewedPolicy };

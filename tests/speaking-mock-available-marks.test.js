@@ -154,7 +154,7 @@ for(const missing of ['pronunciation','fluency'])test('Speaking recovery reuses 
  assert.equal(partial[companion].score,4);
  assert.equal(partial[missing].score,null);
  assert.deepEqual(job.data.stages.azure.detail.traits,[missing]);
- at=Number(job.updated_at)+600000;
+ at=Number(job.updated_at)+60000;
  await progressive.recover();await f.service.waitForJobs();
  const saved=await f.store.get(f.owner,f.id);
  assert.equal(azureCalls,1);
@@ -207,7 +207,7 @@ test('Native Azure retries missing prosody once and preserves confirmed pronunci
  await f.service.progressive.recover();await f.service.waitForJobs();
  assert.equal(calls,2);
 });
-test('New Speaking results show provisional marks and recover delivery without replacing a mark',async t=>{
+test('New Speaking results wait for verified delivery without replacing a mark',async t=>{
  let at=1000000,calls=0;
  const f=await fixture(t,{now:()=>at,assessAzure:async()=>{
   if(++calls===1)throw Object.assign(Error('Temporarily unavailable'),{status:503});
@@ -222,11 +222,9 @@ test('New Speaking results show provisional marks and recover delivery without r
  await f.service.progressive.ensure(f.owner,before);await f.service.waitForJobs();
  const pending=await f.store.get(f.owner,f.id),[job]=await f.service.progressive.jobs.list(f.owner,f.id);
  assert.equal(job.status,'retry_wait');assert.equal(job.data.stages.azure.failure,503);
- const provisionalAt=pending.finishedAt+report.provisionalWait(pending);
- assert.equal(report.provisionalReport(pending,provisionalAt-1),null);
- const interim=report.provisionalReport(pending,provisionalAt).azure;
- assert.equal(interim.assessedCount,26);
- assert.equal(interim.status,'provisional');
+ report.closePending(pending,pending.finishedAt+completion.REPORT_WAIT_MS-1);
+ assert.equal(report.summarize(pending).azure.assessedCount,26);
+ assert.equal(report.summarize(pending).azure.status,'pending');
  assert.equal(report.summarize(pending).azure.overallScore,null);
  assert.equal(present(pending).speakingReport,null);
  assert.equal(pending.assessmentExclusions,undefined);
@@ -452,4 +450,44 @@ test('contextual delivery retains confirmed fluency when the pronunciation follo
  assert.equal(result.score,5);
  assert.equal(result.pronunciation,undefined);
  assert.equal(result.failures.pronunciation.uncertain,true);
+});
+
+test('Speaking sweep closes overdue submissions once and ignores late worker marks after restart',async t=>{
+ let at=1000000,calls=0;
+ const f=await fixture(t,{now:()=>at,assessAzure:async()=>{calls++;throw Error('Unexpected provider call');}});
+ const {index,owner,id,service,store,questions}=f,worker=service.progressive;
+ const saved=await store.update(owner,id,a=>{
+  a.assessmentProfile.completionPolicy=completion.requiredPolicy(questions);
+  delete a.responses[index].azure.fluency;
+  a.assessment.status='processing';a.grading.status='pending';
+  return a;
+ });
+ at=saved.finishedAt+completion.REPORT_WAIT_MS-30000;
+ const jobId=require('../speaking-mock-jobs').identity(saved,index);
+ await worker.jobs.enqueue({id:jobId,owner,groupId:id,inputHash:hash(id),data:{index,recordingHash:f.recording.hash,
+  questionHash:hash(questions[index]),patch:{},stages:{azure:{status:'calling'}}}});
+ const job=await worker.jobs.claim();
+ assert.equal(job.id,jobId);
+ await worker.publish(owner,id);
+ assert.equal((await store.get(owner,id)).assessment.status,'processing');
+ at+=30000;
+ await Promise.all([worker.recover(),worker.publish(owner,id)]);
+ const published=await store.get(owner,id),result=report.summarize(published).azure;
+ assert.equal(result.status,'assessed');assert.equal(result.excludedCount,1);
+ assert.equal(result.questions.find(item=>item.index===index).total,null);
+ assert.equal(published.assessment.publishedAt,at);
+ assert.deepEqual(published.responses[index].content,saved.responses[index].content);
+ assert.deepEqual(published.responses[index].azure,saved.responses[index].azure);
+ assert.deepEqual(published.responses[index].recording,saved.responses[index].recording);
+ at+=5000;
+ job.data.patch.azure={status:'assessed',recordingHash:f.recording.hash,pronunciation:{score:5},fluency:{score:5}};
+ await worker.jobs.save(job,job.data,{status:'ready'});
+ const restarted=require('../speaking-mock-jobs').createMockJobs({directory:f.directory,store,now:()=>at,assessAzure:async()=>{calls++;}});
+ t.after(()=>restarted.stop());
+ await restarted.publish(owner,id);
+ await restarted.recover();
+ await assert.rejects(restarted.repair(owner,id,{jobId,stage:'azure',operation:'late'}),/excluded/);
+ assert.deepEqual((await restarted.hydrate(owner,published)).responses,published.responses);
+ assert.deepEqual(await store.get(owner,id),published);
+ assert.equal(calls,0);
 });

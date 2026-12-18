@@ -251,8 +251,9 @@ test('All 32 saved speaking answers can be selected from an already completed Fu
   assert.equal(report.profiles.reading.status,'complete');
   const {state}=await f.store.get(owner,f.id);
   delete state.assessment.items[paper.questions.at(-1).id];
-  const provisional=require('../full-mock/report').buildReport(paper,state,state.submittedAt+20*60*1000);
-  assert.equal(provisional.provisional,true);
-  assert.equal(provisional.profiles.speaking.status,'unavailable');
+  const held=require('../full-mock/report').buildReport(paper,state,state.submittedAt+20*60*1000);
+  assert.equal(held.provisional,undefined);
+  assert.equal(held.ready,false);
+  assert.equal(held.profiles.speaking.practiceIndex,null);
   assert.equal(f.calls(),0);
 });

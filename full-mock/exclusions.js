@@ -11,6 +11,9 @@ const INTERRUPTION_ASSEMBLY_VERSION = 'full-mock-recording-2026-10-29.2';
 const TRANSCRIPTION_VERSION = 'full-mock-instructor-transcription-exclusion-2026-11-04.1';
 const AVAILABLE_VERSION = 'full-mock-available-marks-exclusion-2026-11-06.1';
 const EXCLUDED_RECOVERY_VERSION = 'full-mock-excluded-recovery-v2';
+const DEADLINE_VERSION = 'mock-submission-deadline-v1';
+const TARGET_MS = 10 * 60 * 1000;
+const DEADLINE_MS = 15 * 60 * 1000;
 const automaticRetries = require('../mock-recovery-policy').DELAYS.length;
 const spoken = new Set(['ra','rs','di','rl','asq','sgd','rts']);
 const failedStage = {'transcription-unavailable':'transcription','content-unavailable':'content','delivery-unavailable':'delivery','writing-unavailable':'writing'};
@@ -46,8 +49,63 @@ function recordingBusy(state) {
   return state.assessment.independentRecovery?.status === 'running' ||
     Object.values(state.deliveryReassessments || {}).some(op => ['queued','running','paused','confirmation-pending'].includes(op.status));
 }
+function deadlineEnabled(state) {
+  return state.assessment?.deadlinePolicy === DEADLINE_VERSION && !state.instructorReview
+    && !state.assessment.excludedRecovery && !recordingBusy(state);
+}
+function deadlineDue(state, at) {
+  return state?.status === 'submitted' && deadlineEnabled(state) && !state.assessment.deadlinePublication
+    && state.assessment.status !== 'complete' && Number.isFinite(state.submittedAt)
+    && Number.isFinite(at) && at >= state.submittedAt + DEADLINE_MS;
+}
+function deadlineOperation(state, id, value) {
+  return digest({attempt:state.id, id, input:value.inputHash, response:value.responseIdentity,
+    snapshot:value.snapshotHash, job:value.previousJobHash, submittedAt:state.submittedAt, at:value.at});
+}
+// Called under the attempt's compare-and-swap. Preserve all original jobs,
+// including partially completed stages, without converting any of them to zero.
+function releaseDeadline(state, paper, at) {
+  if (!deadlineDue(state, at)) return false;
+  const {aggregate} = require('./aggregation');
+  const result = aggregate(paper, state);
+  const a = state.assessment;
+  if (!a.snapshot || !a.snapshotHash || !a.items) throw fail('Saved assessment integrity failed.',503);
+  const skipped = {};
+  for (const [index, item] of result.items.entries()) {
+    if (item.status === 'assessed' || item.status === 'excluded') continue;
+    const response = state.responses[index+1], job = a.items[item.id];
+    if (!response?.sealed || a.exclusions?.[item.id] || job?.snapshotHash && job.snapshotHash !== a.snapshotHash)
+      throw fail('Saved assessment integrity failed.',503);
+    const value = skipped[item.id] = {
+      version:DEADLINE_VERSION, reason:'deadline-skipped', at, snapshotHash:a.snapshotHash,
+      inputHash:inputHash(response), responseIdentity:responseIdentity(response), previousJobHash:digest(job || null),
+      note:'Skipped because assessment was incomplete at 15 minutes. This question does not count towards your score.'
+    };
+    value.operation = deadlineOperation(state, item.id, value);
+  }
+  a.exclusions = {...a.exclusions, ...skipped};
+  a.deadlinePublication = {version:DEADLINE_VERSION, at, deadlineAt:state.submittedAt + DEADLINE_MS,
+    snapshotHash:a.snapshotHash, skippedCount:Object.keys(skipped).length};
+  a.status = 'complete';
+  a.finishedAt = at;
+  delete a.lease;
+  a.recovery = {...a.recovery, status:'complete'};
+  delete a.recovery.nextAt;
+  if (!aggregate(paper, state).ready) throw fail('Unable to verify the completed report.',503);
+  return true;
+}
 function validExclusion(state, candidate, response, job) {
   const value = state.assessment?.exclusions?.[candidate.id];
+  if (value?.version === DEADLINE_VERSION) {
+    const publication = state.assessment.deadlinePublication;
+    // Late audio is retained for review. It cannot re-open the final report.
+    return !!(publication?.version === DEADLINE_VERSION && publication.snapshotHash === state.assessment.snapshotHash
+      && publication.at === value.at && publication.deadlineAt === state.submittedAt + DEADLINE_MS
+      && value.at >= publication.deadlineAt && value.reason === 'deadline-skipped'
+      && response?.sealed && value.responseIdentity === responseIdentity(response)
+      && value.snapshotHash === publication.snapshotHash && value.previousJobHash === digest(job || null)
+      && value.operation === deadlineOperation(state, candidate.id, value));
+  }
   if(value?.version===SELECTED_VERSION){
     const ledger=state.assessment.exclusionOperations?.[value.operation];
     return !!(value.reason==='instructor-recording-exclusion' && ledger?.attemptId===state.id
@@ -144,7 +202,7 @@ function certainExcludedFailure(assessment,job){
 // failure. Confirmed marks, instructor exclusions and media holds stay intact.
 function pendingExcludedRecovery(state) {
   const a=state.assessment,previous=a?.excludedRecovery;
-  return state.status==='submitted'&&a?.status==='complete'&&
+  return state.status==='submitted'&&a?.status==='complete'&&!a.deadlinePublication&&
     (!previous||previous.status==='no-eligible-questions'&&previous.version!==EXCLUDED_RECOVERY_VERSION)&&
     !state.instructorReview&&!state.paperId?.startsWith('listening-mock-')&&
     Object.values(a.exclusions||{}).some(row=>row?.version===AVAILABLE_VERSION&&row.reason==='assessment-unavailable');
@@ -517,4 +575,4 @@ function createSupport({ store, validate, now = Date.now }) {
   }
   return { inspect, exclude:(owner,id,body)=>exclude(owner,id,body), excludeDelivery:(owner,id,body)=>exclude(owner,id,body,'delivery') };
 }
-module.exports = { releaseFailures, VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, INTERRUPTED_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseInterrupted, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };
+module.exports = { DEADLINE_VERSION, TARGET_MS, DEADLINE_MS, deadlineEnabled, deadlineDue, releaseDeadline, releaseFailures, VERSION, DELIVERY_VERSION, AUTOMATIC_VERSION, UNCLEAR_AUDIO_VERSION, INTERRUPTED_VERSION, TRANSCRIPTION_VERSION, AVAILABLE_VERSION, EXCLUDED_RECOVERY_VERSION, validExclusion, retryableUnavailable, pendingExcludedRecovery, certainExcludedFailure, classifyExcludedRecovery, recoverableExcludedQuestions, evidenceHash, releaseAvailable, needsUnclearAudioReview, releaseUnclearAudio, releaseInterrupted, releaseExhausted, eligible, deliveryEligible, transcriptionEligible, createSupport };

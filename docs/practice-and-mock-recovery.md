@@ -2,24 +2,20 @@
 
 ## What to check first
 
-A successful HTTP response from `POST /api/grade` can contain a provisional result. Look at the response status, the provisional and review flags, and the receipt. An access check made by the account reminder is separate from the grading request. Never copy session headers into an issue or a log.
+Check the grade receipt independently of the account reminder. A background access error in admin view does not determine the grade. Never include session headers or student answers in logs.
 
-## Summarise Written Text practice
+## Practice
 
-1. The student submits a summary against the current passage. The existing form gate still applies. For an accepted PostgreSQL job, a server-generated provisional practice score accompanies the receipt. Only the signed-in owner can read the submission.
-2. The browser checks the receipt and reloads saved responses after navigation, reconnection or a restart. The original student, passage, answer, model, reference and scoring policy identify reusable work. The same submission returns its saved receipt, including after completion.
-3. A worker uses the original grader. Transient failures retry after 30 seconds, 2 minutes and 10 minutes, or later if the provider specifies a longer delay. A lost worker after dispatch with no saved result requires a deliberate retry. Authentication, billing, source and validation problems require review.
-4. A completed grade is saved before the worker updates history. The history entry, statistics and receipt commit together. A failed history write can resume from the saved grade. A later draft remains intact.
-5. A provisional number stays out of confirmed scores, progress averages and mock calculations. Historical responses need complete, consistent marks and a matching passage to display a provisional score. A saved review cannot displace a confirmed result. Up to ten confirmed results and one additional review can be retained per passage.
-
-The PostgreSQL schema is installed at portal startup. A file-only instance uses the synchronous route without a persistent job queue. The receipt table contains student responses and should be handled like other private student data. Account deletion cascades to the receipts. Do not truncate the table on rollback.
+- Return a completed result as soon as it is ready. Practice targets one minute including retries. SWT, Essay and Speaking budget 54 seconds for server work and up to 58 seconds for the browser wait. SST has a one-minute window. Outages, invalid evidence and overloaded queues can still prevent a grade. Keep the answer available without showing an unverified number.
+- The standalone writing standard retains the existing adjustments up to four points. Larger differences between validated values on the same 90-point scale use the rounded midpoint. Current two-reader SWT mocks reconcile native traits only after checking both readers. Full Content still requires corroboration. Disputes over form or zero credit retain the existing gate checks.
+- In PostgreSQL, SWT returns a private receipt without a score until complete. Transient retries use 1, 3 and 8 seconds within the shared budget, respecting longer provider delays. Owner retries start a new budget. A verified checkpoint survives a history write failure. Replaying a successful submission returns the saved result. A file-only instance grades synchronously.
+- Keep the receipt table private. Account deletion cascades to receipts. Preserve it during rollback.
 
 ## Mock tests
 
-- Full and Listening workers retry storage operations against the same run, lease, input and snapshot. Independent questions continue after an interrupted write. The next worker can reuse a verified stage. A provider request with an unknown outcome may still need a manual check.
-- For a Full Mock, an unaffected skill can be shown once all its required marks are verified. An incomplete mock stays incomplete. The existing provisional deadline, publication policy, missing-answer rules, rubrics and weighting continue to apply. Instructor holds remain in force.
-- Full and Listening history isolate failed snapshot checks. Speaking history reads the same verified interim marks as the individual report. A failed earlier Listening archive or stale summary cannot prevent newer results from refreshing.
-- Reading and Writing workers verify immutable inputs before continuing interrupted work. The new Reading and section-level Writing claims can resume once before dispatch. A completed result can retry its database write without rerunning the examiner.
+Target ten minutes for grading. Publish immediately when complete. At 15 minutes exclude unresolved questions, including unusable audio, from both earned and possible marks. An intentional blank or an assessed zero keeps its original treatment. No verified marks means no numerical score. Instructor holds and failed integrity checks remain protected.
+
+New Full and integrated Listening sessions carry the deadline policy. Previously frozen sessions retain their original policy. The worker checks deadlines and report reads can finalize overdue attempts. Late responses cannot revise a released score. Speaking, Reading, Writing and legacy Listening use their own saved records to enforce the same cutoff. Writing uses the native weighted report on the remaining validated results if the versioned report could not finish.
 
 For optional local diagnostics, set `IPT_WRITING_DIAGNOSTICS=1`. The legacy weighted report logs the ratio, pre-round value, active weight and dictation word sensitivity. Versioned reports log their native pre-round values. No answer text is included. A missing or invalid denominator cannot supply a valid mark. A shorter dictation set still gives each word more influence under the existing weights.
 

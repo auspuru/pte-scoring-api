@@ -6,7 +6,20 @@
   const inPortal = !!portalShell;
   if(!inPortal)document.body.id='writingLabScreen';
   const report = window.WritingLabReport;
-  const summarize = window.WritingV12Report?.summarize || report.summarize;
+  const awaitingRelease = value => Number.isFinite(value?.assessmentEndsAt) && value.kind==='mock' && !value.sectionRelease;
+  function summarize(questions,results,value) {
+    if(value?.sectionRelease)return value.sectionRelease.report;
+    // A failed section review still has a scheduled release of verified marks.
+    const pending=awaitingRelease(value)&&value.writingVersion==='1.3'&&value.writingV12Fallback;
+    return (window.WritingV12Report?.summarize || report.summarize)(questions,results,
+      pending?{...value,writingV12Fallback:false,writingV12Pending:true}:value);
+  }
+  function coverage(a) {
+    const release=a?.sectionRelease;
+    if(!release)return '';
+    return release.assessedCount+' of '+release.questionCount+' questions scored'+
+      (release.skipped.length?' · '+release.skipped.length+' skipped':'');
+  }
   let displayedWriting = null;
   const listeningTasks = window.ListeningTasks;
   const studio = window.ListeningStudio;
@@ -145,8 +158,21 @@
     const estimate=a.kind==='sst' && (a.practiceVersion==='1.4' || a.results?.[0]?.sstV14?.version==='1.4') && Number.isFinite(a.score90);
     return a.total+'/'+a.maximum+' marks'+(estimate?' · Practice score '+a.score90+'/90':'');
   }
+  // Older cached responses can contain a provisional result. Keep the saved
+  // answer, but don't feed those marks or traits into any student-facing view.
+  function hideUnverified(value) {
+    if(!Array.isArray(value?.results)||!value.results.some(result=>report.needsReview(result)))return;
+    value.results=value.results.map(result=>report.needsReview(result)?null:result);
+    if(!value.sectionRelease){
+      value.report=null;
+      value.total=null;
+      value.score90=null;
+      value.byType=[];
+    }
+  }
   function cacheAttempt(value) {
     if(!value?.id||!value.testId)return;
+    hideUnverified(value);
     const prior=listeningHistory.find(row=>row.id===value.id);
     const summary=value.report;
     const record={...prior,...value,questions:Array.isArray(value.questions)?value.questions.length:value.questions||0,
@@ -159,10 +185,10 @@
     listeningHistory=listeningHistory.filter(row=>row.id!==value.id);
     listeningHistory.push(record);
   }
-  async function api(path, body, keepalive=false) {
+  async function api(path, body, keepalive=false, timeoutMs=150000) {
     const options = {method:body===undefined?'GET':'POST',cache:'no-store',
       headers:{'Content-Type':'application/json','x-session-token':token()},body:body===undefined?undefined:JSON.stringify(body),
-      ...(/\/score\/\d+$/.test(path)?{}:{signal:AbortSignal.timeout(150000)}),keepalive};
+      ...(/\/score\/\d+$/.test(path)?{}:{signal:AbortSignal.timeout(timeoutMs)}),keepalive};
     if (/\/score\/\d+$/.test(path)) {
       const ownerToken = options.headers['x-session-token'];
       return window.GradingRequest.request('/api/writing-lab'+path, options, { canRetry: () => token() === ownerToken });
@@ -174,6 +200,7 @@
       const promise=fetch('/api/writing-lab'+path,options).then(async response=>{
         const value=await response.json();if(!response.ok)throw Error(value.error||'Your attempts could not load.');
         if(token()!==ownerToken)throw Error('Your session changed. Reopen this task.');
+        value.forEach(hideUnverified);
         listeningHistory=value;historyLoaded=true;historyScope=ownerToken;return value;
       }).finally(()=>{if(historyRead?.promise===promise)historyRead=null;});
       historyRead={token:ownerToken,promise};return promise;
@@ -311,8 +338,8 @@
         const all=await api('/attempts');listeningHistory=all;
         if(!target.isConnected) return;
         const history=all.filter(a=>a.kind===historyKind && (historyKind!=='mock'||(a.module||'writing')===mockModule));
-        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+(isPractice(a)?practiceModeLabel(a):new Date(a.startedAt).toLocaleString()+' · '+(a.mode==='exam'?'Exam-style':''))+' · '+(a.status==='submitted'?(a.writingV12Pending?'Preparing Writing score':a.writingV12?esc(mockHistoryScore(a))+'/90':a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):practiceHistoryScore(a)):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
-        if(window.MockReportUI&&historyKind==='mock'&&history.length)target.innerHTML='<div class="ipr-history-grid">'+history.map(a=>window.MockReportUI.historyCard({title:a.title,at:a.startedAt,status:a.writingVersion==='1.3'&&a.writingV12Fallback&&a.status==='submitted'?'Score unavailable':a.writingV12Pending?'Assessing':a.status==='submitted'?'Completed':'In progress',score:mockHistoryScore(a),detail:a.status==='submitted'?a.questions+' questions':a.completed+'/'+a.questions+' submitted',actions:'<button class="secondary" data-resume="'+esc(a.id)+'">'+(a.status==='submitted'?'Score report':'Continue')+'</button>'+(a.status==='submitted'?'<button class="secondary" data-resume="'+esc(a.id)+'" data-mock-target="lab-'+esc(a.id)+'" data-mock-open="answers">Answers</button>':'')})).join('')+'</div>';
+        target.innerHTML=history.length?history.map(a=>'<article class="history-row"><div><b>'+esc(isPractice(a)?questionTitle(a.kind,a.testId,a.title)||'Saved question':a.title)+'</b><p class="muted">'+(isPractice(a)?practiceModeLabel(a):new Date(a.startedAt).toLocaleString()+' · '+(a.mode==='exam'?'Exam-style':''))+' · '+(a.status==='submitted'?(a.sectionRelease?coverage(a)+(Number.isFinite(a.score90)?' · '+a.score90+'/90':''):a.writingV12Pending?'Preparing Writing score':a.writingV12?esc(mockHistoryScore(a))+'/90':a.total==null?(a.kind==='sst'?(a.assessmentStatus==='unavailable'?'Practice feedback ready':'Awaiting feedback'):'Submitted · feedback pending'):practiceHistoryScore(a)):'In progress · '+a.completed+'/'+a.questions+' submitted')+'</p></div><button class="secondary" '+(isPractice(a)&&a.status==='submitted'?'data-listening-feedback="'+esc(a.id)+'" data-listening-question="'+esc(a.testId)+'"':'data-resume="'+esc(a.id)+'"')+'>'+(a.status==='submitted'?'View feedback':'Resume draft')+'</button></article>').join(''):'<p class="empty">Your attempts will appear here after you start.</p>';
+        if(window.MockReportUI&&historyKind==='mock'&&history.length)target.innerHTML='<div class="ipr-history-grid">'+history.map(a=>window.MockReportUI.historyCard({title:a.title,at:a.startedAt,status:a.sectionRelease?'Completed':awaitingRelease(a)?'Assessing':a.writingVersion==='1.3'&&a.writingV12Fallback&&a.status==='submitted'?'Score unavailable':a.writingV12Pending?'Assessing':a.status==='submitted'?'Completed':'In progress',score:mockHistoryScore(a),detail:a.sectionRelease?coverage(a):a.status==='submitted'?a.questions+' questions':a.completed+'/'+a.questions+' submitted',actions:'<button class="secondary" data-resume="'+esc(a.id)+'">'+(a.status==='submitted'?'Score report':'Continue')+'</button>'+(a.status==='submitted'?'<button class="secondary" data-resume="'+esc(a.id)+'" data-mock-target="lab-'+esc(a.id)+'" data-mock-open="answers">Answers</button>':'')})).join('')+'</div>';
       } catch(e) { if(target.isConnected) target.innerHTML='<p class="error">'+esc(e.message)+'</p><button class="secondary" data-tab="history">Retry</button>'; }
     }
   }
@@ -949,7 +976,7 @@
   const writingOverview = () => attempt?.kind==='mock' && attempt.module!=='listening'
     && attempt.questions.every(q=>['swt','essay','sst','wfd'].includes(q.type));
   function overallHTML() {
-    if(!writingOverview())return '';
+    if(!writingOverview()||(attempt.sectionRelease&&attempt.overallFeedback?.status!=='complete'))return '';
     const feedback=attempt.overallFeedback;
     let content;
     if(feedback?.status==='complete') {
@@ -964,20 +991,22 @@
   }
   function bindOverall() {
     clearTimeout(overallTimer);
-    if(attempt?.kind!=='mock' || attempt.status!=='submitted' || (!displayedWriting?.writingV12Pending && summarize(attempt.questions,attempt.results,attempt).complete && (!writingOverview() || attempt.overallFeedback?.status==='complete')))return;
+    if(attempt?.sectionRelease || attempt?.kind!=='mock' || attempt.status!=='submitted' || (!awaitingRelease(attempt) && !displayedWriting?.writingV12Pending && summarize(attempt.questions,attempt.results,attempt).complete && (!writingOverview() || attempt.overallFeedback?.status==='complete')))return;
     if(overallPollId!==attempt.id){overallPollId=attempt.id;overallPollCount=0;}
-    overallTimer=setTimeout(refreshOverall,displayedWriting?.writingV12Pending?(overallPollCount<30?2000:5000):overallPollCount<36?5000:30000);
+    const interval=displayedWriting?.writingV12Pending?(overallPollCount<30?2000:5000):overallPollCount<36?5000:30000;
+    const untilRelease=awaitingRelease(attempt)?Math.max(1000,attempt.assessmentEndsAt-Date.now()-offset):Infinity;
+    overallTimer=setTimeout(refreshOverall,Math.min(interval,untilRelease));
   }
   async function refreshOverall() {
-    if(!workspaceVisible || attempt?.kind!=='mock' || attempt.status!=='submitted' || overallPending.has(attempt.id))return;
+    if(!workspaceVisible || attempt?.sectionRelease || attempt?.kind!=='mock' || attempt.status!=='submitted' || overallPending.has(attempt.id))return;
     const id=attempt.id, serial=navigationSerial, ownerToken=token();
     overallPending.add(id); overallPollCount++;
     try {
-      const value=await api('/attempts/'+id);
+      const value=await api('/attempts/'+id,undefined,false,10000);
       if(attempt?.id!==id || navigationSerial!==serial || token()!==ownerToken || !workspaceVisible)return;
       const validResults=Array.isArray(value.results)&&value.results.length===attempt.questions.length;
       let changed=validResults&&JSON.stringify(attempt.results)!==JSON.stringify(value.results);
-      for(const field of ['writingVersion','writingV12','writingV12Pending','writingV12Enabled','writingV12Fallback']){
+      for(const field of ['sectionRelease','assessmentEndsAt','writingVersion','writingV12','writingV12Pending','writingV12Enabled','writingV12Fallback']){
         if(JSON.stringify(attempt[field])!==JSON.stringify(value[field])) changed=true;
         attempt[field]=value[field];
       }
@@ -1000,7 +1029,7 @@
   function scoreFeedbackHTML() {
     const layout=window.MockReportUI;
     if(!layout || attempt?.kind!=='mock' || attempt.status!=='submitted')return '';
-    if(displayedWriting?.writingV12 || displayedWriting?.writingV12Pending)return '';
+    if(attempt.sectionRelease || displayedWriting?.writingV12 || displayedWriting?.writingV12Pending)return '';
     attempt.impactFeedback=layout.impact.forLab(attempt,summarize(attempt.questions,attempt.results,attempt),report.needsReview,layout.contributionProfiles);
     return layout.impactFeedback(attempt.impactFeedback);
   }
@@ -1061,25 +1090,27 @@
     setMockMode(false);
     shell.classList.remove('exam-mode'); clearInterval(timer);
     displayedWriting=null;
+    hideUnverified(attempt);
     if(studio&&isPractice(attempt)&&attempt.questions.length===1)return renderPracticeResults();
     const summary=summarize(attempt.questions,attempt.results,attempt), scored=summary.complete && summary.score90!=null;
     displayedWriting=summary;
-    const unavailable=summary.writingVersion==='1.3' && summary.writingV12Fallback;
-    const granular=summary.writingV12 || summary.writingV12Pending || summary.writingVersion==='1.3';
+    const unavailable=attempt.sectionRelease?!scored:summary.writingVersion==='1.3' && summary.writingV12Fallback;
+    const granular=attempt.sectionRelease || summary.writingV12 || summary.writingV12Pending || summary.writingVersion==='1.3';
     const version=summary.writingVersion==='1.3'?'1.3':'1.2';
-    const explanation=summary.writingV12 ? '<p class="muted">IPT Writing V'+version+' · Task quality is shown out of 90. Your Writing score combines both assessments and exact dictation accuracy. Rubric marks explain individual traits.</p>' :
+    const explanation=attempt.sectionRelease?'<p role="status">'+esc(coverage(attempt))+
+      (scored?'. This score uses the available rubric marks.':'. No verified marks were available.')+'</p>':summary.writingV12 ? '<p class="muted">IPT Writing V'+version+' · Task quality is shown out of 90. Your Writing score combines both assessments and exact dictation accuracy. Rubric marks explain individual traits.</p>' :
       summary.writingV12Pending ? '<p role="status">Preparing your IPT Writing V'+version+' score.</p>' :
       summary.writingV12Fallback && version==='1.3' ? '<p role="status">Your V1.3 score could not be verified. Your answers and rubric feedback are available below.</p>' : summary.writingV12Fallback ? '<p class="muted">The V'+version+' score was unavailable. This score uses your original rubric marks.</p>' : '';
     const sharedSstReview=attempt.kind==='sst' && window.SstFeedback?.render;
     const randomActions=attempt.practiceSet?'<button class="secondary" data-random-practice>Practice sets</button><button class="secondary" data-random-again>'+(attempt.practiceSet.setId?'Repeat this set':'New random set')+'</button>':null;
     const retry=practiceTypes.includes(attempt.kind) && attempt.questions.length===1 ? '<button class="primary" data-reattempt="'+esc(attempt.testId)+'">Reattempt this question</button>' : '';
-    const scores=sharedSstReview?'':'<div class="score-banner"><div class="score-total">'+(scored?summary.score90:'—')+'<small> / 90</small></div><div><h2>Practice score</h2><p>'+(scored?'Practice results.':attempt.kind==='sst'?'Your practice feedback is ready below.':'Your answers are submitted. Preparing your score…')+'</p></div></div><div class="task-scores">'+summary.byType.map(g=>'<div class="task-score"><span>'+esc(g.label)+'</span><strong>'+(g.score90==null?'—':g.score90)+'<small> / 90</small></strong><small>'+g.count+' question'+(g.count===1?'':'s')+(g.score90==null?' · Score pending':' · practice score')+'</small></div>').join('')+'</div>';
+    const scores=sharedSstReview?'':'<div class="score-banner"><div class="score-total">'+(scored?summary.score90:'—')+'<small> / 90</small></div><div><h2>Practice score</h2><p>'+(attempt.sectionRelease?esc(coverage(attempt)):scored?'Practice results.':attempt.kind==='sst'?'Your practice feedback is ready below.':'Your answers are submitted. Preparing your score…')+'</p></div></div><div class="task-scores">'+summary.byType.map(g=>'<div class="task-score"><span>'+esc(g.label)+'</span><strong>'+(g.score90==null?'—':g.score90)+'<small> / 90</small></strong><small>'+g.count+' question'+(g.count===1?'':'s')+(g.score90==null?' · Score pending':' · practice score')+'</small></div>').join('')+'</div>';
     let resultsHTML='<section class="results"><div class="results-header"><div><p class="eyebrow" style="color:#287e8a">Attempt complete</p><h2>'+esc(attempt.title)+'</h2><p class="muted">'+(isPractice(attempt)?'':new Date(attempt.startedAt).toLocaleString()+' · ')+'Saved to '+esc(username)+'</p></div><div class="results-actions"><button class="secondary" data-tab="history">My attempts</button>'+retry+'</div></div>'+scores+'<div data-integrity-report>'+(window.PortalExamMode?.reportHTML?.(attempt.integrity)||'')+'</div><div id="overall-feedback"></div><div id="scoring-status" class="scoring-status"></div>'+attempt.questions.map(renderReviewCard).join('')+'</section>';
     if(attempt.kind==='mock'&&window.MockReportUI){
       const layout=window.MockReportUI,skill=attempt.module==='listening'?'Listening':'Writing';
       const taskFilters='<div class="ipr-section-tabs" role="group" aria-label="Filter answers by task"><button type="button" data-mock-filter="all" aria-pressed="true">All tasks</button>'+[...new Set(attempt.questions.map(q=>q.type))].map(type=>'<button type="button" data-mock-filter="'+esc(type)+'" aria-pressed="false">'+esc(report.labels[type])+'</button>').join('')+'</div>';
       const analysis='<h2>Task overview</h2><div class="task-scores">'+summary.byType.map(group=>'<article class="task-score"><h3>'+esc(group.label)+'</h3><strong>'+(group.score90==null?(group.marked===group.count && (unavailable || summary.writingV12Pending) ? 'Rubric marks: '+group.total+' / '+group.maximum : 'Pending'):group.score90+' /90')+'</strong><p>'+group.count+' question'+(group.count===1?'':'s')+'</p></article>').join('')+'</div>';
-      const feedback=attempt.questions.map((q,i)=>{if(q.type==='sst')return mockSstFeedback(q,i,'overview');const r=attempt.results[i];const advice=(r?.improvements||[])[0]||r?.feedback?.content||'';return advice?'<article class="review-card"><h3>'+esc(report.labels[q.type])+' · Question '+(i+1)+'</h3><p>'+esc(r.gated?'Review the task requirements and your saved response.':advice)+'</p><button class="secondary" data-mock-jump="review-'+i+'">Open your response</button></article>':'';}).join('');
+      const feedback=attempt.questions.map((q,i)=>{if(attempt.sectionRelease?.skipped.includes(i))return '';if(q.type==='sst')return mockSstFeedback(q,i,'overview');const r=attempt.results[i];const advice=(r?.improvements||[])[0]||r?.feedback?.content||'';return advice?'<article class="review-card"><h3>'+esc(report.labels[q.type])+' · Question '+(i+1)+'</h3><p>'+esc(r.gated?'Review the task requirements and your saved response.':advice)+'</p><button class="secondary" data-mock-jump="review-'+i+'">Open your response</button></article>':'';}).join('');
       resultsHTML='<section class="results">'+layout.frame({key:'lab-'+attempt.id,title:attempt.title,actions:randomActions||'<button class="secondary" data-tab="history">My attempts</button>',
         score:layout.hero({booklet:scored?{lab:attempt,labels:report.labels,feedback:granular?null:layout.impact.forLab(attempt,summary,report.needsReview,layout.contributionProfiles)}:null,title:attempt.title,user:username,at:attempt.startedAt,count:attempt.questions.length,overall:unavailable?'Unavailable':scored?summary.score90:null,unit:unavailable?'':'/90',skills:unavailable?[]:[{name:skill,value:scored?summary.score90:null}],status:unavailable?'Score unavailable':scored?'Completed':'Assessing'})+explanation+(granular?'':layout.contributions({section:skill.toLowerCase(),groups:summary.byType.map(group=>({...group,complete:group.marked===group.count&&!attempt.questions.some((q,index)=>q.type===group.type&&report.needsReview(attempt.results[index],q))}))})),
         answers:taskFilters+attempt.questions.map(renderReviewCard).join(''),analysis,
@@ -1094,6 +1125,7 @@
     if(attempt.kind==='mock'){
       bindOverall();
       const status=document.getElementById('scoring-status');
+      if(attempt.sectionRelease)return;
       if(status&&unavailable)status.textContent='The Writing score could not be verified. See Answers for individual marks and feedback.';
       else if(status&&summary.writingV12Pending&&summary.complete)status.textContent='All questions are marked. Your Writing score is being verified.';
       else if(status&&!scored)status.textContent='Preparing your results. Your answers are saved and assessment continues automatically. You may leave and return later.';
@@ -1118,12 +1150,20 @@
       ? 'Preparing feedback on the main ideas. Your result and summary are saved.'
       : 'Awaiting feedback. Your '+(attempt.kind==='sst'?'summary':'response')+' is saved. You can leave and check this attempt later.';
     const current=attempt, serial=navigationSerial, ownerToken=token();
+    const localLimit=Date.now()+60000;
+    const ends=Number.isFinite(current.assessmentEndsAt)&&Number.isFinite(offset)?Math.min(current.assessmentEndsAt-offset,localLimit):localLimit;
+    const remaining=()=>Math.max(0,ends-Date.now());
     let checks=0;
     const stillViewing=()=>attempt===current && navigationSerial===serial && token()===ownerToken && workspaceVisible && status.isConnected;
     async function check() {
       if(!stillViewing()) return;
       try {
-        const saved=await api('/attempts/'+encodeURIComponent(current.id)+(current.kind==='sst'?'?assessment=1':'?feedback=1'));
+        const budget=current.kind==='sst'?Math.min(10000,remaining()):undefined;
+        if(budget===0){
+          status.textContent='Your response is saved. Reopen this question for the latest feedback.';
+          return;
+        }
+        const saved=await api('/attempts/'+encodeURIComponent(current.id)+(current.kind==='sst'?'?assessment=1':'?feedback=1'),undefined,false,budget);
         if(!stillViewing()) return;
         if(saved.id===current.id && ((saved.results?.[0] && !saved.results[0].sstCoveragePending) || saved.assessmentStatus==='unavailable')) {
           current.results=saved.results;
@@ -1132,9 +1172,14 @@
           return;
         }
       } catch(_) { /* Recheck the saved assessment after a connection interruption. */ }
-      if(stillViewing()) setTimeout(check,++checks<12?5000:30000);
+      if(!stillViewing())return;
+      if(current.kind==='sst'&&(!remaining()||++checks>=12)){
+        status.textContent='Your response is saved. Reopen this question for the latest feedback.';
+        return;
+      }
+      setTimeout(check,current.kind==='sst'?Math.min(5000,remaining()):++checks<12?5000:30000);
     }
-    setTimeout(check,5000);
+    setTimeout(check,current.kind==='sst'?Math.min(5000,remaining()):5000);
   }
   function sstFeedbackNotes(result, nextStep) {
     const bullets=(title,items)=>items.length?'<h4>'+title+'</h4><ul>'+items.map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'';
@@ -1199,6 +1244,13 @@
       (sample?'<details><summary>View sample summary</summary><div class="response sample">'+esc(sample)+'</div></details>':'')+(sharedHeading?details:'')+'</article>';
   }
   function renderReviewCard(q,i) {
+    if(attempt.sectionRelease?.skipped.includes(i)){
+      const response=attempt.answers[i];
+      return '<article class="review-card ipr-question-card" id="review-'+i+'" data-mock-question-type="'+esc(q.type)+'">'+
+        '<header class="review-top"><h3>Question '+(i+1)+' · '+esc(report.labels[q.type])+'</h3></header>'+
+        '<p>Skipped. This question did not affect your score.</p><h3>Your answer</h3><div class="response">'+
+        esc(Array.isArray(response)?response.join(' '):response||'No answer submitted.')+'</div></article>';
+    }
     const html=withCoaching(reviewBody(q,i),q,i);
     const quality=displayedWriting?.itemQuality90?.[i];
     return Number.isFinite(quality) ? html.replace('</header>','<strong>Task quality '+quality+'/90</strong></header>') : html;
@@ -1244,8 +1296,9 @@
     if(attempt.kind==='mock'&&window.MockReportUI)return mockReviewCard(q,i);
     const r=attempt.results[i], listening=audioQuestion(q), dictation=q.type==='wfd';
     if(listeningTasks?.isObjective(q))return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><strong>'+(r?r.total+'/'+r.maximum+' points':'Awaiting assessment')+'</strong></div><p class="muted">'+esc(report.labels[q.type])+'</p>'+(listeningTasks.review?listeningTasks.review(q,attempt.answers[i]):'<h3>Your response</h3><div class="response">'+esc(listeningTasks.response(q,attempt.answers[i]))+'</div><h3>Correct answer</h3><div class="response sample">'+esc(listeningTasks.correct(q))+'</div>')+'<p>'+esc(q.explanation)+'</p><details><summary>Review recording and transcript</summary><audio controls src="'+esc(q.audioUrl)+'" preload="none"></audio><div class="response">'+esc(q.text)+'</div></details></article>';
+    const itemScore=r&&!retryableAssessment(i)?report.itemEstimate(q,r):null;
     const structured = q.type==='essay' && !!r?.feedbackVersion && r.feedbackVersion===window.EssayFeedback?.VERSION;
-    return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><div><strong>'+(displayedWriting?.writingV12?'Task quality '+displayedWriting.itemQuality90[i]+'/90':displayedWriting?.writingV12Pending?'Score pending':r?(retryableAssessment(i)?'Provisional ':'')+'Score '+report.itemEstimate(q,r)+'/90':attempt.kind==='sst'?'Practice feedback ready':'Awaiting score')+'</strong></div></div><p class="muted">'+report.labels[q.type]+' · '+count(attempt.answers[i])+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>'+((attempt.kind==='sst'&&q.type==='sst'&&q.sstIdeas?.length&&window.SstFeedback)?'':'<h3>Your response</h3><div class="response">'+esc(attempt.answers[i]||'No answer submitted.')+'</div>')+
+    return '<article class="review-card" id="review-'+i+'"><div class="review-top"><h2>'+(i+1)+'. '+esc(q.title)+'</h2><div><strong>'+(displayedWriting?.writingV12?'Task quality '+displayedWriting.itemQuality90[i]+'/90':displayedWriting?.writingV12Pending?'Score pending':Number.isFinite(itemScore)?'Score '+itemScore+'/90':attempt.kind==='sst'?'Practice feedback ready':'Awaiting score')+'</strong></div></div><p class="muted">'+report.labels[q.type]+' · '+count(attempt.answers[i])+' words · '+esc(attempt.completed[i]?.reason||'Submitted')+'</p>'+((attempt.kind==='sst'&&q.type==='sst'&&q.sstIdeas?.length&&window.SstFeedback)?'':'<h3>Your response</h3><div class="response">'+esc(attempt.answers[i]||'No answer submitted.')+'</div>')+
       sstPracticeFeedback(q,r)+
       (r? (r.gated&&!retryableAssessment(i)?'<div class="gate"><b>This response did not meet the scoring requirement.</b> '+esc(r.reasons.join(' '))+'</div>':'')+
       (!displayedWriting?.writingV12 && !displayedWriting?.writingV12Pending && displayedWriting?.writingVersion!=='1.3' && q.type==='swt' ? window.PteEstimateDisplay.render(report.score90(r.scores.content,r.maxima.content),report.itemEstimate(q,r),{swtItem:Number.isFinite(r.itemScore90)}) : '')+

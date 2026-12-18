@@ -307,6 +307,8 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
   const worker=createWorker({store:jobs,now,concurrency:3,onSettled:row=>publish(row.owner,row.group_id),run:async ctx=>{
     ctx.window=createWindow({now,startedAt:Number(ctx.row.updated_at)});
     const saved=await ctx.window.run(()=>store.getResponse(ctx.row.owner,ctx.row.group_id,ctx.data.index));
+    if(saved&&completion.cutoffMatches(ctx.row.group_id,ctx.data.index,saved.question,saved.response,saved.profile))
+      return {status:'ready'};
     return assessQuestion(saved,ctx);
   }});
   async function assessCurrent({owner,id,question,recording,index,profile,checkpoint,resume,window=createWindow({now})}){
@@ -363,7 +365,10 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
       const held=heldStages(row);
       const nativeRecovery=!onHold&&canRecoverNative(a,row,held);
       const cycles=automaticCycles(row);
-      const delay=nativeRecovery?0:contentValidationOnly(row)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
+      // Bring the first two known-safe retries inside the ten-minute target.
+      // Approval and uncertain-provider checks below still govern eligibility.
+      const expedited=!onHold&&!a.practiceSet&&a.status==='submitted'&&Number.isFinite(a.finishedAt);
+      const delay=nativeRecovery?0:(contentValidationOnly(row)||expedited)&&cycles<2?[60000,180000][cycles]:RECOVERY_DELAYS[cycles];
       if(delay===undefined||Number(row.updated_at)+delay>now())continue;
       if(!nativeRecovery&&!canRecover(a,row,held))continue;
       const stages=held.map(([name])=>name),operation=nativeRecovery?NATIVE_AZURE_RECOVERY:'automatic:'+cycles;
@@ -473,7 +478,9 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
     return {status:'queued',jobId};
   }
   async function ensure(uid,a){
-    if(!a||a.lease?.expiresAt>now()||completion.pendingCurrentReview(a))return;
+    if(!a||completion.pendingCurrentReview(a))return;
+    if(completion.deadlineDue(a,now())&&!complete(a))return publish(uid,a.id,a);
+    if(a.lease?.expiresAt>now())return;
     a=await resumeExhaustedReview(uid,a);
     if(require('./mock-result-review').held(a)){await recoverHeld(uid,a);await worker.wake();return;}
     if(a.status==='submitted'&&a.assessment?.status==='ready'){
@@ -499,7 +506,7 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
     await reopenIncomplete(uid,a,row);
     await jobs.retire(uid,row.id,retiredStages(a.questions[i],{...a.responses[i],...row.data.patch}.content));
   }await recoverHeld(uid,a);await publish(uid,a.id);await worker.wake();}
-  async function hydrate(uid,a,savedRows){if(!a)return a;const result=structuredClone(a),rows=savedRows??await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d?.index;if(!a.questions[i]||!a.responses?.[i]?.recording?.hash||completion.replacement(a,i)||a.responses[i].recording.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy||d.deliveryBandPolicy!==prosodyProfile(a.assessmentProfile).deliveryBandPolicy)continue;
+  async function hydrate(uid,a,savedRows){if(!a)return a;const result=structuredClone(a),rows=savedRows??await jobs.list(uid,a.id);for(const row of rows){const d=row.data,i=d?.index;if(!a.questions[i]||!a.responses?.[i]?.recording?.hash||completion.replacement(a,i)||completion.excludedAtCutoff(a,i)||a.responses[i].recording.hash!==d.recordingHash||hash(a.questions[i])!==d.questionHash||d.fluencyPolicy!==a.assessmentProfile?.fluencyPolicy||d.deliveryBandPolicy!==prosodyProfile(a.assessmentProfile).deliveryBandPolicy)continue;
     Object.assign(result.responses[i],retainMarks(a.questions[i],result.responses[i],d.patch,d.fluencyPolicy,d.deliveryBandPolicy));}
     return result;
   }
@@ -543,19 +550,26 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
     });
     return api.diagnostics(uid,id);
   }
-  async function publish(uid,id){const a=await store.get(uid,id,{omitMockAudio:true});if(!a||require('./mock-result-review').held(a)||completion.pendingCurrentReview(a)||a.status!=='submitted'||a.assessment?.status==='ready'&&complete(a))return;
-    const candidate=await hydrate(uid,a);if(!complete(candidate))return;
+  async function publish(uid,id,attempt){
+    const a=attempt??await store.get(uid,id,{omitMockAudio:true});
+    if(!a||require('./mock-result-review').held(a)||completion.pendingCurrentReview(a)||a.status!=='submitted'||a.assessment?.status==='ready'&&complete(a))return a;
+    const candidate=await hydrate(uid,a);
+    if(!complete(candidate)&&!completion.deadlineDue(a,now()))return a;
     let published=false;const saved=await store.update(uid,id,current=>{published=false;
       if(current.status!=='submitted'||require('./mock-result-review').held(current)||completion.pendingCurrentReview(current)||current.assessment?.status==='ready'&&complete(current)
-        ||hash(current.questions)!==hash(candidate.questions)||hash(current.assessmentProfile||null)!==hash(candidate.assessmentProfile||null))return current;
+        ||current.finishedAt!==candidate.finishedAt||hash(current.questions)!==hash(candidate.questions)||hash(current.assessmentProfile||null)!==hash(candidate.assessmentProfile||null))return current;
       for(let i=0;i<current.questions.length;i++){
         const patch=candidate.responses[i],response=current.responses[i];
         if(!patch||!response||response.recording?.hash!==patch.recording?.hash)continue;
         const {recording,manualDeliveryOverrides,...marks}=patch;
         Object.assign(response,retainMarks(current.questions[i],response,marks,current.assessmentProfile?.fluencyPolicy,current.assessmentProfile?.deliveryBandPolicy));
       }
+      // Publish the remaining verified marks and exclusions in one write.
+      // A concurrent worker must see the same frozen report on its next CAS.
+      report.closePending(current,now());
       if(complete(current)){current.grading={status:'complete'};current.assessment={...current.assessment,status:'ready',version:VERSION,publishedAt:now()};delete current.lease;published=true;}return current;});
     if(published){const scores=report.summarize(saved);console.info('[speaking-mock-published]',JSON.stringify({attemptId:id,questionCount:saved.questionCount,provider:scores.provider,azure:scores.azure.overallScore,accountedFor:scores.azure.assessedCount+scores.azure.excludedCount,assessedCount:scores.azure.assessedCount,excludedCount:scores.azure.excludedCount}));}
+    return saved;
   }
   async function status(uid,a,{hydrated,storedRows}={}){
     if(require('./mock-result-review').held(a)){
@@ -667,9 +681,10 @@ function createMockJobs({pool,directory,store,transcribe,assessGpt,assessAzure,
         assessedCount,excludedCount,questions,...controls,...(recoveryNotice?{recoveryNotice}:{}),
         jobs:rows.map(r=>{
           const q=hydrated.questions[r.data.index],response=hydrated.responses[r.data.index];
-          const scheduleRecovery=r.status==='needs_attention'&&automaticCycles(r)<RECOVERY_DELAYS.length&&canRecover(a,r)&&!require('./mock-result-review').held(a);
-          const outcome=q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
-          return {id:r.id,index:r.data.index,status:r.status,recoveryScheduled:scheduleRecovery,nativeRecoveryEligible:!!canRecoverNative(a,r),...(outcome?{outcome}:{}),
+          const closed=completion.excludedAtCutoff(hydrated,r.data.index);
+          const scheduleRecovery=!closed&&r.status==='needs_attention'&&automaticCycles(r)<RECOVERY_DELAYS.length&&canRecover(a,r)&&!require('./mock-result-review').held(a);
+          const outcome=closed?'assessment-unavailable':q&&response?.assessmentOutcome&&completion.validOutcome(q,response)?response.assessmentOutcome.reason:null;
+          return {id:r.id,index:r.data.index,status:closed?'ready':r.status,recoveryScheduled:scheduleRecovery,nativeRecoveryEligible:!!canRecoverNative(a,r),...(outcome?{outcome}:{}),
           ...(r.data.assessmentExclusion?{exclusion:{note:r.data.assessmentExclusion.note,operation:r.data.assessmentExclusion.operation}}:{}),
           updatedAt:Number(r.updated_at),stages:Object.fromEntries(Object.entries(r.data.stages||{}).filter(([,stage])=>stage&&typeof stage==='object').map(([name,s])=>[name,
             {status:s.status,attempts:s.attempts||0,code:s.failure||null,

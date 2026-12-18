@@ -539,11 +539,12 @@ function quietRecording(recording) {
  assert.equal(sha(read('speaking-scoring.js')),scoringLock.files['speaking-scoring.js'].sha256);
  assert.equal(sha(read('situation-content-policy.js')),baseline.files['situation-content-policy.js'].sha256);
  source=read('writing-lab-scoring.js');
- // Only feedback labels changed in the local fallback. Verify the entire
- // original grading source before projecting any earlier adapter versions.
- project('Provisional score based on keyword coverage. Meaning and relationships still need review.', 'Provisional keyword-coverage estimate; meaning and relationships have not been verified.');
- project('Local practice score. Further feedback may refine this score.', 'Local rule-based estimate; AI feedback can refine this when available.');
- project('Your response received a provisional practice score.', 'Your response received a provisional local practice estimate.');
+ // Project the reviewed two-reader handoff and feedback labels back to
+ // the exact earlier source before checking historical adapter versions.
+ project("require('./swt-judgment-service').applyReviewedPolicy(raw,text,q.text,policy.applyScoringPolicy)", "policy.applyScoringPolicy(raw,text,q.text)");
+ project('Meaning and relationships still need review.', 'Provisional keyword-coverage estimate; meaning and relationships have not been verified.');
+ project('The assessment is incomplete.', 'Local rule-based estimate; AI feedback can refine this when available.');
+ project('Your response is saved for assessment.', 'Your response received a provisional local practice estimate.');
  assert.equal(sha(source),require('../content/full-mock/swt-practice-recovery.json').previousFiles['writing-lab-scoring.js'].sha256);
  project('gradeUnifiedEssay(q, text, call, {durableEssay=false} = {})','gradeUnifiedEssay(q, text, call)');
  project('legacyEssayGrammar: false, durableEssay','legacyEssayGrammar: false');
@@ -698,9 +699,10 @@ test('Full Mock failure checkpoints retain auth and uncertainty evidence without
  assert.equal(require('../public/writing-lab-report').summarize([{type:'sst'}],[provisional],{kind:'mock',module:'listening'}).complete,false);
 });
 
-test('A submitted essay with an invalid provider receipt stays pending and recovers after the original retry horizon',async t=>{
+test('A submitted essay with an invalid provider receipt can recover inside the release window',async t=>{
  const {directory,store}=await setup(t),a=saved();
  let at=Date.now(),calls=0;
+ a.finishedAt=at;
  const app=express(),worker=require('../writing-lab').installWritingLab(app,{directory,now:()=>at,verifyToken:()=>null,getAccount:async()=>({}),
   essayGrader:{grade:async()=>++calls===1?{}:{scores:{total:20}}}
  });
@@ -717,7 +719,7 @@ test('A submitted essay with an invalid provider receipt stays pending and recov
   delete state.assessmentRecovery[0].nextAt;
   return state;
  });
- at+=20*86400000;
+ at+=10*60000;
  await worker.recover();await worker.waitForJobs();
  const after=await store.get('alice',a.id);
  assert.equal(calls,2);
@@ -729,6 +731,7 @@ test('A submitted essay with an invalid provider receipt stays pending and recov
 test('An old OpenAI essay budget hold gets one new Writing Mock assessment', async t => {
  const {directory,store}=await setup(t), a=saved();
  const {input}=require('../writing-lab-recovery');
+ a.finishedAt=Date.now();
  a.assessmentRecovery={0:{status:'held',fingerprint:input(a,0),code:'ESSAY_OPENAI_OUTPUT_LIMIT',uncertain:false,attempts:6}};
  let calls=0;
  const worker=require('../writing-lab').installWritingLab(express(),{
@@ -754,6 +757,7 @@ test('A saved Writing Mock feedback conflict gets one recovery pass with revised
  const {directory,store}=await setup(t), a=saved();
  const {input,ESSAY_BUDGET_VERSION}=require('../writing-lab-recovery');
  const at=Date.now();
+ a.finishedAt=at;
  a.assessmentRecovery={0:{status:'retry_wait',fingerprint:input(a,0),code:'feedback_contract',
   essayBudgetVersion:ESSAY_BUDGET_VERSION,uncertain:false,attempts:7,nextAt:at+12*3600000}};
  let calls=0;

@@ -75,15 +75,17 @@ function model(data,writing,speaking=[]){
  const writingMocks=writing.filter(a=>a.kind==='mock'&&a.status==='submitted');
  const mocks=[
   ...completedReading.filter(a=>!a.practiceUid).map(a=>({id:a.id,engine:'reading',title:a.name||'Reading mock',at:a.startedAt,pending:!!a.pending,
-    score:!a.pending&&Number.isFinite(a.percent)?Math.round(a.percent):null,unit:'%',detail:'Accuracy',estimate90:null,nativeTotal:null,nativeMaximum:null})),
+    score:!a.pending&&Number.isFinite(a.percent)?Math.round(a.percent):null,unit:'%',skipped:a.excluded||0,detail:'Accuracy',estimate90:null,nativeTotal:null,nativeMaximum:null})),
   ...writingMocks.map(a=>{
     const version=(a.writingV12?.version||a.writingVersion)==='1.3'?'1.3':'1.2';
+    const release=a.sectionRelease;
     const scaled=!!(a.writingV12||a.writingV12Pending||a.writingV12Fallback||a.weighting?.profile==='writing');
     const value=scaled?(a.writingV12?.score90??a.score90):a.total;
-    const pending=!!writingHold(a)||!!a.writingV12Pending||!Number.isFinite(value);
+    const pending=!release && (!!writingHold(a)||!!a.writingV12Pending||!Number.isFinite(value));
     return {id:a.id,engine:'writing',title:a.title,at:a.startedAt,pending,
-      score:pending?null:value,unit:scaled?'/90':(Number.isFinite(a.maximum)?'/'+a.maximum:''),
-      detail:a.writingV12Pending?'Preparing Writing V'+version:a.writingV12?'IPT Writing V'+version+' practice score':a.writingV12Fallback?(version==='1.3'?'Score unavailable':'Original rubric score'):a.weighting?.profile==='writing'?'Weighted Writing practice score · provisional':'Native practice marks',
+      skipped:release?.skipped?.length||0,score:pending||!Number.isFinite(value)?null:value,unit:scaled?'/90':(Number.isFinite(a.maximum)?'/'+a.maximum:''),
+      detail:release ? release.assessedCount+' of '+release.questionCount+' assessed · '+(release.skipped?.length||0)+' skipped'
+        :a.writingV12Pending?'Preparing Writing V'+version:a.writingV12?'IPT Writing V'+version+' practice score':a.writingV12Fallback?(version==='1.3'?'Score unavailable':'Original rubric score'):a.weighting?.profile==='writing'?'Weighted Writing practice score':'Native practice marks',
       estimate90:!pending&&!scaled&&Number.isFinite(a.score90)?a.score90:null,
       nativeTotal:a.total,nativeMaximum:a.maximum,writingVersion:a.writingV12?version:undefined};
   })
@@ -207,7 +209,7 @@ function create({document:doc,identity,loadLocal,refreshLocal,navigate,review,fe
    (pending?'<p class="progress-caption" role="status">Refreshing saved activity…</p>':'')+
    '<section class="progress-section progress-recent"><h3>Recently submitted answers</h3>'+(rows.length?'<div class="progress-attempts">'+rows.map(row).join('')+'</div>':'<div class="progress-empty"><p>'+(pending?'Checking for newer saved activity.':'Your answers will appear here after you submit them.')+'</p><button type="button" class="portal-button primary" data-progress-route="practice-hub">Go to Practice</button></div>')+
    (m.activity.length>rows.length?'<button type="button" class="portal-button progress-more" data-progress-more>Show more questions</button>':'')+'</section>'+
-   (m.mocks.length?'<details class="progress-section"><summary>Submitted mock tests ('+m.mocks.length+')</summary><div class="progress-attempts">'+m.mocks.map((a,index)=>'<button type="button" class="progress-attempt" data-progress-review="'+index+'"><span class="progress-attempt-copy"><strong>'+esc(a.title)+'</strong><span class="progress-caption">'+date(a.at)+' · '+(a.pending?'Assessment pending':a.writingVersion?esc(a.score)+'/90 · IPT Writing V'+a.writingVersion:'Completed')+'</span></span><span class="progress-attempt-action">View result →</span></button>').join('')+'</div></details>':'');
+   (m.mocks.length?'<details class="progress-section"><summary>Submitted mock tests ('+m.mocks.length+')</summary><div class="progress-attempts">'+m.mocks.map((a,index)=>'<button type="button" class="progress-attempt" data-progress-review="'+index+'"><span class="progress-attempt-copy"><strong>'+esc(a.title)+'</strong><span class="progress-caption">'+date(a.at)+' · '+(a.pending?'Assessment pending':a.skipped?'Completed · '+esc(a.skipped)+' skipped':a.writingVersion?esc(a.score)+'/90 · IPT Writing V'+a.writingVersion:'Completed')+'</span></span><span class="progress-attempt-action">View result →</span></button>').join('')+'</div></details>':'');
   host().querySelector('[data-progress-more]')?.addEventListener('click',()=>{visibleCount+=20;paint(local,writing,speaking,error,pending);});
   if(!pending)root.PortalUx?.progress(host(),m.activity);
   const details=host().querySelector('details.progress-section');if(details&&mocksOpen)details.open=true;

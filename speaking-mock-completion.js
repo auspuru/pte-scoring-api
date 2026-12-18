@@ -18,6 +18,33 @@ const pendingCurrentReview=a=>Object.values(a?.deliveryReassessments||{}).some(o
 const missingProof=(a,index)=>hash({version:VERSION,id:a.id,index,question:a.questions[index],policy:a.assessmentProfile.completionPolicy,reason:'recording-missing'});
 function omissions(a,at){const values={...a.assessment?.omissions};if(active(a)&&!requiresComplete(a))a.questions.forEach((q,index)=>{if(q.type!=='intro'&&!a.responses[index]?.recording)values[index]||={version:VERSION,proof:missingProof(a,index),at,originalResponseHash:hash(a.responses[index]||null),reason:'recording-missing'};});return values;}
 function evidence(q,r={}){return hash({question:q,recording:r.recording?.hash||null,transcript:r.transcript,transcriptionStatus:r.transcriptionStatus,content:r.content,azure:r.azure,manualDeliveryOverrides:r.manualDeliveryOverrides});}
+// Unlike a skipped answer, a submitted response without a confirmed mark is
+// omitted after the reporting deadline. Bind the decision to the saved input
+// and every retained mark so a stale decision cannot mask a replacement.
+const REPORT_WAIT_MS=15*60*1000;
+const CUTOFF='speaking-report-cutoff-v1';
+function deadlineDue(a,at){
+ return a?.status==='submitted'&&!a.practiceSet&&Array.isArray(a.questions)&&Array.isArray(a.responses)
+  &&Number.isFinite(a.finishedAt)&&Number.isFinite(at)&&at>=a.finishedAt+REPORT_WAIT_MS
+  &&!require('./mock-result-review').held(a)&&!pendingCurrentReview(a)&&!require('./speaking-mock-submission').blocked(a)
+  &&(!a.assessmentProfile?.completionPolicy||active(a));
+}
+function cutoffProof(id,index,q,r,profile,finishedAt,at){
+ return hash({version:CUTOFF,id,index,profile,finishedAt,at,evidence:evidence(q,r),skipped:r.skipped,reason:r.reason});
+}
+function cutoffReceipt(a,index,at){
+ return {version:CUTOFF,finishedAt:a.finishedAt,at,proof:cutoffProof(a.id,index,a.questions[index],a.responses[index],a.assessmentProfile,a.finishedAt,at)};
+}
+function cutoffMatches(id,index,q,r,profile){
+ const receipt=r?.assessmentCutoff;
+ return !!(receipt?.version===CUTOFF&&Number.isFinite(receipt.finishedAt)&&Number.isFinite(receipt.at)
+  &&receipt.at>=receipt.finishedAt+REPORT_WAIT_MS&&receipt.proof===cutoffProof(id,index,q,r,profile,receipt.finishedAt,receipt.at));
+}
+function excludedAtCutoff(a,index){
+ const r=a.responses?.[index];
+ return !!(r?.assessmentCutoff&&a.status==='submitted'&&!a.practiceSet&&r.assessmentCutoff.finishedAt===a.finishedAt
+  &&cutoffMatches(a.id,index,a.questions[index],r,a.assessmentProfile));
+}
 function receipt(q,r,reason,at){return {version:VERSION,evidenceHash:evidence(q,r),reason,at};}
 function validOutcome(q,r){const value=r?.assessmentOutcome;return !!(value?.version===VERSION&&value.evidenceHash===evidence(q,r)&&Number.isFinite(value.at)&&['available',...Object.keys(notes)].includes(value.reason));}
 function quietOutcome(q,r){return !!r?.recording?.hash&&r.assessmentOutcome?.reason==='quiet-audio'&&validOutcome(q,r);}
@@ -43,4 +70,4 @@ function changes(a){return Object.values(a.deliveryReassessments||{}).filter(op=
   const traits=['content','pronunciation','fluency'].filter(key=>Number.isFinite(after[key])&&before[key]!==after[key]).map(key=>({trait:{content:'Content',pronunciation:'Pronunciation',fluency:'Oral fluency'}[key],before:Number.isFinite(before[key])?before[key]:null,after:after[key],maximum:key==='content'?require('./speaking-mock-report').contentMaximum(q):5}));
   return traits.length?[{number:item.number,label:require('./speaking-mock-report').LABELS[q.type]||'Speaking',traits}]:[];
  })})).filter(op=>op.changes.length);}
-module.exports={VERSION,REQUIRED_VERSION,policy,requiredPolicy,active,requiresComplete,pendingCurrentReview,omissions,evidence,receipt,validOutcome,quietOutcome,noSpeechOutcome,replacement,quiet,notes,changes};
+module.exports={REPORT_WAIT_MS,deadlineDue,cutoffReceipt,cutoffMatches,excludedAtCutoff,VERSION,REQUIRED_VERSION,policy,requiredPolicy,active,requiresComplete,pendingCurrentReview,omissions,evidence,receipt,validOutcome,quietOutcome,noSpeechOutcome,replacement,quiet,notes,changes};

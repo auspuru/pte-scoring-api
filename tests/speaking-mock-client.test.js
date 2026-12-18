@@ -230,7 +230,7 @@ test('background results show only a preparing banner, poll automatically and op
   await h.tick(3000);assert(h.requests.some(r=>r.url.endsWith('/status')));release();await h.lab.waitForJobs();await h.tick(3000);assert.match(h.host.innerHTML,/Speaking score report/);assert.doesNotMatch(h.host.innerHTML,/Retry unavailable/);assert(h.nodes.get('sm-results-summary').innerHTML.includes('/90'));
 });
 
-test('Delayed Speaking reports open with verified marks and refresh to the complete score',async t=>{
+test('Delayed Speaking reports publish once after 15 minutes without counting unresolved traits as zero',async t=>{
  const h=await harness(t),report=require('../speaking-mock-report'),{hash}=require('../scoring-jobs');
  const paper=require('../content/speaking-mocks').papers[3],id=require('node:crypto').randomUUID();
  const questions=structuredClone(paper.questions),[waiting,partial]=questions.flatMap((q,i)=>q.type==='rs'?[i]:[]);
@@ -247,26 +247,31 @@ test('Delayed Speaking reports open with verified marks and refresh to the compl
   patch:{content:completeResponses[partial].content,azure:{status:'assessed',fluency:{score:5}}}}});
  await h.controller.open({attemptId:id});
  assert.match(h.host.innerHTML,/Preparing your results/);
- await h.tick(599999);assert.match(h.host.innerHTML,/Preparing your results/);
- await h.tick(1);assert.match(h.host.innerHTML,/Speaking score report/);
- assert.match(h.nodes.get('sm-results-summary').innerHTML,/Provisional/);
- assert.match(h.nodes.get('sm-results-summary').innerHTML,/Assessments still pending/);
+ await h.tick(600000);assert.match(h.host.innerHTML,/Preparing your results/);
+ await h.tick(299999);assert.match(h.host.innerHTML,/Preparing your results/);
  const url='/api/speaking-mocks/attempts/'+id,headers={'x-session-token':'alice'};
+ assert.equal((await h.env.fetch(url+'/recordings/'+partial,{headers})).status,409);
+ await h.tick(1);assert.match(h.host.innerHTML,/Speaking score report/);
+ assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/Provisional|Assessments still pending|estimate/i);
+ assert.match(h.nodes.get('sm-results-summary').innerHTML,/25 of 27 responses assessed/);
  const snapshot=await h.env.fetch(url,{headers}).then(r=>r.json()),value=snapshot.speakingReport.azure;
- assert.equal(snapshot.resultsReady,false);assert.equal(snapshot.resultStatus.status,'provisional');
- assert.equal(value.assessedCount,25);assert.equal(value.partialCount,1);assert.equal(value.excludedCount,0);
- assert.equal(value.byType.find(g=>g.type==='rs').maximum,130);
- assert.equal(snapshot.responses[waiting].content,null);assert.equal(snapshot.responses[waiting].providers.azure,null);
- assert.equal(snapshot.responses[partial].providers.azure.fluency.score,5);
- assert.equal(snapshot.responses[partial].providers.azure.pronunciation,undefined);
+ assert.equal(snapshot.resultsReady,true);assert.equal(snapshot.resultStatus.status,'ready');
+ assert.equal(value.assessedCount,25);assert.equal(value.partialCount,0);assert.equal(value.excludedCount,2);
+ assert.equal(value.byType.find(g=>g.type==='rs').maximum,104);
+ for(const i of [waiting,partial]){
+   assert.equal(snapshot.responses[i].content,null);
+   assert.equal(snapshot.responses[i].providers.azure,null);
+   assert.equal(snapshot.responses[i].exclusion.reason,'assessment-unavailable');
+ }
  assert.equal((await h.env.fetch(url+'/recordings/'+partial,{headers})).status,200);
  assert.equal((await h.env.fetch(url+'/recordings/'+partial)).status,401);
- assert.equal((await h.lab.store.get('alice',id)).responses[partial].content,undefined);
- assert.equal(report.summarize(await h.lab.store.get('alice',id)).azure.overallScore,null);
- await h.lab.store.update('alice',id,attempt=>({...attempt,responses:completeResponses}));
- await h.tick(30000);
- assert.doesNotMatch(h.nodes.get('sm-results-summary').innerHTML,/Provisional|Assessments still pending/);
- assert.match(h.nodes.get('sm-results-summary').innerHTML,/27 of 27 responses assessed/);
+ const saved=await h.lab.store.get('alice',id);
+ assert.deepEqual(saved.responses[partial].content,completeResponses[partial].content);
+ assert.equal(saved.responses[partial].azure.fluency.score,5);
+ const retried=await h.env.fetch(url+'/retry',{headers,method:'POST'}).then(r=>r.json());
+ assert.deepEqual(retried.speakingReport,snapshot.speakingReport);
+ assert.equal(retried.grading.status,'complete');
+ assert.deepEqual(await h.lab.store.get('alice',id),saved);
 });
 
 test('Cancelling protected-screen preflight creates no attempt and does not open the microphone',async t=>{
@@ -803,4 +808,23 @@ test('an older available-marks report shows explicit skips as zero and counts on
  assert.match(html,/6 of 27 responses assessed/);assert.match(html,/21 skipped or unattempted responses count as zero/);assert(html.includes('>'+expected+'<'));assert.doesNotMatch(html,/Scores use available assessed marks/);
  await h.click({sm:'review',index:'7'});assert.match(h.nodes.get('sm-review-details').innerHTML,/Skipped response/);assert.match(h.nodes.get('sm-review-details').innerHTML,/0\/3/);assert.doesNotMatch(h.nodes.get('sm-review-details').innerHTML,/Excluded from the overall score/);
  assert.deepEqual((await h.lab.store.get('alice',id)).responses,saved.responses);assert(h.requests.every(r=>(r.method||'GET')==='GET'));
+});
+
+test('Speaking history refreshes at the cutoff and an entirely ungraded paper has no numeric score',async t=>{
+ const h=await harness(t),paper=require('../content/speaking-mocks').papers[0],id=require('node:crypto').randomUUID();
+ await h.lab.store.update('alice',id,()=>({id,paperId:paper.id,title:paper.title,status:'submitted',
+   questions:paper.questions,responses:paper.questions.map((q,i)=>({recording:{mime:'audio/webm',hash:'saved-'+i,data:'AAAA'}})),
+   questionCount:paper.questionCount,index:paper.questions.length,startedAt:1,finishedAt:h.env.Date.now()-870000,
+   grading:{status:'pending'},integrity:{events:[]}}));
+ await h.controller.open({history:true});
+ assert.match(h.host.innerHTML,/Assessing/);
+ await h.tick(30000);
+ assert.match(h.host.innerHTML,/Completed/);
+ assert.doesNotMatch(h.host.innerHTML,/Provisional|Estimate|NaN|Infinity/i);
+ const saved=await h.lab.store.get('alice',id),summary=require('../speaking-mock-report').summarize(saved).azure;
+ assert.equal(summary.unavailable,true);
+ assert.equal(summary.overallScore,null);
+ assert.equal(summary.excludedCount,27);
+ const count=h.requests.length;
+ await h.tick(30000);assert.equal(h.requests.length,count);
 });

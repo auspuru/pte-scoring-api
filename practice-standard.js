@@ -3,7 +3,7 @@
 // Local practice only. The server passes fresh, validated assessments after form/content gates.
 const floors = {swt:[9,4,7,3,8,4],essay:[26,6,19,4,23,5],sst:[12,4,8,3,10,4]};
 const text = value => typeof value === 'string' && !!value.trim();
-function review(reason='Response evidence needs review before an estimate can be shown.') {
+function review(reason='The assessment needs more evidence.') {
   return {status:'review',display:null,earned_standard:null,reason};
 }
 function place(task,estimate,raw,content,core,developed,reason,accurateAssembly=false) {
@@ -24,11 +24,17 @@ function place(task,estimate,raw,content,core,developed,reason,accurateAssembly=
   // Compare the final adjustment to the original estimate exactly once.
   const lowerBound = task==='swt' && minimum===69 && accurateAssembly ? 75 : minimum;
   const display = completeSummary ? 90 : Math.max(lowerBound,Math.min(maximum,estimate));
-  if (Math.abs(display-estimate)>4) return review('The estimate and the supported standard differ by more than four points. '+reason);
-  return {status:'ready',display,earned_standard:minimum===1?'below 69':minimum,reason};
+  const standard = minimum===1?'below 69':minimum;
+  // Keep existing within-band and small corrections. Only a former hold
+  // reconciles two comparable /90 values, once, before publication.
+  if (Math.abs(display-estimate)>4) {
+    return {status:'ready',display:Math.round((display+estimate)/2),earned_standard:standard,
+      resolution:'midpoint',reason};
+  }
+  return {status:'ready',display,earned_standard:standard,reason};
 }
 function swt(practice,grade,raw,content) {
-  if (practice.initialContent!==content) return review('The original and verified Content marks disagree.');
+  if (!Number.isInteger(practice?.initialContent) || practice.initialContent<1 || practice.initialContent>4) return review();
   const a=grade.summary_assessment;
   if (!a || !text(practice.quote) || !text(a.relationship_explanation) ||
       ![a.main_idea_accurate,a.relationships_clear,a.material_meaning_change,grade.sentence_complete].every(v=>typeof v==='boolean') ||
@@ -41,14 +47,11 @@ function swt(practice,grade,raw,content) {
   const complete=!a.missing_dependencies.length &&
     ['captured','clearly_implied','not_applicable'].includes(a.conclusion_status);
   const developed=core && complete && synthesis==='effective';
-  // Full language marks with assembly as the only limitation. A conflicting
-  // relationship or cohesion judgment needs review, not an automatic uplift.
+  // Apply the existing assembly uplift only with corroborating evidence.
   const assemblyOnly=raw===8 && content===3 && synthesis==='assembly' && complete &&
     grade.sentence_complete && a.main_idea_accurate && !a.material_meaning_change;
-  if (assemblyOnly && (!core || grade.cohesion==='weak')) {
-    return review('Check the evidence for the main relationship. '+a.relationship_explanation);
-  }
-  return place('swt',practice.score,raw,content,core,developed,a.relationship_explanation,assemblyOnly);
+  return place('swt',practice.score,raw,content,core,developed,a.relationship_explanation,
+    assemblyOnly && core && grade.cohesion!=='weak');
 }
 function essay(result) {
   if (!result.practiceQuality || result.scoreGate?.status!=='valid' || !result.scores.content || !result.scores.form) return result;
@@ -71,13 +74,14 @@ function essay(result) {
 }
 function sst(result,originalContent) {
   if (!result.sstV14 || result.gated) return result;
-  const {meaning,links}=result.sstV14.ratings;
+  const {meaning,links}=result.sstV14.ratings||{};
   const reason=result.feedback?.content;
   const core=meaning>=75 && links>=75;
   const developed=meaning>=95 && links>=95;
-  const decision=originalContent!==result.scores.content ? review('The original and verified Content marks disagree.') :
+  const decision=!Number.isInteger(originalContent) || originalContent<1 || originalContent>4 ||
+    ![meaning,links].every(v=>Number.isFinite(v) && v>=0 && v<=100) ||
     !text(reason) || reason.trim().split(/\s+/).length<3 ? review() :
-    place('sst',result.itemScore90,result.total,originalContent,core,developed,reason);
+    place('sst',result.itemScore90,result.total,result.scores?.content,core,developed,reason);
   return {...result,practiceStandard:decision,itemScore90:decision.display,
     sstV14:{...result.sstV14,quality90:decision.display}};
 }

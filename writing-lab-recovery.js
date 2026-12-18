@@ -2,6 +2,58 @@
 const {randomUUID}=require('node:crypto'),{hash}=require('./scoring-jobs'),{DELAYS,MAX_BACKGROUND_RECOVERY_ROUNDS,retryState}=require('./mock-recovery-policy');
 const input=(a,i)=>hash({question:a.questions[i],answer:a.answers[i],completed:a.completed[i]});
 const persistent = a => a.kind==='mock' || a.kind==='reading-swt';
+const SECTION_WINDOW=15*60000, QUESTION_WINDOW=10*60000, PRACTICE_WINDOW=60000;
+function deadline(a) {
+  if (a?.kind==='reading-swt') return Number.isFinite(a.readingDeadlineAt) ? a.readingDeadlineAt :
+    Number.isFinite(a.finishedAt) ? a.finishedAt+SECTION_WINDOW : Infinity;
+  if (a?.status!=='submitted' || !Number.isFinite(a.finishedAt)) return Infinity;
+  const sealed=Number.isFinite(a.assessmentStartedAt)?a.assessmentStartedAt:a.finishedAt;
+  if (a.kind==='mock' && !a.practiceSet) return sealed+SECTION_WINDOW;
+  return a.kind==='sst' ? sealed+PRACTICE_WINDOW : Infinity;
+}
+// Freeze only submitted, unfinished sessions. Compute the score with the same
+// native report used for a filtered paper. A verified zero stays in the pool.
+function releaseDue(a,at) {
+  if (!a || a.sectionRelease || a.sstClosedAt || at<deadline(a)) return false;
+  if (a.kind==='sst') return !a.results[0] || a.results[0].score_provisional || a.results[0].needs_semantic_review || a.results[0].sstCoveragePending;
+  if (a.kind!=='mock'||a.writingV12||a.verificationRecovery||
+      (a.instructorReview && a.instructorReview.status!=='published')||
+      (a.sstReassessment && a.sstReassessment.status!=='complete')) return false;
+  const report=require('./public/writing-lab-report');
+  return a.questions.some((q,i)=>!a.results[i]||report.needsReview(a.results[i],q)) ||
+    (a.writingV12Enabled===true && a.module==='writing' && (!a.writingV12Fallback || a.writingVersion==='1.3'));
+}
+function settle(a,at) {
+  if (!releaseDue(a,at)) return a;
+  if (a.kind==='sst') {
+    a.sstClosedAt=deadline(a);
+    return a;
+  }
+  const report=require('./public/writing-lab-report');
+  const questions=[],results=[],skipped=[];
+  a.questions.forEach((question,index)=>{
+    const result=a.results[index];
+    if (!result || report.needsReview(result,question)) {skipped.push(index);return;}
+    questions.push(question);
+    results.push(result);
+  });
+  const summary=report.summarize(questions,results,a);
+  a.sectionRelease={version:1,at:deadline(a),skipped,assessedCount:questions.length,questionCount:a.questions.length,report:summary};
+  return a;
+}
+function closed(a,at) {
+  return !!(a?.sectionRelease || a?.sstClosedAt) || at>=deadline(a);
+}
+async function boundedAssessment(a,now,operation) {
+  const remaining=deadline(a)-now();
+  const duration=Math.min(a.kind==='sst'?PRACTICE_WINDOW:QUESTION_WINDOW,remaining);
+  const timedOut=()=>Object.assign(Error('Assessment time limit reached.'),{code:'assessment_deadline',uncertain:true});
+  if (duration<=0) throw timedOut();
+  let timer;
+  try {
+    return await Promise.race([new Promise((_,reject)=>{timer=setTimeout(()=>reject(timedOut()),duration);}),operation(duration)]);
+  } finally {clearTimeout(timer);}
+}
 const supportsReplacement = (a,index) => persistent(a) && (['swt','sst','essay','wfd'].includes(a.questions[index]?.type)
   || require('./listening-scoring').TYPES.has(a.questions[index]?.type));
 const leaseMs = (a,index) => ({essay:660000,swt:960000,sst:600000}[a.questions[index]?.type] ?? 180000);
@@ -48,12 +100,13 @@ async function persistResult(write) {
     }
   }
 }
-function createRecovery({store,now=Date.now,isConfirmed}) {
+function createRecovery({store,now=Date.now,isConfirmed,enforceDeadline=false}) {
   async function claim(uid,id,index,expectedInput){
     const lease=randomUUID();let receipt;
     await store.update(uid,id,a=>{
       receipt=undefined;
       if(!a||!a.completed[index])throw unavailable();
+      if(enforceDeadline && closed(a,now()))return settle(a,now());
       if(isConfirmed(a,index))return a;
       a.assessmentRecovery||={};const prior=a.assessmentRecovery[index],fingerprint=input(a,index);
       if(expectedInput && expectedInput!==fingerprint)throw unavailable();
@@ -85,6 +138,7 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
   }
   async function dispatchReading(uid,id,index,receipt){
     await persistResult(()=>store.update(uid,id,a=>{
+      if(enforceDeadline && closed(a,now())) throw unavailable();
       const claim=a?.assessmentRecovery?.[index];
       if(claim?.lease!==receipt.lease || a.kind!=='reading-swt' || claim.status!=='calling' ||
          input(a,index)!==receipt.fingerprint || isConfirmed(a,index))throw unavailable();
@@ -95,6 +149,7 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
   }
   async function save(uid,id,index,receipt,result){
     return persistResult(()=>store.update(uid,id,a=>{
+      if(enforceDeadline && a && closed(a,now()))return settle(a,now());
       const state=a?.assessmentRecovery?.[index];
       if(state?.lease!==receipt.lease||input(a,index)!==receipt.fingerprint)throw unavailable();
       if(isConfirmed(a,index))return a;
@@ -111,10 +166,11 @@ function createRecovery({store,now=Date.now,isConfirmed}) {
       'ECONNRESET','ETIMEDOUT','ABORT_ERR','ESSAY_ASSESSMENT_TIMEOUT','SWT_TIMEOUT'].includes(error?.cause?.code || error?.code);
     const failure=interrupted ? {code:error.code || error.cause?.code,uncertain:true} : error;
     await store.update(uid,id,a=>{
+      if(enforceDeadline && a && closed(a,now()))return settle(a,now());
       if(a?.assessmentRecovery?.[index]?.lease===receipt.lease&&input(a,index)===receipt.fingerprint&&!isConfirmed(a,index))a.assessmentRecovery[index]={...receipt,...assessmentRetry(a,failure,receipt.attempts,now(),receipt)};
       return a;
     });
   }
   return{claim,dispatchReading,save,fail};
 }
-module.exports={persistResult,canReplaceLease,createRecovery,input,persistent,canRearmEssay,ESSAY_BUDGET_VERSION};
+module.exports={deadline,releaseDue,settle,closed,boundedAssessment,persistResult,canReplaceLease,createRecovery,input,persistent,canRearmEssay,ESSAY_BUDGET_VERSION};

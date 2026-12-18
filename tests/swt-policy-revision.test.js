@@ -333,7 +333,7 @@ test('A rejected Forecasting edit can fall back to a distinct verified edit with
   assert.equal(applied.summary_assessment.content_edit.revised_word_count,71);
 });
 
-test('After adjudication the last call can verify an earlier Web edit that preserves global spread', async () => {
+test('After a Form dispute the last call can verify an earlier Web edit that preserves global spread', async () => {
   const answer = "Sir Tim Berners-Lee may be a mild-mannered academic who lives modestly in Boston, but as the inventor of the World Wide Web he is also a revolutionary; moreover, since the Web went global 20 years ago, the way we shop, listen to music and communicate has been transformed; furthermore, he invented the Web, he says, because he was frustrated that he couldn't find all the information he wanted in one place.";
   const repair = 'Frustrated by scattered information, Sir Tim Berners-Lee invented the World Wide Web, whose global spread changed how people shop, listen to music and communicate.';
   const judgment = makeJudgment({answer,quality:'assembly',mark:3,repair,quote:'Since the Web went global 20 years ago'});
@@ -344,7 +344,8 @@ test('After adjudication the last call can verify an earlier Web edit that prese
   const service = candidateService(async (prompt, timeout, {stage}) => {
     stages.push(stage);
     if (stage === 'assessment') return judgment;
-    if (stage === 'review') return makeJudgment({answer,quality:'effective',mark:4});
+    if (stage === 'review') return {...makeJudgment({answer,quality:'effective',mark:4}),
+      sentence_complete:false,sentence_evidence:'since the Web went global',sentence_reason:'Check the main clause.'};
     if (stage === 'adjudication') return adjudicated;
     const payload = JSON.parse(prompt.split('\nDATA:\n').at(-1));
     assert.equal(payload.diagnosis,adjudicated.summary_assessment.relationship_explanation);
@@ -387,7 +388,7 @@ test('The captured Web edit failures do not withhold the agreed assembly grade',
   assert.equal(applied.summary_assessment.repair,'');
 });
 
-test('Scoring adjudication can spend the four-call budget without a fifth repair review', async () => {
+test('A zero-Content dispute can spend the four-call budget without a fifth repair review', async () => {
   const stages = [];
   const proposed = forecastEditJudgment({repair:'however, differing assumptions limit its precision,'});
   const service = candidateService(async (prompt,timeout,{stage})=>{
@@ -395,7 +396,7 @@ test('Scoring adjudication can spend the four-call budget without a fifth repair
     if (stage==='assessment') return null;
     if (stage==='review') {
       const differing = structuredClone(proposed);
-      differing.summary_assessment.synthesis_quality = 'effective';
+      differing.content_score = 0;
       return differing;
     }
     return proposed;

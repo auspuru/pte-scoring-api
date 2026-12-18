@@ -5,12 +5,16 @@ const {enabledFor} = require('./essay-feedback-rollout');
 const essayPolicy = require('./public/essay-scoring');
 const {withPracticeQuality} = require('./essay-practice-quality');
 const {essayResultForClient} = require('./essay-grading');
-const PRACTICE_ESSAY_TIMEOUT_MS = 180000;
+// Leave time for result validation and the browser's return trip. A revision
+// lookup and all provider calls share this single practice deadline.
+const PRACTICE_ESSAY_TIMEOUT_MS = 54000;
+const timeoutError = () => Object.assign(Error('Essay assessment deadline exceeded.'), {code:'ESSAY_ASSESSMENT_TIMEOUT',retryable:false});
 function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env,onError=()=>{}}) {
   const sample = createEssaySampleHandler({grader,verifyToken,getUserData});
   return async (req,res) => {
     // An already-open client can still request a sample for an existing grade.
     if (req.body?.includeSample === true && req.body.attemptId) return sample(req,res);
+    const deadline=Date.now()+PRACTICE_ESSAY_TIMEOUT_MS;
     const {question,essay} = req.body || {};
     const sampleBand=String(req.body?.sampleBand ?? '9').trim().toLowerCase().replace(/^band\s*/,'');
     if(typeof question!=='string' || !question.trim() || question.length>5000 || typeof essay!=='string' || !essay.trim() || essay.length>20000) return res.status(400).json({error:'Provide an essay question and response within the size limits.'});
@@ -20,7 +24,11 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const feedbackV3=enabledFor(uid,env);
       let parent=null;
       if(feedbackV3 && req.body.parentAttemptId) {
-        const history=(await getUserData(uid)).practiceHistory || [];
+        let timer,history;
+        try {
+          const expiry=new Promise((_,reject)=>{timer=setTimeout(()=>reject(timeoutError()),Math.max(0,deadline-Date.now()));});
+          history=(await Promise.race([getUserData(uid),expiry])).practiceHistory || [];
+        } finally { clearTimeout(timer); }
         parent=history.find(a=>a.id===req.body.parentAttemptId);
         if(!parent) return res.status(404).json({error:'The original essay attempt was not found in your account.'});
         if(parent.questionText?.trim()!==question.trim()) return res.status(409).json({error:'Revisions must answer the original question. Start a new attempt for a different question.'});
@@ -32,8 +40,10 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
       const clientVersion = req.get('x-essay-scoring-version') || '';
       // An already-open older browser would recalculate Grammar under the old rule.
       const legacyEssayGrammar = /^essay-unified-2\.[0-6]$/.test(clientVersion) && clientVersion !== essayPolicy.VERSION;
+      const totalTimeoutMs=deadline-Date.now();
+      if(totalTimeoutMs<=0)throw timeoutError();
       const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
-        durableEssay:true,totalTimeoutMs:PRACTICE_ESSAY_TIMEOUT_MS});
+        durableEssay:true,totalTimeoutMs});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
       const output=essayResultForClient(feedback.scope(require('./practice-standard').essay(withPracticeQuality(result)),{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || '');
       res.json(require('./practice-writing-coach').withEssayCoach(question,essay,output));

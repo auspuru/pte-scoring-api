@@ -66,6 +66,7 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
   async function settle(record, uid) {
     if (assessor && record.state.status === 'submitted') {
       try {
+        record.state = await assessor.finalizeDeadline(uid, record.state.id, record);
         if (record.state.assessment?.status === 'not-requested') record.state = await assessor.request(uid, record.state.id);
         else if (['needs-attention','complete'].includes(record.state.assessment?.status)) record.state = await assessor.wakeMedia(uid, record.state.id) || record.state;
       } catch (error) { if (error.status !== 409) throw error; record.state.assessment = { ...record.state.assessment, displayStatus: 'version-mismatch' }; }
@@ -110,6 +111,7 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     if (!record || record.state.status !== 'submitted' || (record.state.preview && !req.fullMock.preview))
       throw fail('Submitted attempt not found.', 404);
     if (digest(record.paper) !== record.state.paperHash) throw fail('Saved paper could not be verified.', 503);
+    if (assessor) record.state = await assessor.finalizeDeadline(req.fullMock.uid, req.params.id, record);
     res.json(reports.summary(record.paper, record.state, now()));
   }));
   router.get('/attempts', wrap(async (req, res) => {
@@ -137,7 +139,11 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
     if (!selected) throw fail('Unknown full mock.', 400);
     if (!available(req.fullMock, selected)) throw fail('This full mock is not available for student attempts yet.', 403);
     if (req.body?.checks?.microphone !== true || req.body?.checks?.playback !== true) throw fail('Complete the microphone and playback checks first.', 400);
-    const make = (id, at) => session.create(id, selected, at, { preview: selected.status !== 'released' && req.fullMock.preview, assessmentSnapshot: assessor?.snapshotFor(selected), sectionTransitions, allQuestions:true });
+    const make = (id, at) => {
+      const state = session.create(id, selected, at, { preview: selected.status !== 'released' && req.fullMock.preview, assessmentSnapshot: assessor?.snapshotFor(selected), sectionTransitions, allQuestions:true });
+      if (state.assessment) state.assessment.deadlinePolicy = require('./exclusions').DEADLINE_VERSION;
+      return state;
+    };
     let record = await store.create(req.fullMock.uid, req.body.id, selected, make, now());
     record = await read(req.fullMock.uid, record.state.id, req.fullMock);
     if (record.state.status === 'submitted' && record.state.id !== req.body.id) record = await store.create(req.fullMock.uid, req.body.id, selected, make, now());
@@ -195,6 +201,11 @@ function installFullMock(app, { pool, directory, verifyToken, getAccount, canPre
   router.post('/attempts/:id/segments', wrap(async (req, res) => res.json(view(await change(req, (state, savedPaper) => {
     const response = state.responses.find(value => value.token === req.body?.itemToken);
     if (response?.permit?.id !== req.body?.segmentId || response.permit.token !== req.body.segmentToken) session.control(state, req.headers['x-full-mock-control'], now());
+    if (state.assessment?.deadlinePublication && response && !response.segments.some(segment => segment.id === req.body?.segmentId)) {
+      const candidate = savedPaper.questions[state.responses.indexOf(response) - 1];
+      if (candidate && state.assessment.exclusions?.[candidate.id]?.reason !== 'deadline-skipped' && response.reason !== 'skipped')
+        throw fail('This recording was already assessed. The final report is saved.',409);
+    }
     session.openSegment(state, savedPaper, req.body || {}, now());
   }, { controlling: false })))));
   router.post('/attempts/:id/end', wrap(async (req, res) => {

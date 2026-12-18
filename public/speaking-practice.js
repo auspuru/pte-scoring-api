@@ -350,10 +350,11 @@
     const localKey=a=>'ipt-speaking:'+owner+':'+a.id;
     const message=text=>{notice=text;const node=doc.getElementById('speaking-notice');if(node)node.textContent=text;};
     const valid=(ticket,user)=>serial===ticket&&identity()===user&&owner===user;
-    async function api(url,body,raw=false) {
+    const assessmentLimitMs=58000;
+    async function api(url,body,raw=false,timeoutMs=90000) {
       const headers={'x-session-token':token()};if(body!==undefined)headers['Content-Type']=raw?body.type.split(';')[0]:'application/json';
       const requestToken=token(),requestUser=identity();
-      const r=await env.fetch('/api/speaking'+url,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(90000)});
+      const r=await env.fetch('/api/speaking'+url,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeoutMs)});
       const data=await r.json().catch(()=>({error:'The connection was interrupted. Please retry.'}));
       if(requestToken!==token()||requestUser!==identity())throw Error('Your session changed. Reopen this task.');
       if(!r.ok)throw Error(data.error||'The request could not finish. Please retry.');
@@ -1659,14 +1660,16 @@
       if(locked){busy=true;phase='saving';message('Saving your response…');refreshControls();}
       const task=(async()=>{
         let saved,fromServer=false,durable=false;
+        const until=now()+assessmentLimitMs;
         try{
           durable=await pendingRecording('put',user,id,blob);
           if(!authorized())return false;
           if(recover){
-            const previous=await api('/attempts/'+id);
+            const previous=await api('/attempts/'+id,undefined,false,Math.max(1,until-now()));
             if(previous.recording){saved=previous;fromServer=true;}
           }
-          saved ||= await api('/attempts/'+id+'/recording',blob,true);
+          saved ||= await api('/attempts/'+id+'/recording',blob,true,Math.max(1,until-now()));
+          if(saved?.assessment?.status==='pending')saved.assessmentUntil=until;
           if(!saved?.recording)throw Error('The portal did not confirm this upload.');
           await pendingRecording('delete',user,id);
           if(current()){
@@ -1701,19 +1704,31 @@
     function stopAssessmentPoll(){env.clearInterval(assessmentTimer);assessmentTimer=null;assessmentPolling=false;}
     function pollAssessment(){
       if(assessmentTimer||attempt?.assessment?.status!=='pending'||!visible)return;
-      const id=attempt.id,user=owner,ticket=serial,session=token();
-      const current=()=>visible&&valid(ticket,user)&&token()===session&&attempt?.id===id;
-      assessmentTimer=env.setInterval(async()=>{
-        if(assessmentPolling||!current())return;
+      const id=attempt.id,user=owner,ticket=serial,session=token(),until=attempt.assessmentUntil??now()+assessmentLimitMs;
+      const current=()=>assessmentTimer===timer&&visible&&valid(ticket,user)&&token()===session&&attempt?.id===id;
+      const timer=assessmentTimer=env.setInterval(async()=>{
+        if(!current())return;
+        const left=until-now();
+        if(left<=0){
+          stopAssessmentPoll();
+          notice='Your response is saved. Reopen this attempt to check for additional marks.';
+          attempt={...attempt,assessment:{...attempt.assessment,status:'error',error:notice}};
+          phase='error';render();return;
+        }
+        if(assessmentPolling||assessmentRequests.has(user+':'+id))return;
         assessmentPolling=true;
         try{
-          const saved=await api('/attempts/'+id+(reviewQuestionId?'?review=1':''));
+          const saved=await api('/attempts/'+id+(reviewQuestionId?'?review=1':''),undefined,false,Math.min(left,4000));
           if(!current())return;
-          if(saved.assessment?.status==='pending')return;
+          if(saved.assessment?.status==='pending'){
+            // Retain completed traits if another provider stops responding.
+            attempt={...saved,assessmentUntil:until};
+            return;
+          }
           stopAssessmentPoll();attempt=saved;phase=saved.assessment?.status==='error'?'error':'idle';notice=assessmentFinished(saved);render();
         }catch(e){if(current())message('Your response is saved. Feedback is still pending; reopen this attempt to check it.');}
-        finally{assessmentPolling=false;}
-      },2000);
+        finally{if(current())assessmentPolling=false;}
+      },1000);
     }
     function requestAssessment(saved,user,refreshDescribeFeedback=false,retryAssessment=false){
       const key=user+':'+saved.id,existing=assessmentRequests.get(key);if(existing)return existing;
@@ -1722,12 +1737,16 @@
       if(refreshDescribeFeedback)imageRetries.add(saved.id);
       else if(contentNeedsReview(saved.result))contentRetries.add(saved.id);
       saved.assessment={status:'pending'};
+      saved.assessmentUntil=now()+assessmentLimitMs;
       if(attempt?.id===saved.id){attempt=saved;phase='idle';message('Response saved. Feedback is being prepared; you can move to another question.');render();}
-      const task=api('/attempts/'+saved.id+'/submit',{background:true,...(refreshDescribeFeedback?{refreshDescribeFeedback:true}:retryAssessment?{retryAssessment:true}:{})}).then(a=>{
-        if(owner===user&&identity()===user&&attempt?.id===saved.id){attempt=a;phase='idle';notice=a.assessment?.status==='pending'?'Your response is saved. You can move while feedback is prepared.':assessmentFinished(a);render();}
+      const task=api('/attempts/'+saved.id+'/submit',{background:true,...(refreshDescribeFeedback?{refreshDescribeFeedback:true}:retryAssessment?{retryAssessment:true}:{})},false,assessmentLimitMs).then(a=>{
+        if(owner===user&&identity()===user&&attempt?.id===saved.id){
+          if(a.assessment?.status==='pending')a.assessmentUntil=saved.assessmentUntil;
+          else stopAssessmentPoll();
+          attempt=a;phase='idle';notice=a.assessment?.status==='pending'?'Your response is saved. You can move while feedback is prepared.':assessmentFinished(a);render();}
         return a;
       }).catch(e=>{
-        if(owner===user&&identity()===user&&attempt?.id===saved.id){attempt.assessment={status:'error',error:e.message};phase='error';message(e.message+' Your recording is saved; use Retry assessment.');render();}
+        if(owner===user&&identity()===user&&attempt?.id===saved.id){stopAssessmentPoll();attempt.assessment={status:'error',error:e.message};phase='error';message(e.message+' Your recording is saved; use Retry assessment.');render();}
         throw e;
       }).finally(()=>{if(assessmentRequests.get(key)===task)assessmentRequests.delete(key);});
       assessmentRequests.set(key,task);return task;

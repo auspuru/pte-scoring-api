@@ -521,21 +521,28 @@ test('New Full Mock scoring freezes PronScore and prosody and reports converted 
   assert.doesNotThrow(()=>engine.validate(complete(old)));
 });
 
-test('Pending tasks contribute zero after 20 minutes and the practice scale retains its minimum', () => {
-  const state = complete(), deadline = state.submittedAt + 20 * 60 * 1000;
+test('Deadline reports omit ungraded tasks and return unavailable if no mark remains', () => {
+  const {releaseDeadline,DEADLINE_VERSION,DEADLINE_MS}=require('../full-mock/exclusions');
+  const state = complete(), deadline = state.submittedAt + DEADLINE_MS;
   const essay = paper.questions.find(q => q.question.type === 'essay');
+  state.assessment.status='processing';
+  state.assessment.deadlinePolicy=DEADLINE_VERSION;
   delete state.assessment.items[essay.id];
+  const none=structuredClone(state);
+  assert(releaseDeadline(state,paper,deadline));
   const partial = reports.buildReport(paper, state, deadline);
-  assert.equal(partial.provisional, true);
-  assert(partial.profiles.writing.practiceIndex < 90);
-  assert.equal(partial.groups.find(g => g.type === 'essay').earned, 0);
-  state.assessment.items = {};
-  const empty = reports.buildReport(paper, state, deadline);
+  assert.equal(partial.provisional, undefined);
+  assert.equal(partial.profiles.writing.practiceIndex,90);
+  assert.equal(partial.groups.find(g => g.type === 'essay').earned, null);
+  none.assessment.items = {};
+  assert(releaseDeadline(none,paper,deadline));
+  const empty = reports.buildReport(paper, none, deadline);
   assert.equal(empty.ready, true);
-  assert.equal(empty.pendingCount, 65);
+  assert.equal(empty.pendingCount, 0);
+  assert.equal(empty.skippedCount, 65);
   for (const profile of Object.values(empty.profiles)) {
-    assert.equal(profile.status, 'complete');
-    assert.deepEqual(profile.practiceIndexRange, {low:10,high:10});
+    assert.equal(profile.status, 'unavailable');
+    assert.equal(profile.practiceIndexRange, null);
   }
 });
 

@@ -44,9 +44,9 @@ test('Listening reports use the existing Listening profile and hold every missin
  const held=aggregation.aggregate(paper,state);assert.equal(held.ready,false);assert.equal(held.profiles.listening.practiceIndex,null);assert.equal(held.assessedCount,33);
  const deadline=state.submittedAt+20*60*1000;
  assert.equal(reports.summary(paper,state,deadline-1).ready,false);
- const provisional=reports.buildReport(paper,state,deadline);
- assert.equal(provisional.provisional,true);assert.equal(provisional.pendingCount,1);
- assert.equal(provisional.excludedCount,0);assert(provisional.profiles.listening.practiceIndex < 90);
+ const legacy=reports.buildReport(paper,state,deadline);
+ assert.equal(legacy.provisional,undefined);assert.equal(legacy.pendingCount,1);
+ assert.equal(legacy.excludedCount,0);assert.equal(legacy.profiles.listening.practiceIndex,null);
  assert.equal(aggregation.aggregate(paper,state).ready,false);
  state.responses[1].answer=['changed'];assert.equal(aggregation.aggregate(paper,state).assessedCount,32);
  state.paperHash='0'.repeat(64);assert.throws(()=>aggregation.aggregate(paper,state),{status:503});
@@ -176,8 +176,8 @@ test('Listening admin API verifies staff, publishes separately and returns owner
  assert.equal((await call(summary,'other')).status,404);
  assert.equal((await (await call(summary,'student')).json()).ready,false);
  clock++;
- const provisional=await (await call(summary,'student')).json();
- assert.equal(provisional.provisional,true);assert.equal(provisional.pendingCount,2);
+ const waiting=await (await call(summary,'student')).json();
+ assert.equal(waiting.ready,false);assert.equal(waiting.pendingCount,2);assert.equal(waiting.provisional,undefined);
  const details=await (await call(admin,'staff')).json();
  assert.equal(details.assessedCount,32);
  const analyse=await call(admin+'/review','staff',{action:'analyse',operation:'analyse-test',evidenceHash:details.review.evidenceHash});

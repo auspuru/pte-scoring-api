@@ -234,12 +234,14 @@
     if (q.type !== 'swt') return null;
     if (!String(a[0] || '').trim()) return { earned: 0, possible: 9 };
     const data = assessment?.result;
-    // Local SWT scoring is a valid practice estimate. Missing AI-only
-    // annotations must not exclude an otherwise complete local score from the
-    // mixed-mock total; only a genuinely provisional score stays pending.
+    // Optional annotations do not affect a complete grade. An unanswered
+    // summary keeps the ordinary zero above, even when another item times out.
     const valid = data && !data.score_provisional &&
       Number.isFinite(data.raw_score) && data.raw_score >= 0 && data.raw_score <= 9 && data.max_raw_score === 9 &&
       ['content', 'form', 'grammar', 'vocabulary'].every(key => Number.isFinite(data.trait_scores?.[key]));
+    if (!valid && assessment?.status === 'skipped' && assessment.reason === 'assessment-deadline') {
+      return { earned: null, possible: 9, excluded: true };
+    }
     return valid ? { earned: data.raw_score, possible: 9 } : { earned: 0, possible: 9, pending: true };
   }
   function isAudio(q) { return q.type === 'hcs' || q.type === 'hiw'; }

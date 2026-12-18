@@ -30,9 +30,8 @@
     const localNow=()=>env.Date?.now?.()||Date.now(),now=()=>localNow()+serverOffset,identity=()=>String(getUserId()||'').trim().toLowerCase();
     const valid=ticket=>ticket===serial&&identity()===owner;
     const settledReport=()=>a?.status==='submitted'&&a.resultsReady!==false&&a.grading?.status==='complete'&&a.combinedRecovery?.status!=='processing'&&a.providerComparisonStatus!=='processing';
-    const provisionalReport=()=>a?.resultStatus?.status==='provisional';
-    const waitingForReport=()=>a.resultsReady===false&&!provisionalReport();
-    const refreshableReport=()=>provisionalReport()||settledReport();
+    const waitingForReport=()=>a.resultsReady===false;
+    const refreshableReport=settledReport;
     const key=(id,index)=>owner+':'+id+':'+index;
     const fragmentKey=(id,index,pauseId)=>key(id,index)+':fragment:'+pauseId;
     const token=()=>{
@@ -89,7 +88,23 @@
       a=null;imageFeedback.clear();release();stopPolling();env.PortalExamMode?.set(OWNER,false,host);
       shell('<div class="sm-hub"><h2>'+(options.history?'Saved speaking mocks':'Speaking mock test')+'</h2><p>A timed speaking paper with saved prompt recordings and one chance to record each answer.</p>'
         +(options.history?'':catalog.papers.filter(p=>!options.paperId||p.id===options.paperId).map(p=>'<article class="sm-paper"><h3>'+esc(p.title)+'</h3><p>'+esc(p.scope)+'</p><p>'+p.questionCount+' scored questions · about '+p.minutes+' minutes · unscored introduction</p><p>Use headphones and a working microphone. Questions play once. Review your saved responses and feedback after the test.</p><button class="portal-button primary" data-sm="start" data-paper="'+esc(p.id)+'">Start speaking mock</button></article>').join(''))
-        +'<h3>Your saved attempts</h3><div class="ipr-history-grid">'+history.map(row=>layout.historyCard({title:row.title,at:row.startedAt,status:row.continuationPlan?.eligible?'Timed out · '+row.continuationPlan.indices.length+' questions remaining':row.resultStatus?.status==='finalizing'?'Saving recording':row.resultStatus?.status==='incomplete'?'Submission incomplete':row.pause?'Paused':row.status==='active'?'In progress':row.resultStatus?.status==='provisional'?'Provisional':row.resultsReady===false?'Assessing':'Completed',score:row.continuationPlan?.eligible?null:row.speakingReport?.azure?.overallScore??null,actions:row.continuationPlan?.eligible?'<button class="portal-button primary" data-sm="continue" data-id="'+esc(row.id)+'" data-evidence="'+esc(row.continuationPlan.evidenceHash)+'">Continue remaining questions</button><button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">View prior report</button>':'<button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':row.resultsReady===false&&row.resultStatus?.status!=='provisional'?'View status':'Score report')+'</button>'+(row.status==='submitted'?'<button class="portal-button" data-sm="reattempt" data-id="'+esc(row.id)+'">Reattempt</button>':'')})).join('')+'</div>' +'<p id="sm-notice" role="status"></p></div>');
+        +'<h3>Your saved attempts</h3><div class="ipr-history-grid">'+history.map(row=>layout.historyCard({title:row.title,at:row.startedAt,status:row.continuationPlan?.eligible?'Timed out · '+row.continuationPlan.indices.length+' questions remaining':row.resultStatus?.status==='finalizing'?'Saving recording':row.resultStatus?.status==='incomplete'?'Submission incomplete':row.pause?'Paused':row.status==='active'?'In progress':row.resultStatus?.status==='awaiting-instructor'?'Under review':row.resultsReady===false?'Assessing':'Completed',score:row.continuationPlan?.eligible||row.resultsReady===false?null:row.speakingReport?.azure?.unavailable?'Unavailable':row.speakingReport?.azure?.overallScore??null,actions:row.continuationPlan?.eligible?'<button class="portal-button primary" data-sm="continue" data-id="'+esc(row.id)+'" data-evidence="'+esc(row.continuationPlan.evidenceHash)+'">Continue remaining questions</button><button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">View prior report</button>':'<button class="portal-button" data-sm="resume" data-id="'+esc(row.id)+'">'+(row.status==='active'?'Continue':row.resultsReady===false?'View status':'Score report')+'</button>'+(row.status==='submitted'?'<button class="portal-button" data-sm="reattempt" data-id="'+esc(row.id)+'">Reattempt</button>':'')})).join('')+'</div>' +'<p id="sm-notice" role="status"></p></div>');
+      if(history.some(row=>row.status==='submitted'&&row.resultsReady===false&&!row.practiceSet&&row.resultStatus?.status!=='incomplete')){
+        const ticket=serial,ownerToken=token();
+        let loading=false;
+        const interval=env.setInterval(async()=>{
+          if(loading||doc.hidden||poller!==interval||!valid(ticket)||token()!==ownerToken)return;
+          loading=true;
+          try{
+            const rows=await api('/attempts');
+            if(poller===interval&&valid(ticket)&&token()===ownerToken&&
+              (rows.length!==history.length||rows.some((row,i)=>row.id!==history[i].id||row.resultStatus?.status!==history[i].resultStatus?.status||row.resultsReady!==history[i].resultsReady)))hub(rows,options);
+          }catch(error){
+            if(poller===interval&&valid(ticket)&&!error.retryable){stopPolling();message(error.message);}
+          }finally{loading=false;}
+        },30000);
+        poller=interval;
+      }
     }
     async function microphone(){
       if(stream)return;if(!env.MediaRecorder||!env.navigator?.mediaDevices?.getUserMedia)throw Error('This browser cannot record microphone audio. Use a supported browser for the speaking mock.');stream=await env.navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
@@ -114,7 +129,7 @@
       const record=doc.getElementById('sm-check-record');if(record)record.disabled=busy||check?.recorder?.state==='recording';
     }
     function start(paperId,reattemptId,practiceSet){
-      if(busy)return;const practice=practiceSet||(reattemptId?a?.practiceSet:null);release();check={paperId,reattemptId,practiceSet:practice,ticket:serial,confirmed:false,played:false};
+      if(busy)return;stopPolling();const practice=practiceSet||(reattemptId?a?.practiceSet:null);release();check={paperId,reattemptId,practiceSet:practice,ticket:serial,confirmed:false,played:false};
       shell('<section class="sm-equipment"><p class="ipr-eyebrow">Before you begin</p><h1>Check your microphone and headphones</h1><p>Record a few words, play them through your headset, then confirm you can hear your voice clearly. The test starts after this check.</p><canvas id="sm-check-wave" width="360" height="44" aria-label="Live microphone waveform"></canvas><label class="sm-check-meter">Microphone level<meter id="sm-check-level" min="0" max="1" value="0"></meter></label><label class="sm-volume">Volume <input id="sm-volume" aria-label="Mock volume" type="range" min="0" max="1" step="0.05" value="'+volume+'"></label><div class="sm-check-actions"><button type="button" class="portal-button" id="sm-check-record" data-sm="check-record">Record sample</button><button type="button" class="portal-button" id="sm-check-stop" data-sm="check-stop" disabled>Stop recording</button><button type="button" class="portal-button" id="sm-check-play" data-sm="check-play" disabled>Play my sample</button></div><p id="sm-check-status" role="status">Your sample stays on this device.</p><label class="sm-check-confirm"><input type="checkbox" id="sm-check-heard" disabled> I can hear my recorded voice clearly.</label><p id="sm-notice" role="status"></p><div class="sm-check-actions"><button type="button" class="portal-button" data-sm="'+(practice?'practice-sets':'reload')+'">Back</button><button type="button" class="portal-button primary" id="sm-check-begin" data-sm="check-begin" disabled>Begin '+(practice?'practice set':'speaking mock')+'</button></div></section>');
       const paper=catalog?.papers.find(row=>row.id===(paperId||historyPapers.get(reattemptId)||a?.paperId));
       if(!practice&&paper&&env.IPTPrep?.mount){
@@ -189,7 +204,7 @@
       finally{busy=false;checkControls();}
     }
     async function resume(id){
-      if(busy)return;startCue.unlock();busy=true;const ticket=serial;
+      if(busy)return;stopPolling();startCue.unlock();busy=true;const ticket=serial;
       try{const saved=await api('/attempts/'+id);if(!valid(ticket))return;
         if(saved.resultStatus?.status==='finalizing'){a=saved;await retryPending();release();results();return;}
         if(saved.status==='active'&&!saved.pause){const ready=await env.PortalExamMode.prepare(OWNER,host,{immediate:true});if(!ready||!valid(ticket))return;await microphone();if(!valid(ticket)){release();return;}}
@@ -558,7 +573,8 @@
         if(help)help.textContent='Your answers are saved. You can leave this page and return later.';
         return;
       }
-      if(help)help.textContent=progress.delayed?'Your answers are saved. You can leave this page and return later.':'Your answers are saved. This page opens your report automatically. You can leave and return later.';
+      if(help&&!a?.practiceSet)help.textContent='Your answers are saved. This page opens your report automatically. After 15 minutes, any responses still awaiting a mark are excluded from your score.';
+      else if(help)help.textContent=progress.delayed?'Your answers are saved. You can leave this page and return later.':'Your answers are saved. This page opens your report automatically. You can leave and return later.';
       if(status)status.textContent=progress.delayed?'Your results are taking longer than usual. Your answers are saved; we are checking the remaining assessments.':'Preparing your results. Please wait.';
     }
     function results(){
@@ -595,14 +611,12 @@
     function updateResults(){
       const refreshButton=doc.getElementById('sm-refresh-report');if(refreshButton)refreshButton.hidden=!refreshableReport();
       const report=a.speakingReport,summary=doc.getElementById('sm-results-summary'),status=doc.getElementById('sm-assessment-status'),value=report?.azure;
-      const complete=value?.status==='assessed', provisional=provisionalReport();
-      const overallScore=complete||provisional?(value.unavailable?'Unavailable':value.overallScore):null;
+      const complete=value?.status==='assessed';
+      const overallScore=complete?(value.unavailable?'Unavailable':value.overallScore):null;
       const exclusions=value?.excludedQuestions?.length?'<aside class="sm-practice-focus"><h4>Responses requiring attention</h4>'+value.excludedQuestions.map(q=>'<p><strong>Question '+esc(q.number)+' · '+esc(q.title||q.questionId)+'</strong><br>'+esc(q.note)+'</p>').join('')+'</aside>':'';
-      const pending=provisional?answers().flatMap((r,i)=>r.pendingAssessment?['Question '+(i+1)+' · '+(r.question.title||labels[r.question.type])]:[]):[];
-      const pendingQuestions=pending.length?'<aside class="sm-practice-focus"><h4>Assessments still pending</h4><ul>'+pending.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul></aside>':'';
-      setMarkup(summary,layout.hero({booklet:{speaking:answers(),labels,feedback:a.impactFeedback},title:a.title,user:owner,at:a.startedAt,count:a.questionCount,overall:overallScore,skills:[{name:'Speaking',value:overallScore}],status:provisional?'Provisional':complete?'Completed':'Assessing'})+(provisional?'':layout.contributions({section:'speaking',groups:value?.byType}))+(value?'<p class="sm-muted">'+esc(Math.max(0,(value.assessedCount||0)-(value.unansweredCount||0)))+' of '+esc(value.originalQuestionCount||a.questionCount)+(provisional?' responses fully assessed':' responses assessed')+(value.unansweredCount?' · '+esc(value.unansweredCount)+' skipped or unattempted responses count as zero.':'.')+'</p>':'')+pendingQuestions+exclusions+scoreUpdates(a.scoreChanges)+(value?.deadlineUnattemptedCount?'<aside class="sm-practice-focus"><h4>Unattempted before time expired</h4><p>'+esc(value.deadlineUnattemptedCount)+' questions count as zero and remain included in the overall score.</p><p>'+esc(value.deadlinePublicationNote||'')+'</p></aside>':'')+(value?.insufficientSpeechCount?'<p class="sm-muted">'+esc(value.insufficientSpeechCount)+' short response(s) have saved content credit but no delivery credit. Open the answer for details.</p>':''));
+      setMarkup(summary,layout.hero({booklet:{speaking:answers(),labels,feedback:a.impactFeedback},title:a.title,user:owner,at:a.startedAt,count:a.questionCount,overall:overallScore,skills:[{name:'Speaking',value:overallScore}],status:complete?'Completed':'Assessing'}) +layout.contributions({section:'speaking',groups:value?.byType})+(value?'<p class="sm-muted">'+esc(Math.max(0,(value.assessedCount||0)-(value.unansweredCount||0)))+' of '+esc(value.originalQuestionCount||a.questionCount)+' responses assessed'+(value.unansweredCount?' · '+esc(value.unansweredCount)+' skipped or unattempted responses count as zero.':'.')+'</p>':'')+exclusions+scoreUpdates(a.scoreChanges)+(value?.deadlineUnattemptedCount?'<aside class="sm-practice-focus"><h4>Unattempted before time expired</h4><p>'+esc(value.deadlineUnattemptedCount)+' questions count as zero and remain included in the overall score.</p><p>'+esc(value.deadlinePublicationNote||'')+'</p></aside>':'')+(value?.insufficientSpeechCount?'<p class="sm-muted">'+esc(value.insufficientSpeechCount)+' short response(s) have saved content credit but no delivery credit. Open the answer for details.</p>':''));
       const recorded=a.completedCount??answers().filter(r=>r.recording).length,contentCount=report?.azure?.questions.filter(r=>r.content!==null).length??0;
-      if(status)status.textContent=provisional?(a.resultStatus?.delayedItems?.length?'Some saved responses are taking longer than expected. This provisional score uses verified marks and updates automatically.':pending.length?'This provisional score uses the verified marks available so far. The report updates automatically as remaining marks are verified.':'Your verified marks are available. The report updates automatically when final publication finishes.'):a.grading?.status==='complete'?'Assessment finished · '+recorded+' of '+a.questionCount+' responses recorded · '+contentCount+' of '+(report?.azure?.questionCount??a.questionCount)+' content scores available.'+(report?.azure?.excludedCount?' '+report.azure.excludedCount+' question'+(report.azure.excludedCount===1?' is':'s are')+' excluded from the overall score.':'')+(report?.azure?.status!=='assessed'?' Some assessments are pending.':''): 'Assessment in progress. Your recordings are saved; you can leave and return to this report.';
+      if(status)status.textContent=a.grading?.status==='complete'?'Assessment finished · '+recorded+' of '+a.questionCount+' responses recorded · '+contentCount+' of '+(report?.azure?.questionCount??a.questionCount)+' content scores available.'+(report?.azure?.excludedCount?' '+report.azure.excludedCount+' question'+(report.azure.excludedCount===1?' is':'s are')+' excluded from the overall score.':'')+(report?.azure?.status!=='assessed'?' Some assessments are pending.':''): 'Assessment in progress. Your recordings are saved; you can leave and return to this report.';
       const rows=doc.getElementById('sm-result-rows');setMarkup(rows,answers().map(r=>'<tr><th scope="row">'+esc(answerLabel(r))+'</th><td>'+(r.exclusion?'Excluded':r.content?.total==null?(r.pendingAssessment?'Pending':'—'):contentScore(r))+'</td><td>'+(r.exclusion?'—':score(r.providers.azure?.pronunciation,r.deliveryScale)+' / '+score(r.providers.azure?.fluency,r.deliveryScale))+'</td><td><button class="portal-button" data-sm="review" data-index="'+r.index+'">Review</button></td></tr>').join(''));
       updateReportState();updateNextSteps();const visible=visibleAnswers();if(!visible.some(r=>r.index===selected)&&visible.length)review(visible[0].index);else{updateQuestionNavigation();refreshReviewFeedback();}
     }
@@ -720,7 +734,7 @@
       if(settled){let nextRead=now()+30000;poller=env.setInterval(()=>{if(now()<nextRead)return;nextRead=now()+30000;return refreshPublishedReport();},30000);return;}pollUntil=now()+20*60000;
       pollFailures=0;nextPollAt=0;
       poller=env.setInterval(async()=>{if(pollBusy||doc.hidden||now()<nextPollAt)return;if(now()>pollUntil&&a.resultsReady!==false){stopPolling();message('Your recordings are saved. Reopen these results to check for the remaining scores.');return;}const ticket=serial,id=a.id,version=resultVersion;pollBusy=true;
-        try{if(waitingForReport()){const progress=await api('/attempts/'+id+'/status');if(!valid(ticket)||a?.id!==id||version!==resultVersion)return;if(!progress.ready&&progress.status!=='provisional'){a.resultStatus=progress;updatePreparing();pollFailures=0;return;}}const saved=await api('/attempts/'+id);if(!valid(ticket)||a?.id!==id||version!==resultVersion)return;const wasPreparing=waitingForReport();a=saved;if(wasPreparing)results();else updateResults();if(pollFailures)message('');pollFailures=0;if(refreshableReport())pollResults();}
+        try{if(waitingForReport()){const progress=await api('/attempts/'+id+'/status');if(!valid(ticket)||a?.id!==id||version!==resultVersion)return;if(!progress.ready){a.resultStatus=progress;updatePreparing();pollFailures=0;return;}}const saved=await api('/attempts/'+id);if(!valid(ticket)||a?.id!==id||version!==resultVersion)return;const wasPreparing=waitingForReport();a=saved;if(wasPreparing)results();else updateResults();if(pollFailures)message('');pollFailures=0;if(refreshableReport())pollResults();}
         catch(error){if(!valid(ticket)||a?.id!==id||version!==resultVersion)return;if(error.retryable){nextPollAt=now()+Math.min(30000,3000*2**Math.min(pollFailures++,4));message('Connection interrupted. Your recordings are saved; retrying results automatically…');}else{stopPolling();message(error.message);}}finally{pollBusy=false;}
       },3000);
     }

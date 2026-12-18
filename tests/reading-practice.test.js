@@ -1383,3 +1383,101 @@ test('Leaving integrated Reading preparation invalidates its pending launch',asy
   assert.equal(protectedStarts,0);
   assert.equal(snapshot(h).session,null);
 });
+
+test('Mixed Reading publishes confirmed SWT and excludes only unresolved responses at 15 minutes, including when the job is absent', async()=>{
+ const h=client(),clock=clockFor(h),{hash}=require('../scoring-jobs');
+ Object.assign(h.ctx,{passages:swtPassages,sessionToken:'fixture-token',TextEncoder,crypto:require('node:crypto').webcrypto,AccountProgress:require('../public/account-progress')});
+ const saved=()=>h.ctx.AccountProgress.unpackReading(snapshot(h));
+ let polls=0,ready=false;
+ h.ctx.fetch=async url=>{
+  if(!url.includes('/reading-mocks/'))return {ok:true,json:async()=>bank};
+  polls++;
+  const s=saved().session,q=s.questions[0],input=hash({answer:s.answers[q.uid][0],passage:q.passage});
+  return {ok:true,json:async()=>({status:'accepted',results:ready?[{uid:q.uid,input,result:confirmedGrade}]:[]})};
+ };
+ await h.ctx.ReadingPractice.open();await h.click({start:'full'});
+ for(const value of ['A response graded before the cutoff.','A second summary without a receipt.']){
+  h.host.oninput({target:{dataset:{swtResponse:''},value}});nextQuestion(h);
+ }
+ while(!saved().session.done)nextQuestion(h);
+ await flush();
+ const waiting=saved().history[0];
+ assert.equal(waiting.pending,2);
+ clock.set(waiting.finishedAt+15*60000-1);h.timers.at(-1)();await flush();
+ assert.equal(saved().session.pending,2);
+ ready=true;clock.add(1);h.timers.at(-1)();
+ for(let i=0;i<30&&saved().session.pending;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ const released=saved().history[0];
+ assert.equal(released.pending,0);
+ assert.equal(released.excluded,1);
+ assert.equal(released.earned,waiting.earned+8);
+ assert.equal(released.possible,waiting.possible+9);
+ assert.equal(released.percent,Math.round(released.earned/released.possible*100));
+ assert.equal(released.assessments[released.questions[1].uid].status,'skipped');
+ assert.equal(saved().session.percent,released.percent);
+ assert.match(h.host.innerHTML,/A second summary without a receipt/);
+ assert.match(h.host.innerHTML,/SWT skipped/);
+ assert.match(h.host.innerHTML,/8\/9 SWT points/);
+ assert.doesNotMatch(h.host.innerHTML,/Assessment continues in the background|Retry SWT|0\/9 SWT points|audio items excluded/);
+ const count=polls;
+ clock.add(60000);h.timers.at(-1)();await flush();
+ assert.equal(polls,count);
+ h.ctx.ReadingPractice.reset();await h.ctx.ReadingPractice.open();
+ assert.equal(saved().history[0].percent,released.percent);
+ assert.equal(saved().history[0].excluded,1);
+ assert.equal(polls,count);
+});
+
+test('A blank Reading summary remains a zero and a delayed local SWT result cannot change a released report',async()=>{
+ const {h,clock}=await mixedClient();
+ let late;
+ h.ctx.requestSwtGrade=()=>new Promise(resolve=>{late=resolve;});
+ h.host.oninput({target:{dataset:{swtResponse:''},value:'An answer awaiting an examiner.'}});
+ while(!snapshot(h).session.done)nextQuestion(h);
+ const before=snapshot(h).history[0];
+ assert.equal(before.pending,1);
+ clock.set(before.finishedAt+15*60000);h.timers.at(-1)();await flush();
+ const released=snapshot(h).history[0];
+ assert.equal(released.excluded,1);
+ assert.equal(released.possible,before.possible);
+ assert.equal(released.pending,0);
+ assert.deepEqual(scoreExtra(released.questions[1],[''],{status:'skipped',reason:'assessment-deadline'}),{earned:0,possible:9});
+ late(confirmedGrade);await flush();
+ assert.deepEqual(snapshot(h).history[0],released);
+});
+
+test('My Progress reads mixed SWT receipts once per submission without opening Reading, writing, or grading',async()=>{
+ const h=client(),clock=clockFor(h),{hash}=require('../scoring-jobs');
+ Object.assign(h.ctx,{sessionToken:'owner-token',TextEncoder,crypto:require('node:crypto').webcrypto,AccountProgress:require('../public/account-progress')});
+ const questions=[{uid:'mixed:swt:1',type:'swt',passage:'Passage A'},{uid:'mixed:swt:2',type:'swt',passage:'Passage B'},{uid:'objective',type:'mcsa',answer:1}];
+ const answers={'mixed:swt:1':['First summary.'],'mixed:swt:2':['Second summary.'],objective:[1]};
+ const session={id:'mixed-one',completionPolicy:'complete-evidence-v1',done:true,finishedAt:clock.now,questions,answers,assessments:{},pending:2};
+ const old={...session,id:'mixed-older',finishedAt:clock.now-15*60000};
+ const practice={...session,id:'individual-1',practiceUid:'mixed:swt:1'};
+ const active={...session,id:'draft-only',done:false};
+ const reading={session,history:[session,old,practice,active],drafts:[active]};
+ const before=JSON.stringify(reading),calls=[];
+ h.ctx.fetch=async(url,options)=>{
+   calls.push({url,options});
+   const results=questions.slice(0,2).map((q,index)=>({uid:q.uid,input:hash({answer:index?'A different answer.':answers[q.uid][0],passage:q.passage}),result:confirmedGrade}));
+   return {ok:true,json:async()=>({status:'accepted',results})};
+ };
+ const view=await h.ctx.ReadingPractice.refreshProgress(reading);
+ assert.equal(calls.length,2);
+ assert.ok(calls.every(({url,options})=>url.endsWith('/assessment?readOnly=1')&&!options.body&&(options.method||'GET')==='GET'&&options.headers['x-session-token']==='owner-token'));
+ assert.equal(view.session.pending,1);
+ assert.equal(view.history[0].pending,1);
+ assert.equal(view.session.assessments['mixed:swt:1'].result.raw_score,8);
+ assert.equal(view.session.assessments['mixed:swt:2'],undefined);
+ assert.equal(view.history[1].pending,0);
+ assert.equal(view.history[1].excluded,1);
+ assert.equal(view.history[1].percent,90);
+ assert.equal(view.history[2],practice);
+ assert.equal(view.history[3],active);
+ assert.equal(JSON.stringify(reading),before);
+ assert.equal(h.values.size,0);
+ assert.equal(h.host.innerHTML,'');
+ const pending=h.ctx.ReadingPractice.refreshProgress(reading);
+ h.ctx.currentUserId='second';
+ assert.equal(await pending,reading);
+});

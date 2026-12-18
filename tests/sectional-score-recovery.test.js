@@ -85,7 +85,7 @@ test('Reading sync wakes the same pending response and ignores changed or alread
   let saved;
   const store={get:async()=>saved,update:async(owner,id,change)=>saved=change(null)};
   const calls=[];
-  const api=createReadingMockSwtRecovery({store,getPassage:async id=>({id,text:'Passage '+id}),
+  const api=createReadingMockSwtRecovery({store,now:()=>1000,getPassage:async id=>({id,text:'Passage '+id}),
     assessSubmitted:(owner,a)=>calls.push([owner,a.id])});
   const sync=()=>api.enqueue('synthetic',packReading({session}));
   await sync();

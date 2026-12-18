@@ -1,5 +1,16 @@
 'use strict';
 
+const {createWindow}=require('./speaking-assessment-window');
+const PRACTICE_WINDOW_MS=54000;
+const incomplete='Some marks could not be assessed. Your recording and saved marks are available.';
+
+// Time spent waiting for a worker or a retry counts against the same clock.
+// A restarted worker must not issue another paid request for an expired job.
+function practiceWindow(now,startedAt,limitMs=PRACTICE_WINDOW_MS){
+  return createWindow({now,startedAt,limitMs});
+}
+
+
 // Saving is acknowledged separately from the potentially long assessment.
 // The saved snapshot also lets polling/playback read while the grader works.
 function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDelays=[1000,3000], now = Date.now }) {
@@ -16,12 +27,15 @@ function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDe
     });
     const job = { pending, work: null };
     jobs.set(name, job);
-    job.work = pending.then(async () => {
-      let attempt = await assess(uid,id,options);
+    job.work = pending.then(async saved => {
+      const window=practiceWindow(now,saved.assessment.startedAt);
+      const workOptions={...options,window};
+      let attempt = await assess(uid,id,workOptions);
       for (const delay of retryDelays) {
         if (!needsRetry(attempt,options)) break;
+        if(now()+delay>=window.expiresAt)throw Error(incomplete);
         await new Promise(resolve=>setTimeout(resolve,delay));
-        attempt = await assess(uid,id,options);
+        attempt = await assess(uid,id,workOptions);
       }
     }).then(() => store.update(uid, id, a => {
       if (!a) throw missing();
@@ -46,8 +60,13 @@ function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDe
     if (running) return running.pending;
     return store.update(uid, id, a => {
       if (!a) throw missing();
-      if (!a.practiceJob && a.assessment?.status === 'pending' && now() - a.assessment.startedAt > (a.assessment.background?30:10) * 60 * 1000) a.assessment = { ...a.assessment, status:'error',
-        error:'Assessment was interrupted. Your response is saved; retry assessment.' };
+      if (a.assessment?.status === 'pending' && now()-a.assessment.startedAt>=PRACTICE_WINDOW_MS+1000 && !(a.practiceJob?.leaseUntil>now())) {
+        const job=a.practiceJob;
+        if(job?.stage && job.stage!=='coaching')a.practiceReviewBlocked=true;
+        const coachingOnly=job?.stage==='coaching'&&!job.refreshDescribeFeedback;
+        a.assessment={...a.assessment,status:coachingOnly?'complete':'error',finishedAt:now(),...(coachingOnly?{}:{error:incomplete})};
+        delete a.practiceJob;
+      }
       return a;
     });
   }
@@ -56,7 +75,7 @@ function createPracticeAssessment({ store, assess, needsRetry=()=>false, retryDe
 
 // Current recording-based practice resumes from a private receipt on the attempt.
 // Each provider stage commits its marks together with clearing its in-flight flag.
-function createRecordingAssessment({store,scan,assess,needsRetry,eligible,now=Date.now,retryDelays=[1000,3000],leaseMs=300000,intervalMs=5000}) {
+function createRecordingAssessment({store,scan,assess,needsRetry,eligible,now=Date.now,retryDelays=[1000,3000],leaseMs=300000,intervalMs=2000,limitMs=PRACTICE_WINDOW_MS}) {
   const running=new Map();
   const {randomUUID}=require('node:crypto');
   const {failure}=require('./mock-recovery-policy');
@@ -93,19 +112,27 @@ function createRecordingAssessment({store,scan,assess,needsRetry,eligible,now=Da
         a.practiceReviewBlocked=true;
         return finish(a,'A scoring request could not be confirmed. Your recording and saved marks are available.');
       }
-      a.practiceJob={...job,token,leaseUntil:now()+leaseMs};
+      const {expiresAt}=practiceWindow(now,a.assessment?.startedAt,limitMs);
+      if(now()>=expiresAt)return finish(a,incomplete);
+      a.practiceJob={...job,token,leaseUntil:Math.min(now()+leaseMs,expiresAt+1000)};
       return a;
     });
     if(claim?.practiceJob?.token!==token)return claim;
+    const window=practiceWindow(now,claim.assessment?.startedAt,limitMs);
     const own=a=>{
       if(a?.practiceJob?.token!==token||a.practiceJob.leaseUntil<=now()||a.recording?.hash!==a.practiceJob.recordingHash)throw stale();
       return a;
     };
     const save=change=>store.update(uid,id,a=>change(own(a)));
     const stage=async (name,call,accept,{optional=false}={})=>{
-      await save(a=>{a.practiceJob.stage=name;a.practiceJob.leaseUntil=now()+leaseMs;return a;});
+      await save(a=>{a.practiceJob.stage=name;a.practiceJob.leaseUntil=Math.min(now()+leaseMs,window.expiresAt+1000);return a;});
       let value,error;
-      try{value=await call();}catch(caught){error=caught;}
+      // Optional coaching must not hold up verified marks. Explicit coaching
+      // refreshes can use their own full practice window.
+      const budget=optional?practiceWindow(now,now(),Math.min(5000,window.expiresAt-now())):window;
+      try{
+        value=await budget.run(()=>call({timeoutMs:budget.remaining(),remainingTimeout:budget.remaining}),{provider:true});
+      }catch(caught){error=caught;}
       return save(a=>{
         if(a.practiceJob.stage!==name)throw stale();
         const reported=Object.values(value?.deliveryReviewFailures||{}).find(issue=>issue.blocked||issue.uncertain);
@@ -127,9 +154,10 @@ function createRecordingAssessment({store,scan,assess,needsRetry,eligible,now=Da
         if(a.practiceReviewBlocked)return finish(a,'A scoring request could not be confirmed. Your recording and saved marks are available.');
         if(!needsRetry(current,workOptions))return finish(a);
         const delay=retryDelays[a.practiceJob.retries];
-        if(delay===undefined)return finish(a,'Some marks could not be assessed. Your recording and saved marks are available.');
+        const nextAt=now()+Math.max(delay??0,a.practiceJob.retryAfterMs||0);
+        if(delay===undefined||nextAt>=window.expiresAt)return finish(a,incomplete);
         a.practiceJob={...a.practiceJob,token:null,leaseUntil:0,retries:a.practiceJob.retries+1,
-          nextAt:now()+Math.max(delay,a.practiceJob.retryAfterMs||0)};
+          nextAt};
         delete a.practiceJob.retryAfterMs;
         return a;
       });

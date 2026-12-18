@@ -65,20 +65,20 @@ test('Outstanding SWT responses can be read and retried without replacing a diff
  assert.equal(history.querySelector('[data-swt-retry]'),null);
 });
 
-test('A reviewed result replaces the pending preview with the estimate from the saved marks',async()=>{
+test('Pending and historical review statuses do not expose interim marks',async()=>{
  const h=workspace({rows:[{...pending,preview:{estimate90:38}}]});
  const history=h.el('swtPreviousAttempts');
- assert.match(history.textContent,/Provisional 38\/90 · Retrying automatically/);
+ assert.match(history.textContent,/Retrying automatically/);
  h.rows.length=0;
  const saved={timestamp:pending.createdAt,assessmentId:pending.assessmentId,text:response,
   raw_score:6,trait_scores:{form:1,content:2,grammar:1,vocabulary:2},overall_score:null,
   practiceStandard:{status:'review'}};
  h.progress.history[7].push(saved);
  h.change();
- assert.match(history.textContent,/Provisional 63\/90 · Needs review/);
+ assert.match(history.textContent,/Needs review/);
  assert.doesNotMatch(history.textContent,/38\/90/);
  await h.api.openSwtMenu();
- assert.match(h.el('swtQuestionRows').textContent,/Provisional 63\/90 · Needs review/);
+ assert.match(h.el('swtQuestionRows').textContent,/Needs review/);
  assert.equal(saved.overall_score,null);
  saved.source_identity={passage_sha256:'another-version'};
  h.change();

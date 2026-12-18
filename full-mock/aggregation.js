@@ -98,19 +98,6 @@ function deliveryOffsets(rows,state,configured,scale,profile,fractions) {
   // integrated speaking weights. Keep native totals and raw fractions intact.
   return Object.fromEntries(types.map(type => [type,offset/scale]));
 }
-// Only student reports supply a clock. Worker completion, retries and the
-// saved evidence remain independent of this read-only projection.
-function provisionalReport(state, rows, studentReportAt) {
-  return Number.isFinite(studentReportAt) && Number.isFinite(state.submittedAt) &&
-    studentReportAt - state.submittedAt >= 20 * 60 * 1000 &&
-    rows.some(row => !row.valid && !row.excluded) && !require('../mock-result-review').held(state);
-}
-// Use the frozen question maximum for provisional arithmetic only. Keep
-// individual jobs pending so recovery can replace the zero with a real mark.
-function provisionalMarks(row) {
-  if (row.valid) return row.result;
-  return {total:0, maximum:Object.values(row.expectedMaxima).reduce((a,b) => a+b, 0)};
-}
 function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) {
   if (state.status !== 'submitted') throw Object.assign(Error('Submit the test before viewing assessment results.'), { status: 409 });
   const snapshot = state.assessment?.snapshot, configured = snapshot?.weighting || defaults.SNAPSHOT;
@@ -127,12 +114,12 @@ function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) 
       ...(excluded ? { exclusion:{ reason:state.assessment.exclusions[candidate.id].reason, note:state.assessment.exclusions[candidate.id].note, at:state.assessment.exclusions[candidate.id].at } } : {}),
       status: valid ? 'assessed' : excluded ? 'excluded' : job?.status === 'failed' ? 'failed' : 'pending' };
   });
-  const provisional = provisionalReport(state, rows, studentReportAt);
+  const published = !!state.assessment?.deadlinePublication;
   const groups = Object.fromEntries(TASKS.map(task => {
-    const questions = rows.filter(row => row.type === task.type), scored = questions.filter(row => !row.excluded), omitted = (provisional || availableMarks(state) ||
+    const questions = rows.filter(row => row.type === task.type), scored = questions.filter(row => !row.excluded), omitted = (published || availableMarks(state) ||
       questions.some(row => ['instructor-recording-exclusion','automatic-recovery-exhausted'].includes(row.exclusion?.reason))) && questions.length === task.count && !scored.length;
-    const complete = questions.length === task.count && (scored.length > 0 || omitted) && (provisional || scored.every(row => row.valid));
-    const marks = complete ? scored.map(provisionalMarks) : [];
+    const complete = questions.length === task.count && (scored.length > 0 || omitted) && scored.every(row => row.valid);
+    const marks = complete ? scored.map(row => row.result) : [];
     return [task.type, { count: questions.length, expected: task.count, excludedCount:questions.length - scored.length, complete, ...(omitted ? {omitted:true} : {}), earned: complete && !omitted ? marks.reduce((sum, row) => sum + row.total, 0) : null, possible: complete && !omitted ? marks.reduce((sum, row) => sum + row.maximum, 0) : null }];
   }));
   const scale = configured.practiceIndex.maximum - configured.practiceIndex.minimum;
@@ -159,16 +146,15 @@ function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) 
   // Keep worker completion, overall publication, and manual holds unchanged.
   const showCompleteSkills=Number.isFinite(studentReportAt) && !publicationHeld &&
     needsAllQuestions(state) && !recoveringExclusions(state);
-  if(publicationHeld||(!provisional && hideIncomplete))for(const [name,profile] of Object.entries(profiles)){
+  if(publicationHeld||hideIncomplete)for(const [name,profile] of Object.entries(profiles)){
     if(showCompleteSkills && name!=='overall' && profile.status==='complete' &&
        Object.keys(configured.profiles[name].weights).every(type=>!groups[type].omitted&&!groups[type].excludedCount)) continue;
     Object.assign(profile,{status:'pending',practiceIndex:null,practiceIndexRange:null});
     if(hideIncomplete){delete profile.weightedFraction;delete profile.weightedFractionRange;delete profile.low;delete profile.high;}
   }
   return { version: VERSION, assessmentVersion: state.assessment?.version || null, snapshotHash: state.assessment?.snapshotHash || null,
-    paperHash: state.paperHash, assessmentType: 'Provisional IPT practice assessment', calibrated: false, official: false,
-    ...(provisional ? {provisional:true} : {}),
-    ready: !publicationHeld && rows.length === 65 && (provisional || rows.every(row => row.valid || row.excluded)) && Object.values(groups).every(group => group.complete),
+    paperHash: state.paperHash, assessmentType: 'IPT practice assessment', calibrated: false, official: false,
+    ready: !publicationHeld && rows.length === 65 && rows.every(row => row.valid || row.excluded) && Object.values(groups).every(group => group.complete),
     assessedCount: rows.filter(row => row.valid).length, excludedCount:rows.filter(row => row.excluded).length, partialCount:rows.filter(row => row.valid && row.result.partialDelivery === COMPLETION_POLICY).length,
     accountedCount:rows.filter(row => row.valid || row.excluded).length, expectedCount: 65,
     weightingVersion: configured.version, practiceIndexPolicy: configured.practiceIndex, groups, profiles,
@@ -177,4 +163,4 @@ function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) 
 function aggregateByPaper(paper,state,options){
   return paper.module==='listening'?require('../listening-mock/aggregation').aggregate(paper,state,options):aggregate(paper,state,options);
 }
-module.exports = { provisionalReport, provisionalMarks, VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, deliveryOffsets, aggregate:aggregateByPaper };
+module.exports = { VERSION, COMPLETION_POLICY, ALL_QUESTIONS_POLICY, needsAllQuestions, recoveringExclusions, availableMarks, inputHash, nativeValid, partialValid, bounds, deliveryOffsets, aggregate:aggregateByPaper };

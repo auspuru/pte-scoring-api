@@ -13,7 +13,6 @@ const {createPromptNarrator}=require('./speaking-practice-prompts');
 const approvedAudio=require('./approved-audio');
 const kokoro=require('./speaking-kokoro-coaching');
 const {createJobs,createWorker,hash}=require('./scoring-jobs');
-const {BACKGROUND_REQUEST_MS}=require('./mock-recovery-policy');
 const {deliveryTrait,azureScore90,studentEvidence}=require('./speaking-feedback-view');
 const PRACTICE_PROSODY_LOCALE='en-US';
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
@@ -448,12 +447,14 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     const {text,revision}=req.body||{};if(typeof text!=='string'||text.length>6000||!Number.isInteger(revision))throw fail('Enter a transcript of at most 6,000 characters.');
     const a=await store.update(req.speakingUser,req.params.id,a=>{if(!a)throw fail('Attempt not found.',404);if(a.status==='submitted'||a.assessment?.status==='pending')throw fail('This response is already submitted or being assessed.',409);if(revision!==a.revision)throw fail('A newer transcript is saved. Reopen this attempt before editing.',409);a.transcript=text;a.revision++;return a;});res.json(present(a));
   }));
-  async function assessAttempt(uid,id,{refreshDescribeFeedback=false,background=false}={}) {
-    const budget=background?{timeoutMs:BACKGROUND_REQUEST_MS}:{};
+  async function assessAttempt(uid,id,{refreshDescribeFeedback=false,window}={}) {
+    const budget=()=>({timeoutMs:window.remaining(),remainingTimeout:window.remaining});
+    const timed=call=>window.run(call,{provider:true});
+    const timedReviewer=callModel?(prompt,context)=>timed(()=>callModel(prompt,{...context,...budget()})):callModel;
     let describeReview,contentReview,deliveryReview,fluencyReview;
     async function imageCoaching(question,result,transcript){
       if(result.coaching?.version===practiceImageFeedback.VERSION)return {};
-      const coaching=await (describeReview ||= practiceImageFeedback.review(question,transcript,callModel).catch(()=>null));
+      const coaching=await (describeReview ||= practiceImageFeedback.review(question,transcript,timedReviewer).catch(()=>null));
       return {...(coaching?{coaching}:{}),coachingStatus:coaching?'assessed':'unavailable'};
     }
     if(refreshDescribeFeedback)return store.update(uid,id,async a=>{
@@ -468,7 +469,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       return a;
     });
     let a=await store.update(uid,id,async a=>{if(!a)throw fail('Attempt not found.',404);if(usesRecordingContent(a)&&!a.recording)throw fail('Record your answer before requesting a Speaking score.');if(!usesRecordingContent(a)&&!a.transcript?.trim()){
-      if(a.recording&&!a.transcription){a.transcription=await transcribe(a.recording,...(background?[budget]:[]));a.transcript=a.transcription;a.revision++;}
+      if(a.recording&&!a.transcription){a.transcription=await timed(()=>transcribe(a.recording,budget()));a.transcript=a.transcription;a.revision++;}
       if(!a.transcript?.trim())throw fail('No spoken words were recognised. Review your recording and enter what you said, or record a new attempt.');
     }a.status='submitted';return a;});
     a=await store.update(uid,id,async a=>{
@@ -477,7 +478,7 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
         const previous=pearsonContent.confirmed(a.result,a.recording)?a.result:null;
         let result=previous;
         if(!result||reviewFluency!==null&&result.total>0&&!result.pronunciation){
-          const reviewed=await (contentReview ||= Promise.resolve().then(()=>gradePearsonContent(q,a.recording,...(background?[budget]:[]))).catch(()=>null));
+          const reviewed=await (contentReview ||= timed(()=>gradePearsonContent(q,a.recording,budget())).catch(()=>null));
           if(pearsonContent.confirmed(reviewed,a.recording)){
             result=previous?{...previous,pronunciation:reviewed.pronunciation,
               contentReview:{...previous.contentReview,pronunciationMarks:reviewed.contentReview.pronunciationMarks}}:reviewed;
@@ -493,8 +494,8 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
         if(reviewFluency===null&&result.total>0&&deliveryAssessmentAvailable&&
             (!result.pronunciation||result.fluency?.fluencyPolicy!==a.fluencyPolicy)&&needsAzureDelivery(savedAzureDelivery(a))){
           try {
-            const assessed=await (deliveryReview ||= assessDelivery(a.recording,{question:q,transcript:result.transcript,transcribe,
-              contentIndependent:true,bandPolicy:delivery.STRICT_VERSION,...budget}));
+            const assessed=await (deliveryReview ||= timed(()=>assessDelivery(a.recording,{question:q,transcript:result.transcript,transcribe,
+              contentIndependent:true,bandPolicy:delivery.STRICT_VERSION,...budget()})));
             if(assessed?.deliveryProvider==='azure-speech-pronunciation')result={...result,
               deliveryComparisons:{...result.deliveryComparisons,azure:{
                 ...snapshot(assessed,a.recording.hash),
@@ -503,15 +504,14 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
               }}};
           } catch { /* Keep the verified content and any previously confirmed delivery. */ }
         }else if(reviewFluency!==null&&result.total>0){
-          const assessed=await (fluencyReview ||= contextualFluency.apply(a.recording,{fluency:result.fluency||{}},
-            {question:q,transcript:result.transcript,policyVersion:a.fluencyPolicy,review:reviewFluency,previous}));
+          const assessed=await (fluencyReview ||= timed(()=>contextualFluency.apply(a.recording,{fluency:result.fluency||{}},
+            {question:q,transcript:result.transcript,policyVersion:a.fluencyPolicy,review:reviewFluency,previous,...budget()})));
           result={...result,...assessed};
         }
         a.result=coaching ? {...result,...await coaching} : result;
         return a;
       }
       if(!a.result || a.result.scoringMode==='local' || (q.type==='di'&&a.result.contentPolicyVersion===describeAcademy.VERSION&&describeAcademy.needsReview(a.result))) {
-        const timedReviewer=background&&callModel?(prompt,context)=>callModel(prompt,{...context,...budget}):callModel;
         const previous=a.result,next=await (contentReview ||= gradePracticeContent(q,a.transcript,timedReviewer));
         if(!previous || next.scoringMode!=='local'||next.version!==previous.version) {
           // Content retries must retain the independent assessment of the same audio.
@@ -524,12 +524,12 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
       if(a.result&&a.recording&&deliveryAssessmentAvailable&&(a.result.pronunciation==null||a.result.deliveryVersion!==versionFor(q))) {
         try {
           const cached=a.result.deliveryComparisons?.azure;
-          const options={question:q,transcript:a.transcript,transcribe,contentIndependent:true,...budget};
+          const options={question:q,transcript:a.transcript,transcribe,contentIndependent:true};
           const assessed=cached?.status==='assessed'&&cached.recordingHash===a.recording.hash
-            ? cached : await (deliveryReview ||= assessDelivery(a.recording,options));
+            ? cached : await (deliveryReview ||= timed(()=>assessDelivery(a.recording,{...options,...budget()})));
           if(assessed){
             const result=contextualFluency.supportedVersion(a.fluencyPolicy)
-              ? await (fluencyReview ||= contextualFluency.apply(a.recording,assessed,{...options,policyVersion:a.fluencyPolicy,review:reviewFluency,previous:{...a.result,recordingHash:cached?.recordingHash}})) : assessed;
+              ? await (fluencyReview ||= timed(()=>contextualFluency.apply(a.recording,assessed,{...options,...budget(),policyVersion:a.fluencyPolicy,review:reviewFluency,previous:{...a.result,recordingHash:cached?.recordingHash}}))) : assessed;
             a.result={...a.result,...result,deliveryProvider:'azure-speech-pronunciation',deliveryVersion:assessed.deliveryVersion||delivery.VERSION,
               deliveryComparisons:{...a.result.deliveryComparisons,azure:snapshot(assessed,a.recording.hash)}};
           }
@@ -586,20 +586,20 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
     return a;
   }
   async function assessSavedRecording(a,stage,save,{refreshDescribeFeedback}){
-    const q=attemptQuestion(a),singleReview=contentVersionFor(a),budget={timeoutMs:BACKGROUND_REQUEST_MS};
+    const q=attemptQuestion(a),singleReview=contentVersionFor(a);
     if(!refreshDescribeFeedback){
       a=await save(current=>{current.status='submitted';return current;});
       if(!confirmedRecordingContent(a)){
-        const options={singleReview,...(q.type==='rs'&&a.repeatContentPolicy?{repeatContentPolicy:a.repeatContentPolicy}:{}),...(q.type==='rts'?{practiceRts:true}:{}),...budget};
+        const options={singleReview,...(q.type==='rs'&&a.repeatContentPolicy?{repeatContentPolicy:a.repeatContentPolicy}:{}),...(q.type==='rts'?{practiceRts:true}:{})};
         if(reviewFluency===null){
-          if(a.contentTranscript?.recordingHash!==a.recording.hash)a=await stage('transcription',()=>transcribe(a.recording,budget),(current,text)=>{
+          if(a.contentTranscript?.recordingHash!==a.recording.hash)a=await stage('transcription',budget=>transcribe(a.recording,budget),(current,text)=>{
             if(typeof text==='string')current.contentTranscript={recordingHash:current.recording.hash,text};
             return current;
           });
           if(a.contentTranscript?.recordingHash!==a.recording.hash)return a;
           options.savedTranscript=a.contentTranscript;
         }
-        a=await stage('content',()=>gradePearsonContent(q,a.recording,options),(current,reviewed)=>{
+        a=await stage('content',budget=>gradePearsonContent(q,a.recording,{...options,...budget}),(current,reviewed)=>{
           if(pearsonContent.confirmed(reviewed,current.recording,options)){
             current.transcript=reviewed.transcript;
             delete current.contentTranscript;
@@ -620,14 +620,15 @@ function installSpeakingLab(app,{pool,directory,verifyToken,getAccount,callModel
         const prosodyLocale=usesStrictAzure(a)?PRACTICE_PROSODY_LOCALE:undefined;
         const options={question:q,...(a.intonationPolicy?{intonationPolicy:a.intonationPolicy}:{}),transcript:a.result.transcript,transcribe,contentIndependent:true,acousticEvidence:true,includePracticeWords:true,includeScriptedContentEvidence:['ra','rs'].includes(q.type),
           bandPolicy:a.deliveryBandPolicy??delivery.STRICT_VERSION,strictReviewErrors:true,
-          ...(contextual?{previousReview:azure}:{}),...(prosodyLocale?{locale:prosodyLocale}:{}),...budget};
-        a=await stage('delivery',()=>assessDelivery(a.recording,options),(current,assessed)=>keepDelivery(current,assessed,prosodyLocale));
+          ...(contextual?{previousReview:azure}:{}),...(prosodyLocale?{locale:prosodyLocale}:{})};
+        a=await stage('delivery',budget=>assessDelivery(a.recording,{...options,...budget}),(current,assessed)=>keepDelivery(current,assessed,prosodyLocale));
       }
     }
     if(refreshDescribeFeedback&&(q.type!=='di'||a.status!=='submitted'||!confirmedRecordingContent(a)))
       throw fail('Complete Describe Image assessment before updating image feedback.',409);
     if(q.type==='di'&&confirmedRecordingContent(a)&&a.result.total>0&&a.result.coaching?.version!==practiceImageFeedback.VERSION&&!a.practiceReviewBlocked){
-      a=await stage('coaching',()=>practiceImageFeedback.review(q,a.result.transcript,callModel),(current,coaching)=>{
+      a=await stage('coaching',budget=>practiceImageFeedback.review(q,a.result.transcript,
+        (prompt,context)=>callModel(prompt,{...context,...budget})),(current,coaching)=>{
         current.result={...current.result,...(coaching?{coaching}:{}),coachingStatus:coaching?'assessed':'unavailable'};
         return current;
       },{optional:!refreshDescribeFeedback});

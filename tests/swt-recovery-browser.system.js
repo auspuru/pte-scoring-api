@@ -63,9 +63,7 @@ test('SWT keeps a held answer available in the built portal across reload and is
       const details='#swtPracticeScreen.active #swtPreviousAttempts details';
       await page.waitForSelector(details,{visible:true});
       assert.match(await page.$eval('#swtPreviousAttempts',e=>e.innerText),/Saved responses/);
-      const score=await page.evaluate(()=>SwtRecovery.outstanding().find(r=>r.passageId===910108).preview.estimate90);
-      assert.ok(Number.isInteger(score) && score>=1 && score<=90);
-      assert.ok((await page.$eval('#swtPreviousAttempts',e=>e.innerText)).includes('Provisional '+score+'/90'));
+      assert.doesNotMatch(await page.$eval('#swtPreviousAttempts',e=>e.innerText),/provisional|estimate|\/90/i);
       await page.locator(details+' summary').click();
       await page.waitForSelector(details+'[open] p',{visible:true});
       assert.equal(await page.$eval(details+' p',e=>e.textContent),text);

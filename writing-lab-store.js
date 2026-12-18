@@ -195,7 +195,8 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
   async function scanForScoring(cursor='',limit=20,{since=0,includePrematureSpeaking=false}={}){
     await initialise();
     if(table==='writing_lab_attempts'){
-      if(pool)return(await pool.query(`SELECT username,data FROM writing_lab_attempts WHERE id::text>$1 AND (
+      if(pool)return(await pool.query(`SELECT username,data FROM writing_lab_attempts WHERE id::text>$1
+        AND NOT (data ? 'sectionRelease' OR data ? 'sstClosedAt') AND (
         (data->>'kind'='mock' AND data->>'status' IN ('active','submitted')
           AND (CASE WHEN jsonb_typeof(data->'startedAt')='number' THEN (data->>'startedAt')::numeric ELSE 0 END >= $3
             OR data->>'status'='submitted' AND data->'writingV12Claim' @> '{"replaceOnExpiry":true}'
@@ -228,6 +229,7 @@ function createStore(pool, directory, { table = 'writing_lab_attempts' } = {}) {
           OR COALESCE(data->'assessmentRecovery'->'0'->>'status','') NOT IN ('held','exhausted')))
       ) ORDER BY id LIMIT $2`,[cursor,limit,since,require('./public/writing-lab-report').maximumFor({type:'swt'})])).rows;
       const rows=[];for(const dir of await fs.readdir(directory,{withFileTypes:true})){if(!dir.isDirectory())continue;let uid;try{uid=await fs.readFile(path.join(directory,dir.name,'owner'),'utf8');}catch(e){if(e.code==='ENOENT')continue;throw e;}if(createHash('sha256').update(uid).digest('hex')!==dir.name)continue;for(const name of await fs.readdir(path.join(directory,dir.name))){if(!name.endsWith('.json')||name.slice(0,-5)<=cursor)continue;const a=JSON.parse(await fs.readFile(path.join(directory,dir.name,name),'utf8'));const result=a.results?.[0];
+        if(a.sectionRelease||a.sstClosedAt)continue;
         const recoverableMock=a.kind==='mock'&&['active','submitted'].includes(a.status);
         const pendingSst=a.kind==='sst'&&a.status==='submitted'
           && (!result||result.score_provisional===true||result.needs_semantic_review===true||result.sstCoveragePending===true)

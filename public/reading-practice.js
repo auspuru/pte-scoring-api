@@ -498,7 +498,7 @@
     recent.sort((a,b)=>(Number(b.r.finishedAt)||0)-(Number(a.r.finishedAt)||0));
     const drafts=(state.drafts||[]).map((r,i)=>({r,i})).filter(({r})=>!r.practiceUid&&!r.done);
     const current=state.session&&!state.session.practiceUid&&!state.session.done?state.session:null;
-    const resultRow=({r,i},position)=>`<li class="reading-attempt-row ${position===0?'reading-attempt-latest':''}" data-saved-mock="${escape(r.id)}"><div class="reading-attempt-copy"><span class="reading-attempt-status">${completeEvidence(r)&&r.pending?'Assessing':position===0?'Latest completed mock':'Completed'}</span><h3>${escape(r.name)}</h3><p>Completed ${escape(date(r.finishedAt))}</p><p>${r.questions.length} questions${r.pending?' · Assessment pending':''}</p></div><div class="reading-attempt-result"><strong>${completeEvidence(r)&&r.pending?'Pending':r.earned+'/'+r.possible}</strong><span>${completeEvidence(r)&&r.pending?'Assessment in progress':'graded points'}</span><button class="portal-button" ${i===null?'data-action="resume"':`data-history="${i}"`} aria-label="View result: ${escape(r.name)}, ${escape(date(r.finishedAt))}">View result →</button></div></li>`;
+    const resultRow=({r,i},position)=>`<li class="reading-attempt-row ${position===0?'reading-attempt-latest':''}" data-saved-mock="${escape(r.id)}"><div class="reading-attempt-copy"><span class="reading-attempt-status">${completeEvidence(r)&&r.pending?'Assessing':position===0?'Latest completed mock':'Completed'}</span><h3>${escape(r.name)}</h3><p>Completed ${escape(date(r.finishedAt))}</p><p>${r.questions.length} questions${r.pending?' · Assessment pending':''}</p></div><div class="reading-attempt-result"><strong>${completeEvidence(r)&&r.pending?'Pending':r.possible?r.earned+'/'+r.possible:'—'}</strong><span>${completeEvidence(r)&&r.pending?'Assessment in progress':'graded points'}</span><button class="portal-button" ${i===null?'data-action="resume"':`data-history="${i}"`} aria-label="View result: ${escape(r.name)}, ${escape(date(r.finishedAt))}">View result →</button></div></li>`;
     host.innerHTML=`<button class="portal-button" data-action="mock-home">← Mock Tests</button><div class="reading-home-heading"><div><h2>Reading mock attempts</h2><p>Completed mocks are listed newest first. Open a result to see your answers and feedback.</p></div><div class="reading-sound-inline"><button class="portal-button" data-action="soundcheck"><span aria-hidden="true">♫</span> Check sound</button><span data-sound-status role="status"></span></div></div>
       <p data-start-status role="status" aria-live="polite"></p>
       <section class="reading-attempt-section" aria-labelledby="reading-completed-title"><h3 id="reading-completed-title">Completed mocks <span>(${recent.length})</span></h3><p class="reading-attempt-timezone">Dates and times are shown in Brisbane time (AEST).</p>${recent.length?`<ul class="reading-attempt-list" data-reading-recent-results>${recent.map(resultRow).join('')}</ul>`:'<p>No completed mocks yet. Your results will appear here after submission.</p>'}</section>
@@ -864,6 +864,7 @@
   function explanation(q,a) {
     const assessment=state.session.assessments?.[q.uid], p=score(q,a,assessment), info=q.reasoning||{};
     if (q.type === 'swt') {
+      if (p.excluded) return '<section class="reading-explanation"><h3>SWT skipped</h3><p>Your summary is saved and excluded from the graded total.</p></section>';
       const traits = assessment?.result?.trait_scores;
       return `<section class="reading-explanation"><h3>${p.pending?'SWT grade pending':p.earned+'/'+p.possible+' SWT points'}</h3>${p.pending?`<p>${escape(assessment?.message || 'Your response is saved.')}</p><button class="portal-button" data-action="retry-swt" ${assessment?.status==='working'?'disabled':''}>${assessment?.status==='working'?'IPT Brisbane AI is analysing…':'Retry SWT grading'}</button>`:traits?`<p>Content ${traits.content} · Form ${traits.form} · Grammar ${traits.grammar} · Vocabulary ${traits.vocabulary}</p>`:'<p>No summary was submitted.</p>'}${q.sampleResponse?`<details><summary>Example summary</summary><p>${escape(q.sampleResponse)}</p></details>`:''}</section>`;
     }
@@ -939,6 +940,11 @@
   function tick() {
     if (!owner || identity()!==owner) return reset();
     if(practiceReview){if(state.session&&!state.session.practiceUid&&!state.session.done)expireSession();return;}
+    // A newer draft can be selected while an older submitted report is due.
+    if(!viewingQuestion&&!libraryView&&state&&!host.hidden&&!document.hidden){
+      const due=state.history.find(r=>r.pending&&r.id!==state.session?.id&&Date.now()>=swtDeadline(r));
+      if(due)void pollDurableSwt(due);
+    }
     if (!state?.session) return;
     if(state.session.done){void pollDurableSwt(state.session);return;}
     recordTime();
@@ -972,7 +978,7 @@
     if(!s.done)return;
     const { earned, possible, percent, pending, excluded }=totals(s);
     // Account sync deduplicates by attempt ID and may keep the selected session over its history copy.
-    if(s.practiceUid)Object.assign(s,{earned,possible,percent,pending,excluded});
+    Object.assign(s,{earned,possible,percent,pending,excluded});
     const entry={...JSON.parse(JSON.stringify(s)),earned,possible,percent,pending,excluded};
     state.history=[entry,...state.history.filter(r=>r.id!==s.id)].sort((a,b)=>b.finishedAt-a.finishedAt);
     state.drafts=(state.drafts||[]).filter(r=>r.id!==s.id);
@@ -983,40 +989,107 @@
     if(!s||s.done||!exam.isExam(s))return;
     s.questions.slice(0,s.index).filter(q=>q.type==='swt'&&(!s.assessments[q.uid]||s.assessments[q.uid].interrupted)).forEach(q=>gradeSwt(q));
   }
+  function swtDeadline(s) {
+    return s.done&&!s.practiceUid&&Number.isFinite(s.finishedAt) ? s.finishedAt+15*60000 : Infinity;
+  }
+  function skippedSwt() {
+    return {status:'skipped',reason:'assessment-deadline'};
+  }
+  function pendingSwt(s) {
+    return s.questions.filter(q=>q.type==='swt'&&mock.scoreExtra(q,s.answers[q.uid],s.assessments?.[q.uid]).pending)
+      .map(q=>({type:q.type,uid:q.uid,passage:q.passage,answer:s.answers[q.uid][0]}));
+  }
+  async function swtReceipts(id,questions,token,{readOnly=false,signal=AbortSignal.timeout(15000)}={}) {
+    const updates=new Map();
+    try{
+      const api=(typeof API_URL!=='undefined'?API_URL:'')+'/api/writing-lab/reading-mocks/'+encodeURIComponent(id)+'/assessment';
+      const response=await fetch(api+(readOnly?'?readOnly=1':''),{headers:{'x-session-token':token},signal,cache:'no-store'});
+      const receipt=response.ok?await response.json():null;
+      if(receipt?.status!=='accepted'||!Array.isArray(receipt.results))return updates;
+      for(const q of questions){
+        const row=receipt.results.find(item=>item?.uid===q.uid);
+        if(!row)continue;
+        const input=JSON.stringify({answer:q.answer,passage:q.passage});
+        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+        const fingerprint=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+        if(row.input!==fingerprint)continue;
+        if(!mock.scoreExtra(q,[q.answer],{result:row.result}).pending)updates.set(q.uid,{status:'complete',result:row.result});
+        else if(row.status==='skipped'&&row.reason==='assessment-deadline')updates.set(q.uid,skippedSwt());
+      }
+    }catch{/* Retain saved marks when the receipt service is unavailable. */}
+    return updates;
+  }
+  function applySwtReceipts(current,{questions,updates,due}) {
+    let changed=false;
+    for(const q of questions){
+      const update=updates.get(q.uid)||(due?skippedSwt():null);
+      if(!update||current.answers[q.uid]?.[0]!==q.answer||
+          !current.questions.some(item=>item.uid===q.uid&&item.passage===q.passage)||
+          !mock.scoreExtra(q,current.answers[q.uid],current.assessments?.[q.uid]).pending)continue;
+      current.assessments||={};
+      current.assessments[q.uid]=update;
+      changed=true;
+    }
+    return changed;
+  }
+  // My Progress projects existing receipts onto a copy. Never start jobs,
+  // write to account storage, or enter the Reading workspace from this view.
+  async function refreshProgress(reading) {
+    const uid=identity(),token=authToken(),jobs=new Map();
+    if(!reading||!uid||!token)return reading;
+    for(const s of [reading.session,...(reading.history||[])]){
+      if(!s?.done||s.practiceUid||!s.answers||!Array.isArray(s.questions)||jobs.has(s.id))continue;
+      const due=Date.now()>=swtDeadline(s),durable=durableSwt(s);
+      if(!due&&!durable)continue;
+      const questions=pendingSwt(s);
+      if(questions.length)jobs.set(s.id,{id:s.id,questions,due,durable,updates:new Map()});
+    }
+    if(!jobs.size)return reading;
+    const sameOwner=()=>identity()===uid&&authToken()===token;
+    const signal=AbortSignal.timeout(15000),queue=jobs.values();
+    // Share a time limit and cap concurrent requests for long histories.
+    async function readNext(){
+      for(const job of queue){
+        if(!sameOwner()||signal.aborted)return;
+        if(job.durable)job.updates=await swtReceipts(job.id,job.questions,token,{readOnly:true,signal});
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(3,jobs.size)},readNext));
+    if(!sameOwner())return reading;
+    function project(s){
+      const job=jobs.get(s?.id);
+      if(!job||!s?.done||s.practiceUid)return s;
+      const copy={...s,assessments:{...s.assessments}};
+      return applySwtReceipts(copy,job)?{...copy,...totals(copy)}:s;
+    }
+    return {...reading,session:project(reading.session),history:(reading.history||[]).map(project)};
+  }
   async function pollDurableSwt(s) {
-    if(!durableSwt(s)||!s.done||host.hidden||document.hidden||Date.now()<nextSwtPollAt)return;
-    const questions=s.questions.filter(q=>q.type==='swt'&&mock.scoreExtra(q,s.answers[q.uid],s.assessments[q.uid]).pending);
+    if(!s.done||s.practiceUid||host.hidden||document.hidden||Date.now()<nextSwtPollAt)return;
+    const due=Date.now()>=swtDeadline(s),durable=durableSwt(s);
+    if(!durable&&!due)return;
+    const questions=pendingSwt(s);
     if(!questions.length)return;
     const id=s.id,key='durable:'+id,ticket=generation,uid=owner,token=authToken();
     if(pendingGrades.has(key))return;
-    nextSwtPollAt=Date.now()+5000;
-    const live=()=>generation===ticket&&owner===uid&&identity()===uid&&authToken()===token&&state.session?.id===id;
+    nextSwtPollAt=due?Date.now()+1000:Math.min(Date.now()+5000,swtDeadline(s));
     const job={};pendingGrades.set(key,job);
-    try{
-      const api=(typeof API_URL!=='undefined'?API_URL:'')+'/api/writing-lab/reading-mocks/'+encodeURIComponent(id)+'/assessment';
-      const response=await fetch(api,{headers:{'x-session-token':token},signal:AbortSignal.timeout(15000),cache:'no-store'});
-      if(!response.ok||!live())return;
-      const receipt=await response.json();
-      if(receipt?.status!=='accepted'||!Array.isArray(receipt.results))return;
-      let changed=false;
-      for(const q of questions){
-        const row=receipt.results.find(item=>item.uid===q.uid);
-        if(!row||mock.scoreExtra(q,s.answers[q.uid],{result:row.result}).pending)continue;
-        const input=JSON.stringify({answer:s.answers[q.uid][0],passage:q.passage});
-        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
-        const fingerprint=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-        if(!live())return;
-        if(row.input!==fingerprint)continue;
-        s.assessments[q.uid]={status:'complete',result:row.result};
-        changed=true;
-      }
-      if(changed){syncHistory(s);persist();if(viewingQuestion)renderSession();else if(!practiceReview)renderHomeView();}
-    }catch{/* Poll again on the next interval or when the report is reopened. */}
+    // Read the durable grades first, even when the report is opened days later.
+    // A missing job may never produce a receipt (for example, a failed sync).
+    let updates;
+    try{updates=durable?await swtReceipts(id,questions,token):new Map();}
     finally{if(pendingGrades.get(key)===job)pendingGrades.delete(key);}
+    if(generation!==ticket||owner!==uid||identity()!==uid||authToken()!==token)return;
+    const current=state.session?.id===id?state.session:state.history.find(r=>r.id===id);
+    if(current?.done&&applySwtReceipts(current,{questions,updates,due})){
+      syncHistory(current);persist();
+      if(viewingQuestion&&current===state.session)renderSession();
+      else if(!viewingQuestion&&!practiceReview)renderHomeView();
+    }
   }
   async function gradeSwt(q) {
     const s=state.session;
-    if(durableSwt(s))return pollDurableSwt(s);
+    if(durableSwt(s)||(s&&Date.now()>=swtDeadline(s)))return pollDurableSwt(s);
     const jobKey=s?.id+':'+q.uid;
     const index=s?.questions.findIndex(item=>item.uid===q.uid);
     const submitted=s&&(s.done||exam.isExam(s)&&index>=0&&index<s.index);
@@ -1033,10 +1106,12 @@
       // would send the grading request through standalone practice instead.
       const result=await requestSwtGrade({type:'swt',prompt:q.passage,keyPoints:q.keyPoints,text:s.answers[q.uid][0]},0,sameOwner);
       if (!sameOwner()) return;
+      if(Date.now()>=swtDeadline(s))return pollDurableSwt(s);
       const pending=mock.scoreExtra(q,s.answers[q.uid],{result}).pending;
       s.assessments[q.uid]={status:pending?'error':'complete',result,message:pending?'Your summary is saved. A complete assessment is not available yet; the other answers are ready to review.':'Feedback ready.'};
     } catch (error) {
       if (!sameOwner()) return;
+      if(Date.now()>=swtDeadline(s))return pollDurableSwt(s);
       s.assessments[q.uid]={status:'error',message:error.message||'SWT grading could not finish. Your response is saved; please retry.'};
     } finally {
       if (pendingGrades.get(jobKey)===job) pendingGrades.delete(jobKey);
@@ -1338,5 +1413,5 @@
       [a[i],a[j]]=[a[j],a[i]];s.answers[q.uid]=a;persist();return renderSession();
     }
   }
-  return { open, leave, reset, score, diagnostic, report, remaining, storageKey, totals, receiveProgress, setSyncStatus };
+  return { open, leave, reset, score, diagnostic, report, remaining, storageKey, totals, receiveProgress, refreshProgress, setSyncStatus };
 });

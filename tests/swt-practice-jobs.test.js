@@ -9,19 +9,19 @@ test('SWT retry budget respects throttling and excludes billing, authentication 
   assert.equal(retryDelay({status:429,providerCode:'insufficient_quota'},1),null);
   for(const status of [400,401,403,422]) assert.equal(retryDelay({status},1),null);
   assert.equal(retryDelay(Error('Unverified SWT practice assessment'),1),null);
-  assert.equal(retryDelay({status:503},2),120000);
-  assert.equal(retryDelay({name:'TimeoutError'},1),30000);
-  assert.equal(retryDelay({name:'AbortError'},1),30000);
-  assert.equal(retryDelay({cause:{code:'UND_ERR_SOCKET'}},1),30000);
-  assert.equal(retryDelay({status:408},3),600000);
+  assert.equal(retryDelay({status:503},2),3000);
+  assert.equal(retryDelay({name:'TimeoutError'},1),1000);
+  assert.equal(retryDelay({name:'AbortError'},1),1000);
+  assert.equal(retryDelay({cause:{code:'UND_ERR_SOCKET'}},1),1000);
+  assert.equal(retryDelay({status:408},3),8000);
   assert.equal(retryDelay({code:'MOCK_CONTENT_CONNECTION',uncertain:true},4),null);
 });
 
 const preview={estimate90:73,raw:7.5,traits:{content:3,form:1,grammar:1.5,vocabulary:2}};
-test('A preliminary SWT display exposes only bounded, complete numeric fields',()=>{
+test('SWT receipts suppress interim scores, even for old rows',()=>{
   const receipt=value=>respond({set(){},status(){return this;},json(x){return x;}},{id:randomUUID(),due:new Date(),preview:value});
   const read=receipt({...preview,providerText:'private',traits:{...preview.traits,other:1}});
-  assert.deepEqual(read.preview,preview);
+  assert.deepEqual(read.preview,undefined);
   for(const estimate90 of [0,91,10.5,NaN,'42']) assert.equal(receipt({...preview,estimate90}).preview,undefined);
   for(const raw of [-1,10,NaN,Infinity,'9']) assert.equal(receipt({...preview,raw}).preview,undefined);
   for(const [key,max] of Object.entries({content:4,form:1,grammar:2,vocabulary:2})){
@@ -59,10 +59,10 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   const initial=await first.submit('a',randomUUID(),payload,{preview:{...preview,providerText:'private'}});
   assert.equal(initial.id,job.id);
   assert.equal(response(initial).status,202);
-  assert.deepEqual(response(initial).data.preview,preview);
+  assert.deepEqual(response(initial).data.preview,undefined);
   const replayed=await first.submit('a',randomUUID(),payload,{preview:{...preview,estimate90:1}});
   assert.equal(replayed.id,job.id);
-  assert.deepEqual(replayed.preview,preview);
+  assert.deepEqual(replayed.preview,undefined);
   assert.equal(await first.submit('a',req,{...payload,text:'changed'}),null);
   assert.equal(await first.status('b',job.id),undefined);
   await first.run();
@@ -70,8 +70,8 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   assert.deepEqual(await first.outstanding('b'),[]);
   const [recovering]=await first.outstanding('a');
   assert.equal(recovering.status,'recovering');
-  assert.deepEqual(recovering.preview,preview);
-  assert.deepEqual(response(await first.status('a',job.id)).data.preview,preview);
+  assert.deepEqual(recovering.preview,undefined);
+  assert.deepEqual(response(await first.status('a',job.id)).data.preview,undefined);
   assert.equal(recovering.passageHash,hash);
   assert.equal(recovering.text,payload.text);
   assert.equal(await first.run(),false);
@@ -81,7 +81,7 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   const second=create(pool,async()=>({...result,preview}),()=>true);
   await second.run();
   const saved=await second.submit('a',req,payload,{preview});
-  assert.equal(saved.preview,null);
+  assert.equal(saved.preview,undefined);
   assert.equal(response(saved).data.preview,undefined);
   assert.equal(saved.id,job.id);
   assert.deepEqual(saved.result,{...result,saved:true,saved_at:saved.result.saved_at,assessmentId:job.id});
@@ -99,19 +99,20 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   assert.deepEqual((await profile()).scores[2],previous);
   const heldResponse=response(await provisional.status('a',heldReview.id));
   assert.equal(heldResponse.status,422);
-  assert.deepEqual(heldResponse.data.preview,preview);
-  assert.deepEqual((await second.outstanding('a'))[0].preview,preview);
+  assert.deepEqual(heldResponse.data.preview,undefined);
+  assert.deepEqual((await second.outstanding('a'))[0].preview,undefined);
   assert.equal(heldResponse.data.status,'held');
   assert.equal(heldResponse.data.reason,'review');
-  assert.equal(heldResponse.data.retryable,false);
+  assert.equal(heldResponse.data.retryable,true);
   assert.equal(heldResponse.data.assessmentId,heldReview.id);
   await second.submit('a',randomUUID(),unverified,{retryId:heldReview.id});
+  assert.equal(await provisional.run(),true);
   assert.equal(await second.run(),false);
   assert.equal((await profile()).history[2].length,1);
   assert.equal((await db.query('SELECT total_attempts FROM global_stats')).rows[0].total_attempts,1);
   const blocked=create(pool,()=>assert.fail(),()=>false);
   const held=await blocked.submit('a',randomUUID(),{...payload,text:'blocked'},{preview:{...preview,raw:13}});
-  assert.equal(held.preview,null);
+  assert.equal(held.preview,undefined);
   await blocked.run();
   assert.equal((await blocked.status('a',held.id)).due,null);
   // A lost lease after dispatch requires owner confirmation. No worker
@@ -139,11 +140,14 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   await review.submit('a',randomUUID(),{...payload,text:'disputed'});
   await review.run();
   assert.equal((await profile()).scores[2].__text,'lease');
-  assert.equal((await profile()).history[2][0].overall_score,null);
   const reused=await second.submit('a',randomUUID(),{...payload,text:'disputed'});
-  assert.equal(reused.result.practiceStandard.status,'review');
+  assert.equal(reused.result,null);
+  assert.equal(response(reused).data.retryable,true);
   assert.equal(await second.run(),false);
 
+  await second.submit('a',randomUUID(),reused.payload,{retryId:reused.id});
+  assert.equal(await second.run(),true);
+  assert.equal((await second.status('a',reused.id)).result.item_score_90,61);
   const unavailable={...payload,text:'temporary failure'};
   const original=await first.submit('a',randomUUID(),unavailable);
   async function exhaust(){
@@ -195,6 +199,27 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   assert.equal(pendingRows.find(r=>r.text==='removed').retryable,false);
   assert.deepEqual((await resumed.submit('a',randomUUID(),legacy)).result,result);
   assert.equal(await resumed.run(),false);
+  // A stale job can be retried deliberately, without changing its history time.
+  const stale=await first.submit('a',randomUUID(),{...payload,text:'slow queue'});
+  await db.query("UPDATE swt_practice_jobs SET created_at=now()-interval '2 minutes' WHERE id=$1",[stale.id]);
+  let budgets=[];
+  const timed=create(pool,async(input,budget)=>{budgets.push(budget);return result;},()=>true);
+  await timed.run();
+  assert.deepEqual(budgets,[]);
+  assert.equal(response(await timed.status('a',stale.id)).data.retryable,true);
+  await timed.submit('a',randomUUID(),stale.payload,{retryId:stale.id});
+  await timed.run();
+  assert.ok(budgets.length===1 && budgets[0]>0 && budgets[0]<=54000);
+  const count=async()=> (await db.query('SELECT total_attempts FROM global_stats')).rows[0].total_attempts;
+  const before=await count();
+  const legacyReview={practiceStandard:{status:'review'},item_score_90:null,overall_score:null};
+  await db.query('UPDATE swt_practice_jobs SET result=$2 WHERE id=$1',[stale.id,legacyReview]);
+  const regraded=await timed.submit('a',randomUUID(),stale.payload);
+  assert.equal(regraded.id,stale.id);
+  assert.equal(regraded.result,null);
+  await timed.run();
+  assert.equal((await timed.status('a',stale.id)).result.item_score_90,61);
+  assert.equal(await count(),before);
   await db.exec("DELETE FROM accounts WHERE username='a'");
   assert.equal(await second.status('a',job.id),undefined);
 });

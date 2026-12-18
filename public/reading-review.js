@@ -15,7 +15,7 @@
   function models(session, scorer) {
     return session.questions.map((q,index)=>{
       const answer=Array.isArray(session.answers[q.uid])?session.answers[q.uid]:[], points=scorer(q,answer,session.assessments?.[q.uid]);
-      const excluded=session.completionPolicy!=='complete-evidence-v1'&&audioExcluded(q,answer,session.audioStates?.[q.uid]);
+      const excluded=points.excluded||session.completionPolicy!=='complete-evidence-v1'&&audioExcluded(q,answer,session.audioStates?.[q.uid]);
       const answered=hasAnswer(answer);
       const status=points.pending?'pending':excluded?'excluded':!answered?'unanswered':points.earned===points.possible?'correct':'review';
       return {q,index,points,status};
@@ -38,15 +38,17 @@
     const correct=model.filter(item=>item.status==='correct').length;
     const improve=model.filter(item=>['review','unanswered'].includes(item.status)).length;
     const grading=session.questions.some(q=>session.assessments?.[q.uid]?.status==='working');
+    const skipped=model.filter(item=>item.q.type==='swt'&&item.status==='excluded').length;
+    const audioExcludedCount=total.excluded-skipped;
     const accuracy=total.percent==null?'—':total.percent+'%';
-    return '<section class="reading-card reading-report reading-review-overview"><div class="reading-review-hero"><div class="reading-score-orbit" style="--accuracy:'+(total.percent||0)+'%"><div><strong>'+accuracy+'</strong><span>Accuracy</span></div></div><div class="reading-review-headline"><p class="portal-eyebrow">IPT Brisbane · '+(total.pending?'Assessing responses':'Session complete')+'</p><h2>Exam results</h2><p>'+(total.pending?'Assessment in progress':total.earned+'/'+total.possible+' graded points')+' · '+Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' minutes elapsed</p>'
+    return '<section class="reading-card reading-report reading-review-overview"><div class="reading-review-hero"><div class="reading-score-orbit" style="--accuracy:'+(total.percent||0)+'%"><div><strong>'+accuracy+'</strong><span>Accuracy</span></div></div><div class="reading-review-headline"><p class="portal-eyebrow">IPT Brisbane · '+(total.pending?'Assessing responses':'Session complete')+'</p><h2>Exam results</h2><p>'+(total.pending?'Assessment in progress':!total.possible?'No scored questions':total.earned+'/'+total.possible+' graded points')+' · '+Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' minutes elapsed</p>'
       + (session.completionReason==='timeout'?'<p role="status">Time is up. Your saved answers were submitted automatically.</p>':'')
       + '<div class="reading-result-stats"><span><strong>'+correct+'</strong> correct</span><span><strong>'+improve+'</strong> to improve</span><span><strong>'+(total.pending+total.excluded)+'</strong> unassessed</span></div>'
       + (improve?'<button class="portal-button" data-review-filter="review">Focus on improvements <span aria-hidden="true">↓</span></button>':'')+'</div></div>'
       + (grading?'<div class="ipt-assessment-status" role="status" aria-live="polite"><img class="ipt-assessment-logo" src="assets/ipt-brisbane-logo.png" alt="IPT Brisbane" width="112" height="68"><p>Checking your response…</p></div>':'')
-      + (total.pending||total.excluded?'<p class="reading-note" role="status">'+(total.pending?total.pending+' SWT response'+(total.pending===1?'':'s')+' awaiting grade. ':'')+(total.excluded?total.excluded+' audio items excluded because playback did not complete. ':'')+'</p>':'')
+      + (total.pending||total.excluded?'<p class="reading-note" role="status">'+(total.pending?total.pending+' SWT response'+(total.pending===1?'':'s')+' awaiting grade. ':'')+(skipped?skipped+' SWT response'+(skipped===1?'':'s')+' skipped at the grading deadline. ':'')+(audioExcludedCount?audioExcludedCount+' audio items excluded because playback did not complete. ':'')+'</p>':'')
       + '<div class="reading-performance-heading"><h3>Your task breakdown</h3><span>Select a task to focus your review</span></div><div class="reading-task-performance">'
-      + total.rows.map(row=>{const percent=row.gradedPossible?Math.round(row.earned/row.gradedPossible*100):0;return '<button type="button" data-review-type="'+row.type+'" aria-pressed="'+(view.type===row.type)+'"><span>'+escape(labels[row.type])+'</span><strong>'+(row.gradedPossible?row.earned+'/'+row.gradedPossible:'—')+'</strong><span class="reading-performance-track" aria-hidden="true"><i style="width:'+percent+'%"></i></span>'+(row.pending||row.excluded?'<small>'+(row.pending?'Awaiting assessment':'Audio incomplete')+'</small>':'')+'</button>';}).join('')
+      + total.rows.map(row=>{const percent=row.gradedPossible?Math.round(row.earned/row.gradedPossible*100):0;return '<button type="button" data-review-type="'+row.type+'" aria-pressed="'+(view.type===row.type)+'"><span>'+escape(labels[row.type])+'</span><strong>'+(row.gradedPossible?row.earned+'/'+row.gradedPossible:'—')+'</strong><span class="reading-performance-track" aria-hidden="true"><i style="width:'+percent+'%"></i></span>'+(row.pending||row.excluded?'<small>'+(row.pending?'Awaiting assessment':row.type==='swt'?'SWT skipped':'Audio incomplete')+'</small>':'')+'</button>';}).join('')
       + '</div></section>';
   }
   function overview(session,total,labels,model,view) {
@@ -60,7 +62,7 @@
       profiles:{reading:{weights:Object.fromEntries(impactGroups.map(g=>[g.type,g.possible]))}},relatedProfiles:layout.contributionProfiles,
       items:model.filter(item=>!['excluded','pending'].includes(item.status)).map(item=>({type:item.q.type,number:item.index+1,status:'assessed',
         total:item.points.earned,maximum:item.points.possible,advice:item.q.reasoning?.correct}))});
-    return '<div data-reading-hero>'+layout.hero({booklet:{reading:model,labels,feedback:scoreFeedback},title:session.name||'Reading mock',at:session.startedAt,duration:Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' min',count:session.questions.length,overall:value,unit:'%',scoreLabel:'Reading accuracy',skills:[{name:'Reading',value,maximum:100,unit:'%'}],status:ready?'Completed':'Assessing'})+layout.contributions({section:'reading',groups})+'</div><div data-reading-analysis>'+original+'</div><div data-reading-feedback>'+layout.impactFeedback(scoreFeedback)+feedback+'</div>';
+    return '<div data-reading-hero>'+layout.hero({booklet:{reading:model,labels,feedback:scoreFeedback},title:session.name||'Reading mock',at:session.startedAt,duration:Math.max(1,Math.round((session.finishedAt-session.startedAt)/60000))+' min',count:session.questions.length,overall:value,unit:'%',scoreLabel:'Reading accuracy',skills:[{name:'Reading',value,maximum:100,unit:'%'}],status:total.pending?'Assessing':'Completed'})+layout.contributions({section:'reading',groups})+'</div><div data-reading-analysis>'+original+'</div><div data-reading-feedback>'+layout.impactFeedback(scoreFeedback)+feedback+'</div>';
   }
   const list = values => values.length ? '<ol>' + values.map(value => '<li>' + escape(value) + '</li>').join('') + '</ol>' : '<p class="reading-unanswered">Not answered</p>';
   const paragraph = text => '<p class="reading-review-text">' + escape(text) + '</p>';
@@ -112,8 +114,9 @@
   function swtFeedback(q, answer, assessment, points, automatic) {
     const data = assessment?.result, traits = data?.trait_scores;
     const working = assessment?.status === 'working';
-    let html = '<h3>' + (points.pending ? 'SWT assessment pending' : points.earned + '/9 SWT points') + '</h3>';
-    if (points.pending) {
+    let html = '<h3>' + (points.excluded ? 'SWT skipped' : points.pending ? 'SWT assessment pending' : points.earned + '/9 SWT points') + '</h3>';
+    if (points.excluded) html += paragraph('Grading did not finish within 15 minutes. Your summary is saved and excluded from the graded total.');
+    else if (points.pending) {
       html += paragraph(assessment?.message || 'Your summary is saved. A complete assessment is not available yet; the other answers are ready to review.')
         + (automatic?'':'<button class="portal-button" data-action="retry-swt" data-review-uid="' + escape(q.uid) + '" ' + (working?'disabled':'') + '>' + (working?'IPT Brisbane AI is analysing…':'Retry SWT assessment') + '</button>');
     } else if (!String(answer[0] || '').trim()) html += paragraph('No summary was submitted.');
@@ -138,7 +141,7 @@
   }
   function question(q, answer, assessment, audioState, points, index, total, label, options = {}) {
     const a = Array.isArray(answer) ? answer : [];
-    const excluded = !options.countUnanswered&&audioExcluded(q,a,audioState);
+    const excluded = points.excluded || !options.countUnanswered&&audioExcluded(q,a,audioState);
     const interrupted = ['hcs','hiw'].includes(q.type) && audioState?.status !== 'complete';
     const inline=['dropdown','wordbank'].includes(q.type)&&Boolean(q.passage);
     let response = '', context = '', feedback = '';
@@ -177,9 +180,9 @@
     }
     if (context) context='<div class="reading-review-source" data-review-context-content>'+context+'</div>';
     const transcript = q.audioText ? '<div class="reading-review-source" data-review-context-content><h3>Audio transcript</h3>' + paragraph(q.audioText) + '</div>' : '';
-    const status = points.pending ? 'Assessment pending' : excluded ? 'Audio item excluded' : points.earned + '/' + points.possible + ' points';
+    const status = points.pending ? 'Assessment pending' : points.excluded ? 'SWT skipped' : excluded ? 'Audio item excluded' : points.earned + '/' + points.possible + ' points';
     const outcome=points.pending?'pending':excluded?'excluded':!hasAnswer(a)?'unanswered':points.earned===points.possible?'correct':'review';
-    const outcomeLabel={pending:'Awaiting assessment',excluded:'Audio incomplete',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[outcome];
+    const outcomeLabel={pending:'Awaiting assessment',excluded:points.excluded?'Skipped':'Audio incomplete',unanswered:'Unanswered',correct:'Correct',review:'To improve'}[outcome];
     const article='<article class="reading-card reading-review-question" data-review-question="' + encodeURIComponent(q.uid) + '" data-result="'+outcome+'">';
     const playbackStatus=(interrupted ? paragraph(excluded ? 'Audio did not finish and no answer was submitted. This item is excluded from the graded total.' : hasAnswer(a) ? 'Playback was incomplete. Your saved selections have been scored and included in the graded total.' : 'Playback was incomplete and no answer was submitted. This question scored zero.') : '')
       + (interrupted && audioState?.message ? '<p class="reading-note"><strong>Playback status:</strong> ' + escape(audioState.message) + '</p>' : '');

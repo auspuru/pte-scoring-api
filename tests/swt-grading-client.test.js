@@ -132,7 +132,7 @@ test('SWT recovery cannot carry an outgoing response into a new account session'
 test('Normal submission arms a watchdog and clears it after a reviewed result', async () => {
   const h = harness();
   let timers = 0;
-  h.ctx.setTimeout = (_,ms) => { timers++;assert.equal(ms,135000);return 45; };
+  h.ctx.setTimeout = (_,ms) => { timers++;assert.equal(ms,58000);return 45; };
   h.ctx.clearTimeout = id=>{assert.equal(id,45);timers--;};
   const pending = h.ctx.scoreSummary();
   await Promise.resolve();
@@ -232,7 +232,7 @@ test('SWT follows a receipt without reposting or creating a second browser save'
   const h=harness(), id='94aaeb62-6533-4bf3-9add-7ccc9c229a3c';
   h.ctx.crypto={randomUUID:()=>id};
   h.ctx.GradingRequest=require('../public/grading-request');
-  h.ctx.setTimeout=(fn,ms)=>ms===3000 ? setImmediate(fn) : setTimeout(fn,ms);
+  h.ctx.setTimeout=(fn,ms)=>ms===1000 ? setImmediate(fn) : setTimeout(fn,ms);
   let refreshed=0;
   h.ctx.refreshPracticeHistory=async()=>{refreshed++;};
   const pending=h.ctx.scoreSummary();
@@ -251,13 +251,17 @@ test('SWT follows a receipt without reposting or creating a second browser save'
 test('Background SWT recovery leaves the answer intact and releases the editor',async()=>{
   const h=harness();
   h.ctx.GradingRequest=require('../public/grading-request');
+  let expire;
+  h.ctx.setTimeout=(fn,ms)=>{if(ms===58000)expire=fn;};
   const pending=h.ctx.scoreSummary();
   h.requests[0].reply({assessmentId:'94aaeb62-6533-4bf3-9add-7ccc9c229a3c',recovering:true},202);
+  await new Promise(resolve=>setImmediate(resolve));
+  expire();
   await pending;
   assert.equal(h.input.value,summary);
   assert.equal(h.button.disabled,false);
   assert.equal(h.saved.length+h.results.length,0);
-  assert.match(h.notices[0],/background/);
+  assert.match(h.notices[0],/Saved responses/);
 });
 
 test('Admin view skips expiry polling while ordinary sessions still check',async()=>{
@@ -303,11 +307,24 @@ test('A held response stays discoverable without submitting the edited draft or 
   assert.equal(body.text,summary);
   h.requests[0].reply({assessmentId:id,status:'held',retryable:true,preview:{estimate90:63}},422);
   await pending;
-  assert.match(h.notices[0],/Provisional practice score 63\/90/);
+  assert.doesNotMatch(h.notices[0],/Provisional|63\/90/);
   assert.equal(received[1].status,'held');
   assert.deepEqual(accepted,[1,summary]);
   assert.equal(h.input.value,'A different and newer draft.');
   assert.equal(h.saved.length,0);
   assert.equal(h.requests.length,1);
   assert.equal(h.button.disabled,false);
+});
+
+test('Repeated incomplete SWT replies never render or save an interim grade',async()=>{
+  const h=harness();
+  const submitted=h.ctx.scoreSummary();
+  h.requests[0].reply({...result(),score_provisional:true});
+  for(let i=0;i<20 && h.requests.length<2;i++)await new Promise(resolve=>setImmediate(resolve));
+  h.requests[1].reply({...result(),ai_feedback_degraded:true});
+  await submitted;
+  assert.equal(h.results.length+h.saved.length,0);
+  assert.equal(h.input.value,summary);
+  assert.equal(h.button.disabled,false);
+  assert.doesNotMatch(h.notices.join(' '),/provisional|estimate|\/90/i);
 });

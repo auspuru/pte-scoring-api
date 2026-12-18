@@ -116,3 +116,17 @@ test('Unconfirmed writing records cannot fall back to legacy totals in progress'
  assert.ok(m.activity.every(row=>row.scoreText==='Needs review'));
  assert.ok(m.recent.every(row=>row.result===null));
 });
+
+test('Released mocks with no usable marks remain accessible without a numeric score or pending state',()=>{
+ const ctx=progressContext();
+ const state={reading:{history:[{id:'reading',done:true,excluded:1,percent:null}]}};
+ const writing=[{id:'writing',kind:'mock',status:'submitted',total:null,score90:null,
+  sectionRelease:{skipped:[0,1],assessedCount:0,questionCount:2}}];
+ const rows=ctx.StudentProgress.model(state,writing).mocks;
+ assert.equal(rows.length,2);
+ for(const row of rows){
+  assert.equal(row.pending,false);
+  assert.equal(row.score,null);
+  assert.equal(row.skipped,row.id==='reading'?1:2);
+ }
+});

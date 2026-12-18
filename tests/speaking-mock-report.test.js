@@ -15,7 +15,7 @@ function attempt(){
     responses:questions.map((q,i)=>({recording:{mime:'audio/webm',hash:'saved-'+i,data:'PRIVATE_AUDIO'},transcript:'Saved response.',
       content:{total:report.contentMaximum(q),maximum:report.contentMaximum(q),scoringMode:'ai'},gpt:delivery(),azure:delivery(4)}))};
 }
-test('new Speaking mocks show verified interim marks at 60 seconds without publishing a final score',()=>{
+test('Speaking mocks withhold missing delivery until the deadline and exclude the entire response',()=>{
   const a=attempt();
   a.finishedAt=1000;
   a.assessmentProfile={fluencyPolicy:require('../speaking-fluency').AZURE_CONTENT_VERSION};
@@ -27,13 +27,24 @@ test('new Speaking mocks show verified interim marks at 60 seconds without publi
   const first=a.questions.findIndex(q=>q.type!=='intro');
   delete a.responses[first].azure;
   const before=structuredClone(a);
-  assert.equal(report.provisionalReport(a,60999),null);
-  const interim=report.provisionalReport(a,61000).azure;
-  assert.equal(interim.status,'provisional');
-  assert.equal(interim.partialCount,1);
-  assert.equal(interim.questions[0].pronunciation,null);
-  assert.equal(report.summarize(a).azure.overallScore,null);
-  assert.deepEqual(a,before);
+  for(const at of [61000,601000,900999]){
+    report.closePending(a,at);
+    assert.equal(report.summarize(a).azure.status,'pending');
+    assert.equal(report.summarize(a).azure.overallScore,null);
+    assert.deepEqual(a,before);
+  }
+  report.closePending(a,901000);
+  const result=report.summarize(a).azure;
+  assert.equal(result.status,'assessed');
+  assert.equal(result.excludedCount,1);
+  assert.equal(result.questions[0].total,null);
+  assert.deepEqual(a.responses[first].content,before.responses[first].content);
+  assert.equal(result.byType.find(g=>g.type==='ra').count,before.questions.filter(q=>q.type==='ra').length-1);
+  const published=structuredClone(a);
+  report.closePending(a,2000000);
+  assert.deepEqual(a,published);
+  a.responses[first].recording.hash='different';
+  assert.equal(report.summarize(a).azure.status,'pending');
 });
 test('Speaking delays track individual durable recording times without changing marks',()=>{
  const a=attempt(),first=a.questions.findIndex(q=>q.type==='ra'),second=first+1;
@@ -50,7 +61,7 @@ test('Speaking delays track individual durable recording times without changing 
  assert.deepEqual(a,before);
 });
 
-test('One perfect Read Aloud does not receive credit for the rest of the mock',()=>{
+test('Missing assessments are excluded at the deadline but deliberate blanks retain their original weight',()=>{
   const a=attempt();
   const completion=require('../speaking-mock-completion');
   a.finishedAt=1000;
@@ -64,29 +75,30 @@ test('One perfect Read Aloud does not receive credit for the rest of the mock',(
   quiet.assessmentOutcome=completion.receipt(a.questions[excluded],quiet,'quiet-audio',1000);
   a.responses[excluded]=quiet;
 
-  const result=report.provisionalReport(a,601000).azure;
-  assert.equal(result.status,'provisional');
-  assert.equal(result.excludedCount,1);
-  assert.equal(result.questions.find(row=>row.index===excluded).total,null);
-  const ra=result.byType.find(group=>group.type==='ra');
-  const sgd=result.byType.find(group=>group.type==='sgd');
-  assert.equal(sgd.count,a.questions.filter(q=>q.type==='sgd').length-1);
-  assert.equal(ra.total,report.contentMaximum(a.questions[first])+10);
-  assert.equal(result.byType.find(group=>group.type==='rs').total,0);
-  const expected=Math.round(10+80*(ra.weight/result.weightTotal)*(ra.total/ra.maximum));
-  assert.equal(result.overallScore,expected);
-  assert(result.overallScore<20);
+  const before=structuredClone(a);
+  report.closePending(a,900999);
+  assert.deepEqual(a,before);
   assert.equal(report.summarize(a).azure.overallScore,null);
-
-  a.responses[first].azure.fluency.score=1;
-  const lower=report.provisionalReport(a,601000).azure;
-  assert.equal(lower.byType.find(group=>group.type==='ra').fluency.total,1);
-  assert(lower.performancePercent<result.performancePercent);
-
-  a.submission={state:'incomplete',reason:'deadline',pending:[],missing:[],unattempted:[skipped]};
-  assert(report.provisionalReport(a,601000).azure.overallScore<90);
-  a.submission.state='finalizing';
-  assert.equal(report.provisionalReport(a,601000),null);
+  report.closePending(a,901000);
+  const result=report.summarize(a).azure;
+  assert.equal(result.status,'assessed');
+  assert.equal(result.excludedCount,25);
+  assert.equal(result.unansweredCount,1);
+  assert.equal(result.questions.find(row=>row.index===skipped).total,0);
+  assert.equal(result.questions.find(row=>row.index===excluded).total,null);
+  assert.deepEqual(result.byType.map(row=>[row.type,row.weight]),[['ra',9],['rs',16]]);
+  assert.equal(result.overallScore,Math.round(10+80*9/(9+16)));
+  for(const protectedFields of [
+    {practiceSet:{type:'ra'}},{status:'active'},
+    {submission:{state:'incomplete',reason:'deadline',pending:[],missing:[],unattempted:[skipped]}},
+    {submission:{state:'finalizing'}},
+    {instructorReview:{version:require('../mock-result-review').VERSION,status:'pending'}},
+    {deliveryReassessments:{active:{status:'running',currentRules:true}}}
+  ]){
+    const protectedAttempt={...structuredClone(before),...protectedFields},copy=structuredClone(protectedAttempt);
+    report.closePending(protectedAttempt,2000000);
+    assert.deepEqual(protectedAttempt,copy);
+  }
 });
 
 test('A historical two-review Speaking mock withholds Azure-only Fluency without changing earlier reports',()=>{
@@ -287,9 +299,9 @@ test('3D uses native content once in both mock reports and skips incomplete cali
   assert.equal(offset(),0);
 });
 
-test('Speaking history loads interim marks exactly like detail only for overdue unpublished attempts',async t=>{
+test('Speaking history closes overdue attempts once and agrees with detail without rereading complete or held jobs',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'speaking-history-')),app=require('express')();
-  const now=700000,owner='alice';
+  const now=901000,owner='alice';
   const service=require('../speaking-mock').installSpeakingMock(app,{directory,now:()=>now,
     verifyToken:token=>token===owner?owner:null,getAccount:async()=>({}),callModel:assert.fail,assessAzure:assert.fail});
   const server=app.listen(0,'127.0.0.1');await require('node:events').once(server,'listening');
@@ -301,11 +313,11 @@ test('Speaking history loads interim marks exactly like detail only for overdue 
     if(a===held)a.instructorReview={version:require('../mock-result-review').VERSION,status:'pending'};
     await service.store.update(owner,a.id,()=>a);
   }
-  const reads=[];
-  service.progressive.hydrate=async(uid,a)=>{
-    reads.push([uid,a.id]);
-    for(const r of a.responses)r.azure=delivery(4);
-    return a;
+  const reads=[],hash=require('../scoring-jobs').hash;
+  service.progressive.jobs.list=async(uid,id)=>{
+    reads.push([uid,id]);
+    return pending.responses.map((r,index)=>({data:{index,recordingHash:r.recording.hash,
+      questionHash:hash(pending.questions[index]),patch:{azure:delivery(4)}}}));
   };
   const get=async(route='')=>{
     const res=await fetch('http://127.0.0.1:'+server.address().port+'/api/speaking-mocks/attempts'+route,{headers:{'x-session-token':owner}});
@@ -318,10 +330,11 @@ test('Speaking history loads interim marks exactly like detail only for overdue 
   assert.equal(row(done).resultsReady,true);
   assert.equal(row(fresh).resultsReady,false);
   const detail=await get('/'+pending.id),status=await get('/'+pending.id+'/status');
-  assert.equal(status.status,'provisional');assert.equal(row(pending).resultStatus.status,status.status);
-  assert.equal(row(pending).resultsReady,false);
+  assert.equal(status.status,'ready');assert.equal(row(pending).resultStatus.status,status.status);
+  assert.equal(row(pending).resultsReady,true);
   assert.deepEqual(row(pending).speakingReport,detail.speakingReport);
   assert.equal(detail.speakingReport.azure.overallScore,80);
   assert(!JSON.stringify(history).includes('PRIVATE_AUDIO'));
-  assert.deepEqual(await service.store.get(owner,pending.id),pending);
+  assert.equal((await service.store.get(owner,pending.id)).assessment.status,'ready');
+  assert.deepEqual(reads,[[owner,pending.id]]);
 });

@@ -230,7 +230,7 @@ test('My Progress forces a fresh cloud pull instead of relying on the background
   assert.match(indexSource, /student-progress\.js\?v=sha256-[a-f0-9]{12}/);
 });
 
-test('writing lab presents estimate scores without native mark totals', () => {
+test('writing lab displays only completed practice scores without native mark totals', () => {
   const report = require('../public/writing-lab-report');
   const swt = { type: 'swt' };
   const current = { total: 8, maximum: 9, itemScore90: 79 };
@@ -248,7 +248,8 @@ test('writing lab presents estimate scores without native mark totals', () => {
   assert.equal(report.itemEstimate({ type: 'essay' }, { total: 21, maximum: 26, itemScore90: 79 }), 75);
   assert.match(writingClient, /<h2>Practice score<\/h2>/);
   assert.match(writingClient, /summary\.score90/);
-  assert.match(writingClient, /Score '\+report\.itemEstimate\(q,r\)\+'\/90/);
+  assert.match(writingClient, /const itemScore=r&&!retryableAssessment\(i\)\?report\.itemEstimate\(q,r\):null/);
+  assert.match(writingClient, /Number\.isFinite\(itemScore\)\?'Score '\+itemScore\+'\/90/);
   assert.doesNotMatch(writingClient, /Native practice result/);
   assert.doesNotMatch(writingClient, /Task marks are shown first/);
   assert.doesNotMatch(writingClient, /<th>Marks<\/th>/);

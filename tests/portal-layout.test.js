@@ -162,7 +162,7 @@ test('Writing workspace preserves audited functions through the SWT display and 
 
 test('Reading workspace pins native scoring, saved results and the reviewed SWT submission path',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/reading-practice.js'),'utf8'),lock=require('../docs/portal-layout-preservation.json');
- const pins={...lock.practiceReadingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.readingFunctions,...practiceFeedback.readingFunctions,...lock.completeMockCoverage.readingFunctions,...lock.freshIndividualPractice.readingFunctions};
+ const pins={...lock.practiceReadingUpdates.nativeFunctions,...lock.swtPassageVersionUpdates.readingFunctions,...practiceFeedback.readingFunctions,...lock.completeMockCoverage.readingFunctions,...lock.freshIndividualPractice.readingFunctions,...recovery.readingFunctions};
  for(const [name,expected] of Object.entries(pins)){const match=new RegExp('^  (?:async )?function '+name+'\\(','m').exec(source);assert(match,name);const offset=match.index+match[0].length,next=/^  (?:async )?function /m.exec(source.slice(offset));const body=source.slice(match.index,next?offset+next.index:source.length).trim();assert.equal(crypto.createHash('sha256').update(body).digest('hex'),expected,name);}
 });
 

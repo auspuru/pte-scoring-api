@@ -4531,7 +4531,7 @@ async function judgeWrittenSummaryWithReview(studentText, passageText, keyElemen
   return swtJudgmentService.judge(studentText, passageText, formatKeyElementsHint(keyElements), timeoutMs);
 }
 
-async function judgeWrittenSummary(studentText, passageText, keyElements) {
+async function judgeWrittenSummary(studentText, passageText, keyElements, remainingMs=50000) {
   if (!process.env.OPENAI_API_KEY) return null;
   const format = require('./swt-judge-format');
   const { materialiseEvidence } = require('./swt-judgment-service');
@@ -4543,7 +4543,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements) {
     format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
-  const response = await openaiSummaryProvider.call(request, {timeoutMs:120000,task:'swt'});
+  const response = await openaiSummaryProvider.call(request, {timeoutMs:Math.min(50000,remainingMs),task:'swt'});
   const grade = materialiseEvidence({
     ...format.response(response),
     source:'openai',
@@ -4649,7 +4649,7 @@ function judgeContentLocal(studentText, passageText, keyElements, grammarHint) {
   if (fields.length === 0) {
     return {
       content_score: 2, content_max: SWT_CONTENT_MAX,
-      content_reason: 'No key ideas were supplied. The local Content score is provisional.',
+      content_reason: 'No key ideas were supplied. Meaning could not be verified.',
       ideas_captured: [], ideas_missing: [], per_idea_scores: {},
       synonym_appropriateness: 'no_swaps', synonym_issues: [], cohesion,
       grammar_score: grammarHint?.score ?? 2, vocabulary_score: 2,
@@ -4676,7 +4676,7 @@ function judgeContentLocal(studentText, passageText, keyElements, grammarHint) {
   return {
     content_score: score,
     content_max: SWT_CONTENT_MAX,
-    content_reason: 'Provisional practice score. Keyword coverage alone cannot verify the meaning or relationships in the passage.',
+    content_reason: 'Keyword coverage alone cannot verify the meaning or relationships in the passage.',
     full_content_eligible: false,
     needs_semantic_review: true,
     local_confidence: averageMatch >= 30 ? 'medium' : 'low',
@@ -4983,9 +4983,9 @@ function swtReviewAnnotations(annotations, text, labelOptional = false) {
 // ═══ GRADING ROUTE ═══
 const SwtJobs = require('./swt-practice-jobs');
 const swtJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const swtJobs = pgPool && SwtJobs.create(pgPool, async payload => {
+const swtJobs = pgPool && SwtJobs.create(pgPool, async (payload,remainingMs) => {
   // Run the original grading path without its synchronous profile write.
-  const request = {body:payload, queuedSwt:true};
+  const request = {body:payload, queuedSwt:true,remainingMs};
   let status=200;
   const result = await gradePracticeSwt(request, {
     status(code){status=code;return this;}, json(value){return value;}
@@ -5053,7 +5053,18 @@ async function gradePracticeSwt(req, res) {
 
     // ── FORM GATE ──
     const form = validateForm(text);
-    const sendFormFailure = (failedForm, usedModel = false) => {
+    async function saveDirect(result) {
+      if (!userId || !passageId || req.queuedSwt) return;
+      try {
+        const receipt = await StorageAPI.saveProgress(req.practiceUserId, passageId, text, result);
+        result.saved = true;
+        result.saved_at = receipt.timestamp;
+      } catch (e) {
+        result.saved = false;
+        if (DEBUG) console.error('[grade] saveProgress failed', e.message);
+      }
+    }
+    const sendFormFailure = async (failedForm, usedModel = false) => {
       const form = failedForm;
       const formFailCard = buildFeedbackCard(
         { content_score: 0, ideas_captured: [], ideas_missing: [], cohesion: 'unknown' },
@@ -5065,7 +5076,7 @@ async function gradePracticeSwt(req, res) {
       // Form-fail also needs to know the passage's idea count for the UI chips.
       const ffMaxContent = SWT_CONTENT_MAX;
       const ffMaxRaw = SWT_MAX_RAW;
-      return res.json({
+      const result = {
         trait_scores: { form: 0, form_max: 1, content: 0, content_max: ffMaxContent, grammar: 0, grammar_max: 2, vocabulary: 0, vocabulary_max: 2 },
         content_details: { key_ideas_extracted: [], key_ideas_present: [], key_ideas_missing: [], notes: form.reason },
         grammar_details: { score: 0, has_connector: false, grammar_issues: [], connector_quality: 'missing' },
@@ -5081,11 +5092,12 @@ async function gradePracticeSwt(req, res) {
         first_person_detected: false, first_person_problematic: false,
         method_detected: 'invalid', llm_used: usedModel, penalties_applied: [{ type: 'form_fail', impact: 'all_zero', detail: form.reason }],
         scoring_version: POLICY_VERSION, source_identity: sourceIdentity, item_score_90: 1, mode: usedModel ? 'openai' : 'local'
-      });
+      };
+      await saveDirect(result);
+      return res.json(result);
     };
     if (!form.valid) return sendFormFailure(form);
 
-    let submission;
     if (req.queuedSwt || ((req.body.requestId || req.body.swtRecovery===true) && userId && livePassage && type==='swt' && swtJobs)) {
       const version = [POLICY_VERSION,openaiSummaryProvider.configuration.model,
         sourceIdentity.passage_sha256,sourceIdentity.reference_sha256].join(':');
@@ -5099,7 +5111,16 @@ async function gradePracticeSwt(req, res) {
             !Number.isSafeInteger(Number(passageId)) || Number(passageId)<=0) {
           return res.status(400).json({error:'Invalid assessment request.'});
         }
-        submission={requestId,retryId,version};
+        let job;
+        try {
+          job = await swtJobs.submit(req.practiceUserId,requestId,
+            {type,passageId:Number(passageId),text,prompt,version},{retryId});
+        } catch {
+          return res.status(503).json({error:'Could not confirm the save. Keep your summary and check Previous attempts.'});
+        }
+        if (!job) return res.status(409).json({error:'Please reopen the passage before submitting.'});
+        swtJobs.wake();
+        return SwtJobs.respond(res,job);
       }
     }
     // ── LOCAL ANALYSIS (deterministic, fast) ──
@@ -5109,10 +5130,8 @@ async function gradePracticeSwt(req, res) {
     const grammar = checkGrammar(text, prompt);
     let spelling = checkSpelling(text, prompt);
 
-    // Only the worker runs paid assessment. The initial practice request
-    // uses the existing local scoring path for a display-only estimate.
-    let [llmJudgment, enrichedSpelling] = submission ? [null,spelling] : await Promise.all([
-      judgeWrittenSummary(text, prompt, keyPoints).catch(error => {
+    let [llmJudgment, enrichedSpelling] = await Promise.all([
+      judgeWrittenSummary(text, prompt, keyPoints,req.remainingMs).catch(error => {
         if (req.queuedSwt) req.providerFailure=error;
         console.warn('[swt-grade] assessment unavailable:', error.code || error.name); return null;
       }),
@@ -5211,28 +5230,12 @@ async function gradePracticeSwt(req, res) {
       band = 'Band 8';
     }
 
-    // Keep the original capped practice calculation separate from the
-    // validated grade. A preview never replaces an awarded mark.
-    const practiceEstimate = overallScore;
-    if (submission) {
-      const {requestId,retryId,version}=submission;
-      const preview={estimate90:practiceEstimate,raw:rawScore,traits:{
-        content:contentScore,form:awardedForm,grammar:awardedGrammar,vocabulary:awardedVocabulary
-      }};
-      let job;
-      try {
-        job = await swtJobs.submit(req.practiceUserId,requestId,
-          {type,passageId:Number(passageId),text,prompt,version},{retryId,preview});
-      } catch {
-        return res.status(503).json({error:'Could not confirm the save. Keep your summary and check Previous attempts.'});
-      }
-      if (!job) return res.status(409).json({error:'Please reopen the passage before submitting.'});
-      swtJobs.wake();
-      return SwtJobs.respond(res,job);
-    }
     const practice = !scoreProvisional && llmJudgment?.practice;
     const practiceStandard = !contentGated && practice
       ? require('./practice-standard').swt(practice, llmJudgment, rawScore, contentScore) : null;
+    if (livePassage && (scoreProvisional || practiceStandard?.status==='review')) {
+      return res.status(422).json({error:'The assessment was incomplete. Your summary can be retried.'});
+    }
     if (practice) {
       overallScore = contentGated ? 1 : practiceStandard.display;
       band = rawToBandDynamic(pteToRaw(overallScore, maxRaw), maxRaw);
@@ -5341,8 +5344,6 @@ async function gradePracticeSwt(req, res) {
       skill_contributions: skillContributions,
       overall_score: overallScore,
       item_score_90: practice ? overallScore : null,
-      ...(livePassage && (scoreProvisional || practiceStandard?.status==='review')
-        ? {practice_estimate_90:practiceEstimate} : {}),
       practice_version: require('./swt-practice-v14').VERSION,
       ...(practiceStandard ? {practiceStandard} : {}),
       practice_percent: practice ? (contentGated ? 0 : overallScore === null ? null :
@@ -5385,16 +5386,7 @@ async function gradePracticeSwt(req, res) {
       }
     };
 
-    if (userId && req.body.passageId) {
-      try {
-        const receipt = await StorageAPI.saveProgress(req.practiceUserId, req.body.passageId, text, result);
-        result.saved = true;
-        result.saved_at = receipt.timestamp;
-      } catch (e) { result.saved = false; if (DEBUG) console.error('[grade] saveProgress FAILED — user', userId, 'passage', req.body.passageId, '—', e.message); }
-    } else {
-      result.saved = false;
-      if (DEBUG) console.error('[grade] NOT saving at grade-time — userId:', userId || '(MISSING)', 'passageId:', req.body.passageId || '(MISSING)', '— note: the sync endpoint is the primary save path, so this alone does not mean data is lost.');
-    }
+    await saveDirect(result);
 
     if (livePassage) {
       result.passage_current = {

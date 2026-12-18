@@ -34,7 +34,7 @@ test('SWT preserves a held response across portal restarts and isolates it from 
   const password = 'Synthetic-pass-123';
   const text = 'The survey measured the extent of independent work.';
   const route = '/api/swt-assessments';
-  let assessmentId, payload, preview;
+  let assessmentId, payload;
   await t.test('A provider-free server records the submission without publishing a fallback score', async t => {
     const f = await fixture(t, { databaseUrl });
     async function seed(name) {
@@ -47,9 +47,7 @@ test('SWT preserves a held response across portal restarts and isolates it from 
     payload = { type:'swt', passageId:source.id, prompt:source.text, text, userId:username, requestId:randomUUID(), swtRecovery:true };
     const accepted = await f.request('/api/grade', payload, owner);
     assert.equal(accepted.status, 202);
-    preview=accepted.body.preview;
-    assert.ok(Number.isInteger(preview.estimate90));
-    assert.equal(preview.estimate90,require('../swt-scoring-policy').itemScore90(preview.traits.content,preview.raw));
+    assert.equal(accepted.body.preview,undefined);
     assert.equal(accepted.body.item_score_90,undefined);
     assessmentId = accepted.body.assessmentId;
     assert.ok(assessmentId);
@@ -77,7 +75,7 @@ test('SWT preserves a held response across portal restarts and isolates it from 
     assert.equal(row.assessmentId, assessmentId);
     assert.equal(row.passageId, payload.passageId);
     assert.equal(row.text, text);
-    assert.deepEqual(row.preview,preview);
+    assert.equal(row.preview,undefined);
     assert.equal(row.status, 'held');
     // Simulate a client without crypto.randomUUID. It must still use the queue.
     const replay = await f.request('/api/grade', {...payload, requestId:undefined}, owner);

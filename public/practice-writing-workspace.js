@@ -118,26 +118,18 @@
   }
   return swtNavigationPositions();
  }
- function reviewStatus(attempt,passage){
-  const hash=attempt.source_identity?.passage_sha256;
-  const estimate=hash&&hash!==passage?.passageHash?null:env.SwtStudentFeedback?.practiceEstimate?.(attempt);
-  return Number.isInteger(estimate)?'Provisional '+estimate+'/90 · Needs review':'Needs review';
- }
  function recoveryStatus(row){
-  const estimate=row.preview?.estimate90;
-  const label=Number.isInteger(estimate)&&estimate>=1&&estimate<=90?'Provisional '+estimate+'/90 · ':'';
-  if(row.status==='held')return label+(row.retryable?'Retry available':'Needs review');
-  if(row.reason==='saving')return label+'Saving feedback';
-  return label+(row.status==='recovering'?'Retrying automatically':'Awaiting assessment');
+  if(row.status==='held')return row.retryable?'Retry available':'Needs review';
+  if(row.reason==='saving')return 'Saving feedback';
+  return row.status==='recovering'?'Retrying automatically':'Awaiting assessment';
  }
  function historyHtml(kind,rows,openId,passageId){
   const swt=kind==='swt';
-  const passage=swt?passages.find(p=>String(p.id)===String(passageId)):null;
   const saved=rows.flatMap((a,i)=>{
    const id=swt?a.timestamp:a.id;
    if(id==null||String(id)===String(openId))return [];
    return [{id,label:'Attempt '+(rows.length-i),mode:swt?'Saved practice':a.elapsedMs!=null?'Timed practice':'Untimed practice',
-    status:swt&&swtUnconfirmed(a)?reviewStatus(a,passage):'Submitted',timestamp:a.timestamp,assessmentSubmittedAt:a.assessmentSubmittedAt,
+    status:swt&&swtUnconfirmed(a)?'Needs review':'Submitted',timestamp:a.timestamp,assessmentSubmittedAt:a.assessmentSubmittedAt,
     actions:swt?'<button type="button" class="portal-button" data-writing-result="swt" data-timestamp="'+esc(a.timestamp)+'">View feedback</button>':'<button type="button" class="portal-button" data-writing-result="essay" data-attempt="'+esc(a.id)+'">View feedback</button>'}];
   });
   const pending=swt?outstanding(passageId).map(row=>({
@@ -253,7 +245,7 @@
   list.innerHTML=studio.libraryRows(rows.map(({p,position,done,draft,latest,latestScore,isNew,passage,pending})=>{
    return {
     id:p.id,number:position,title:p.title,badge:isNew&&!pending?'NEW':'',latestScore,
-    status:pending?recoveryStatus(pending):latest&&swtUnconfirmed(latest)?reviewStatus(latest,p):done||draft?(done?'Completed':'In progress')+' · '+done+' submitted'+(draft?' · 1 draft':''):'Not attempted',
+    status:pending?recoveryStatus(pending):latest&&swtUnconfirmed(latest)?'Needs review':done||draft?(done?'Completed':'In progress')+' · '+done+' submitted'+(draft?' · 1 draft':''):'Not attempted',
     detail:swtExamReportDetails(p),passage,
     actions:'<button type="button" class="portal-button primary" data-swt-open="'+position+'">'+(pending?'Open response':done?'Start fresh':'Practise')+'</button>'+(latest?'<button type="button" class="portal-button" data-swt-feedback="'+position+'">View feedback</button>':'')+(draft?'<button type="button" class="portal-button practice-library-resume" data-swt-resume="'+position+'">Resume draft</button>':'')
    };

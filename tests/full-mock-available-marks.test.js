@@ -288,7 +288,7 @@ test('Complete-coverage Full Mock scores RS locally, awards a verified blank zer
  assert.deepEqual(full.scores,{content:3,pronunciation:4,fluency:3});assert.equal(transcriptions,2);assert.equal(deliveries,1);
 });
 
-test('At 20 minutes history and report show 57 verified marks with seven pending and one exclusion, without ending recovery', async t => {
+test('Final reports count seven deadline skips separately from an existing exclusion', async t => {
   const f = await fixture(t, async () => azure, {currentPolicy:true});
   const {state} = await f.store.get(f.owner, f.id);
   const a = state.assessment;
@@ -301,31 +301,28 @@ test('At 20 minutes history and report show 57 verified marks with seven pending
   const outstanding = f.paper.questions.filter(q => q.question.type === 'rs').slice(0, 7);
   for (const q of outstanding) a.items[q.id].status = 'pending';
   a.status = 'processing';
-  const deadline = state.submittedAt + 20 * 60 * 1000;
-  const saved = JSON.stringify(state);
+  a.deadlinePolicy = exclusions.DEADLINE_VERSION;
+  const deadline = state.submittedAt + 15 * 60 * 1000;
+  const jobs = structuredClone(a.items);
+  assert.equal(exclusions.releaseDeadline(state,f.paper,deadline-1),false);
+  assert.equal(report.summary(f.paper,state,deadline-1).ready,false);
+  assert.equal(exclusions.releaseDeadline(state,f.paper,deadline),true);
+  assert.deepEqual(a.items,jobs);
   for (const read of [report.summary, report.buildReport]) {
-    assert.equal(read(f.paper, state, deadline - 1).ready, false);
     const view = read(f.paper, state, deadline);
     assert.equal(view.ready, true);
-    assert.equal(view.provisional, true);
-    assert.equal(view.assessmentStatus, 'provisional');
-    assert.deepEqual([view.assessedCount, view.pendingCount, view.excludedCount], [57, 7, 1]);
+    assert.equal(view.provisional, undefined);
+    assert.equal(view.assessmentStatus, 'complete');
+    assert.deepEqual([view.assessedCount, view.pendingCount, view.excludedCount,view.skippedCount], [57, 0, 8, 7]);
     const html = read === report.summary ? ui.history([view]) : ui.overview(view);
-    assert.match(html, /Provisional/);
-    if (read === report.buildReport) assert.match(html, /57 assessed · 7 pending · 1 excluded/);
+    assert.doesNotMatch(html, /Provisional|count as zero/i);
     if (read === report.buildReport) {
-      assert.match(html, /Pending answers count as zero/);
+      assert.match(html, /57 assessed · 7 skipped · 1 excluded/);
       const rs = view.groups.find(g => g.type === 'rs');
-      assert.equal(rs.possible - rs.earned, 7 * 13);
+      assert.equal(rs.possible, rs.earned);
+      assert.equal(rs.possible,(rs.expected-7)*13);
     }
-    assert(view.profiles.speaking.practiceIndex > 10 && view.profiles.speaking.practiceIndex < 90);
-    assert(view.profiles.overall.practiceIndexRange.high < 90);
+    assert.equal(view.profiles.speaking.practiceIndex,90);
+    assert.equal(view.profiles.overall.practiceIndexRange.high,90);
   }
-  assert.equal(aggregate(f.paper, state).ready, false);
-  assert.equal(JSON.stringify(state), saved);
-  for (const q of outstanding) a.items[q.id].status = 'assessed';
-  const final = report.buildReport(f.paper, state, deadline + 1);
-  assert.equal(final.ready, true);
-  assert.equal(final.provisional, undefined);
-  assert.equal(final.assessedCount, 64);
 });

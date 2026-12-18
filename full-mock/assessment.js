@@ -7,6 +7,7 @@ const { aggregate, inputHash, nativeValid, partialValid, availableMarks, needsAl
 const { SPOKEN, createAdapters, maxima, VERSION: adapterVersion } = require('./adapters');
 const { fail } = require('./store');
 const media = require('./recording');
+const { DEADLINE_MS, deadlineEnabled, deadlineDue, releaseDeadline } = require('./exclusions');
 const weighting = require('./profiles');
 const VERSION = 'full-mock-assessment-2026-10-29.1';
 const SWT_COMPATIBILITY = require('../content/full-mock/swt-policy-upgrade-pins.json');
@@ -1127,6 +1128,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   const currentConfiguration=useProsody?{...providerConfiguration,delivery:{...providerConfiguration.delivery,
     locale:'en-US',version:require('../speaking-delivery').PRONSCORE_PROSODY_VERSION}}:providerConfiguration;
   const currentSnapshot = snapshot(currentConfiguration, undefined, paper), jobs = new Map(); let sweep, closing = false, recovering = false; const recoveryErrors = new Set();
+  const deadlineSignals = new Map();
   const historical = historicalAdapters.filter(value => value?.adapters && value?.providerConfiguration);
   const previousConfiguration = previousAdapters && previousProviderConfiguration;
   const legacy = legacyAdapters && legacyProviderConfiguration;
@@ -1175,6 +1177,20 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     }
     throw fail('This attempt uses a different assessment version. Its saved answers and results are retained.', 409);
   }
+  async function finalizeDeadline(uid, id, saved) {
+    const record = saved || await store.get(uid, id);
+    if (!record) throw fail('Attempt not found.',404);
+    if (!deadlineDue(record.state, now())) return record.state;
+    const state = await store.update(uid, id, current => {
+      if (deadlineDue(current, now())) {
+        validate(current);
+        releaseDeadline(current, record.paper, now());
+      }
+      return current;
+    });
+    if (state.assessment?.deadlinePublication) deadlineSignals.get(uid + ':' + id)?.();
+    return state;
+  }
   async function request(uid, id, { retry = false } = {}) {
     const saved = await store.get(uid, id); if (!saved) throw fail('Attempt not found.', 404);
     const state = await store.update(uid, id, state => {
@@ -1188,6 +1204,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       }
       validate(state);
       if(require('../mock-result-review').held(state))throw fail('This report is awaiting instructor review and publication.');
+      if (state.assessment.deadlinePublication || releaseDeadline(state, saved.paper, now())) return state;
       if(retry&&(needsAllQuestions(state)||recoveringExclusions(state)))return state;
       if (state.assessment.status === 'processing' || state.assessment.status === 'complete' && aggregate(saved.paper, state).ready) return state;
       if(retry&&Object.values(state.assessment.items).some(job=>job.status!=='assessed'&&Object.values(job.stages||{}).some(stage=>stage.uncertain)))throw fail('An earlier assessment request must be confirmed before it can be repeated. Your saved responses are retained.',409);
@@ -1214,7 +1231,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       validate(state);
       const a=state.assessment,previous=a.retryUnavailableOperations?.[operation];
       if(previous){if(previous.requestHash!==requestHash)throw fail('This operation belongs to a different retry.',409);return state;}
-      if(state.status!=='submitted'||a.status!=='complete'||a.lease?.expiresAt>now()
+      if(state.status!=='submitted'||a.status!=='complete'||a.deadlinePublication||a.lease?.expiresAt>now()
         ||require('../mock-result-review').held(state)||!aggregate(record.paper,state).ready)
         throw fail('Inspect the settled published attempt before retrying unavailable scores.',409);
       if(exclusions.evidenceHash(state)!==expected)throw fail('Saved evidence changed. Inspect the attempt again.',409);
@@ -1286,7 +1303,8 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
   }
   async function wakeMedia(uid, id) {
     const record = await store.get(uid, id); if (!record?.state.assessment) return;
-    const needsMedia = state => !require('../mock-result-review').held(state)
+    if (deadlineDue(record.state, now())) return finalizeDeadline(uid, id, record);
+    const needsMedia = state => !state.assessment.deadlinePublication && !require('../mock-result-review').held(state)
       && !recoveringExclusions(state) && record.paper.questions.some((candidate, index) => {
         const job=state.assessment.items[candidate.id],response=state.responses[index+1];
         return SPOKEN.has(candidate.question.type) && ['pending','assessed'].includes(job?.status)
@@ -1318,11 +1336,29 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const activeAdapters = validate(state);
     const record = await store.get(uid, id), savedPaper = record.paper, attemptHash = state.assessment.snapshotHash;
     if (digest(savedPaper) !== state.paperHash) throw fail('Saved paper integrity failed.', 503);
+    if (deadlineDue(state, now())) return finalizeDeadline(uid, id, record);
+    const timed = deadlineEnabled(state) && Number.isFinite(state.submittedAt);
+    const remaining = () => Math.max(0, state.submittedAt + DEADLINE_MS - now());
+    let expired = false, deadlineTimer;
+    // A provider may outlive its timeout. Release the worker slot at the
+    // deadline even when a writing service has not returned a promise result.
+    const expiry = timed && new Promise(resolve => {
+      const expire = () => { expired = true; resolve(); };
+      deadlineSignals.set(uid + ':' + id, expire);
+      deadlineTimer = setTimeout(expire, remaining());
+      deadlineTimer.unref?.();
+    });
     async function save(update) {
-      return store.update(uid, id, current => {
+      if (expired) throw fail('Assessment has already closed.');
+      const saved = await store.update(uid, id, current => {
         validate(current); if (current.assessment.lease?.id !== lease) throw fail('The assessment worker was replaced.');
+        if (releaseDeadline(current, savedPaper, now())) return current;
         update(current); current.assessment.lease.expiresAt = now() + 180000; return current;
       });
+      // Throw only after the final report commits, so an in-flight adapter
+      // cannot continue from a rejected checkpoint or overwrite that report.
+      if (saved.assessment.deadlinePublication) throw fail('Assessment has already closed.');
+      return saved;
     }
     const heartbeat = setInterval(() => save(() => {}).catch(() => {}), 15000); heartbeat.unref?.();
     // A lost database acknowledgement must not turn a completed provider
@@ -1336,12 +1372,21 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         }
       }
     }
-    let index = 0, interrupted = false;
-    async function itemWorker() {
-      while (!closing && index < savedPaper.questions.length) {
-        const position = index++;
+    // Run local marks and writing alongside the two speech workers. Each
+    // question is scheduled once and retains the existing retry budget.
+    const external = [], writing = [], local = [];
+    savedPaper.questions.forEach(({question:{type}}, position) => {
+      if (!timed || SPOKEN.has(type)) external.push(position);
+      else if (['swt','essay','sst'].includes(type)) writing.push(position);
+      else local.push(position);
+    });
+    let interrupted = false;
+    async function itemWorker(positions) {
+      while (!closing && !expired && positions.length && !deadlineDue(state,now())) {
+        const position = positions.shift();
         try { await assessItem(position); }
         catch {
+          if (expired || deadlineDue(state,now())) return;
           // A missing read or interrupted write is not evidence about the
           // answer. Let the other items finish before resuming this run.
           interrupted = true;
@@ -1417,7 +1462,9 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           if(!Number.isFinite(previous?.assessmentStartedAt)||previous.inputHash!==fingerprint||previous.snapshotHash!==attemptHash)
             await persist({assessmentStartedAt:now()});
           const swtPolicyVersion = state.assessment.snapshot.scoringSources.files['swt-scoring-policy.js']?.version;
+          if (expired || deadlineDue(state,now())) return;
           const value = await assessWithSnapshot(activeAdapters, state, q, response, { recording, previous: stages, run: state.assessment.run,
+            ...(timed ? {backgroundRequestMs:Math.max(1,Math.min(remaining(),require('../mock-recovery-policy').BACKGROUND_REQUEST_MS))} : {}),
             ...(reopening?{requireCompleteResult:true}:{}),
             describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,
             deliveryPolicy:state.assessment.snapshot.configuration.delivery.version, ...(needsAllQuestions(state)?{completionPolicy:ALL_QUESTIONS_POLICY}:availableMarks(state)?{completionPolicy:COMPLETION_POLICY}:{}),
@@ -1442,7 +1489,9 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       }
     }
     try {
-      await Promise.all([itemWorker(), itemWorker()]);
+      const workers = Promise.all([itemWorker(external), itemWorker(external), itemWorker(writing), itemWorker(local)]);
+      await (timed ? Promise.race([workers, expiry]) : workers);
+      if (expired || deadlineDue(state, now())) return finalizeDeadline(uid, id, record);
       if (interrupted) {
         // Leave processing active and release only our own lease. The next
         // sweep resumes the same run and skips previously committed grades.
@@ -1468,13 +1517,13 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
           }
           return;
         }
-        if(!closing&&!reopened){
+        if(!closing&&!reopened&&!deadlineEnabled(current)){
           assessment.status='needs-attention';
           if(assessment.recovery.bounded && assessment.recovery.retries>=2)exclusions.releaseFailures(current,savedPaper,now());
           if((!assessment.recovery.bounded||assessment.recovery.retries>=2)&&exclusions.releaseUnclearAudio(current,savedPaper,now(),{leaseId:lease})&&assessment.status==='complete')return;
         }
-        if(!closing&&!reopened)exclusions.releaseInterrupted(current,savedPaper,now(),{leaseId:lease});
-        if(!closing&&!coverageRequired&&(savedPaper.module==='listening'||assessment.recovery.retries>=RECOVERY_DELAYS.length||
+        if(!closing&&!reopened&&!deadlineEnabled(current))exclusions.releaseInterrupted(current,savedPaper,now(),{leaseId:lease});
+        if(!closing&&!coverageRequired&&!deadlineEnabled(current)&&(savedPaper.module==='listening'||assessment.recovery.retries>=RECOVERY_DELAYS.length||
             !hasRecoverableItems(assessment))){
           exclusions.releaseAvailable(current,savedPaper,now(),{leaseId:lease});
         }
@@ -1506,7 +1555,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         if(!closing){
           assessment.finishedAt=now();
           scheduleRecovery(assessment,now(),coverageRequired);
-          if(!coverageRequired){
+          if(!coverageRequired&&!deadlineEnabled(current)){
             exclusions.releaseExhausted(current,savedPaper,now(),{leaseId:lease});
           }
         }
@@ -1524,12 +1573,16 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         });
         console.info('[full-mock-pending]', JSON.stringify({ id, nextRetryAt:state.assessment.recovery?.nextAt, pending }));
       }
-    } finally { clearInterval(heartbeat); }
+    } finally {
+      clearInterval(heartbeat);
+      clearTimeout(deadlineTimer);
+      deadlineSignals.delete(uid + ':' + id);
+    }
   }
   async function results(uid, id) {
     const record = await store.get(uid, id); if (!record) throw fail('Attempt not found.', 404);
     if (record.state.assessment && digest(record.state.assessment.snapshot) !== record.state.assessment.snapshotHash) throw fail('Saved assessment integrity failed.', 503);
-    return aggregate(record.paper, record.state);
+    return aggregate(record.paper, await finalizeDeadline(uid, id, record));
   }
   async function resumeAutomatically(uid, id) {
     const record=await store.get(uid,id);if(!record)return false;
@@ -1541,6 +1594,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
       if(!reopened&&state.status==='submitted'&&a?.status==='needs-attention'){
         validate(state);
         const exclusions=require('./exclusions');
+        if (releaseDeadline(state,record.paper,now())) return state;
         if(a.lease?.expiresAt>now())return state;
         if(id==='525b61d4-5d4e-442c-b9ca-16c4a2c8d317' && uid==='sikander23' && needsAllQuestions(state)
           && record.paper.questions.length===65 && r?.version===1 && !r.bounded && !state.instructorReview){
@@ -1549,13 +1603,13 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         }
         const needsReview=exclusions.needsUnclearAudioReview(a);
         if(r?.bounded && r.retries>=2){
-          exclusions.releaseFailures(state,record.paper,now());
+          if (!deadlineEnabled(state)) exclusions.releaseFailures(state,record.paper,now());
           if(aggregate(record.paper,state).ready){
             a.status='complete';a.finishedAt=now();r.status='complete';delete r.nextAt;audioReleased=true;return state;
           }
           r.status='held';delete r.nextAt;return state;
         }
-        if(!r?.bounded)audioReleased=exclusions.releaseUnclearAudio(state,record.paper,now());
+        if(!r?.bounded&&!deadlineEnabled(state))audioReleased=exclusions.releaseUnclearAudio(state,record.paper,now());
         if(needsReview)a.unusableAudioReview=exclusions.UNCLEAR_AUDIO_VERSION;
         if(audioReleased&&a.status==='complete')return state;
       }
@@ -1580,7 +1634,7 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         }
       }
       const coverageRequired=needsAllQuestions(state)||reopened;
-      if(!coverageRequired&&state.status==='submitted'&&a?.status==='needs-attention'&&r?.status==='exhausted'){
+      if(!coverageRequired&&!deadlineEnabled(state)&&state.status==='submitted'&&a?.status==='needs-attention'&&r?.status==='exhausted'){
         validate(state);require('./exclusions').releaseExhausted(state,record.paper,now());return state;
       }
       if(coverageRequired&&state.status==='submitted'&&a?.status==='needs-attention'&&r?.status==='scheduled'&&r.retries>=MAX_BACKGROUND_RECOVERY_ROUNDS){
@@ -1614,9 +1668,10 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
         }catch{console.warn('[full-mock-recovery] alert inspection unavailable');checkedAlert=true;}
       }
       for (const row of await store.assessmentQueue(now())) {
-        if (jobs.size >= concurrency) break;
         try {
-          if (row.status === 'not-requested') await request(row.uid,row.id);
+          if (row.status === 'deadline') await finalizeDeadline(row.uid, row.id);
+          else if (jobs.size >= concurrency) continue;
+          else if (row.status === 'not-requested') await request(row.uid,row.id);
           else if (row.status === 'recover-exclusions') await reopenUnavailable(row.uid,row.id);
           else if (row.status === 'needs-attention') { if (!await resumeAutomatically(row.uid, row.id)) await wakeMedia(row.uid, row.id); }
           else queue(row.uid, row.id);
@@ -1692,6 +1747,6 @@ function createEngine({ store, adapters = createAdapters(), providerConfiguratio
     const run=1+Math.max(0,...Object.values(previous||{}).map(stage=>Number.isInteger(stage?.attemptedRun)?stage.attemptedRun:0));
     return assessWithSnapshot(adapter,state,q,response,{recording,previous,checkpoint,run,describeImagePolicy:state.assessment.snapshot.configuration.speakingContent.describeImagePolicy,completionPolicy:COMPLETION_POLICY,contentOnly:true});
   }
-  return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, reassessCurrent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, results, recover, start, stop, drain, jobs, validate, independent };
+  return { snapshot: currentSnapshot, snapshotFor, prepareContent, recoverDelivery, reassessCurrent, review:(uid,id,body)=>require('../mock-result-review').fullAction({store,uid,id,body,at:now(),validate,queue}),request,retryUnavailable, wakeMedia, finalizeDeadline, results, recover, start, stop, drain, jobs, validate, independent };
 }
 module.exports = { canRecover, VERSION, configuration, claudeConfiguration, legacyConfiguration, snapshot, stateFor, createEngine };

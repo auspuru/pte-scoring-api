@@ -1181,3 +1181,21 @@ test('Pace uses local voiced boundaries without pronunciation timings and skips 
  assert.equal(paceFeedback(e,[{start:0,end:12}]),'');
  assert.equal(paceFeedback(e,Array.from({length:16},(_,i)=>({start:i*.25,end:(i+1)*.25}))), '');
 });
+
+test('Speaking practice stops polling by one minute without dropping the latest saved content',async()=>{
+ const h=harness(),attempt=await deliveryReport(h,{},'rs');
+ attempt.assessment={status:'pending'};
+ const result=attempt.result;
+ attempt.result=null;
+ await h.click({speakingAttempt:attempt.id});
+ assert.match(h.host.innerHTML,/Feedback pending/);
+ attempt.result=result;
+ h.tick(54000);await flush();
+ h.tick(4000);await flush();
+ assert.doesNotMatch(h.host.innerHTML,/Feedback pending/);
+ assert.match(h.host.innerHTML,/speaking-metric content is-ready/);
+ const calls=h.requests.length;
+ h.tick(60000);await flush();
+ assert.equal(h.requests.length,calls);
+ h.controller.reset();
+});

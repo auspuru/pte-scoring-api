@@ -27,6 +27,7 @@ function harness(scoring = policy) {
   const requests = [], saves = [], views = [], messages = [];
   let history = [], quota = 0; const drafts = {};
   const ctx = {
+    AbortController, setTimeout, clearTimeout,
     EssayScoring: scoring, API_URL: '', currentUserId: 'student', sessionToken: 'session-a',
     practiceSubmissionPending: false, practiceSamplePendingId: null, practiceHistoryDeleted: [], practiceRevision: null,
     practiceState: { view: 'write', essayText: essay, questionText: question, selectedQuestionId: 'q', questionTitle: 'Media', sampleBand: '7' },
@@ -200,4 +201,24 @@ test('A delayed Essay backup cannot submit changed text or the next account resp
   const pending=h.ctx.submitPracticeEssay();if(change==='text')h.ctx.practiceState.essayText='New unfinished answer';else h.ctx.currentUserId='another';
   finish(true);await pending;assert.equal(h.requests.length,0);assert.equal(h.ctx.practiceState.view,'write');
  }
+});
+
+test('A stalled essay retry shares one deadline and a late reply cannot replace the draft',async()=>{
+  const h=harness();
+  let expire,armed=0;
+  h.ctx.setTimeout=(fn,ms)=>{ assert.equal(ms,58000); armed++; expire=fn; return 7; };
+  h.ctx.clearTimeout=id=>assert.equal(id,7);
+  const submitted=h.ctx.submitPracticeEssay();
+  h.requests[0].fail(true);
+  await until(()=>h.requests.length===2);
+  assert.equal(armed,1);
+  expire();
+  await submitted;
+  assert.equal(h.requests[1].options.signal.aborted,true);
+  h.requests[1].reply(result());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.ctx.practiceState.essayText,essay);
+  assert.equal(h.ctx.practiceState.view,'write');
+  assert.equal(h.saves.length,0);
+  assert.equal(h.quota(),0);
 });

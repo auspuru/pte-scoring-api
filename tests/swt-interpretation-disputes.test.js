@@ -19,6 +19,66 @@ const service = (call, extra = {}) => createJudgmentService({ call, policyVersio
   validationIssues: (j, t, s) => applyScoringPolicy(j, t, s).assessment_issues, ...extra });
 const invoke = svc => svc.judge(fixture.summary, fixture.passage, '');
 
+test('Current mock readers settle native differences in either order without another request', async () => {
+  const { gradeUnifiedSwt } = require('../writing-lab-scoring');
+  const { createAdapters } = require('../full-mock/adapters');
+  const question = { type:'swt', text:fixture.passage };
+  const deductions = bad();
+  deductions.vocabulary_annotations = [{ phrase:'the smell of caffeine', fix:'the scent of flowers',
+    meaning_impact:'obscured', meaning_effect:'The phrase obscures what the bees remember.' }];
+  // A proposed language mark is not evidence. Policy sets it to zero from
+  // the annotation before reconciling the two valid native readings.
+  deductions.vocabulary_score = 2;
+  for (const pair of [[good(),deductions],[deductions,good()]]) {
+    const stages = [];
+    const svc = service(async (prompt, timeout, {stage}) => {
+      stages.push(stage);
+      return pair[stages.length - 1];
+    }, { requireEditEvidence:true });
+    const swtGrader = () => invoke(svc);
+    const section = await gradeUnifiedSwt(question, fixture.summary, swtGrader, {durableSwt:true});
+    const full = await createAdapters({swtGrader}).assess(question,
+      {sealed:true, answer:[fixture.summary], segments:[]}, {backgroundAssessment:true});
+    assert.equal(full.status, 'assessed');
+    assert.deepEqual(full.scores, {content:3, form:1, grammar:2, vocabulary:1});
+    assert.deepEqual(section.scores, full.scores);
+    assert.equal(section.total, 7);
+    assert.equal(section.itemScore90, 72);
+    assert.equal(section.score_provisional, false);
+    assert.equal(section.full_content_eligible, false);
+    assert.equal(section.errors[0].phrase, 'the smell of caffeine');
+    assert.equal(section.summary_assessment.content_edit, null);
+    assert(!JSON.stringify(full).includes('review_peer'));
+    assert.deepEqual(stages, ['assessment','review']);
+  }
+});
+
+test('A complete 3/4 split retains the full-credit gate even after a reader retry', async () => {
+  const { gradeUnifiedSwt } = require('../writing-lab-scoring');
+  const partial = good();
+  partial.summary_assessment.relationships_clear = false;
+  const stages = [];
+  const svc = service(async (prompt, timeout, {stage}) => {
+    stages.push(stage);
+    return stage === 'assessment' ? partial : stage === 'review' ? {} : good();
+  }, { requireEditEvidence:true });
+  const graded = await gradeUnifiedSwt({type:'swt',text:fixture.passage},fixture.summary,() => invoke(svc));
+  assert.equal(graded.scores.content, 3);
+  assert.equal(graded.total, 8);
+  assert.equal(graded.itemScore90, 79);
+  assert.equal(graded.full_content_eligible, false);
+  assert.deepEqual(stages, ['assessment','review','review-retry']);
+});
+
+test('An invalid primary or provider-supplied peer never contributes a mark', async () => {
+  const { gradeUnifiedSwt } = require('../writing-lab-scoring');
+  const svc = service(async (prompt, timeout, {stage}) => stage === 'assessment' ? {} :
+    { ...bad(), review_peer:good(), interpretation_review:{status:'midpoint'} }, { requireEditEvidence:true });
+  const graded = await gradeUnifiedSwt({type:'swt',text:fixture.passage},fixture.summary,() => invoke(svc));
+  assert.equal(graded.scores.content, 2);
+  assert.equal(graded.itemScore90, 65);
+});
+
 test('A new false deduction in the blind review needs adjudication before caching', async () => {
   const stages = [];
   const svc = service(async (prompt, timeout, options) => {

@@ -1,14 +1,6 @@
 {
   "previousDigest": "88558d1342aaff65aa70af6a851568799dcd29de97a4aed0d936c8da1ff53eff",
   "previousFiles": {
-    "server.js": {
-      "sha256": "0cfafa0483b072ca248645777f771965f9899bc90526ad6f23465f8501432e95",
-      "version": null
-    },
-    "full-mock/assessment.js": {
-      "sha256": "ad677fcf04ec5b37f8cac8482860bc47703b9a5741c092784569ea8daee37842",
-      "version": "full-mock-assessment-2026-10-29.1"
-    },
     "full-mock/aggregation.js": {
       "sha256": "79d88ad1fbb935ea769a2e8c175749013314ea20c1e0234e69729ff51d519d62",
       "version": "full-mock-aggregation-2026-10-29.1"
@@ -17,16 +9,64 @@
       "sha256": "ededf6175ea8eb2b0129a384b7431d3699140f309c9027262a19b1e35cc6ddfd",
       "version": null
     },
+    "full-mock/assessment.js": {
+      "sha256": "ad677fcf04ec5b37f8cac8482860bc47703b9a5741c092784569ea8daee37842",
+      "version": "full-mock-assessment-2026-10-29.1"
+    },
+    "full-mock/exclusions.js": {
+      "sha256": "39c59eb5aae71a274618186f0eeafd129ffac31ced0bdfe89c1784fe18edfe66",
+      "version": null
+    },
+    "full-mock/report.js": {
+      "sha256": "ad52a172c4344d19843c31aedb0c38c2ca60c5982765a3cdb7f919f11c551e7f",
+      "version": "full-mock-report-2026-10-29.1"
+    },
+    "full-mock/store.js": {
+      "sha256": "c66bf63edd95e0b32f21acdea132c1ecc495a97952c07cdcaff56826cc1f9d99",
+      "version": null
+    },
+    "listening-mock/aggregation.js": {
+      "sha256": "361ec6583e72fa354d30bc56db12f0657521f6736de1fe154036a86f48ade220",
+      "version": null
+    },
+    "public/reading-mock-tools.js": {
+      "sha256": "3d835f090b38872d8a0c2cf6c9f46d20b70e80ec7ba3abc17fd19f993a415160",
+      "version": null
+    },
+    "public/reading-practice.js": {
+      "sha256": "abc2ff3576b1b43368ef517eb5295e8a074d7561cfc5c414e29cc032d90659a6",
+      "version": null
+    },
+    "server.js": {
+      "sha256": "0cfafa0483b072ca248645777f771965f9899bc90526ad6f23465f8501432e95",
+      "version": null
+    },
+    "speaking-lab.js": {
+      "sha256": "7043de032a350f25bfe661212315084b1a884e5a7c6477098ae54d947ab3463b",
+      "version": null
+    },
+    "swt-judgment-service.js": {
+      "sha256": "3ed12c60a5adfedf02d5c9415224ace7a232c01badf62250fefbb8fe82e93bbb",
+      "version": null
+    },
     "writing-lab-scoring.js": {
       "sha256": "36f7798d70b777c5d28e982616ba2d4bca7f7e503d61d5d16f93dd5388a1bb9c",
       "version": "exam-practice-2026-12-01.1"
     }
   },
   "currentFiles": {
-    "server.js": "5cf30112c25f27bce76a42f5c1413b734883eff5337ac9ce2f1f0be5266c45d9",
-    "full-mock/assessment.js": "19c0c1946e223a6c6019a9d662d0a8b528d441f2135b285449eb4c24d8bc5c47",
-    "full-mock/aggregation.js": "d06be42582ed86a2784f981f5a81e7050d471e296ca6fef264666b1ad6916ae8",
-    "full-mock/api.js": "409f155af8348ef4cea32abd3fc1a3e647722fe2ffcb3cbbe1357f59a5f280d3",
-    "writing-lab-scoring.js": "4cf6b77c07236588ccfea27e4e7c1a22941eb6a3268c40732ac88fae9be941b6"
+    "full-mock/aggregation.js": "4768a1b5a30470839d476cdae8257302e92e6e065fc2793435d1053004818ff8",
+    "full-mock/api.js": "63c52b0465fbd13ef3a7de16d4030de51c0d8441f543db6dae3c7ffb950a81b3",
+    "full-mock/assessment.js": "213fb6c157da0f378a6ebf21cd4dd6a20ab81f9b550468b99147c0707346bead",
+    "full-mock/exclusions.js": "e92745a251bfe0317dffe735cfaa9c80ccbb04ba5e02675b400420e6316f5e5d",
+    "full-mock/report.js": "371df43231617cd61ccea98e43f3f81b1107e4938974f43e5a0c96e873fecd73",
+    "full-mock/store.js": "cc846cbdcc10c1868e1158491295da36005f107d08fc5de948a13e713d4ffff2",
+    "listening-mock/aggregation.js": "28d90ab7e1340c75e64f5aed49b7f31c35b569e2359525408b1bf30a7e695f1e",
+    "public/reading-mock-tools.js": "454e25483be0f20774c3198287cf27a63920a15bc0104a342656ca6efcf38b6b",
+    "public/reading-practice.js": "19fa2bb9d447c76510c48ce45c5394f3f09e8cd132a07dc46c42cb071bd81041",
+    "server.js": "205fb4e8280693df7988a161812cb082902348ccc090afa0200682f68825d5f8",
+    "speaking-lab.js": "14a9a5ef41ebbed225d364c601c3dc80265a601173525c60738d66060567a9f8",
+    "swt-judgment-service.js": "6d7b048274f62886988b67f84793142bcd299b64e0c20d58e152176b8e76ce13",
+    "writing-lab-scoring.js": "238f7088eb026457fb6bed09a80bab09901bccc2ced344f72bf49de185a9688e"
   }
 }

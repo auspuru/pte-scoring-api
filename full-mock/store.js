@@ -198,11 +198,18 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
   }
   async function assessmentQueue(at = Date.now()) {
     await initialise();
+    const {DEADLINE_VERSION, DEADLINE_MS, deadlineDue} = require('./exclusions');
     // A worker can stop after receipts are saved but before the upload handler wakes assessment.
     if (pool) return (await pool.query(`SELECT username,state->>'id' AS id,
-      CASE WHEN state#>>'{assessment,status}'='complete' THEN 'recover-exclusions' ELSE state#>>'{assessment,status}' END AS status
-      FROM full_mock_attempts WHERE state->>'status'='submitted' AND (
-        (state#>>'{assessment,status}'='complete' AND (
+      CASE WHEN deadline THEN 'deadline' WHEN state#>>'{assessment,status}'='complete' THEN 'recover-exclusions' ELSE state#>>'{assessment,status}' END AS status
+      FROM full_mock_attempts
+      CROSS JOIN LATERAL (SELECT (
+        state#>>'{assessment,deadlinePolicy}'=$7 AND state#>>'{assessment,status}'<>'complete'
+        AND state->'instructorReview' IS NULL AND state#>'{assessment,excludedRecovery}' IS NULL
+        AND CASE WHEN jsonb_typeof(state->'submittedAt')='number' THEN (state->>'submittedAt')::numeric <= $8 ELSE false END
+      ) IS TRUE AS deadline) AS timing
+      WHERE state->>'status'='submitted' AND state#>'{assessment,deadlinePublication}' IS NULL AND (
+        deadline OR (state#>>'{assessment,status}'='complete' AND (
           state#>>'{assessment,excludedRecovery}' IS NULL OR (
             state#>>'{assessment,excludedRecovery,status}'='no-eligible-questions'
             AND (state#>>'{assessment,excludedRecovery,version}') IS DISTINCT FROM $4))
@@ -218,6 +225,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
             OR (state#>>'{assessment,recovery,status}'='exhausted' AND
               (state#>>'{assessment,recovery,finalQuestionReview,version}') IS DISTINCT FROM $2)
             OR (state#>>'{assessment,recovery,status}'='held'
+              AND (state#>>'{assessment,deadlinePolicy}') IS DISTINCT FROM $7
               AND (state#>>'{assessment,unusableAudioReview}') IS DISTINCT FROM $5
               AND EXISTS (SELECT 1 FROM jsonb_each(state->'assessment'->'items') AS job
                 WHERE job.value->>'status'='failed' AND job.value#>>'{stages,transcription,status}'='failed'
@@ -249,7 +257,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
                 AND state->'assessment'->'items'->(question.value->>'id')->>'reason'='recording-not-ready'
                 AND media.complete
             )))))
-      ORDER BY (state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION,require('../mock-result-review').VERSION])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
+      ORDER BY deadline DESC,(state->'assessment'->>'status'='processing') DESC,updated_at LIMIT 100`, [at,require('./exclusions').AUTOMATIC_VERSION,require('./exclusions').AVAILABLE_VERSION,require('./exclusions').EXCLUDED_RECOVERY_VERSION,require('./exclusions').UNCLEAR_AUDIO_VERSION,require('../mock-result-review').VERSION,DEADLINE_VERSION,at-DEADLINE_MS])).rows.map(row => ({ uid:row.username, id:row.id, status:row.status }));
     const rows = [];
     for (const dir of await fs.readdir(directory, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;
@@ -258,6 +266,11 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
       for (const id of index.value.ids.slice(-100)) {
         const saved = await readVersion(path.join(directory, dir.name, id, 'state'));
         const assessment = saved?.value.assessment;
+        if (assessment?.deadlinePublication) continue;
+        if (deadlineDue(saved?.value, at)) {
+          rows.unshift({uid:index.value.owner,id,status:'deadline'});
+          continue;
+        }
         const unrequested = assessment?.status === 'not-requested';
         const processing = assessment?.status === 'processing' && !(assessment.lease?.expiresAt > at);
         const due = assessment?.recovery?.status === 'scheduled' && Number.isFinite(assessment.recovery.nextAt) && assessment.recovery.nextAt <= at;
@@ -279,7 +292,7 @@ function createStore({ pool, directory, namespace = 'full_mock' }) {
           && !saved.value.instructorReview && Object.values(assessment.items || {}).some(job =>
             job.status === 'failed' && job.stages?.writing?.failureCode === 'ESSAY_OPENAI_OUTPUT_LIMIT'
             && job.stages.writing.uncertain === false);
-        const unclearAudio=require('./exclusions').needsUnclearAudioReview(assessment);
+        const unclearAudio=assessment?.deadlinePolicy!==DEADLINE_VERSION && require('./exclusions').needsUnclearAudioReview(assessment);
         if (saved?.value.status === 'submitted' && (unrequested || processing || assessment?.status === 'needs-attention' && (due || lateMedia || completedMedia || exhausted || unclearAudio || essayBudget)))
           rows.push({ uid:index.value.owner, id, status:assessment.status });
         else if(saved?.value&&require('./exclusions').pendingExcludedRecovery(saved.value))

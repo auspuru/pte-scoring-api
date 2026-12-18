@@ -52,7 +52,7 @@ test('Provisional assessments do not present full marks or language corrections 
   data.grammar_details.grammar_annotations = [{ phrase: 'a', fix: 'the', affects_score: false }];
   const result = build(data);
   assert.equal(result.full, false);
-  assert.match(result.summary, /provisional/);
+  assert.match(result.summary, /incomplete/);
   assert.equal(result.priorities[0].title, 'Request a complete assessment');
   assert.equal(result.optional.length, 0);
   const display = require('../public/swt-feedback').presentation(data);
@@ -124,13 +124,13 @@ test('Provisional and invalid results never promise a complete summary', () => {
 test('Saved local SWT full marks cannot masquerade as a confirmed semantic result', () => {
   const data = { ...full(), ai_feedback_degraded: true, score_provisional: false, mode: 'local' };
   const result = require('../public/swt-feedback').presentation(data);
-  assert.equal(result.headline, 'Provisional result');
+  assert.equal(result.headline, 'Assessment incomplete');
   assert.equal(result.score, null);
   assert.match(result.secondary, /confirmed result/);
   const guidance = build(data);
   assert.equal(guidance.provisional, true);
   assert.equal(guidance.degraded, true);
-  assert.match(guidance.summary, /provisional/i);
+  assert.match(guidance.summary, /incomplete/i);
 });
 
 test('A saved Content 4 without semantic eligibility is reviewed instead of labelled complete', () => {
@@ -242,11 +242,9 @@ test('Detailed SWT form and language panels do not confuse awarded zeros with di
   assert(!targets.traitBreakdown.innerHTML.includes('Review the grammar affecting meaning'));
 });
 
-test('Practice score uses consistent saved marks and never exceeds the native Content cap',()=>{
-  const {practiceEstimate}=require('../public/swt-feedback');
-  const saved={raw_score:6,trait_scores:{content:2,form:1,grammar:1,vocabulary:2},practice_estimate_90:90};
-  assert.equal(practiceEstimate(saved),63);
-  assert.equal(practiceEstimate({...saved,raw_score:4,practice_estimate_90:62}),null);
-  assert.equal(practiceEstimate({...saved,trait_scores:{...saved.trait_scores,content_max:0}}),null);
-  assert.equal(practiceEstimate({...saved,raw_score:0,trait_scores:{form:0,content:0,grammar:0,vocabulary:0}}),10);
+test('An incomplete saved response cannot show an interim mark',()=>{
+  const d={...full(),practice_estimate_90:64,score_provisional:true};
+  const display=require('../public/swt-feedback').presentation(d);
+  assert.equal(display.score,null);
+  assert.doesNotMatch(display.headline+display.secondary,/provisional|estimate/i);
 });

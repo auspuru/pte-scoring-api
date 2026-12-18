@@ -208,7 +208,7 @@ test('Normal practice allows a slow OpenAI assessment to return validated scores
     }});
   const grader=createEssayGrader((prompt, options)=>{
     // Check the deadline delivered to the provider without a real-time sleep.
-    assert(options.timeoutMs>50000 && options.timeoutMs<=180000);
+    assert(options.timeoutMs>50000 && options.timeoutMs<=54000);
     return provider(prompt,options);
   });
   let assessmentError;
@@ -253,4 +253,23 @@ test('Normal practice allows a slow OpenAI assessment to return validated scores
   assert.equal(sample.body.scores,undefined);
   assert.equal(sampleCalls,1);
   assert.equal(saved.scores.total,26);
+});
+
+test('a revision lookup cannot restart the normal practice deadline or dispatch a late assessment',async t=>{
+  const {createEssayGradeHandler}=require('../essay-feedback-handler');
+  let time=1000,calls=0,status,payload;
+  t.mock.method(Date,'now',()=>time);
+  const handler=createEssayGradeHandler({
+    grader:{grade(){calls++;}},
+    verifyToken:()=> 'student',
+    env:{ESSAY_FEEDBACK_V3:'true',ESSAY_FEEDBACK_V3_PERCENT:'100'},
+    getUserData:async()=>{time+=54000;return {practiceHistory:[{id:'parent',questionText:question}]};}
+  });
+  await handler({body:{question,essay,parentAttemptId:'parent'},get:()=>''},{
+    status(code){status=code;return this;},json(body){payload=body;}
+  });
+  assert.equal(calls,0);
+  assert.equal(status,503);
+  assert.equal(payload.code,'ESSAY_ASSESSMENT_TIMEOUT');
+  assert.equal(payload.retryable,false);
 });

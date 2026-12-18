@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS swt_practice_jobs (
 );
 ALTER TABLE swt_practice_jobs
  ADD COLUMN IF NOT EXISTS checkpoint jsonb,
- ADD COLUMN IF NOT EXISTS preview jsonb,
+ ADD COLUMN IF NOT EXISTS retry_started_at timestamptz,
  ADD COLUMN IF NOT EXISTS retry_ids uuid[] NOT NULL DEFAULT '{}',
  ADD COLUMN IF NOT EXISTS dispatched boolean,
  ADD COLUMN IF NOT EXISTS canonical boolean NOT NULL DEFAULT false;
@@ -24,6 +24,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS swt_canonical_answer ON swt_practice_jobs(owne
 CREATE INDEX IF NOT EXISTS swt_due ON swt_practice_jobs(due) WHERE due IS NOT NULL;
 CREATE INDEX IF NOT EXISTS swt_outstanding ON swt_practice_jobs(owner_id) WHERE result IS NULL;`;
 
+const PRACTICE_MS=54000;
 const transient=new Set(['transport','throttled','service']);
 function classify(error) {
   const {code,blocked}=failure(error);
@@ -38,22 +39,8 @@ function classify(error) {
   return 'review';
 }
 function retryDelay(error,attempt) {
-  const delay=[30000,120000,600000][attempt-1];
+  const delay=[1000,3000,8000][attempt-1];
   return transient.has(classify(error)) && delay ? Math.max(delay,failure(error).retryAfterMs||0) : null;
-}
-
-// Display only. Copy only the four native traits and the server estimate,
-// without clamping or computing any grade. Validate again on reads.
-function safePreview(value) {
-  if(!Number.isInteger(value?.estimate90) || value.estimate90<1 || value.estimate90>90 ||
-     !Number.isFinite(value.raw) || value.raw<0 || value.raw>9) return null;
-  const traits={};
-  for(const [key,max] of Object.entries({content:4,form:1,grammar:2,vocabulary:2})) {
-    const number=value.traits?.[key];
-    if(!Number.isFinite(number) || number<0 || number>max) return null;
-    traits[key]=number;
-  }
-  return {estimate90:value.estimate90,raw:value.raw,traits};
 }
 
 // Never expose provider text, private identifiers or arbitrary legacy codes.
@@ -64,9 +51,8 @@ function state(row) {
     reason=classify({code:reason});
   }
   const status=!row.due ? 'held' : reason==='pending' ? 'pending' : 'recovering';
-  const preview=safePreview(row.preview);
-  return {assessmentId:row.id,status,reason,recovering:status==='recovering',...(preview?{preview}:{}),
-    retryable:status==='held' && (transient.has(reason) || reason==='interrupted')};
+  return {assessmentId:row.id,status,reason,recovering:status==='recovering',
+    retryable:status==='held' && (transient.has(reason) || reason==='interrupted' || reason==='review')};
 }
 function respond(res,row) {
   res.set('Cache-Control','no-store');
@@ -77,19 +63,18 @@ function respond(res,row) {
 }
 
 function create(pool,grade,allowed) {
-  async function submit(owner,requestId,input,{retryId,preview:serverPreview}={}) {
+  async function submit(owner,requestId,input,{retryId}={}) {
     // Never source a preview from a submitted answer or feed it to the judge.
     const {preview:ignored,...payload}=input;
-    const preview=safePreview(serverPreview);
     // The payload contains only flat fields including the passage reference,
     // scoring policy and model version. Compare JSONB for pre-migration rows.
     const fingerprint=createHash('sha256').update(JSON.stringify(payload,Object.keys(payload).sort())).digest('hex');
     if(!retryId) {
-      const {rows}=await pool.query(`INSERT INTO swt_practice_jobs(id,owner_id,request_id,fingerprint,payload,canonical,preview)
-        SELECT $1,$2,$3,$4,$5,true,$6::jsonb WHERE NOT EXISTS (
+      const {rows}=await pool.query(`INSERT INTO swt_practice_jobs(id,owner_id,request_id,fingerprint,payload,canonical)
+        SELECT $1,$2,$3,$4,$5,true WHERE NOT EXISTS (
           SELECT 1 FROM swt_practice_jobs WHERE owner_id=$2 AND
           (fingerprint=$4 OR (NOT canonical AND payload=$5::jsonb) OR $3=ANY(retry_ids)))
-        ON CONFLICT DO NOTHING RETURNING *`,[randomUUID(),owner,requestId,fingerprint,payload,preview]);
+        ON CONFLICT DO NOTHING RETURNING *`,[randomUUID(),owner,requestId,fingerprint,payload]);
       if(rows.length) return rows[0];
     }
     // A request ID reused with different evidence is an error, even when
@@ -100,33 +85,37 @@ function create(pool,grade,allowed) {
       ORDER BY (payload<>$3::jsonb) DESC, (result IS NOT NULL) DESC,
                (due IS NOT NULL) DESC,created_at DESC,id LIMIT 1`,[owner,requestId,payload,fingerprint]);
     if(!job?.matches || (retryId && retryId!==job.id)) return null;
-    if(preview && !job.preview && !job.result) {
-      // Older jobs have no preview. On a matching resubmission fill it just
-      // once, allowing the worker to finish or a concurrent submit to win.
-      const updated=await pool.query(`UPDATE swt_practice_jobs SET preview=$3
-        WHERE owner_id=$1 AND id=$2 AND preview IS NULL AND result IS NULL RETURNING *`,
-        [owner,job.id,preview]);
-      job=updated.rows[0] || await status(owner,job.id);
-      if(!job) return null;
+    // Older workers recorded an unresolved review as a successful receipt.
+    // A new, owner-matched submission can recover that receipt once. Never
+    // reset a published score, even if a stale client asks to retry it.
+    if(job.result?.practiceStandard?.status==='review' && job.result.item_score_90==null &&
+       job.result.overall_score==null && job.request_id!==requestId) {
+      const reopened=await pool.query(`UPDATE swt_practice_jobs
+        SET due=now(),retry_started_at=now(),result=NULL,reason=NULL,attempts=0,dispatched=false,
+            retry_ids=array_append(retry_ids,$3::uuid)
+        WHERE owner_id=$1 AND id=$2 AND result=$4::jsonb AND due IS NULL AND lease IS NULL
+          AND checkpoint IS NULL AND NOT $3=ANY(retry_ids) RETURNING *`,
+        [owner,job.id,requestId,job.result]);
+      return reopened.rows[0] || status(owner,job.id);
     }
     if(!retryId || job.result || !state(job).retryable) return job;
     // Claim at most one manual cycle, even if a network retry arrives after
     // that cycle has already exhausted its own bounded retries.
     const retry=await pool.query(`UPDATE swt_practice_jobs
-      SET due=now(),reason=NULL,attempts=0,dispatched=false,retry_ids=array_append(retry_ids,$3::uuid)
+      SET due=now(),retry_started_at=now(),reason=NULL,attempts=0,dispatched=false,retry_ids=array_append(retry_ids,$3::uuid)
       WHERE owner_id=$1 AND id=$2 AND due IS NULL AND result IS NULL AND lease IS NULL
         AND request_id<>$3 AND NOT $3=ANY(retry_ids) AND reason=$4 RETURNING *`,
       [owner,retryId,requestId,job.reason]);
     return retry.rows[0] || status(owner,retryId);
   }
   async function status(owner,id) {
-    return (await pool.query('SELECT id,due,reason,result,preview FROM swt_practice_jobs WHERE owner_id=$1 AND id=$2',[owner,id])).rows[0];
+    return (await pool.query('SELECT id,due,reason,result FROM swt_practice_jobs WHERE owner_id=$1 AND id=$2',[owner,id])).rows[0];
   }
   async function outstanding(owner) {
     // Avoid sorting historical answers on every sync. For legacy duplicate
     // rows, a finished receipt supersedes older holds on the same evidence.
     const {rows}=await pool.query(`SELECT * FROM (
-      SELECT DISTINCT ON (payload) id,created_at,payload,due,reason,preview
+      SELECT DISTINCT ON (payload) id,created_at,payload,due,reason
       FROM swt_practice_jobs j WHERE owner_id=$1 AND result IS NULL AND
         (canonical OR NOT EXISTS (SELECT 1 FROM swt_practice_jobs done
           WHERE done.owner_id=$1 AND done.result IS NOT NULL AND done.payload=j.payload))
@@ -151,10 +140,11 @@ function create(pool,grade,allowed) {
         await client.query("INSERT INTO user_data(username,data) VALUES($1,'{}') ON CONFLICT DO NOTHING",[job.owner_id]);
         const user=(await client.query('SELECT data FROM user_data WHERE username=$1 FOR UPDATE',[job.owner_id])).rows[0].data;
         const submittedAt=job.created_at.toISOString();
+        const alreadyCounted=user.history?.[passageId]?.some(item=>item?.assessmentId===job.id);
         const timestamp=history.record(user,passageId,text,{...result,assessmentSubmittedAt:submittedAt,assessmentId:job.id});
         await client.query('UPDATE user_data SET data=$2,updated_at=now() WHERE username=$1',[job.owner_id,user]);
-        await client.query('UPDATE global_stats SET total_attempts=total_attempts+1 WHERE id=1');
-        await client.query('UPDATE swt_practice_jobs SET due=NULL,lease=NULL,reason=NULL,checkpoint=NULL,preview=NULL,result=$3 WHERE id=$1 AND lease=$2',
+        if(!alreadyCounted) await client.query('UPDATE global_stats SET total_attempts=total_attempts+1 WHERE id=1');
+        await client.query('UPDATE swt_practice_jobs SET due=NULL,lease=NULL,reason=NULL,checkpoint=NULL,result=$3 WHERE id=$1 AND lease=$2',
           [job.id,job.lease,{...result,saved:true,saved_at:timestamp,assessmentId:job.id}]);
       }
       await client.query('COMMIT');
@@ -186,18 +176,32 @@ function create(pool,grade,allowed) {
         await defer(job,'access',null);
         return true;
       }
+      // Original attempts and deliberate manual retries each have one
+      // budget. Queueing, account checks and automatic retries all consume it.
+      const until=(job.retry_started_at||job.created_at).getTime()+PRACTICE_MS;
+      if(until<=Date.now()) {
+        await defer(job,'transport',null);
+        return true;
+      }
       const claim=await pool.query(`UPDATE swt_practice_jobs SET dispatched=true,attempts=attempts+1
         WHERE id=$1 AND lease=$2 RETURNING attempts`,[job.id,job.lease]);
       if(!claim.rows.length) return true;
       job.attempts=claim.rows[0].attempts;
-      let result;
+      let result,timer;
       try {
-        result=await grade(job.payload);
-        if(!result?.trait_scores || result.score_provisional || result.ai_feedback_degraded) throw Error('review');
+        const remaining=until-Date.now();
+        const timeout=()=>Object.assign(Error('Assessment timed out.'),{name:'TimeoutError'});
+        if(remaining<=0)throw timeout();
+        result=await Promise.race([grade(job.payload,remaining),
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(timeout()),remaining);})]);
+        if(!result?.trait_scores || result.score_provisional || result.ai_feedback_degraded ||
+           result.practiceStandard?.status==='review' || !Number.isInteger(result.item_score_90) ||
+           result.item_score_90<1 || result.item_score_90>90) throw Error('review');
       } catch(error) {
-        await defer(job,classify(error),retryDelay(error,job.attempts));
+        const delay=retryDelay(error,job.attempts);
+        await defer(job,classify(error),delay && Date.now()+delay<until ? delay : null);
         return true;
-      }
+      } finally {clearTimeout(timer);}
       // Persist successful evidence before touching user_data. If the
       // connection fails during this write, retry only the idempotent write.
       const {preview:ignored,...assessment}=result;
@@ -207,7 +211,7 @@ function create(pool,grade,allowed) {
       if(!saved.rows.length) return true;
     }
     try { await finish(job); }
-    catch { await defer(job,'saving',30000); }
+    catch { await defer(job,'saving',2000); }
     return true;
   }
   const running=new Set();
@@ -221,7 +225,7 @@ function create(pool,grade,allowed) {
     running.add(task);
   }
   function start() {
-    pump=setInterval(wake,3000).unref();
+    pump=setInterval(wake,1000).unref();
     wake();
   }
   async function stop() {
