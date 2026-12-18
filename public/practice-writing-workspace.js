@@ -245,6 +245,11 @@
   source.querySelector('[data-swt-original-unavailable]')?.remove();
   if(!passage.text)source.insertAdjacentHTML('beforeend','<p data-swt-original-unavailable>The original question is unavailable for this saved attempt.</p>');
   const overview=screen.querySelector('.results-hero');
+  const body=overview.querySelector('.results-hero-body');
+  body?.querySelector('.summary-indicators')?.remove();
+  if(body && passage.text && !passage.sampleVersionMismatch){
+    body.insertAdjacentHTML('afterbegin',studio.summaryIndicators?.('swt',result)||'');
+  }
   const breakdown=screen.querySelector('.swt-compact-scores');
   breakdown.hidden=true;
   doc.getElementById('traitBreakdown').replaceChildren();

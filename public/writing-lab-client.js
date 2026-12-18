@@ -1019,7 +1019,10 @@
     const status=result?.practiceStandard?.status==='review'?'Practice estimate unavailable — check your task feedback.':attempt.assessmentStatus==='unavailable'?'Feedback estimate unavailable':!summary.complete?'Marking pending':result?.sstCoveragePending?'Detailed feedback pending':'';
     const heading=window.PracticeStudio.feedbackHeading({task:report.labels[q.type],number:bankNumber(q.type,attempt.testId),title:q.type==='wfd'?'':q.title});
     const original=originalListeningQuestion(q);
-    const scores=window.PracticeStudio.feedbackScore({mark:summary.complete?summary.total+'/'+summary.maximum:null,
+    const scores=window.PracticeStudio.feedbackScore({
+      sstResult:q.type==='sst' && summary.complete && result && attempt.assessmentStatus!=='unavailable' &&
+        !report.needsReview(result,q) ? result : undefined,
+      mark:summary.complete?summary.total+'/'+summary.maximum:null,
       estimate:summary.complete&&summary.score90!=null?summary.score90+'/90'+(result?.sstV14?' · IPT SST V1.4':''):null,status});
     const answer=objective?listeningTasks.response(q,attempt.answers[0]):attempt.answers[0];
     const reference=objective?listeningTasks.correct(q):q.type==='wfd'?q.text:q.sample;

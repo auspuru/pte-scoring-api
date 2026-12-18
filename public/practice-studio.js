@@ -96,11 +96,49 @@
       tips[i].hidden=!active;
     });
   }
-  function feedbackScore({mark, estimate, status} = {}) {
+  // Display only. Never reconstruct missing marks from the performance estimate.
+  function summaryIndicators(task, result) {
+    const spoken = task === 'sst';
+    if ((!spoken && task !== 'swt') || !result || result.score_provisional ||
+        result.ai_feedback_degraded || result.needs_semantic_review || result.gated ||
+        result.form_gate_triggered || result.content_gate_triggered || result.mode === 'local' ||
+        result.content_details?.source === 'local_fallback' || result.practiceStandard?.status === 'review') return '';
+    const scores = spoken ? result.scores : result.trait_scores;
+    const limits = spoken ? {content:4,grammar:2,vocabulary:2,form:2,spelling:2}
+                          : {content:4,grammar:2,vocabulary:2,form:1};
+    const entries = Object.entries(limits);
+    const maximum = spoken ? 12 : 9;
+    const total = spoken ? result.total : result.raw_score;
+    if (!scores || !scores.content || !scores.form ||
+        (spoken ? result.maximum !== maximum : (result.max_raw_score ?? maximum) !== maximum) ||
+        entries.some(([key,max]) => !Number.isFinite(scores[key]) || scores[key]<0 || scores[key]>max ||
+          (spoken ? result.maxima?.[key] : scores[key+'_max'] ?? max) !== max) ||
+        entries.reduce((sum,[key]) => sum+scores[key],0) !== total) return '';
+
+    // Prompts are general checks, never diagnoses inferred from the mark.
+    const tips = {
+      content: spoken ? 'Compare the main ideas with the recording transcript.' : 'Compare your main claim and its supporting ideas with the passage.',
+      grammar: 'Check sentence structure and subject–verb agreement.',
+      vocabulary: 'Check that your word choices preserve the original meaning.',
+      form: spoken ? 'Aim for 50–70 words.' : 'Use one sentence of 5–75 words.',
+      spelling: 'Recheck the spelling of key terms against the transcript.'
+    };
+    const rows = entries.map(([key,max]) => {
+      const value = scores[key], scaled = Math.round(90*value/max);
+      const label = key[0].toUpperCase()+key.slice(1);
+      return '<details><summary><span>'+label+'</span><span>'+scaled+'/90</span>'
+        + '<progress aria-hidden="true" value="'+value+'" max="'+max+'"></progress></summary>'
+        + '<small>'+value+'/'+max+' raw marks · '+scaled+'/90 proportionally. '
+        + (value===max ? 'Full marks.' : 'Revision tip: '+tips[key])+'</small></details>';
+    }).join('');
+    return '<div class="summary-indicators" role="group" aria-label="Raw marks scaled to 90">'
+      + '<small>Raw marks scaled to 90</small>'+rows+'</div>';
+  }
+  function feedbackScore({mark, estimate, status, sstResult} = {}) {
     return '<section class="practice-feedback-scores"><h3>Scores</h3><div class="practice-feedback-outcome">'
       + (mark != null && mark !== '' ? '<strong>Task mark '+esc(mark)+'</strong>' : '')
       + (estimate != null && estimate !== '' ? '<span>Practice estimate '+esc(estimate)+'</span>' : '')
-      + (status ? '<span role="status">'+esc(status)+'</span>' : '')+'</div></section>';
+      + (status ? '<span role="status">'+esc(status)+'</span>' : '')+'</div>'+summaryIndicators('sst',sstResult)+'</section>';
   }
   function wrap(skill, active, content) {
     return '<div class="practice-studio">'+navigation(skill, active)+'<div class="practice-studio-content">'+content+'</div></div>';
@@ -313,5 +351,5 @@
     const newControl = task ? '<button type="button" class="practice-timed-switch" role="switch" aria-checked="false" data-library-new-only>New only</button>' : '';
     return '<section class="practice-question-library '+esc(className)+'"'+(task?' data-practice-library-task="'+esc(task)+'"':'')+'><header class="practice-library-heading"><div><p class="practice-library-eyebrow">'+esc(skill)+' practice</p><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div><span class="practice-library-count" role="status">'+esc(total)+' questions</span></header>'+(options||newControl?'<div class="practice-library-options">'+options+newControl+'</div>':'')+'<div class="practice-library-filters"><label>Find a question<input type="search" '+(searchId?'id="'+esc(searchId)+'" ':'')+searchAttrs+' value="'+esc(search)+'" placeholder="'+esc(searchPlaceholder)+'"></label><label>Show<select '+(filterId?'id="'+esc(filterId)+'" ':'')+filterAttrs+'>'+filters.map(([value,label])=>'<option value="'+esc(value)+'" '+(value===filter?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="practice-library-rows '+esc(rowsClass)+'" '+(rowsId?'id="'+esc(rowsId)+'" ':'')+rowsAttrs+'>'+rows+'</div>'+(extras?'<div class="practice-library-extras">'+extras+'</div>':'')+'</section>';
   }
-  return { writingTargets, navigation, heading, feedbackHeading, feedbackQuestion, feedbackScore, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, essayAttempts, latestWritingScore };
+  return { summaryIndicators, writingTargets, navigation, heading, feedbackHeading, feedbackQuestion, feedbackScore, wrap, install, focusQuestion, pinNavigation, selectedQueue, questionToolbar, attemptHistory, matchesQuestionNumber, createTextMatcher, passagePreview, maskPassageBlanks, libraryQueue, isNewQuestion, libraryRows, createTranscriptSearch, questionLibrary, essayAttempts, latestWritingScore };
 });

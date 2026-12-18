@@ -554,3 +554,43 @@ body :is(#speakingPane,#readingPane,#swtPane,#practiceScreen,#writingLabScreen,#
 @container writing-goals (max-width:590px) {
   .ipt-writing-goals .ipt-goal-row button.ipt-goal > .ipt-min { flex-basis:auto }
 }
+
+/* Keep the explanation and task estimate primary. */
+.summary-indicators {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px;
+  width:min(100%,360px); color:inherit; align-self:center; justify-self:end;
+}
+.summary-indicators > small { grid-column:1/-1; font-size:12px; opacity:.8 }
+.summary-indicators details { background:none; margin:0; padding:0; border:0; box-shadow:none }
+.summary-indicators details > summary {
+  display:grid; grid-template-columns:1fr auto; gap:4px; cursor:pointer;
+  padding:5px 2px; font-size:12px; font-weight:500; list-style:none; color:inherit;
+}
+.summary-indicators summary::-webkit-details-marker { display:none }
+.summary-indicators summary::after { display:none }
+.summary-indicators summary:is(:hover,:focus-visible) span:first-child { text-decoration:underline }
+.summary-indicators progress {
+  grid-column:1/-1; width:100%; height:3px; border:0; accent-color:#318978;
+  transform-origin:left;
+}
+.summary-indicators details small { display:block; font-size:12px; line-height:1.45 }
+@media (prefers-reduced-motion:no-preference) {
+  .summary-indicators progress { animation:summary-fill .42s ease-out }
+  @keyframes summary-fill { from {transform:scaleX(0)} to {transform:scaleX(1)} }
+}
+.results-hero-body:has(.summary-indicators), .practice-feedback-scores:has(.summary-indicators) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,32%); column-gap:24px;
+}
+:is(.results-hero-body,.practice-feedback-scores):has(.summary-indicators) > * { grid-column:1 }
+:is(.results-hero-body,.practice-feedback-scores) > .summary-indicators { grid-column:2; grid-row:1/4 }
+.results-hero-body:has(.summary-indicators) > .ipt-writing-goals { grid-column:1/-1 }
+@media(max-width:1000px){
+  .results-hero-body:has(.summary-indicators), .practice-feedback-scores:has(.summary-indicators) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  :is(.results-hero-body,.practice-feedback-scores) > .summary-indicators {
+    grid-column:1; grid-row:auto; order:1; justify-self:start; margin:10px 0;
+  }
+  .results-hero-body:has(.summary-indicators) > .ipt-writing-goals { order:2 }
+}
+.practice-feedback-scores > .summary-indicators { margin-inline-start:auto; flex:0 1 360px }
