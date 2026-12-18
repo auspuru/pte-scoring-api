@@ -206,7 +206,7 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   let retryBudget;
   const recovered=create(pool,async(input,budget)=>{retryBudget=budget;return result;},()=>true);
   await recovered.run();
-  assert.equal(retryBudget,104000, 'retry must outlast the original provider deadline');
+  assert.equal(retryBudget,124000, 'retry must outlast the original provider deadline');
   assert.equal((await recovered.status('a',slow.id)).result.item_score_90,61);
   // A stale job can be retried deliberately, without changing its history time.
   const stale=await first.submit('a',randomUUID(),{...payload,text:'slow queue'});
@@ -218,7 +218,7 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   assert.equal(response(await timed.status('a',stale.id)).data.retryable,true);
   await timed.submit('a',randomUUID(),stale.payload,{retryId:stale.id});
   await timed.run();
-  assert.ok(budgets.length===1 && budgets[0]>0 && budgets[0]<=54000);
+  assert.ok(budgets.length===1 && budgets[0]>0 && budgets[0]<=120000);
   const count=async()=> (await db.query('SELECT total_attempts FROM global_stats')).rows[0].total_attempts;
   const before=await count();
   const legacyReview={practiceStandard:{status:'review'},item_score_90:null,overall_score:null};

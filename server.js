@@ -272,6 +272,7 @@ app.use('/api',async(req,res,next)=>{
     const accessDenied=PortalAccess.denial(account);
     if(accessDenied)return res.status(403).set('Cache-Control','no-store').json(accessDenied);
     req.practiceUserId = uid;
+    if (grading) req.gradingAccount = account;
     next();
   }catch{res.status(503).json({error:'Account verification is temporarily unavailable.'});}
 });
@@ -294,10 +295,23 @@ const generateText = (body, {timeout = 90000, signal} = {}) =>
 const essayGrader = createEssayGrader(essayProvider,
  { onAttemptError: details => console.warn('[essay-grade] attempt failed:', JSON.stringify(details)),
   onAssessment: details => console.info('[essay-assessment-metric]', JSON.stringify(details)) });
+const practiceEssayGrader = createEssayGrader(createEssayProvider({env:{
+  ...process.env, ESSAY_SCORING_PROVIDER:'openai', ESSAY_OPENAI_MODEL:mockContentProvider.MODEL,
+  ESSAY_OPENAI_REASONING_EFFORT:'low'
+}}), {onAssessment:details=>console.info('[essay-assessment-metric]',JSON.stringify(details))});
 app.post('/api/essay/grade', require('./essay-feedback-handler').createEssayGradeHandler({
-  grader:essayGrader,
+  grader:practiceEssayGrader,
   verifyToken:token=>verifySessionToken(token) || verifyImpersonationToken(token),
   getUserData:uid=>StorageAPI.getUserData(uid),
+  async savePracticeAttempt(uid, attempt, req) {
+    const current = await getPracticeAccount(uid, {fresh:true});
+    const original = req.gradingAccount;
+    if (!current || !original || current.blocked || current.createdAt !== original.createdAt ||
+        current.sessionVersion !== original.sessionVersion || PortalAccess.denial(current)) {
+      throw Object.assign(new Error('Account changed during grading'), {code:'ACCOUNT_CHANGED'});
+    }
+    return StorageAPI.setUserData(uid, {practiceHistory:[attempt]}, {compact:true});
+  },
   onError:error=>console.error('[essay-grade] assessment failed:',error?.message || 'unknown')
 }));
 app.post('/api/essay/sample', require('./essay-feedback-handler').createEssaySampleHandler({
@@ -4515,12 +4529,13 @@ const createCurrentSwtService = (call, policy = { buildJudgingPrompt, applyScori
   validationIssues: (result, summary, passage) => policy.applyScoringPolicy(result, summary, passage).assessment_issues,
   onAttemptError: details => console.warn('[swt-grade] attempt failed:', JSON.stringify(details))
 });
-const openaiSummaryProvider = mockContentProvider.createProvider({model:lunaModel});
+const reviewedSummaryProvider = mockContentProvider.createProvider({model:lunaModel});
+const openaiSummaryProvider = mockContentProvider.createProvider({reasoningEffort:'low'});
 const swtJudgmentService = createCurrentSwtService(async (prompt, timeoutMs, {signal, semanticReassessment, stage} = {}) => {
   const format = require('./swt-judge-format');
   const repairReview = stage === 'repair-review';
-  const response = await openaiSummaryProvider.call(
-    format.request(prompt, openaiSummaryProvider.configuration.model, {semanticReassessment,repairReview,checkSentence:!repairReview}),
+  const response = await reviewedSummaryProvider.call(
+    format.request(prompt, reviewedSummaryProvider.configuration.model, {semanticReassessment,repairReview,checkSentence:!repairReview}),
     {timeoutMs,signal,task:'swt'}
   );
   return {...format.response(response, {repairReview}),source:'openai'};
@@ -4531,7 +4546,7 @@ async function judgeWrittenSummaryWithReview(studentText, passageText, keyElemen
   return swtJudgmentService.judge(studentText, passageText, formatKeyElementsHint(keyElements), timeoutMs);
 }
 
-async function judgeWrittenSummary(studentText, passageText, keyElements, remainingMs=50000) {
+async function judgeWrittenSummary(studentText, passageText, keyElements, remainingMs=120000) {
   if (!process.env.OPENAI_API_KEY) return null;
   const format = require('./swt-judge-format');
   const { materialiseEvidence } = require('./swt-judgment-service');
@@ -4543,7 +4558,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements, remain
     format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
-  const response = await openaiSummaryProvider.call(request, {timeoutMs:remainingMs>54000 ? Math.min(100000,remainingMs-4000) : Math.min(50000,remainingMs),task:'swt'});
+  const response = await openaiSummaryProvider.call(request, {timeoutMs:Math.min(120000,remainingMs),task:'swt'});
   const grade = materialiseEvidence({
     ...format.response(response),
     source:'openai',
@@ -6850,7 +6865,7 @@ const writingLab = require('./writing-lab').installWritingLab(app, {
   overallGrader:mockContent.overall,
   callModel: scoreSpokenSummaryFor({
     configuration:mockContent.configuration,
-    writing:require("./sst-v14").practiceTransport(openaiSummaryProvider,mockContent.writing)
+    writing:require("./sst-v14").practiceTransport(reviewedSummaryProvider,mockContent.writing)
   }),
   historicalSstModel: writingContentModel
 });

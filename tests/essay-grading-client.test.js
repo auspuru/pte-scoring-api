@@ -206,7 +206,7 @@ test('A delayed Essay backup cannot submit changed text or the next account resp
 test('A stalled essay retry shares one deadline and a late reply cannot replace the draft',async()=>{
   const h=harness();
   let expire,armed=0;
-  h.ctx.setTimeout=(fn,ms)=>{ assert.equal(ms,58000); armed++; expire=fn; return 7; };
+  h.ctx.setTimeout=(fn,ms)=>{ assert.equal(ms,130000); armed++; expire=fn; return 7; };
   h.ctx.clearTimeout=id=>assert.equal(id,7);
   const submitted=h.ctx.submitPracticeEssay();
   h.requests[0].fail(true);

@@ -132,7 +132,7 @@ test('SWT recovery cannot carry an outgoing response into a new account session'
 test('Normal submission arms a watchdog and clears it after a reviewed result', async () => {
   const h = harness();
   let timers = 0;
-  h.ctx.setTimeout = (_,ms) => { timers++;assert.equal(ms,58000);return 45; };
+  h.ctx.setTimeout = (_,ms) => { timers++;assert.equal(ms,130000);return 45; };
   h.ctx.clearTimeout = id=>{assert.equal(id,45);timers--;};
   const pending = h.ctx.scoreSummary();
   await Promise.resolve();
@@ -252,7 +252,7 @@ test('Background SWT recovery leaves the answer intact and releases the editor',
   const h=harness();
   h.ctx.GradingRequest=require('../public/grading-request');
   let expire;
-  h.ctx.setTimeout=(fn,ms)=>{if(ms===120000)expire=fn;};
+  h.ctx.setTimeout=(fn,ms)=>{if(ms===130000)expire=fn;};
   const pending=h.ctx.scoreSummary();
   h.requests[0].reply({assessmentId:'94aaeb62-6533-4bf3-9add-7ccc9c229a3c',recovering:true},202);
   await new Promise(resolve=>setImmediate(resolve));
@@ -400,7 +400,7 @@ for (const change of ['none','edit','account','passage','wrong receipt']) test('
   const h=harness(),id='94aaeb62-6533-4bf3-9add-7ccc9c229a3c';
   h.ctx.GradingRequest=require('../public/grading-request');
   let expire;
-  h.ctx.setTimeout=(fn,ms)=>{if(ms===120000)expire=fn;};
+  h.ctx.setTimeout=(fn,ms)=>{if(ms===130000)expire=fn;};
   h.ctx.refreshPracticeHistory=async()=>true;
   const submitted=h.ctx.scoreSummary();
   h.requests[0].reply({assessmentId:id,status:'pending'},202);

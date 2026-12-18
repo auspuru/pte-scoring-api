@@ -50,6 +50,13 @@ For revisionDecisions, assess current text independently first; previous issues 
     for (const sentence of sentences) {
       const raw = sentence[0], base = sentence.index, text = raw.trim(), start = base + raw.indexOf(text);
       if (!text) continue;
+      // A single question mark can cover independently answerable tasks.
+      // Keep exact offsets so a missing second answer can cite its own prompt.
+      const followUp = /,?\s+and\s+(?=(?:what|how|why|which|who)\b)/i.exec(text);
+      if (followUp && /^(?:what|why|how|which|who)\b/i.test(text) && text.endsWith('?')) {
+        add(start, start + followUp.index, 'requested_part');
+        add(start + followUp.index + followUp[0].length, start + text.length, 'requested_part');
+      }
       const or = /\b(?:reasons?\s+(?:and\/)?or\s+(?:(?:your\s+)?(?:own\s+)?|(?:your\s+)?personal\s+)?experiences?|(?:(?:your\s+)?(?:own\s+)?|personal\s+)?experiences?\s+or\s+(?:reasons?|examples?)|(?:your\s+)?study,?\s+observations?\s+or\s+experiences?)\b/i.exec(text);
       if (or) add(start + or.index, start + or.index + or[0].length, 'support', 'OR', or[0].split(/\s+(?:and\/)?or\s+|,\s*/i).map(x=>x.replace(/^(?:your\s+)?(?:own\s+|personal\s+)?/i,'').trim()));
       else {

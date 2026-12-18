@@ -208,7 +208,7 @@ test('Normal practice allows a slow OpenAI assessment to return validated scores
     }});
   const grader=createEssayGrader((prompt, options)=>{
     // Check the deadline delivered to the provider without a real-time sleep.
-    assert(options.timeoutMs>50000 && options.timeoutMs<=54000);
+    assert(options.timeoutMs>50000 && options.timeoutMs<=120000);
     return provider(prompt,options);
   });
   let assessmentError;
@@ -263,7 +263,7 @@ test('a revision lookup cannot restart the normal practice deadline or dispatch 
     grader:{grade(){calls++;}},
     verifyToken:()=> 'student',
     env:{ESSAY_FEEDBACK_V3:'true',ESSAY_FEEDBACK_V3_PERCENT:'100'},
-    getUserData:async()=>{time+=54000;return {practiceHistory:[{id:'parent',questionText:question}]};}
+    getUserData:async()=>{time+=120000;return {practiceHistory:[{id:'parent',questionText:question}]};}
   });
   await handler({body:{question,essay,parentAttemptId:'parent'},get:()=>''},{
     status(code){status=code;return this;},json(body){payload=body;}

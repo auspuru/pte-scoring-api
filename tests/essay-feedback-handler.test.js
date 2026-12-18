@@ -47,3 +47,46 @@ test('an exhausted assessment budget stops automatic whole-assessment retries an
   assert.equal(result.body.retryable,false);assert.equal(result.body.scores,undefined);assert.match(result.body.error,/writing is safe/);
  }
 });
+
+test('practice recovery shares work, isolates accounts and survives deletion of a revision parent', async () => {
+  const accounts = {
+    alice: {practiceHistory:[{id:'original',questionText:'Question'}]},
+    bob: {practiceHistory:[]}
+  };
+  let calls = 0;
+  const handler = createEssayGradeHandler({
+    env:{ESSAY_FEEDBACK_V3:'true', ESSAY_FEEDBACK_V3_PERCENT:'100'},
+    verifyToken: token => token,
+    getUserData: async uid => accounts[uid],
+    savePracticeAttempt: async (uid, attempt) => accounts[uid].practiceHistory.push(attempt),
+    grader:{grade: async () => {
+      calls++;
+      return {feedbackVersion:F.VERSION, feedbackIssues:[], scores:{total:21}};
+    }}
+  });
+  async function submit(uid, overrides = {}) {
+    const req = {
+      get: key => key === 'x-session-token' ? uid : '',
+      body:{question:'Question', essay:'Response', attemptId:'pr_recovery', practiceAttempt:{},
+        includeSample:false, parentAttemptId:uid === 'alice' ? 'original' : null, ...overrides}
+    };
+    const res = {statusCode:200, status(code){this.statusCode=code;return this;},json(data){this.data=data;}};
+    await handler(req,res);
+    return res;
+  }
+  const [first, duplicate] = await Promise.all([submit('alice'),submit('alice')]);
+  assert.equal(first.statusCode,200);
+  assert.deepEqual(first.data,duplicate.data);
+  assert.equal(accounts.alice.practiceHistory.length,2);
+  accounts.alice.practiceHistory.shift();
+  assert.equal((await submit('alice',{sampleBand:'7'})).data.date,first.data.date);
+  assert.equal((await submit('alice',{essay:'Different'})).statusCode,409);
+  assert.equal(calls,1);
+  assert.equal((await submit('bob')).statusCode,200);
+  assert.equal(calls,2);
+  assert.equal(accounts.bob.practiceHistory.length,1);
+  accounts.bob.practiceHistory=[];
+  accounts.bob.practiceHistoryDeleted=['pr_recovery'];
+  assert.equal((await submit('bob')).statusCode,409);
+  assert.equal(calls,2);
+});

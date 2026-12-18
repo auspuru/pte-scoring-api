@@ -101,7 +101,8 @@ test('Question selection preserves native graders, models, weights and timing; f
     ...require('../content/full-mock/two-retries.json').currentFiles,
     ...require('../content/full-mock/recording-pause.json').currentFiles,
     ...require('../content/full-mock/swt-practice-recovery.json').currentFiles,
-    ...require('../content/full-mock/swt-long-retry.json').currentFiles})) {
+    ...require('../content/full-mock/swt-long-retry.json').currentFiles,
+    ...require('../content/full-mock/practice-recovery-low.json').currentFiles})) {
     assert.equal(after.files[file].sha256, sha256, file);
     assert.deepEqual(after.files[file], lock.files[file], file);
   }

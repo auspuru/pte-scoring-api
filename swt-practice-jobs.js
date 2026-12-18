@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS swt_outstanding ON swt_practice_jobs(owner_id) WHERE 
 // Start only fresh work, but give each admitted call its own grading window.
 // Keep the original dispatch cutoff. Let a slow retry outlive the foreground UI.
 const DISPATCH_WINDOW_MS=60000;
-const PRACTICE_MS=54000;
+const PRACTICE_MS=120000;
 const transient=new Set(['transport','throttled','service']);
 function classify(error) {
   const {code,blocked}=failure(error);
@@ -190,9 +190,9 @@ function create(pool,grade,allowed) {
       job.attempts=claim.rows[0].attempts;
       let result,timer;
       try {
-        // Do not repeat the initial 50s cutoff on an already slow request.
+        // Allow a longer watchdog for an explicit retry.
         // Leave four seconds for validation before the worker watchdog.
-        const remaining=job.attempts===1 ? PRACTICE_MS : 104000;
+        const remaining=job.attempts===1 ? PRACTICE_MS : 124000;
         const timeout=()=>Object.assign(Error('Assessment timed out.'),{name:'TimeoutError'});
         if(Date.now()>=until) throw timeout();
         result=await Promise.race([grade(job.payload,remaining),

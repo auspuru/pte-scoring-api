@@ -440,3 +440,14 @@ test('A durable mock retries a missing-requirement contradiction from the origin
  assert.equal(assessment.scores.content,6);
  assert.deepEqual(assessment.feedbackIssues,[]);
 });
+
+test('causes and remedies joined in one question have separate evidence spans', () => {
+  const prompt = 'Food waste is increasing. What causes household food waste and what can be done to reduce it?';
+  const parts = F.requirements(prompt);
+  assert.deepEqual(parts.map(r => r.label), ['What causes household food waste', 'what can be done to reduce it?']);
+  for (const {promptSpan, operator} of parts) {
+    assert.equal(operator, 'AND');
+    assert.equal(prompt.slice(promptSpan.start, promptSpan.end), promptSpan.quote);
+  }
+  assert.equal(F.requirements('What causes waste and pollution?').length, 1);
+});

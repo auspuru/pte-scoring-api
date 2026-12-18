@@ -1,6 +1,15 @@
 'use strict';
 const claudeFormat = require('./essay-judge-format');
 
+const lowEffortAudit = `Final evidence audit. Apply the supplied descriptors consistently. Verify top marks and deductions with equal care. Use only the requested fields.
+Content: Map each explicit task to an actual claim and its strongest support anywhere in the response. Distinguish naming a view from developing it. For 6, verify that every required part is meaningfully supported. Credit valid implicit reasoning. Never require an unasked counterargument.
+Development and coherence: Remove stock transitions mentally. Identify the new consequence, qualification or connection each paragraph contributes. Two quotations that repeat one claim do not prove sustained progression. Distinguish a purposeful recap from circular filler. Clear organisation with recurring stalls fits 5 when minor. Explain the precise break for lower bands. Do not reuse a content deduction without independent evidence of disrupted progression.
+Vocabulary: Check breadth across the whole essay. Isolated specialist terms cannot offset repeated vague placeholders that obscure meaning. Identify the lost precision. Respect necessary repetition, accurate everyday words and regional usage.
+Grammar: Check every finite verb against its controlling subject, including intervening nouns and gerund subjects. Check tense, clause boundaries, articles, number and verb forms. Record each real error with exact evidence. An obvious basic agreement slip warrants checking the 1 versus 2 boundary even when meaning survives. Apply the whole-response descriptor and accept valid variants.
+Linguistic range: Verify that varied structures express distinct relationships accurately. Repeated sentence frames with different connectors alone do not prove flexibility. Credit concise, controlled complexity. Assess range independently of individual grammar slips.
+Spelling: Check every token. Verify each suspected misspelling against accepted regional variants and proper names. Apply the prescribed count rule. Keep inflection and agreement errors under Grammar.
+Form: Copy the supplied deterministic mark exactly. Respect all zero gates. Reconcile scores, quoted evidence, corrections and feedback. Never invent a weakness or deduct for optional polish.`;
+
 function model(env=process.env) { return env.ESSAY_OPENAI_MODEL || 'gpt-6.1-sol'; }
 
 function wireSchema(schema) {
@@ -24,11 +33,15 @@ function wireSchema(schema) {
 function request(prompt, options={}, env=process.env) {
   // Reuse the exact teaching prompt and evidence contract; change only the
   // provider's wire format. Reasoning models use Responses, without temperature.
+  const effort = env.ESSAY_OPENAI_REASONING_EFFORT || 'medium';
+  if (effort === 'low' && options.stage === 'assessment' && !options.legacyEssayGrammar) {
+    prompt += '\n' + lowEffortAudit;
+  }
   const original=claudeFormat.request(prompt,claudeFormat.essayModel(env),options);
   const tool=original.tools?.[0];
   const mockAssessment = tool && options.durableEssay === true;
   return {model:model(env),store:false,input:original.messages,
-    reasoning:{effort:env.ESSAY_OPENAI_REASONING_EFFORT || 'medium'},
+    reasoning:{effort},
     // Structured grades need room for both reasoning and the tool arguments.
     max_output_tokens:Math.max(mockAssessment ? 32000 : tool ? 12000 : 4500,original.max_tokens),
     ...(tool ? {parallel_tool_calls:false,

@@ -7,9 +7,10 @@ const {withPracticeQuality} = require('./essay-practice-quality');
 const {essayResultForClient} = require('./essay-grading');
 // Leave time for result validation and the browser's return trip. A revision
 // lookup and all provider calls share this single practice deadline.
-const PRACTICE_ESSAY_TIMEOUT_MS = 54000;
+const PRACTICE_ESSAY_TIMEOUT_MS = 120000;
 const timeoutError = () => Object.assign(Error('Essay assessment deadline exceeded.'), {code:'ESSAY_ASSESSMENT_TIMEOUT',retryable:false});
-function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env,onError=()=>{}}) {
+function createEssayGradeHandler({grader,verifyToken,getUserData,savePracticeAttempt,env=process.env,onError=()=>{}}) {
+  const pending = new Map();
   const sample = createEssaySampleHandler({grader,verifyToken,getUserData});
   return async (req,res) => {
     // An already-open client can still request a sample for an existing grade.
@@ -22,32 +23,81 @@ function createEssayGradeHandler({grader,verifyToken,getUserData,env=process.env
     try {
       const uid=verifyToken(req.get('x-session-token') || '');
       const feedbackV3=enabledFor(uid,env);
-      let parent=null;
-      if(feedbackV3 && req.body.parentAttemptId) {
-        let timer,history;
-        try {
-          const expiry=new Promise((_,reject)=>{timer=setTimeout(()=>reject(timeoutError()),Math.max(0,deadline-Date.now()));});
-          history=(await Promise.race([getUserData(uid),expiry])).practiceHistory || [];
-        } finally { clearTimeout(timer); }
-        parent=history.find(a=>a.id===req.body.parentAttemptId);
-        if(!parent) return res.status(404).json({error:'The original essay attempt was not found in your account.'});
-        if(parent.questionText?.trim()!==question.trim()) return res.status(409).json({error:'Revisions must answer the original question. Start a new attempt for a different question.'});
-      }
-      // Compare the writing problem, without carrying the previous deduction or
-      // score rationale into an otherwise independent assessment of this draft.
-      const revisionContext=parent?.feedbackVersion===feedback.VERSION ? {issues:(parent.feedbackIssues || []).filter(i=>i.priority!=='optional')
-        .map(({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange})=>({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange}))} : null;
       const clientVersion = req.get('x-essay-scoring-version') || '';
       // An already-open older browser would recalculate Grammar under the old rule.
       const legacyEssayGrammar = /^essay-unified-2\.[0-6]$/.test(clientVersion) && clientVersion !== essayPolicy.VERSION;
-      const totalTimeoutMs=deadline-Date.now();
-      if(totalTimeoutMs<=0)throw timeoutError();
-      const result=await grader.grade(question,essay,sampleBand,{feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
-        durableEssay:true,totalTimeoutMs});
       const attemptId=typeof req.body.attemptId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.attemptId)?req.body.attemptId:randomUUID();
-      const output=essayResultForClient(feedback.scope(require('./practice-standard').essay(withPracticeQuality(result)),{attemptId,parent}),clientVersion,req.get('x-essay-sample-contract') || '');
-      res.json(require('./practice-writing-coach').withEssayCoach(question,essay,output));
+      const practice = req.body.practiceAttempt;
+      const persist = uid && savePracticeAttempt && practice && req.body.includeSample === false && /^pr_[a-zA-Z0-9_-]{1,97}$/.test(attemptId);
+      const key = JSON.stringify([uid, attemptId]);
+      const parentId = req.body.parentAttemptId || null;
+      // Sample preference can change while recovering the same graded answer.
+      const signature = JSON.stringify([question, essay, parentId]);
+      const conflict = () => res.status(409).json({error:'This attempt ID belongs to a different submission.'});
+      const assess = async () => {
+        let account;
+        if (persist || (feedbackV3 && parentId)) {
+          let timer;
+          try {
+            const expiry = new Promise((_,reject) => {
+              timer = setTimeout(() => reject(timeoutError()), Math.max(0,deadline-Date.now()));
+            });
+            account = await Promise.race([getUserData(uid),expiry]);
+          } finally { clearTimeout(timer); }
+        }
+        if (persist) {
+          const saved = account?.practiceHistory?.find(attempt => attempt.id === attemptId);
+          if (saved) {
+            return JSON.stringify([saved.questionText, saved.essayText, saved.submittedParentId || saved.parentAttemptId || null]) === signature
+              ? saved : null;
+          }
+          if (account?.practiceHistoryDeleted?.includes(attemptId)) return null;
+        }
+        let parent=null;
+        if(feedbackV3 && req.body.parentAttemptId) {
+          const history=account.practiceHistory || [];
+          parent=history.find(a=>a.id===req.body.parentAttemptId);
+          if(!parent) throw Object.assign(new Error('The original essay attempt was not found in your account.'), {code:'PARENT_MISSING'});
+          if(parent.questionText?.trim()!==question.trim()) return null;
+        }
+        // Compare the writing problem, without carrying the previous deduction or
+        // score rationale into an otherwise independent assessment of this draft.
+        const revisionContext=parent?.feedbackVersion===feedback.VERSION ? {issues:(parent.feedbackIssues || []).filter(i=>i.priority!=='optional')
+          .map(({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange})=>({id,code,category,priority,requirementId,trait,evidence,explanation,suggestedChange}))} : null;
+        const totalTimeoutMs = deadline - Date.now();
+        if (totalTimeoutMs <= 0) throw timeoutError();
+        const grade = await grader.grade(question,essay,sampleBand,{
+          feedbackV3,revisionContext,includeSample:false,legacyEssayGrammar,singleReview:true,
+          durableEssay:true,totalTimeoutMs
+        });
+        const scoped = feedback.scope(require('./practice-standard').essay(withPracticeQuality(grade)), {attemptId,parent});
+        const result = require('./practice-writing-coach').withEssayCoach(question,essay,scoped);
+        if (!persist) return result;
+        const elapsedMs = practice.elapsedMs;
+        const attempt = {
+          ...result, id:attemptId, date:Date.now(), questionText:question, essayText:essay, sampleBand,
+          questionId:typeof practice.questionId === 'string' ? practice.questionId.slice(0, 200) : '',
+          questionTitle:typeof practice.questionTitle === 'string' ? practice.questionTitle.slice(0, 300) : '',
+          submittedParentId:parentId,
+          ...(Number.isFinite(elapsedMs) && elapsedMs >= 0 ? {elapsedMs} : {})
+        };
+        const stored = await savePracticeAttempt(uid, attempt, req);
+        if (stored?.practiceHistoryDeleted?.includes(attemptId)) return null;
+        return attempt;
+      };
+      let job = persist && pending.get(key);
+      if (job && job.signature !== signature) return conflict();
+      if (!job) {
+        const promise = assess().finally(() => { if (persist) pending.delete(key); });
+        job = {signature, promise};
+        if (persist) pending.set(key, job);
+      }
+      const result = await job.promise;
+      if (!result) return conflict();
+      res.json(essayResultForClient(result,clientVersion,req.get('x-essay-sample-contract') || ''));
     } catch(error) {
+      if (error.code === 'PARENT_MISSING') return res.status(404).json({error:error.message});
+      if (error.code === 'ACCOUNT_CHANGED') return res.status(403).json({error:'Account changed. Please sign in again.'});
       onError(error);
       if(['ESSAY_ASSESSMENT_TIMEOUT','ESSAY_CALL_BUDGET'].includes(error.code)) return res.status(503).json({code:error.code,retryable:false,error:'The assessment took too long to verify. Your writing is safe; please try again shortly.'});
       if(error.retryable===false) return res.status(503).json({code:'ESSAY_EVIDENCE_VALIDATION_FAILED',retryable:false,error:'The assessment evidence could not be verified. Your writing is safe. Please wait before submitting again.'});

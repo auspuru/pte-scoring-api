@@ -172,3 +172,14 @@ test('Durable essay grading uses the new budget and holds another confirmed outp
   });
   assert.equal(calls,1);
 });
+
+test('low effort checks the current rubric with either feedback rollout setting', () => {
+  const env = {ESSAY_OPENAI_REASONING_EFFORT:'low'};
+  for (const feedbackV3 of [false, true]) {
+    const body = format.request('Grade this response.', {stage:'assessment', feedbackV3, legacyEssayGrammar:false}, env);
+    assert.equal(body.reasoning.effort, 'low');
+    assert.match(JSON.stringify(body.input), /Final evidence audit/);
+  }
+  const legacy = format.request('Grade this response.', {stage:'assessment', legacyEssayGrammar:true}, env);
+  assert.doesNotMatch(JSON.stringify(legacy.input), /Final evidence audit/);
+});

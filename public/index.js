@@ -14737,7 +14737,8 @@ async function submitPracticeEssay() {
           'X-Essay-Sample-Contract': EssayScoring.SAMPLE_CONTRACT_VERSION || '',
           'X-Session-Token': owner.token || ''
         },
-        body: JSON.stringify({ question, essay, sampleBand, attemptId:submissionId, parentAttemptId, includeSample:false })
+        body: JSON.stringify({ question, essay, sampleBand, attemptId:submissionId, parentAttemptId, includeSample:false,
+          practiceAttempt:{questionId,questionTitle,elapsedMs:elapsedMsAtSubmit} })
       }, { canRetry: () => sameOwner() && !controller.signal.aborted,
         validate: value => !!EssayScoring.normalizeResult(value, essay),
         onRecover: () => {
@@ -14747,7 +14748,7 @@ async function submitPracticeEssay() {
           deadline=setTimeout(()=>{
             reject(new Error('The assessment took too long. Your essay is saved.'));
             controller.abort();
-          },58000);
+          },130000);
         })]);
     } finally { clearTimeout(deadline); }
     const result = EssayScoring.normalizeResult(data, essay);
@@ -14755,7 +14756,8 @@ async function submitPracticeEssay() {
       ...result,
       ...(Array.isArray(data.coachCards) ? {coachCards:data.coachCards} : {}),
       id: result.attemptId || submissionId,
-      date: Date.now(), questionId, questionTitle, questionText: question, essayText: essay, sampleBand,
+      date: data.date || Date.now(), questionId, questionTitle, questionText: question, essayText: essay, sampleBand,
+      submittedParentId: parentAttemptId || null,
       ...(elapsedMsAtSubmit !== null ? { elapsedMs: elapsedMsAtSubmit } : {})
     };
 
@@ -16005,7 +16007,7 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
       if (!assessmentId) globalThis.PracticeWritingWorkspace?.swtAccepted?.(payload.passageId,payload.text);
       if (!assessmentId && standalone && response.status===202 && expire) {
         clearTimeout(timer);
-        timer = setTimeout(expire, 120000);
+        timer = setTimeout(expire, 130000);
       }
       assessmentId = pending.assessmentId;
       globalThis.SwtRecovery?.note(payload,pending);
@@ -16081,7 +16083,7 @@ async function scoreSummary(submission = null){
     // timeout for synchronous grading and requests without a receipt.
     // Manual Submit can reopen the same held answer, just like Results Retry.
     // A timer firing must never restart an exhausted assessment.
-    const data = await requestSwtGrade(payload, 58000, sameOwner, !!submission || !deadlineReached);
+    const data = await requestSwtGrade(payload, 130000, sameOwner, !!submission || !deadlineReached);
     if (!sameOwner()) return;
     globalThis.PracticeWritingWorkspace?.swtAccepted?.(passageId,text);
     // The grade already includes spelling feedback. A separate dictionary
