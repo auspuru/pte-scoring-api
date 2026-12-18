@@ -199,6 +199,15 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   assert.equal(pendingRows.find(r=>r.text==='removed').retryable,false);
   assert.deepEqual((await resumed.submit('a',randomUUID(),legacy)).result,result);
   assert.equal(await resumed.run(),false);
+  // Simulate a 50s provider timeout plus backoff without sleeping.
+  const slow=await first.submit('a',randomUUID(),{...payload,text:'slow provider'});
+  await first.run();
+  await db.query("UPDATE swt_practice_jobs SET created_at=now()-interval '52 seconds', due=now() WHERE id=$1",[slow.id]);
+  let retryBudget;
+  const recovered=create(pool,async(input,budget)=>{retryBudget=budget;return result;},()=>true);
+  await recovered.run();
+  assert.ok(retryBudget>=50000, 'retry must have a full provider window');
+  assert.equal((await recovered.status('a',slow.id)).result.item_score_90,61);
   // A stale job can be retried deliberately, without changing its history time.
   const stale=await first.submit('a',randomUUID(),{...payload,text:'slow queue'});
   await db.query("UPDATE swt_practice_jobs SET created_at=now()-interval '2 minutes' WHERE id=$1",[stale.id]);

@@ -24,6 +24,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS swt_canonical_answer ON swt_practice_jobs(owne
 CREATE INDEX IF NOT EXISTS swt_due ON swt_practice_jobs(due) WHERE due IS NOT NULL;
 CREATE INDEX IF NOT EXISTS swt_outstanding ON swt_practice_jobs(owner_id) WHERE result IS NULL;`;
 
+// Start only fresh work, but give each admitted call its own grading window.
+// Last dispatch at 60s + 54s execution stays inside the client's 120s wait.
+const DISPATCH_WINDOW_MS=60000;
 const PRACTICE_MS=54000;
 const transient=new Set(['transport','throttled','service']);
 function classify(error) {
@@ -176,9 +179,7 @@ function create(pool,grade,allowed) {
         await defer(job,'access',null);
         return true;
       }
-      // Original attempts and deliberate manual retries each have one
-      // budget. Queueing, account checks and automatic retries all consume it.
-      const until=(job.retry_started_at||job.created_at).getTime()+PRACTICE_MS;
+      const until=(job.retry_started_at||job.created_at).getTime()+DISPATCH_WINDOW_MS;
       if(until<=Date.now()) {
         await defer(job,'transport',null);
         return true;
@@ -189,9 +190,9 @@ function create(pool,grade,allowed) {
       job.attempts=claim.rows[0].attempts;
       let result,timer;
       try {
-        const remaining=until-Date.now();
+        const remaining=PRACTICE_MS;
         const timeout=()=>Object.assign(Error('Assessment timed out.'),{name:'TimeoutError'});
-        if(remaining<=0)throw timeout();
+        if(Date.now()>=until) throw timeout();
         result=await Promise.race([grade(job.payload,remaining),
           new Promise((_,reject)=>{timer=setTimeout(()=>reject(timeout()),remaining);})]);
         if(!result?.trait_scores || result.score_provisional || result.ai_feedback_degraded ||

@@ -15978,7 +15978,7 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
   const controller = new AbortController();
   const standalone = !!(payload.userId && payload.passageId && payload.type==='swt');
   if (standalone) payload = {...payload,swtRecovery:true,requestId:globalThis.crypto?.randomUUID?.()};
-  let timer, assessmentId;
+  let timer, assessmentId, expire;
   async function send(url, options) {
     for (;;) {
       if (!canRetry() || controller.signal.aborted) throw new Error('Assessment interrupted.');
@@ -16003,6 +16003,10 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
       }
       if (assessmentId && assessmentId!==pending.assessmentId) throw new Error('Assessment receipt changed.');
       if (!assessmentId) globalThis.PracticeWritingWorkspace?.swtAccepted?.(payload.passageId,payload.text);
+      if (!assessmentId && standalone && response.status===202 && expire) {
+        clearTimeout(timer);
+        timer = setTimeout(expire, 120000);
+      }
       assessmentId = pending.assessmentId;
       globalThis.SwtRecovery?.note(payload,pending);
       if (response.status===422) throw new Error(pending.retryable
@@ -16019,7 +16023,7 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
         validate: data => !data?.score_provisional && !data?.ai_feedback_degraded && !!data?.trait_scores && ['content', 'form', 'grammar', 'vocabulary'].every(key => Number.isFinite(data.trait_scores[key])),
         onRecover: () => showLoading(true, 'scoring')
       }),
-      new Promise((_, reject) => { if (timeoutMs > 0) timer = setTimeout(() => {
+      new Promise((_, reject) => { if (timeoutMs > 0) timer = setTimeout(expire = () => {
         reject(new Error(assessmentId
           ? 'Your response is saved. Check Saved responses for the latest status.'
           : standalone ? 'The assessment took too long. Keep your summary and check Saved responses before trying again.'
@@ -16065,6 +16069,8 @@ async function scoreSummary(submission = null){
     if (submission?.retryId) payload.retryId=submission.retryId;
     // This bounds a stalled fetch or response body as well as a slow server.
     // Timing out the browser never cancels an accepted server job.
+    // Allow the queued worker's final retry to finish. Keep the original
+    // timeout for synchronous grading and requests without a receipt.
     const data = await requestSwtGrade(payload, 58000, sameOwner, !!submission);
     if (!sameOwner()) return;
     globalThis.PracticeWritingWorkspace?.swtAccepted?.(passageId,text);
