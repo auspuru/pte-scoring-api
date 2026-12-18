@@ -70,6 +70,24 @@ test('A confirmed insufficient-speech delivery receipt retains its partial trait
  assert.equal(value.reason,'delivery-unavailable');assert.equal(value.stages.delivery.audioQuality,'insufficient-speech');assert.equal(value.stages.delivery.traits.pronunciation.score,4);assert.equal(value.stages.delivery.uncertain,false);
 });
 
+test('Full Mock retries unclear speech twice and preserves all confirmed answers',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'bounded-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const store=createStore({directory}),f=fixture(),a=f.state.assessment;
+ a.run=0;a.status='not-requested';delete a.recovery;
+ a.completionPolicy={version:require('../full-mock/aggregation').ALL_QUESTIONS_POLICY,snapshotHash:a.snapshotHash};
+ await store.create(owner,f.state.id,paper,()=>f.state,1000);
+ let calls=0,at=3000;
+ const engine=assessment.createEngine({store,paper,now:()=>at,assemble:async()=>({status:'ready',recording:{}}),
+   adapters:{assess:async(q,r,{previous})=>{calls++;return {status:'failed',reason:'transcription-unavailable',stages:previous};}}});
+ t.after(()=>engine.stop());
+ await engine.request(owner,f.state.id);await engine.drain();
+ for(const due of [33000,123000]){
+   assert.equal((await store.get(owner,f.state.id)).state.assessment.recovery.nextAt,due);
+   at=due;await engine.recover();await engine.drain();
+ }
+ const result=await engine.results(owner,f.state.id);
+ assert.equal(calls,3);assert.equal(result.ready,true);assert.equal(result.assessedCount,64);assert.equal(result.excludedCount,1);
+});
 function twoFailedAsqs(secondCode='quiet_audio'){
  const f=fixture(),a=f.state.assessment;
  a.completionPolicy={version:require('../full-mock/aggregation').ALL_QUESTIONS_POLICY,snapshotHash:a.snapshotHash};
