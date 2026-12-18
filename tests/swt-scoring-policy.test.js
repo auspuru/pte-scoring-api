@@ -490,8 +490,9 @@ test('Standalone Luna request carries direct scoring and grounded advice in one 
  const openaiSummaryProvider=provider.createProvider({apiKey:'test',model:provider.LUNA_MODEL,fetch:async(url,init)=>{
    const input=JSON.parse(init.body);calls++;
    assert.equal(input.model,provider.LUNA_MODEL);
-   assert.match(input.input[0].content,/Do not convert rubric totals/);
-   assert.match(input.input[0].content,/standalone SWT V1.4/);
+   assert.match(input.instructions,/Do not convert rubric totals/);
+   assert.match(input.instructions,/standalone SWT V1.4/);
+   assert.equal(JSON.parse(input.input[0].content).summary,fixture.summary);
    assert.match(input.instructions, /"assembly".*84–88 for practice_percent/);
    assert.ok(input.tools[0].parameters.required.includes('practice_excerpt'));
    return {ok:true,json:async()=>({status:'completed',output:[{type:'function_call',name:input.tools[0].name,
