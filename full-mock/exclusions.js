@@ -283,7 +283,7 @@ function releaseFailures(state,paper,at){
     const job=a.items[candidate.id],response=state.responses[i+1];
     if(!response?.sealed || !require('./assessment').canRecover(job,true,true)
       || job.inputHash!==inputHash(response)||job.snapshotHash!==a.snapshotHash
-      || a.exclusions?.[candidate.id] || !result.items.some(row=>row.type===candidate.question.type&&row.status==='assessed'))continue;
+      || a.exclusions?.[candidate.id] || !result.items.some(row=>row.status==='assessed'))continue;
     if(spoken.has(candidate.question.type)){
       const parts=response.segments.filter(s=>!s.cancelled&&s.chunkCount!==0);
       if(!parts.length||parts.some(s=>!s.finished||!(s.chunkCount>0)||Object.keys(s.chunks||{}).length!==s.chunkCount||Object.values(s.chunks).some(c=>!c?.stored)))continue;

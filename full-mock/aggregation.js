@@ -130,7 +130,7 @@ function aggregate(paper, state, {ignorePublication=false, studentReportAt}={}) 
   const provisional = provisionalReport(state, rows, studentReportAt);
   const groups = Object.fromEntries(TASKS.map(task => {
     const questions = rows.filter(row => row.type === task.type), scored = questions.filter(row => !row.excluded), omitted = (provisional || availableMarks(state) ||
-      questions.some(row => row.exclusion?.reason === 'instructor-recording-exclusion')) && questions.length === task.count && !scored.length;
+      questions.some(row => ['instructor-recording-exclusion','automatic-recovery-exhausted'].includes(row.exclusion?.reason))) && questions.length === task.count && !scored.length;
     const complete = questions.length === task.count && (scored.length > 0 || omitted) && (provisional || scored.every(row => row.valid));
     const marks = complete ? scored.map(provisionalMarks) : [];
     return [task.type, { count: questions.length, expected: task.count, excludedCount:questions.length - scored.length, complete, ...(omitted ? {omitted:true} : {}), earned: complete && !omitted ? marks.reduce((sum, row) => sum + row.total, 0) : null, possible: complete && !omitted ? marks.reduce((sum, row) => sum + row.maximum, 0) : null }];
