@@ -206,7 +206,7 @@ test('SWT jobs survive restarts, isolate owners and commit one unchanged result'
   let retryBudget;
   const recovered=create(pool,async(input,budget)=>{retryBudget=budget;return result;},()=>true);
   await recovered.run();
-  assert.ok(retryBudget>=50000, 'retry must have a full provider window');
+  assert.equal(retryBudget,104000, 'retry must outlast the original provider deadline');
   assert.equal((await recovered.status('a',slow.id)).result.item_score_90,61);
   // A stale job can be retried deliberately, without changing its history time.
   const stale=await first.submit('a',randomUUID(),{...payload,text:'slow queue'});

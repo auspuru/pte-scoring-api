@@ -4543,7 +4543,7 @@ async function judgeWrittenSummary(studentText, passageText, keyElements, remain
     format.request(prompt, openaiSummaryProvider.configuration.model, {checkSentence:true}));
   // The response budget includes reasoning tokens as well as the structured grade.
   request.max_tokens = 12000;
-  const response = await openaiSummaryProvider.call(request, {timeoutMs:Math.min(50000,remainingMs),task:'swt'});
+  const response = await openaiSummaryProvider.call(request, {timeoutMs:remainingMs>54000 ? Math.min(100000,remainingMs-4000) : Math.min(50000,remainingMs),task:'swt'});
   const grade = materialiseEvidence({
     ...format.response(response),
     source:'openai',

@@ -15973,12 +15973,12 @@ function resetTimer(){
   }
 }
 
-async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, retrySaved = false) {
+async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, retrySaved = false, followId = null) {
   const token = sessionToken;
   const controller = new AbortController();
   const standalone = !!(payload.userId && payload.passageId && payload.type==='swt');
   if (standalone) payload = {...payload,swtRecovery:true,requestId:globalThis.crypto?.randomUUID?.()};
-  let timer, assessmentId, expire;
+  let timer, assessmentId = followId, expire;
   async function send(url, options) {
     for (;;) {
       if (!canRetry() || controller.signal.aborted) throw new Error('Assessment interrupted.');
@@ -16010,9 +16010,9 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
       assessmentId = pending.assessmentId;
       globalThis.SwtRecovery?.note(payload,pending);
       if (response.status===422) throw new Error(pending.retryable
-        ? 'Your response is saved. You can retry from Saved responses.'
+        ? 'Scoring stopped before a score was confirmed. Your answer is saved. Tap Submit to retry it.'
         : 'Your response is saved and needs review. See Saved responses.');
-      await new Promise(resolve=>setTimeout(resolve,1000));
+      await new Promise(resolve=>setTimeout(resolve,followId ? 4000 : 1000));
     }
   }
   try {
@@ -16020,8 +16020,8 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
       GradingRequest.request(API_URL + '/api/grade', { method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-session-token': token }, body: JSON.stringify(payload), signal: controller.signal }, {
         canRetry, fetch:send,
-        validate: data => !data?.score_provisional && !data?.ai_feedback_degraded && !!data?.trait_scores && ['content', 'form', 'grammar', 'vocabulary'].every(key => Number.isFinite(data.trait_scores[key])),
-        onRecover: () => showLoading(true, 'scoring')
+        validate: data => (!followId || (data?.assessmentId===followId && data.saved===true)) && !data?.score_provisional && !data?.ai_feedback_degraded && !!data?.trait_scores && ['content', 'form', 'grammar', 'vocabulary'].every(key => Number.isFinite(data.trait_scores[key])),
+        onRecover: () => { if (!followId) showLoading(true, 'scoring'); }
       }),
       new Promise((_, reject) => { if (timeoutMs > 0) timer = setTimeout(expire = () => {
         reject(new Error(assessmentId
@@ -16031,6 +16031,12 @@ async function requestSwtGrade(payload, timeoutMs = 0, canRetry = () => true, re
         controller.abort();
       }, timeoutMs); })
     ]);
+  } catch (error) {
+    if (standalone && assessmentId && !followId &&
+        (controller.signal.aborted || error.name==='TypeError' || error.retryable===true)) {
+      error.followId = assessmentId;
+    }
+    throw error;
   } finally { clearTimeout(timer); }
 }
 
@@ -16055,6 +16061,8 @@ async function scoreSummary(submission = null){
 
   const owner = { uid: canonicalClientUserId(currentUserId), token: sessionToken };
   const sameOwner = () => owner.uid === canonicalClientUserId(currentUserId) && owner.token === sessionToken;
+  const attempt = scoreSummary.active = {};
+  const originalDraft = summaryInputEl?.value;
   swtGradingPending = true;
   const viewGeneration=globalThis.PracticeWritingWorkspace?.swtViewGeneration();
   showLoading(true, 'scoring');
@@ -16117,7 +16125,28 @@ async function scoreSummary(submission = null){
   } catch(e){
     if (sameOwner()) {
       void globalThis.SwtRecovery?.refresh();
-      toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
+      if (e.followId) {
+        // Release the editor, then read only the original receipt. Never resubmit.
+        const current = () => sameOwner() && attempt === scoreSummary.active &&
+          swtPassageStorageId() === passageId && summaryInputEl?.value === originalDraft &&
+          viewGeneration === globalThis.PracticeWritingWorkspace?.swtViewGeneration();
+        if (!current()) return;
+        toast('Your response is saved. Still checking Saved responses for your score.');
+        void requestSwtGrade({type:'swt',passageId,text,userId:owner.uid},240000,current,false,e.followId)
+          .then(data => {
+            if (!current()) return;
+            void refreshPracticeHistory({force:true}).catch(()=>{});
+            attempted.add(passageId);
+            populatePassageDropdowns();
+            lastSpellData = data.spelling_details || null;
+            stopTimer();
+            showResults(data,p,lastSpellData,text);
+            showSwtScreen('swtResultsScreen');
+            globalThis.PracticeWritingWorkspace?.showLatestSwtFeedback(p,text,true,data.saved_at);
+          }).catch(error => {
+            if (current()) toast(error.message || 'Check Saved responses for your score.',true);
+          });
+      } else toast(e.message || 'Scoring could not be completed. Your summary is still here.', true);
     }
   } finally {
     swtGradingPending = false;

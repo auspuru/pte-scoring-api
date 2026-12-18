@@ -395,3 +395,27 @@ for(const expired of [true,false])test('Editor preserves a held answer on '+(exp
   assert.equal(h.input.value,summary);
   assert.equal(h.results.length,0);
 });
+
+for (const change of ['none','edit','account','passage','wrong receipt']) test('After 120s follow only the accepted SWT receipt, state change: '+change,async()=>{
+  const h=harness(),id='94aaeb62-6533-4bf3-9add-7ccc9c229a3c';
+  h.ctx.GradingRequest=require('../public/grading-request');
+  let expire;
+  h.ctx.setTimeout=(fn,ms)=>{if(ms===120000)expire=fn;};
+  h.ctx.refreshPracticeHistory=async()=>true;
+  const submitted=h.ctx.scoreSummary();
+  h.requests[0].reply({assessmentId:id,status:'pending'},202);
+  await new Promise(resolve=>setImmediate(resolve));
+  expire();
+  await submitted;
+  assert.equal(h.button.disabled,false);
+  assert.equal(h.requests[1].url,'/api/swt-assessments/'+id);
+  assert.equal(h.requests[1].options.body,undefined);
+  if(change==='edit') h.input.value='New answer';
+  if(change==='account') h.ctx.sessionToken='different';
+  if(change==='passage') h.ctx.currentPassageId=2;
+  h.requests[1].reply({...result(),assessmentId:change==='wrong receipt'?'different':id,saved:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.results.length,change==='none'?1:0);
+  assert.equal(h.requests.filter(r=>r.options.method==='POST').length,1);
+  assert.equal(h.saved.length,0);
+});

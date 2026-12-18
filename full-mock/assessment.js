@@ -204,6 +204,7 @@ const retiredAudioReviewPins = require('../content/full-mock/retired-audio-revie
 const mockPronScorePins = require('../content/full-mock/mock-pronscore-compatible-pins.json');
 const pronunciationCompositePins = require('../content/full-mock/pronunciation-composite-compatible-pins.json');
 const recentSourcePins = [
+  require('../content/full-mock/swt-long-retry.json'),
   require('../content/full-mock/swt-practice-recovery.json'),
   require('../content/full-mock/recording-pause.json'),
   require('../content/full-mock/two-retries.json'),

@@ -593,3 +593,17 @@ test('Queued SWT produces identical marks and feedback from identical evidence',
     assert.deepEqual(JSON.parse(JSON.stringify(queued)),JSON.parse(JSON.stringify(direct)));
   }
 });
+
+test('Only queued SWT retries receive the longer provider deadline',async()=>{
+ const deadlines=[];
+ const judge=vm.runInNewContext('(async '+functionSource('judgeWrittenSummary')+')',{
+   require:require('module').createRequire(path.resolve('server.js')),process:{env:{OPENAI_API_KEY:'test'}},
+   openaiSummaryProvider:{configuration:{model:'test'},call:async(_,options)=>{
+     deadlines.push(options.timeoutMs);throw Error('synthetic provider timeout');
+   }},buildJudgingPrompt:policy.buildJudgingPrompt,formatKeyElementsHint:()=>'',POLICY_VERSION:policy.POLICY_VERSION
+ });
+ for(const budget of [undefined,54000,104000]){
+   await assert.rejects(judge(fixtures[1].summary,fixtures[1].passage,{},budget),/synthetic provider timeout/);
+ }
+ assert.deepEqual(deadlines,[50000,50000,100000]);
+});
